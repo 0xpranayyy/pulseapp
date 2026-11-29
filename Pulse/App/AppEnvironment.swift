@@ -808,7 +808,29 @@ final class SessionStore {
         }
 
         try await Self.confirmWithDeviceOwner(reason: "Confirm your withdrawal")
+        try await runOwnerBatch([call], metadata: "Withdraw from Pulse", relayer: relayer, account: account)
+    }
 
+    /// Redeems a resolved winning position for pUSD.
+    ///
+    /// Polymarket's AutoRedeemer normally does this by itself (Pulse wallets
+    /// approve it during setup); this is the manual fallback. No Face ID:
+    /// the money only moves into the user's own wallet.
+    func redeem(_ position: Position) async throws {
+        guard canWithdraw, let relayer, let account else { throw WithdrawError.unavailable }
+        guard position.redeemable,
+              let call = ContractCall.redeemPositions(conditionId: position.conditionId, negRisk: position.negativeRisk)
+        else { throw WithdrawError.invalid("This position isn't ready to redeem.") }
+        try await runOwnerBatch(
+            [call], metadata: "Redeem \(position.title ?? "position") on Pulse", relayer: relayer, account: account
+        )
+    }
+
+    /// Runs a batch the Deposit Wallet's owner signs: Privy for a Pulse
+    /// wallet, the wallet app for a connected account.
+    private func runOwnerBatch(
+        _ calls: [ContractCall], metadata: String, relayer: RelayerClient, account: TradingAccount
+    ) async throws {
         let owner: TradingAccount
         let ownerSigner: EthereumSigner
         switch source {
@@ -819,9 +841,7 @@ final class SessionStore {
             owner = TradingAccount(signer: account.signer, wallet: account.wallet, type: .depositWallet)
             ownerSigner = try auth.signer()
         }
-        let id = try await relayer.executeBatch(
-            account: owner, calls: [call], metadata: "Withdraw from Pulse", signer: ownerSigner
-        )
+        let id = try await relayer.executeBatch(account: owner, calls: calls, metadata: metadata, signer: ownerSigner)
         try await relayer.waitForConfirmation(id: id)
         try? await clob.updateBalanceAllowance(signatureType: account.type)
         await refreshBalances()

@@ -73,6 +73,9 @@ struct PortfolioView: View {
     private var theme: Palette.Theme { Palette.Tabs.portfolio }
     @Environment(AppEnvironment.self) private var environment
     @State private var model: PortfolioViewModel?
+    /// The position being redeemed, and the last redemption error.
+    @State private var redeeming: String?
+    @State private var redeemError: String?
 
     var body: some View {
         NavigationStack {
@@ -157,8 +160,20 @@ struct PortfolioView: View {
                         )
                         .padding(.top, Layout.Space.l)
                     } else {
+                        if let redeemError {
+                            Text(redeemError)
+                                .font(Typography.footnote)
+                                .foregroundStyle(Palette.danger)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
                         ForEach(model.portfolio.byValue) { position in
-                            PositionRow(position: position, total: model.portfolio.positionsValue)
+                            PositionRow(
+                                position: position,
+                                total: model.portfolio.positionsValue,
+                                canRedeemHere: environment.session.canWithdraw,
+                                isRedeeming: redeeming == position.id,
+                                onRedeem: { Task { await redeem(position, model: model) } }
+                            )
                         }
                     }
                 }
@@ -171,6 +186,20 @@ struct PortfolioView: View {
     }
 
     private var ink: Color { theme.onField }
+
+    private func redeem(_ position: Position, model: PortfolioViewModel) async {
+        redeemError = nil
+        redeeming = position.id
+        defer { redeeming = nil }
+        do {
+            try await environment.session.redeem(position)
+            await model.load(force: true)
+        } catch let error as SessionStore.WithdrawError {
+            redeemError = error.message
+        } catch {
+            redeemError = "Couldn't redeem right now. Polymarket usually redeems winnings automatically — check back shortly."
+        }
+    }
 
     private func emptyTitle(for status: PositionStatus) -> String {
         switch status {
@@ -371,6 +400,10 @@ struct PositionRow: View {
     let position: Position
     /// Total positions value, used for the share-of-portfolio read.
     var total: Double = 0
+    /// Whether this account can redeem from inside Pulse (owner key available).
+    var canRedeemHere: Bool = false
+    var isRedeeming: Bool = false
+    var onRedeem: (() -> Void)? = nil
 
 
     private var isYes: Bool { (position.outcomeIndex ?? 0) == 0 }
@@ -441,6 +474,8 @@ struct PositionRow: View {
                 detail("If won", Format.currency(position.payoutIfWon), tint: Palette.yes)
             }
 
+            redeemRow
+
             if position.redeemable || share > 0.25 {
                 HStack(spacing: Layout.Space.s) {
                     if position.redeemable {
@@ -464,6 +499,34 @@ struct PositionRow: View {
         .chunkyCard()
         .accessibilityElement(children: .combine)
         .accessibilityLabel(accessibilityDescription)
+        .accessibilityActions {
+            if position.redeemable, canRedeemHere, let onRedeem {
+                Button("Redeem", action: onRedeem)
+            }
+        }
+    }
+
+    /// Redeemed winnings: Polymarket's AutoRedeemer usually does it; the
+    /// button is the fallback where Pulse holds the owner's signature.
+    @ViewBuilder
+    private var redeemRow: some View {
+        if position.redeemable {
+            if canRedeemHere, let onRedeem {
+                Button(action: onRedeem) {
+                    if isRedeeming {
+                        HStack(spacing: Layout.Space.s) { ProgressView().tint(.white); Text("Redeeming…") }
+                    } else {
+                        Label("Redeem \(Format.currency(position.currentValue))", systemImage: "arrow.down.circle.fill")
+                    }
+                }
+                .buttonStyle(.chunkyYes)
+                .disabled(isRedeeming)
+            } else {
+                Text("Polymarket redeems winning positions automatically.")
+                    .font(Typography.caption)
+                    .foregroundStyle(Brand.inkSecondary)
+            }
+        }
     }
 
     private var priceTrack: some View {

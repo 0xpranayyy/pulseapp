@@ -186,6 +186,26 @@ public struct ContractCall: Sendable, Hashable, Codable {
         return ContractCall(target: token, data: data.hexString(prefixed: true))
     }
 
+    /// Redeems a resolved standard (CTF) market's winning shares for pUSD:
+    /// `redeemPositions(pUSD, 0x0, conditionId, [1, 2])` on the collateral
+    /// adapter — the neg-risk one for neg-risk markets. Port of the SDK's
+    /// `prepareMarketRedemptionCalls` for CTF markets.
+    public static func redeemPositions(conditionId: String, negRisk: Bool) -> ContractCall? {
+        guard let collateral = EIP712.encodeAddress(PolymarketContracts.collateralToken),
+              let condition = EIP712.encodeBytes32(conditionId),
+              (Data(hexString: conditionId)?.count ?? 0) == 32 else { return nil }
+        var data = Data([0x01, 0xb7, 0x03, 0x7c])
+        data += collateral
+        data += Data(repeating: 0, count: 32)          // parentCollectionId
+        data += condition
+        data += EIP712.encodeUInt(128)                 // offset of indexSets
+        data += EIP712.encodeUInt(2)                   // its length
+        data += EIP712.encodeUInt(1)                   // outcome 0
+        data += EIP712.encodeUInt(2)                   // outcome 1
+        let adapter = negRisk ? PolymarketContracts.negRiskCollateralAdapter : PolymarketContracts.collateralAdapter
+        return ContractCall(target: adapter, data: data.hexString(prefixed: true))
+    }
+
     /// `setApprovalForAll(address operator, bool approved)`.
     public static func setApprovalForAll(token: String, operator op: String, approved: Bool = true) -> ContractCall? {
         guard let encodedOperator = EIP712.encodeAddress(op) else { return nil }
