@@ -45,6 +45,8 @@
 	<string>$(PULSE_RELAY_URL)</string>
 	<key>ReownProjectId</key>
 	<string>$(REOWN_PROJECT_ID)</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Pulse uses Face ID to confirm trades and withdrawals, and to unlock a saved Polymarket key.</string>
 	<key>LSApplicationQueriesSchemes</key>
 	<array>
 		<string>metamask</string>
