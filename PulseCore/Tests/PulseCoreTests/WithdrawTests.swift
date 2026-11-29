@@ -36,4 +36,16 @@ final class WithdrawTests: XCTestCase {
         XCTAssertNotNil(EthereumAddress.withdrawalProblem("0x" + String(repeating: "0", count: 40), from: wallet))
         XCTAssertNotNil(EthereumAddress.withdrawalProblem(wallet, from: wallet))
     }
+
+    /// Vector from `ox`, encoding exactly what the SDK's
+    /// `ctfRedeemPositionsCall` encodes.
+    func testRedeemCalldataAndAdapter() {
+        let condition = "0x64d31a2af85518c6718a5757a35b840f08eca20c1e22c0eb1e96ec01cc55b8b6"
+        let standard = ContractCall.redeemPositions(conditionId: condition, negRisk: false)
+        XCTAssertEqual(standard?.target, PolymarketContracts.collateralAdapter)
+        XCTAssertEqual(standard?.data, "0x01b7037c000000000000000000000000c011a7e12a19f7b1f670d46f03b03f3342e82dfb000000000000000000000000000000000000000000000000000000000000000064d31a2af85518c6718a5757a35b840f08eca20c1e22c0eb1e96ec01cc55b8b60000000000000000000000000000000000000000000000000000000000000080000000000000000000000000000000000000000000000000000000000000000200000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000002")
+        XCTAssertEqual(ContractCall.redeemPositions(conditionId: condition, negRisk: true)?.target,
+                       PolymarketContracts.negRiskCollateralAdapter)
+        XCTAssertNil(ContractCall.redeemPositions(conditionId: "0x1234", negRisk: false))
+    }
 }
