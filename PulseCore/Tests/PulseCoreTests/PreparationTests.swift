@@ -6,12 +6,11 @@ import XCTest
 /// produce, so an error here is an error shown to the user as fact.
 final class PreparationTests: XCTestCase {
 
-    private func service(builderFeeBps: Int? = nil) -> TradingService {
+    private func service() -> TradingService {
         TradingService(
             clob: ClobService(authenticator: ClobAuthenticator()),
             configuration: PulseConfiguration(
-                builderCode: "0x" + String(repeating: "ab", count: 32),
-                builderFeeBps: builderFeeBps
+                builderCode: "0x" + String(repeating: "ab", count: 32)
             )
         ) {
             throw TradingService.TradingError.notAuthenticated
@@ -161,55 +160,51 @@ final class PreparationTests: XCTestCase {
 
     // MARK: Fees
 
-    /// A resting limit order is a maker order, so it carries no platform fee
-    /// even on a market where fees are enabled.
+    private let fees = FeeSchedule(platformRate: 0.05, platformExponent: 1, builderTakerBps: 100, builderMakerBps: 50)
+
+    /// A resting limit order is a maker order, so it carries no platform fee.
     func testPlatformFeeIsTakerOnly() throws {
         let taker = try service().prepareMarketOrder(
             market: market(fees: true), tokenId: "111", outcomeLabel: "Yes",
             side: .buy, amount: 10, book: book,
             availableBalance: 100, heldShares: nil,
-            slippageLimit: nil, isAuthenticated: true
+            slippageLimit: nil, isAuthenticated: true, fees: fees
         )
         XCTAssertGreaterThan(taker.fees.platformFee, 0)
 
         let maker = try service().prepareLimitOrder(
             market: market(tick: 0.01, fees: true), tokenId: "111", outcomeLabel: "Yes",
             side: .buy, price: 0.50, shares: 10, book: book,
-            availableBalance: 100, heldShares: nil, isAuthenticated: true
+            availableBalance: 100, heldShares: nil, isAuthenticated: true, fees: fees
         )
         XCTAssertEqual(maker.fees.platformFee, 0)
+        XCTAssertEqual(maker.fees.builderFee, 0.025, accuracy: 1e-9, "50 bps maker on $5")
     }
 
-    /// The builder fee must reach both paths. It previously only reached the
-    /// async one, so the confirmation screen under-reported the cost.
-    func testBuilderFeeAppliesToBothOrderTypes() throws {
-        let service = self.service(builderFeeBps: 100)   // 1%
-
-        let market = try service.prepareMarketOrder(
-            market: self.market(), tokenId: "111", outcomeLabel: "Yes",
+    /// A market buy's amount is all-in: trade plus fees equals what was
+    /// typed, so spending the whole balance doesn't fail the exchange's
+    /// balance check.
+    func testMarketBuyIsAllIn() throws {
+        let order = try service().prepareMarketOrder(
+            market: market(), tokenId: "111", outcomeLabel: "Yes",
             side: .buy, amount: 10, book: book,
-            availableBalance: 100, heldShares: nil,
-            slippageLimit: nil, isAuthenticated: true
+            availableBalance: 10, heldShares: nil,
+            slippageLimit: nil, isAuthenticated: true, fees: fees
         )
-        XCTAssertEqual(market.fees.builderFee, 0.10, accuracy: 1e-9)
-        XCTAssertEqual(market.totalCost, 10.10, accuracy: 1e-9)
-
-        let limit = try service.prepareLimitOrder(
-            market: self.market(), tokenId: "111", outcomeLabel: "Yes",
-            side: .buy, price: 0.50, shares: 10, book: book,
-            availableBalance: 100, heldShares: nil, isAuthenticated: true
-        )
-        XCTAssertEqual(limit.fees.builderFee, 0.05, accuracy: 1e-9, "1% of $5")
+        XCTAssertGreaterThan(order.fees.total, 0)
+        XCTAssertLessThan(order.notional, 10)
+        XCTAssertLessThanOrEqual(order.totalCost, 10 + 1e-6)
+        XCTAssertGreaterThan(order.totalCost, 9.9, "the budget is used, not left idle")
     }
 
     func testTotalCostAndProceedsDirections() throws {
-        let service = self.service(builderFeeBps: 100)
+        let service = self.service()
 
         let buy = try service.prepareMarketOrder(
             market: market(), tokenId: "111", outcomeLabel: "Yes",
             side: .buy, amount: 10, book: book,
             availableBalance: 100, heldShares: nil,
-            slippageLimit: nil, isAuthenticated: true
+            slippageLimit: nil, isAuthenticated: true, fees: fees
         )
         // Fees increase what a buyer pays…
         XCTAssertGreaterThan(buy.totalCost, buy.notional)
@@ -218,7 +213,7 @@ final class PreparationTests: XCTestCase {
             market: market(), tokenId: "111", outcomeLabel: "Yes",
             side: .sell, amount: 50, book: book,
             availableBalance: nil, heldShares: 100,
-            slippageLimit: nil, isAuthenticated: true
+            slippageLimit: nil, isAuthenticated: true, fees: fees
         )
         // …and reduce what a seller receives.
         XCTAssertLessThan(sell.netProceeds, sell.notional)

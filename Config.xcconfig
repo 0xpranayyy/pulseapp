@@ -46,5 +46,5 @@ PULSE_RELAY_URL =
 // so trades placed through Pulse are attributed to this builder profile.
 POLYMARKET_BUILDER_CODE = 0xbf6c25151535c7ab13e362497953bb4dbd848abe07222e53bb075c936c179377
 
-// Builder fee in basis points (0–100 taker, 0–50 maker). Leave empty for none.
-POLYMARKET_BUILDER_FEE_BPS =
+// Builder fee rates are read live from Polymarket (your builder profile),
+// so they are always the rates you set there.

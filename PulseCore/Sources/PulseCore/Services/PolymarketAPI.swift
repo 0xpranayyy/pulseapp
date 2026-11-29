@@ -19,8 +19,6 @@ public struct PulseConfiguration: Sendable {
     /// app. Obtained from polymarket.com → Settings → Builders.
     /// When nil, orders carry the zero value and earn no attribution.
     public let builderCode: String?
-    /// Builder fee in basis points, if the builder profile charges one.
-    public let builderFeeBps: Int?
 
     /// Privy app and client identifiers. Both are public values that ship in
     /// the bundle. The Privy *app secret* is a server credential and must
@@ -33,13 +31,11 @@ public struct PulseConfiguration: Sendable {
 
     public init(
         builderCode: String? = nil,
-        builderFeeBps: Int? = nil,
         privyAppId: String? = nil,
         privyClientId: String? = nil,
         relayURL: URL? = nil
     ) {
         self.builderCode = builderCode
-        self.builderFeeBps = builderFeeBps
         self.privyAppId = privyAppId
         self.privyClientId = privyClientId
         self.relayURL = relayURL
@@ -371,6 +367,36 @@ public actor ClobService {
         ))
         // pUSD has six decimals.
         return (Double(response.balance) ?? 0) / 1_000_000
+    }
+
+    /// The fees a trade on this market will pay: the market's platform fee
+    /// (`/clob-markets/{conditionId}`) and the builder's rates
+    /// (`/fees/builder-fees/{code}`). Either part falls back to zero if it
+    /// can't be read, and the UI labels every fee an estimate.
+    public func feeSchedule(conditionId: String?, builderCode: String?) async -> FeeSchedule {
+        struct MarketInfo: Decodable {
+            struct FeeInfo: Decodable { let r: Double?; let e: Double? }
+            let fd: FeeInfo?
+        }
+        struct BuilderRates: Decodable {
+            let builder_maker_fee_rate_bps: Int
+            let builder_taker_fee_rate_bps: Int
+            let enabled: Bool?
+        }
+        var schedule = FeeSchedule.none
+        if let conditionId,
+           let info: MarketInfo = try? await client.send(HTTPRequest(path: "/clob-markets/\(conditionId)", freshness: .list)),
+           let fd = info.fd {
+            schedule.platformRate = fd.r ?? 0
+            schedule.platformExponent = fd.e ?? 1
+        }
+        if let builderCode,
+           let rates: BuilderRates = try? await client.send(HTTPRequest(path: "/fees/builder-fees/\(builderCode)", freshness: .list)),
+           rates.enabled != false {
+            schedule.builderTakerBps = rates.builder_taker_fee_rate_bps
+            schedule.builderMakerBps = rates.builder_maker_fee_rate_bps
+        }
+        return schedule
     }
 
     /// Session signers authorized for the authenticated owner's Deposit

@@ -175,16 +175,41 @@ public enum QuoteEngine {
 
 // MARK: - Fees
 
-/// Fee estimation, mirroring https://docs.polymarket.com/programs/builders/fees.
+/// What a market and the builder charge, as Polymarket reports them.
 ///
-/// Two independent, additive components:
-///  * the **platform fee**, `C × feeRate × p × (1 - p)` — taker only, and
-///    zero on markets where fees are disabled,
-///  * the **builder fee**, a flat `notional × bps / 10_000`, charged only when
-///    this app attaches a builder code.
-///
-/// These are estimates for display. The authoritative amount is whatever the
+/// - The **platform fee** is per market (`GET /clob-markets/{conditionId}`,
+///   field `fd: {r, e}`), charged to takers, per share:
+///   `rate × (p × (1 − p))^exponent`.
+/// - The **builder fee** is Pulse's own, in basis points of notional
+///   (`GET /fees/builder-fees/{code}`), with separate maker and taker rates.
+public struct FeeSchedule: Sendable, Hashable {
+    public var platformRate: Double
+    public var platformExponent: Double
+    public var builderTakerBps: Int
+    public var builderMakerBps: Int
+
+    public init(platformRate: Double = 0, platformExponent: Double = 1,
+                builderTakerBps: Int = 0, builderMakerBps: Int = 0) {
+        self.platformRate = platformRate
+        self.platformExponent = platformExponent
+        self.builderTakerBps = builderTakerBps
+        self.builderMakerBps = builderMakerBps
+    }
+
+    public static let none = FeeSchedule()
+
+    /// The platform fee per share at `price`.
+    public func platformRatePerShare(at price: Double) -> Double {
+        guard platformRate > 0, price > 0, price < 1 else { return 0 }
+        return platformRate * pow(price * (1 - price), platformExponent)
+    }
+}
+
+/// Fee estimates for display and sizing. The authoritative amount is what the
 /// matching engine charges at fill time, which the UI states plainly.
+///
+/// Port of `@polymarket/client` 0.20.1 (`actions/orders/market.ts`), checked
+/// against vectors from that code.
 public enum FeeEstimator {
 
     public struct Estimate: Sendable, Hashable {
@@ -196,27 +221,37 @@ public enum FeeEstimator {
         public static let none = Estimate(platformFee: 0, builderFee: 0)
     }
 
+    /// - Parameters:
+    ///   - notional: dollars traded (shares × price).
+    ///   - price: average execution price.
     public static func estimate(
         notional: Double,
         price: Double,
-        platformFeeRate: Double?,
-        builderFeeBps: Int?,
+        schedule: FeeSchedule,
         isTaker: Bool
     ) -> Estimate {
-        guard notional > 0 else { return .none }
-
-        // Platform fee is currently taker-only and shaped so it peaks at p=0.5
-        // and vanishes at the extremes.
-        var platform = 0.0
-        if isTaker, let rate = platformFeeRate, rate > 0, price > 0, price < 1 {
-            platform = notional * rate * price * (1 - price)
-        }
-
-        var builder = 0.0
-        if let bps = builderFeeBps, bps > 0 {
-            builder = notional * Double(bps) / 10_000
-        }
-
+        guard notional > 0, price > 0 else { return .none }
+        let shares = notional / price
+        let platform = isTaker ? shares * schedule.platformRatePerShare(at: price) : 0
+        let bps = isTaker ? schedule.builderTakerBps : schedule.builderMakerBps
+        let builder = bps > 0 ? notional * Double(bps) / 10_000 : 0
         return Estimate(platformFee: platform, builderFee: builder)
+    }
+
+    /// The pre-fee amount to buy so the amount plus platform and builder
+    /// taker fees stays within `maxSpend` — the SDK's
+    /// `adjustBuyAmountForFees`, which keeps a full-balance buy from
+    /// failing the balance check.
+    public static func adjustBuyAmountForFees(
+        amount: Double, price: Double, maxSpend: Double, schedule: FeeSchedule
+    ) -> Double {
+        guard price > 0 else { return amount }
+        let perShare = schedule.platformRatePerShare(at: price)
+        let builderRate = Double(schedule.builderTakerBps) / 10_000
+        let totalCost = amount + (amount / price) * perShare + amount * builderRate
+        if maxSpend <= totalCost {
+            return maxSpend / (1 + perShare / price + builderRate)
+        }
+        return amount
     }
 }

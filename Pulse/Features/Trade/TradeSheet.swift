@@ -35,6 +35,8 @@ final class TradeViewModel {
     private(set) var book: OrderBook = .empty
     private(set) var isLoadingBook = false
     private(set) var heldShares: Double?
+    /// This market's platform fee and Pulse's builder rates, read live.
+    private(set) var fees: FeeSchedule = .none
     private(set) var validationIssues: [OrderValidator.Issue] = []
     private(set) var prepared: TradingService.PreparedOrder?
 
@@ -106,9 +108,14 @@ final class TradeViewModel {
 
         async let bookResult = try? clob.book(tokenId: request.tokenId)
         async let positionResult = loadHeldShares()
+        async let feeResult = clob.feeSchedule(
+            conditionId: request.market.conditionId,
+            builderCode: trading.configuration.builderCode
+        )
 
         book = await bookResult ?? .empty
         await positionResult
+        fees = await feeResult
 
         // Seed the limit price at the current market, so the field opens on a
         // plausible value rather than empty.
@@ -156,7 +163,8 @@ final class TradeViewModel {
                     availableBalance: availableBalance,
                     heldShares: heldShares,
                     slippageLimit: settings.slippageLimit,
-                    isAuthenticated: canTrade
+                    isAuthenticated: canTrade,
+                    fees: fees
                 )
             case .limit:
                 guard limitPrice > 0, limitShares > 0 else { return }
@@ -170,7 +178,8 @@ final class TradeViewModel {
                     book: book,
                     availableBalance: availableBalance,
                     heldShares: heldShares,
-                    isAuthenticated: canTrade
+                    isAuthenticated: canTrade,
+                    fees: fees
                 )
             }
             prepared = order

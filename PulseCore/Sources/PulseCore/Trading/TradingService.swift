@@ -104,7 +104,10 @@ public actor TradingService {
     ///
     /// `nonisolated` because it is pure computation over its arguments: the UI
     /// re-runs it on every keystroke and must not hop actors to show a quote.
-    /// - Parameter amount: USDC to spend for a buy, or shares to sell.
+    /// - Parameters:
+    ///   - amount: for a buy, the **all-in** dollars to spend — fees come out
+    ///     of it, so a full-balance buy fits the balance; for a sell, shares.
+    ///   - fees: the market's platform fee and Pulse's builder rates.
     public nonisolated func prepareMarketOrder(
         market: Market,
         tokenId: String,
@@ -115,11 +118,19 @@ public actor TradingService {
         availableBalance: Double?,
         heldShares: Double?,
         slippageLimit: Double?,
-        isAuthenticated: Bool
+        isAuthenticated: Bool,
+        fees schedule: FeeSchedule = .none
     ) throws -> PreparedOrder {
-        let quote = side == .buy
+        var quote = side == .buy
             ? QuoteEngine.buy(budget: amount, book: book)
             : QuoteEngine.sell(shares: amount, book: book)
+        if side == .buy, quote.averagePrice > 0 {
+            // Spend less up front so trade plus fees equals what was typed.
+            let budget = FeeEstimator.adjustBuyAmountForFees(
+                amount: amount, price: quote.averagePrice, maxSpend: amount, schedule: schedule
+            )
+            if budget < amount { quote = QuoteEngine.buy(budget: budget, book: book) }
+        }
 
         let context = OrderValidator.Context(
             market: market,
@@ -139,8 +150,7 @@ public actor TradingService {
         let fees = FeeEstimator.estimate(
             notional: quote.notional,
             price: quote.averagePrice,
-            platformFeeRate: market.feesEnabled == true ? 0.01 : nil,
-            builderFeeBps: configuration.builderFeeBps,
+            schedule: schedule,
             isTaker: true
         )
 
@@ -177,7 +187,8 @@ public actor TradingService {
         book: OrderBook,
         availableBalance: Double?,
         heldShares: Double?,
-        isAuthenticated: Bool
+        isAuthenticated: Bool,
+        fees schedule: FeeSchedule = .none
     ) throws -> PreparedOrder {
         let snapped = OrderValidator.snapToTick(price: price, tick: market.tickSize)
 
@@ -200,8 +211,7 @@ public actor TradingService {
         let fees = FeeEstimator.estimate(
             notional: notional,
             price: snapped,
-            platformFeeRate: nil,
-            builderFeeBps: configuration.builderFeeBps,
+            schedule: schedule,
             isTaker: false
         )
 
