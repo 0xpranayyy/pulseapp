@@ -435,7 +435,13 @@ struct TradeSheet: View {
                         emphasised: true
                     )
                     if order.fees.total > 0 {
-                        quoteRow("Est. fees", Format.currency(order.fees.total))
+                        // Shown apart: Polymarket's fee, then Pulse's own.
+                        if order.fees.platformFee > 0 {
+                            quoteRow("Polymarket fee (est.)", Format.currency(order.fees.platformFee))
+                        }
+                        if order.fees.builderFee > 0 {
+                            quoteRow("Pulse fee (est.)", Format.currency(order.fees.builderFee))
+                        }
                     }
                     if model.side == .buy, order.totalCost > 0 {
                         // Said plainly, beside the payout rather than in a
@@ -699,7 +705,12 @@ struct OrderSummaryCard: View {
             )
 
             if order.fees.total > 0 {
-                row("Est. fees", Format.currency(order.fees.total))
+                if order.fees.platformFee > 0 {
+                    row("Polymarket fee (est.)", Format.currency(order.fees.platformFee))
+                }
+                if order.fees.builderFee > 0 {
+                    row("Pulse fee (est.)", Format.currency(order.fees.builderFee))
+                }
             }
 
             row(

@@ -35,8 +35,6 @@
 	<false/>
 	<key>PolymarketBuilderCode</key>
 	<string>$(POLYMARKET_BUILDER_CODE)</string>
-	<key>PolymarketBuilderFeeBps</key>
-	<string>$(POLYMARKET_BUILDER_FEE_BPS)</string>
 	<key>PrivyAppId</key>
 	<string>$(PRIVY_APP_ID)</string>
 	<key>PrivyClientId</key>

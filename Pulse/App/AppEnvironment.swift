@@ -118,7 +118,6 @@ extension PulseConfiguration {
         let bundle = Bundle.main
         let code = (bundle.object(forInfoDictionaryKey: "PolymarketBuilderCode") as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        let bps = bundle.object(forInfoDictionaryKey: "PolymarketBuilderFeeBps") as? String
 
         func value(_ key: String, placeholder: String) -> String? {
             guard let raw = bundle.object(forInfoDictionaryKey: key) as? String else { return nil }
@@ -131,7 +130,6 @@ extension PulseConfiguration {
 
         return PulseConfiguration(
             builderCode: (code?.isEmpty == false && code != "$(POLYMARKET_BUILDER_CODE)") ? code : nil,
-            builderFeeBps: bps.flatMap(Int.init),
             privyAppId: value("PrivyAppId", placeholder: "$(PRIVY_APP_ID)"),
             privyClientId: value("PrivyClientId", placeholder: "$(PRIVY_CLIENT_ID)"),
             relayURL: value("PulseRelayURL", placeholder: "$(PULSE_RELAY_URL)")

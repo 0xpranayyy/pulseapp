@@ -343,52 +343,51 @@ final class OrderValidatorTests: XCTestCase {
 
 final class FeeEstimatorTests: XCTestCase {
 
+    /// The live schedule seen on Polymarket: 5% platform rate, exponent 1,
+    /// and Pulse's 25 bps taker / 0 bps maker builder rates.
+    private let live = FeeSchedule(platformRate: 0.05, platformExponent: 1, builderTakerBps: 25, builderMakerBps: 0)
+
     /// Builder fee is a flat percentage of notional:
     /// 1000 × 100bps = $10, from the docs' worked example.
     func testBuilderFeeMatchesDocumentedExample() {
         let estimate = FeeEstimator.estimate(
-            notional: 1000, price: 0.5, platformFeeRate: nil, builderFeeBps: 100, isTaker: true
+            notional: 1000, price: 0.5, schedule: FeeSchedule(builderTakerBps: 100), isTaker: true
         )
         XCTAssertEqual(estimate.builderFee, 10, accuracy: 1e-9)
         XCTAssertEqual(estimate.platformFee, 0)
     }
 
-    /// Platform fee is C × rate × p × (1-p), peaking at p = 0.5.
-    func testPlatformFeeShape() {
-        let atMid = FeeEstimator.estimate(
-            notional: 100, price: 0.5, platformFeeRate: 0.01, builderFeeBps: nil, isTaker: true
-        )
-        XCTAssertEqual(atMid.platformFee, 100 * 0.01 * 0.25, accuracy: 1e-9)
-
-        // Vanishes at the extremes.
-        let atEdge = FeeEstimator.estimate(
-            notional: 100, price: 0.99, platformFeeRate: 0.01, builderFeeBps: nil, isTaker: true
-        )
-        XCTAssertLessThan(atEdge.platformFee, atMid.platformFee)
+    /// Platform fee is per share: shares × rate × (p(1−p))^e. At 50¢,
+    /// $9.73 buys 19.46 shares; × 0.05 × 0.25 = $0.2433 (SDK vector).
+    func testPlatformFeeIsPerShare() {
+        let estimate = FeeEstimator.estimate(notional: 9.732360097323602, price: 0.5, schedule: live, isTaker: true)
+        XCTAssertEqual(estimate.platformFee, 0.24330900243309006, accuracy: 1e-12)
+        XCTAssertEqual(estimate.builderFee, 0.024330900243309004, accuracy: 1e-12)
     }
 
-    func testPlatformFeeIsTakerOnly() {
-        let maker = FeeEstimator.estimate(
-            notional: 100, price: 0.5, platformFeeRate: 0.01, builderFeeBps: nil, isTaker: false
-        )
+    func testMakerPaysNoPlatformFeeAndMakerBuilderRate() {
+        let maker = FeeEstimator.estimate(notional: 100, price: 0.5, schedule: live, isTaker: false)
         XCTAssertEqual(maker.platformFee, 0)
-    }
-
-    func testFeesAreAdditive() {
-        let both = FeeEstimator.estimate(
-            notional: 100, price: 0.5, platformFeeRate: 0.01, builderFeeBps: 50, isTaker: true
-        )
-        XCTAssertEqual(both.total, both.platformFee + both.builderFee, accuracy: 1e-12)
-        XCTAssertGreaterThan(both.platformFee, 0)
-        XCTAssertGreaterThan(both.builderFee, 0)
+        XCTAssertEqual(maker.builderFee, 0, "maker rate is 0 bps")
     }
 
     func testNoFeesWhenNothingConfigured() {
-        XCTAssertEqual(
-            FeeEstimator.estimate(
-                notional: 100, price: 0.5, platformFeeRate: nil, builderFeeBps: nil, isTaker: true
-            ).total,
-            0
-        )
+        XCTAssertEqual(FeeEstimator.estimate(notional: 100, price: 0.5, schedule: .none, isTaker: true).total, 0)
+    }
+
+    /// `adjustBuyAmountForFees` vectors from `@polymarket/client` 0.20.1.
+    func testAdjustBuyAmountForFeesMatchesSDK() {
+        let cases: [(amount: Double, price: Double, maxSpend: Double, schedule: FeeSchedule, expected: Double)] = [
+            (10, 0.5, 10, live, 9.732360097323602),
+            (100, 0.83, 100, live, 98.91196834817013),
+            (25, 0.12, 25, FeeSchedule(builderTakerBps: 25), 24.93765586034913),
+            (10, 0.5, 20, live, 10)          // budget room: unchanged
+        ]
+        for c in cases {
+            XCTAssertEqual(
+                FeeEstimator.adjustBuyAmountForFees(amount: c.amount, price: c.price, maxSpend: c.maxSpend, schedule: c.schedule),
+                c.expected, accuracy: 1e-9
+            )
+        }
     }
 }
