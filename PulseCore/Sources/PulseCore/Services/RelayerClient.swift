@@ -33,8 +33,10 @@ public actor RelayerClient {
 
     /// - Parameters:
     ///   - baseURL: the Pulse relay server.
-    ///   - token: returns the signed-in user's Privy access token.
-    public init(baseURL: URL, token: @escaping @Sendable () async throws -> String) {
+    ///   - token: the signed-in Pulse user's Privy access token, or nil for
+    ///     someone connecting an existing Polymarket account (the relay
+    ///     serves them only on owner-signed session-key routes).
+    public init(baseURL: URL, token: @escaping @Sendable () async -> String?) {
         // No automatic retries: a retried submit could relay a batch twice.
         // Polling is the retry.
         self.http = HTTPClient(
@@ -257,15 +259,16 @@ public actor RelayerClient {
     }
 }
 
-/// `Authorization: Bearer <token>` for the Pulse relay.
+/// `Authorization: Bearer <token>` for the Pulse relay, when there is one.
 public struct BearerAuthorizer: RequestAuthorizing {
-    private let token: @Sendable () async throws -> String
+    private let token: @Sendable () async -> String?
 
-    public init(token: @escaping @Sendable () async throws -> String) {
+    public init(token: @escaping @Sendable () async -> String?) {
         self.token = token
     }
 
     public func authorizationHeaders(method: String, path: String, body: Data?) async throws -> [String: String] {
-        ["Authorization": "Bearer \(try await token())"]
+        guard let token = await token() else { return [:] }
+        return ["Authorization": "Bearer \(token)"]
     }
 }

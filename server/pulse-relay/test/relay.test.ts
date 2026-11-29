@@ -1,7 +1,7 @@
 import { createHmac } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { builderHeaders, builderSignature } from '../src/hmac';
-import { allow, routeMethod, validateSessionSigner, validateSubmit } from '../src/index';
+import { allow, isOwnerSignedRoute, routeMethod, validateSessionSigner, validateSubmit } from '../src/index';
 
 // A made-up secret in the URL-safe base64 alphabet Polymarket issues.
 const secret = 'c2VjcmV0LWZvci10ZXN0cy1vbmx5LW5vdC1yZWFs_-A=';
@@ -95,5 +95,17 @@ describe('session signer routes', () => {
 
   it('accepts a revocation', () => {
     expect(validateSessionSigner('/v1/session-signers/revocations', JSON.stringify(base), now)).toBeUndefined();
+  });
+});
+
+describe('routes open to existing Polymarket accounts', () => {
+  it('opens only owner-signed session routes and their reads', () => {
+    expect(isOwnerSignedRoute('/v1/session-signers/authorizations')).toBe(true);
+    expect(isOwnerSignedRoute('/v1/session-signers/revocations')).toBe(true);
+    expect(isOwnerSignedRoute('/v1/account/transactions/params')).toBe(true);
+    expect(isOwnerSignedRoute('/v1/account/transactions/abc-123')).toBe(true);
+    expect(isOwnerSignedRoute('/submit')).toBe(false);
+    expect(isOwnerSignedRoute('/deployed')).toBe(false);
+    expect(isOwnerSignedRoute('/transaction')).toBe(false);
   });
 });
