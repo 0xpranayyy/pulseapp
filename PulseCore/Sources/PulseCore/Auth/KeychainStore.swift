@@ -45,9 +45,12 @@ public extension SecretStore {
 
 /// Well-known keys. Kept in one place so nothing is stored under an ad-hoc name.
 public enum SecretKey {
-    public static let walletPrivateKey = "pulse.wallet.privateKey"
     public static let clobCredentials = "pulse.clob.credentials"
     public static let proxyWalletAddress = "pulse.wallet.proxyAddress"
+
+    /// Where builds before Privy kept an imported private key. Never written
+    /// any more; the app deletes it at launch so no old copy lingers.
+    public static let legacyWalletPrivateKey = "pulse.wallet.privateKey"
 }
 
 #if canImport(Security)

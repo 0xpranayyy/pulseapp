@@ -323,13 +323,13 @@ final class SecretStoreTests: XCTestCase {
 
     func testRoundTripsSecrets() throws {
         let store = InMemorySecretStore()
-        XCTAssertNil(try store.get(SecretKey.walletPrivateKey))
+        XCTAssertNil(try store.get("pulse.test.secret"))
 
-        try store.setString("0xdeadbeef", for: SecretKey.walletPrivateKey)
-        XCTAssertEqual(try store.getString(SecretKey.walletPrivateKey), "0xdeadbeef")
+        try store.setString("0xdeadbeef", for: "pulse.test.secret")
+        XCTAssertEqual(try store.getString("pulse.test.secret"), "0xdeadbeef")
 
-        try store.remove(SecretKey.walletPrivateKey)
-        XCTAssertNil(try store.get(SecretKey.walletPrivateKey))
+        try store.remove("pulse.test.secret")
+        XCTAssertNil(try store.get("pulse.test.secret"))
     }
 
     func testStoresCodableCredentials() throws {
