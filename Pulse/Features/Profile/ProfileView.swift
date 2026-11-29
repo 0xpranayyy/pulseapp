@@ -14,6 +14,7 @@ struct ProfileView: View {
     @Environment(AppEnvironment.self) private var environment
     @State private var showsConnect = false
     @State private var showsKeySafety = false
+    @State private var showsWithdraw = false
     @State private var confirmingDisconnect = false
     @State private var stats: UserStats?
 
@@ -179,6 +180,22 @@ struct ProfileView: View {
                         }
 
                         instantTrading
+
+                        if environment.session.canWithdraw {
+                            Button { showsWithdraw = true } label: {
+                                Label("Withdraw", systemImage: "arrow.up.right.circle.fill")
+                            }
+                            .buttonStyle(.chunky(
+                                Brand.ink, ink: .white, shadow: Color(hex: "0F1335"),
+                                height: 44, fullWidth: false, font: Typography.buttonSmall
+                            ))
+                            .sheet(isPresented: $showsWithdraw) { WithdrawView() }
+                        } else if environment.session.isExistingAccount {
+                            Text("To withdraw, use polymarket.com: Pulse's trade-only access can't move funds out.")
+                                .font(Typography.caption)
+                                .foregroundStyle(Brand.inkSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
 
                         // Funds go to the trading wallet itself.
                         Text("To add funds, send pUSD on Polygon to this address.")

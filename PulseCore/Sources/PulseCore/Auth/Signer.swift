@@ -154,6 +154,30 @@ public enum EthereumAddress {
         return true
     }
 
+    /// Why an address can't receive a withdrawal, or nil when it can.
+    ///
+    /// Mixed-case input must match its EIP-55 checksum — that catches a
+    /// mistyped character. All-lowercase or all-uppercase input carries no
+    /// checksum and is accepted. The zero address burns funds.
+    public static func withdrawalProblem(_ input: String, from wallet: String) -> String? {
+        let address = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard address.hasPrefix("0x"), isValid(address) else {
+            return "That isn't a Polygon address. It should start with 0x and be 42 characters."
+        }
+        let body = address.dropFirst(2)
+        let isMixedCase = body.contains(where: \.isLowercase) && body.contains(where: \.isUppercase)
+        if isMixedCase, checksummed(address) != address {
+            return "This address has a typo: its checksum doesn't match. Copy it again."
+        }
+        if address.lowercased() == "0x" + String(repeating: "0", count: 40) {
+            return "That's the zero address. Funds sent there are lost."
+        }
+        if address.lowercased() == wallet.lowercased() {
+            return "That's this trading wallet itself."
+        }
+        return nil
+    }
+
     /// `0x1234…abcd` for display.
     public static func short(_ address: String) -> String {
         guard address.count > 12 else { return address }

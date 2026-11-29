@@ -64,13 +64,18 @@ export default {
     // only acts on a valid signature from the wallet's owner, and the body is
     // limited to the CLOB scope and the documented lifetime. Everything else
     // needs a signed-in Pulse user.
+    //
+    // The same holds for a `WALLET` batch (withdrawals, redemptions): it runs
+    // only with the owner's signature over it. Deploying a wallet
+    // (`WALLET-CREATE`) carries no owner signature, so it stays Pulse-only.
+    const body = method === 'POST' ? await request.text() : undefined;
     const privyUser = await authenticate(request, env);
-    if (!privyUser && !isOwnerSignedRoute(relayerPath)) return json({ error: 'unauthorized' }, 401);
+    if (!privyUser && !isOwnerSignedRoute(relayerPath) && !isOwnerSignedBatch(relayerPath, body)) {
+      return json({ error: 'unauthorized' }, 401);
+    }
     const user = privyUser ?? `ip:${request.headers.get('CF-Connecting-IP') ?? 'unknown'}`;
 
-    let body: string | undefined;
-    if (method === 'POST') {
-      body = await request.text();
+    if (body !== undefined) {
       const problem = relayerPath === '/submit' ? validateSubmit(body) : validateSessionSigner(relayerPath, body);
       if (problem) return json({ error: problem }, 400);
       if (!allow(user)) return json({ error: 'too many requests' }, 429);
@@ -106,6 +111,17 @@ export default {
 };
 
 // MARK: Auth
+
+/** A `/submit` of a `WALLET` batch, which runs only with the owner's signature. */
+export function isOwnerSignedBatch(path: string, body: string | undefined): boolean {
+  if (path !== '/submit' || body === undefined) return false;
+  try {
+    const parsed = JSON.parse(body) as Record<string, unknown>;
+    return parsed.type === 'WALLET' && typeof parsed.signature === 'string';
+  } catch {
+    return false;
+  }
+}
 
 /** Routes whose effect depends on the wallet owner's own signature. */
 export function isOwnerSignedRoute(path: string): boolean {

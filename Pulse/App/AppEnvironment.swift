@@ -770,6 +770,75 @@ final class SessionStore {
         }
     }
 
+    // MARK: Withdraw
+
+    /// Whether funds can be withdrawn from inside Pulse.
+    ///
+    /// A withdrawal is a batch the Deposit Wallet's *owner* signs. Pulse can
+    /// get that signature from a Pulse wallet (Privy) or a connected wallet
+    /// app. A session key can't withdraw by design, and for imported
+    /// accounts Pulse no longer holds the owner key — those withdraw on
+    /// polymarket.com.
+    var canWithdraw: Bool {
+        guard relayer != nil, let account, account.type == .depositWallet else { return false }
+        switch source {
+        case .privy, .walletApp: return true
+        case .importedKey, .none: return false
+        }
+    }
+
+    /// Sends pUSD from the trading wallet to `recipient` on Polygon.
+    ///
+    /// Always asks for Face ID (or the passcode) first, whatever the trade
+    /// setting: moving money out is the one action that must never happen
+    /// from an unlocked phone left on a table.
+    func withdraw(dollars: Double, to recipient: String) async throws {
+        guard canWithdraw, let relayer, let account else { throw WithdrawError.unavailable }
+        if let problem = EthereumAddress.withdrawalProblem(recipient, from: account.wallet) {
+            throw WithdrawError.invalid(problem)
+        }
+        guard let amount = PUSD.baseUnits(dollars),
+              let call = ContractCall.transferErc20(
+                token: PolymarketContracts.collateralToken,
+                to: recipient.trimmingCharacters(in: .whitespacesAndNewlines),
+                amount: amount
+              ) else { throw WithdrawError.invalid("Enter an amount above zero.") }
+        if let available = availableBalance, dollars > available + 0.000_001 {
+            throw WithdrawError.invalid("That's more than the \(Format.currency(available)) available.")
+        }
+
+        try await Self.confirmWithDeviceOwner(reason: "Confirm your withdrawal")
+
+        let owner: TradingAccount
+        let ownerSigner: EthereumSigner
+        switch source {
+        case .walletApp(let address):
+            owner = TradingAccount(signer: address, wallet: account.wallet, type: .depositWallet)
+            ownerSigner = WalletAppSigner(address: address, connection: walletConnection)
+        default:
+            owner = TradingAccount(signer: account.signer, wallet: account.wallet, type: .depositWallet)
+            ownerSigner = try auth.signer()
+        }
+        let id = try await relayer.executeBatch(
+            account: owner, calls: [call], metadata: "Withdraw from Pulse", signer: ownerSigner
+        )
+        try await relayer.waitForConfirmation(id: id)
+        try? await clob.updateBalanceAllowance(signatureType: account.type)
+        await refreshBalances()
+    }
+
+    enum WithdrawError: Error {
+        case unavailable
+        case invalid(String)
+
+        var message: String {
+            switch self {
+            case .unavailable: "Withdrawals for this account are made on polymarket.com."
+            case .invalid(let reason): reason
+            }
+        }
+    }
+
     // MARK: Sign out and balances
 
     /// Leaves the account and removes every key Pulse holds for it.
@@ -830,20 +899,18 @@ final class SessionStore {
             let confirm = self.settings.confirmTradesWithFaceID && !(signer is VaultKeySigner)
             return (signer, account, confirm)
         }
-        if confirm { try await Self.confirmWithDeviceOwner() }
+        if confirm { try await Self.confirmWithDeviceOwner(reason: "Confirm your order") }
         return (signer, account)
     }
 
-    /// Face ID, Touch ID or the passcode, before an order is signed.
-    nonisolated private static func confirmWithDeviceOwner() async throws {
+    /// Face ID, Touch ID or the passcode, before money moves.
+    nonisolated private static func confirmWithDeviceOwner(reason: String) async throws {
         let context = LAContext()
         do {
-            let passed = try await context.evaluatePolicy(
-                .deviceOwnerAuthentication, localizedReason: "Confirm your order"
-            )
-            guard passed else { throw SignerError.signingFailed("Order cancelled.") }
+            let passed = try await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason)
+            guard passed else { throw SignerError.signingFailed("Cancelled.") }
         } catch let error as LAError where error.code == .userCancel || error.code == .appCancel || error.code == .systemCancel {
-            throw SignerError.signingFailed("Order cancelled.")
+            throw SignerError.signingFailed("Cancelled.")
         }
     }
 }

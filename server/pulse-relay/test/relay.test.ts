@@ -1,7 +1,7 @@
 import { createHmac } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { builderHeaders, builderSignature } from '../src/hmac';
-import { allow, isOwnerSignedRoute, routeMethod, validateSessionSigner, validateSubmit } from '../src/index';
+import { allow, isOwnerSignedBatch, isOwnerSignedRoute, routeMethod, validateSessionSigner, validateSubmit } from '../src/index';
 
 // A made-up secret in the URL-safe base64 alphabet Polymarket issues.
 const secret = 'c2VjcmV0LWZvci10ZXN0cy1vbmx5LW5vdC1yZWFs_-A=';
@@ -107,5 +107,15 @@ describe('routes open to existing Polymarket accounts', () => {
     expect(isOwnerSignedRoute('/submit')).toBe(false);
     expect(isOwnerSignedRoute('/deployed')).toBe(false);
     expect(isOwnerSignedRoute('/transaction')).toBe(false);
+  });
+});
+
+describe('owner-signed batches', () => {
+  it('lets a signed WALLET batch through without a Pulse login, but not a deploy', () => {
+    expect(isOwnerSignedBatch('/submit', JSON.stringify({ type: 'WALLET', signature: '0xab' }))).toBe(true);
+    expect(isOwnerSignedBatch('/submit', JSON.stringify({ type: 'WALLET' }))).toBe(false);
+    expect(isOwnerSignedBatch('/submit', JSON.stringify({ type: 'WALLET-CREATE', signature: '0xab' }))).toBe(false);
+    expect(isOwnerSignedBatch('/deployed', JSON.stringify({ type: 'WALLET', signature: '0xab' }))).toBe(false);
+    expect(isOwnerSignedBatch('/submit', 'not json')).toBe(false);
   });
 });

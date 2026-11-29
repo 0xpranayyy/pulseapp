@@ -85,11 +85,12 @@ in a browser; it answers `{"ok":true}`.
 | `GET /relayer/v1/account/transactions/{id}` | same path |
 | `GET /health` | — |
 
-Deployment, batches and `/deployed` / `/transaction` require
+Wallet deployment and `/deployed` / `/transaction` require
 `Authorization: Bearer <Privy access token>`. The session-key routes and their
 nonce and status reads also serve existing Polymarket users who are not Pulse
-(Privy) users: the relayer acts only on the wallet owner's own signature, the
-worker limits scope and lifetime, and writes are rate-limited per IP.
+(Privy) users, as do `WALLET` batches (withdrawals, redemptions): the relayer
+acts only on the wallet owner's own signature, the worker limits scope and
+lifetime, and writes are rate-limited per IP.
 
 ## Develop
 
