@@ -261,9 +261,18 @@ public actor TradingService {
         )
 
         let domain = ExchangeDomain.select(
-            isProtocolV2: false,
+            isProtocolV2: prepared.market.isProtocolV2,
             negRisk: prepared.market.negRisk ?? false
         )
+        // Before a sell, make sure the exchange has seen the outcome
+        // allowance for this position system (CTF or V2).
+        if prepared.side == .sell {
+            try? await clob.updateConditionalAllowance(
+                tokenId: prepared.tokenId,
+                isProtocolV2: prepared.market.isProtocolV2,
+                signatureType: account.type
+            )
+        }
         let signature = try await account.sign(order, exchange: domain, with: signer)
 
         return try await clob.submit(

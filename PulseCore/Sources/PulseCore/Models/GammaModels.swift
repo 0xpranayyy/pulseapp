@@ -64,6 +64,11 @@ public struct Market: Codable, Identifiable, Hashable, Sendable {
     public let orderPriceMinTickSize: LenientDouble?
     public let orderMinSize: LenientDouble?
 
+    // Protocol: "v1" markets trade CTF token ids (`clobTokenIds`); "v2"
+    // (Polymarket Protocol V2) markets trade position ids (`positionIds`).
+    public let version: String?
+    public let positionIds: [String]?
+
     // Negative risk (multi-outcome capital efficiency)
     public let negRisk: Bool?
     public let negRiskMarketID: String?
@@ -112,6 +117,8 @@ public struct Market: Codable, Identifiable, Hashable, Sendable {
         oneHourPriceChange: LenientDouble? = nil,
         orderPriceMinTickSize: LenientDouble? = nil,
         orderMinSize: LenientDouble? = nil,
+        version: String? = nil,
+        positionIds: [String]? = nil,
         negRisk: Bool? = nil,
         negRiskMarketID: String? = nil,
         feesEnabled: Bool? = nil,
@@ -155,6 +162,8 @@ public struct Market: Codable, Identifiable, Hashable, Sendable {
         self.oneHourPriceChange = oneHourPriceChange
         self.orderPriceMinTickSize = orderPriceMinTickSize
         self.orderMinSize = orderMinSize
+        self.version = version
+        self.positionIds = positionIds
         self.negRisk = negRisk
         self.negRiskMarketID = negRiskMarketID
         self.feesEnabled = feesEnabled
@@ -210,6 +219,11 @@ public struct Market: Codable, Identifiable, Hashable, Sendable {
         oneHourPriceChange = try c.decodeIfPresent(LenientDouble.self, forKey: .oneHourPriceChange)
         orderPriceMinTickSize = try c.decodeIfPresent(LenientDouble.self, forKey: .orderPriceMinTickSize)
         orderMinSize = try c.decodeIfPresent(LenientDouble.self, forKey: .orderMinSize)
+        version = try c.decodeIfPresent(String.self, forKey: .version)
+        // A real array today; tolerate the JSON-string form Gamma uses for
+        // its other id lists.
+        positionIds = (try? c.decodeIfPresent([String].self, forKey: .positionIds))
+            ?? (try? c.decodeIfPresent(JSONStringArray.self, forKey: .positionIds))?.values
         negRisk = try c.decodeIfPresent(LenientBool.self, forKey: .negRisk)?.value
         negRiskMarketID = try c.decodeIfPresent(String.self, forKey: .negRiskMarketID)
         feesEnabled = try c.decodeIfPresent(LenientBool.self, forKey: .feesEnabled)?.value
@@ -230,7 +244,15 @@ public extension Market {
     }
 
     var outcomeLabels: [String] { outcomes?.values ?? ["Yes", "No"] }
-    var tokenIds: [String] { clobTokenIds?.values ?? [] }
+    /// A Polymarket Protocol V2 market: signed against ExchangeV3 (domain
+    /// version "3") and traded by position id.
+    var isProtocolV2: Bool { version?.lowercased() == "v2" }
+
+    /// The ids orders, books and prices use, chosen by `version` even when
+    /// both lists are present (per the Protocol V2 migration docs).
+    var tokenIds: [String] {
+        isProtocolV2 ? (positionIds ?? []) : (clobTokenIds?.values ?? [])
+    }
 
     /// The CLOB token id for the "Yes" (index 0) outcome, if present.
     var yesTokenId: String? { tokenIds.first }
