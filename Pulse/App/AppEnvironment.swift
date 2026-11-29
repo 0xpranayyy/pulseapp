@@ -2,6 +2,7 @@ import Foundation
 import SwiftUI
 import Observation
 import os
+import LocalAuthentication
 import PulseCore
 
 /// The app's composition root.
@@ -65,6 +66,8 @@ final class AppEnvironment {
         }
         let session = SessionStore(
             secretStore: secretStore,
+            sealer: EnclaveSecretSealer.make(store: secretStore),
+            settings: settings,
             authenticator: authenticator,
             clob: clob,
             data: data,
@@ -233,6 +236,9 @@ final class SessionStore {
     private(set) var portfolioValue: Double?
 
     private let secretStore: any SecretStore
+    /// Seals every stored key to the Secure Enclave.
+    private let sealer: any SecretSealer
+    private let settings: SettingsStore
     private let authenticator: ClobAuthenticator
     private let clob: ClobService
     private let data: DataService
@@ -249,6 +255,8 @@ final class SessionStore {
 
     init(
         secretStore: any SecretStore,
+        sealer: any SecretSealer,
+        settings: SettingsStore,
         authenticator: ClobAuthenticator,
         clob: ClobService,
         data: DataService,
@@ -258,6 +266,8 @@ final class SessionStore {
         walletConnection: WalletConnection
     ) {
         self.secretStore = secretStore
+        self.sealer = sealer
+        self.settings = settings
         self.authenticator = authenticator
         self.clob = clob
         self.data = data
@@ -306,6 +316,9 @@ final class SessionStore {
 
     /// Restores whichever account was connected last.
     func restore() async {
+        // Builds before Privy stored an imported key here; never leave one behind.
+        try? secretStore.remove(SecretKey.legacyWalletPrivateKey)
+
         if let address = walletConnection.connectedAddress {
             await useWalletApp(address: address)
             return
@@ -425,6 +438,7 @@ final class SessionStore {
     /// Validates a pasted key and finds the Polymarket account it controls,
     /// without connecting anything. The key is not kept.
     func inspectKey(_ input: String) async throws -> ImportPreview {
+        if Self.looksLikeRecoveryPhrase(input) { throw ImportError.recoveryPhrase }
         let signer = try PrivateKeySigner(privateKeyHex: Self.normalizedKey(input))
         let owner = try await signer.address
         guard let profile = try await gamma.publicProfile(address: owner), let wallet = profile.proxyWallet else {
@@ -443,6 +457,10 @@ final class SessionStore {
     /// kept in the Keychain behind Face ID.
     func importAccount(key input: String, preview: ImportPreview) async {
         lastError = nil
+        if Self.looksLikeRecoveryPhrase(input) {
+            lastError = ImportError.recoveryPhrase.message
+            return
+        }
         let hex = Self.normalizedKey(input)
         guard let ownerSigner = try? PrivateKeySigner(privateKeyHex: hex) else {
             lastError = ImportError.invalidKey.message
@@ -473,7 +491,7 @@ final class SessionStore {
             )
         } else {
             do {
-                try OwnerKeyVault.store(privateKeyHex: hex)
+                try OwnerKeyVault.store(privateKeyHex: hex, sealer: sealer)
             } catch {
                 fail("Couldn't store your key securely. Make sure this iPhone has a passcode and Face ID set up.", address: owner.wallet)
                 return
@@ -503,7 +521,7 @@ final class SessionStore {
         } else if record.ownerKeyInVault {
             self.account = owner
             state = .settingUp(.connectingExchange)
-            await connectExchange(owner, signer: VaultKeySigner(address: record.owner), refreshAllowances: false)
+            await connectExchange(owner, signer: VaultKeySigner(address: record.owner, sealer: sealer), refreshAllowances: false)
         } else {
             // The session key expired or was removed, and the owner key was
             // never kept: the user has to import again.
@@ -512,16 +530,22 @@ final class SessionStore {
         }
     }
 
+    /// Twelve or more words: a recovery phrase, which Pulse never accepts.
+    static func looksLikeRecoveryPhrase(_ input: String) -> Bool {
+        input.split(whereSeparator: { $0.isWhitespace }).count >= 12
+    }
+
     private static func normalizedKey(_ input: String) -> String {
         let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.hasPrefix("0x") || trimmed.hasPrefix("0X") ? trimmed : "0x" + trimmed
     }
 
     enum ImportError: Error {
-        case invalidKey, noAccount, notOwner
+        case invalidKey, noAccount, notOwner, recoveryPhrase
 
         var message: String {
             switch self {
+            case .recoveryPhrase: "Pulse never accepts recovery phrases. A recovery phrase controls every account and chain it created. Export this account's private key instead."
             case .invalidKey: "That isn't a valid private key. It should be 64 characters, optionally starting with 0x."
             case .noAccount: "No Polymarket account uses this key."
             case .notOwner: "This key doesn't directly own a Polymarket account wallet, so Pulse can't trade it."
@@ -559,7 +583,7 @@ final class SessionStore {
             await authenticator.update(credentials: ownerCredentials, signerAddress: owner.signer)
             try await waitUntilListed(stored.address)
 
-            try secretStore.setCodable(stored, for: SessionKeyStore.key(owner.wallet))
+            try secretStore.setSealed(stored, for: SessionKeyStore.key(owner.wallet), sealer: sealer)
             let session = TradingAccount(
                 signer: stored.address, wallet: owner.wallet, type: .depositWallet, signerKind: .sessionKey
             )
@@ -584,8 +608,16 @@ final class SessionStore {
         throw RelayerClient.RelayerError.timedOut
     }
 
+    /// The wallet's session key, opened through the Secure Enclave. A key
+    /// stored by an earlier build without sealing is re-sealed on first read.
     private func storedSessionKey(for wallet: String) -> StoredSessionKey? {
-        try? secretStore.getCodable(StoredSessionKey.self, for: SessionKeyStore.key(wallet))
+        let key = SessionKeyStore.key(wallet)
+        if let sealed = try? secretStore.getSealed(StoredSessionKey.self, for: key, sealer: sealer) {
+            return sealed
+        }
+        guard let plain = try? secretStore.getCodable(StoredSessionKey.self, for: key) else { return nil }
+        try? secretStore.setSealed(plain, for: key, sealer: sealer)
+        return plain
     }
 
     /// The session-key account for an owner's Deposit Wallet, if a key is
@@ -769,7 +801,7 @@ final class SessionStore {
         case .walletApp(let address):
             return WalletAppSigner(address: address, connection: walletConnection)
         case .importedKey(let address):
-            return VaultKeySigner(address: address)
+            return VaultKeySigner(address: address, sealer: sealer)
         case .none, .privy:
             return try auth.signer()
         }
@@ -789,11 +821,29 @@ final class SessionStore {
     /// Supplies the signer and account to `TradingService` at submission time.
     nonisolated func signingContext() async throws
         -> (signer: EthereumSigner, account: TradingAccount) {
-        try await MainActor.run {
+        let (signer, account, confirm) = try await MainActor.run {
             guard self.canTrade, let account = self.account else {
                 throw TradingService.TradingError.notAuthenticated
             }
-            return (try self.currentSigner(), account)
+            let signer = try self.currentSigner()
+            // The vaulted key already asks for Face ID; don't ask twice.
+            let confirm = self.settings.confirmTradesWithFaceID && !(signer is VaultKeySigner)
+            return (signer, account, confirm)
+        }
+        if confirm { try await Self.confirmWithDeviceOwner() }
+        return (signer, account)
+    }
+
+    /// Face ID, Touch ID or the passcode, before an order is signed.
+    nonisolated private static func confirmWithDeviceOwner() async throws {
+        let context = LAContext()
+        do {
+            let passed = try await context.evaluatePolicy(
+                .deviceOwnerAuthentication, localizedReason: "Confirm your order"
+            )
+            guard passed else { throw SignerError.signingFailed("Order cancelled.") }
+        } catch let error as LAError where error.code == .userCancel || error.code == .appCancel || error.code == .systemCancel {
+            throw SignerError.signingFailed("Order cancelled.")
         }
     }
 }
@@ -902,6 +952,12 @@ final class SettingsStore {
         didSet { defaults.set(hapticsEnabled, forKey: "pulse.haptics") }
     }
 
+    /// Ask for Face ID (or the passcode) before each order is signed. Off by
+    /// default: trading stays instant unless the user opts in.
+    var confirmTradesWithFaceID: Bool {
+        didSet { defaults.set(confirmTradesWithFaceID, forKey: "pulse.confirmTradesWithFaceID") }
+    }
+
     /// False until onboarding has been completed or skipped.
     var hasOnboarded: Bool {
         didSet { defaults.set(hasOnboarded, forKey: "pulse.hasOnboarded") }
@@ -918,6 +974,7 @@ final class SettingsStore {
         self.confirmBeforeTrading = defaults.object(forKey: "pulse.confirmBeforeTrading") as? Bool ?? true
         self.hapticsEnabled = defaults.object(forKey: "pulse.haptics") as? Bool ?? true
         self.hasOnboarded = defaults.bool(forKey: "pulse.hasOnboarded")
+        self.confirmTradesWithFaceID = defaults.bool(forKey: "pulse.confirmTradesWithFaceID")
     }
 }
 

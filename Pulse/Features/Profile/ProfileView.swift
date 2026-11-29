@@ -364,6 +364,13 @@ struct ProfileView: View {
                         .tint(Brand.ink)
                 }
                 divider
+                // Extra protection if someone gets hold of an unlocked phone.
+                row("Confirm trades with Face ID") {
+                    Toggle("", isOn: $settings.confirmTradesWithFaceID)
+                        .labelsHidden()
+                        .tint(Brand.ink)
+                }
+                divider
                 VStack(alignment: .leading, spacing: Layout.Space.xs) {
                     HStack {
                         Text("Max price impact")
