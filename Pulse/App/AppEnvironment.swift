@@ -61,7 +61,7 @@ final class AppEnvironment {
         // with the user's Privy token. Without a relay URL the app still
         // browses; trading setup explains what is missing.
         let relayer = configuration.relayURL.map { url in
-            RelayerClient(baseURL: url) { [auth] in try await auth.accessToken() }
+            RelayerClient(baseURL: url) { [auth] in try? await auth.accessToken() }
         }
         let session = SessionStore(
             secretStore: secretStore,

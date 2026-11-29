@@ -59,8 +59,14 @@ export default {
       return json({ error: 'relay is not configured' }, 503);
     }
 
-    const user = await authenticate(request, env);
-    if (!user) return json({ error: 'unauthorized' }, 401);
+    // Existing Polymarket users connecting their own account are not Privy
+    // users, so session-key routes accept them unauthenticated: the relayer
+    // only acts on a valid signature from the wallet's owner, and the body is
+    // limited to the CLOB scope and the documented lifetime. Everything else
+    // needs a signed-in Pulse user.
+    const privyUser = await authenticate(request, env);
+    if (!privyUser && !isOwnerSignedRoute(relayerPath)) return json({ error: 'unauthorized' }, 401);
+    const user = privyUser ?? `ip:${request.headers.get('CF-Connecting-IP') ?? 'unknown'}`;
 
     let body: string | undefined;
     if (method === 'POST') {
@@ -100,6 +106,14 @@ export default {
 };
 
 // MARK: Auth
+
+/** Routes whose effect depends on the wallet owner's own signature. */
+export function isOwnerSignedRoute(path: string): boolean {
+  return path === '/v1/session-signers/authorizations'
+    || path === '/v1/session-signers/revocations'
+    || path === '/v1/account/transactions/params'
+    || (path.startsWith('/v1/account/transactions/') && TRANSACTION_STATUS.test(path));
+}
 
 let jwks: ReturnType<typeof createRemoteJWKSet> | undefined;
 
