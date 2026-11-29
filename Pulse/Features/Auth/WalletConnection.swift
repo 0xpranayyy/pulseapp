@@ -209,7 +209,8 @@ final class WalletConnection {
 
 /// Signs through the connected wallet app, and checks every signature
 /// recovers to the connected account before it is used.
-struct WalletAppSigner: EthereumSigner {
+// Qualified: ReownAppKit re-exports its own `EthereumSigner` protocol.
+struct WalletAppSigner: PulseCore.EthereumSigner {
     let address: String
     let connection: WalletConnection
 
