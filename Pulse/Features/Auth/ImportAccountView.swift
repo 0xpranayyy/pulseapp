@@ -23,6 +23,7 @@ struct ImportAccountView: View {
     @State private var preview: SessionStore.ImportPreview?
     @State private var isWorking = false
     @State private var error: String?
+    @State private var showsKeySafety = false
 
     private var session: SessionStore { environment.session }
 
@@ -134,6 +135,13 @@ struct ImportAccountView: View {
             .disabled(key.trimmingCharacters(in: .whitespacesAndNewlines).count < 64 || isWorking)
 
             VStack(alignment: .leading, spacing: Layout.Space.xs) {
+                Button { showsKeySafety = true } label: {
+                    Label("Is this safe? How Pulse protects your key", systemImage: "lock.shield.fill")
+                        .font(Typography.captionMedium)
+                        .foregroundStyle(Brand.ink)
+                        .underline()
+                }
+                .sheet(isPresented: $showsKeySafety) { KeySafetyView() }
                 Label("Your key never leaves this iPhone. Pulse never asks for your recovery phrase.",
                       systemImage: "lock.fill")
                 Label("Pulse will never ask for your key by message, email or support chat.",

@@ -13,6 +13,7 @@ struct ProfileView: View {
     private var theme: Palette.Theme { Palette.Tabs.profile }
     @Environment(AppEnvironment.self) private var environment
     @State private var showsConnect = false
+    @State private var showsKeySafety = false
     @State private var confirmingDisconnect = false
     @State private var stats: UserStats?
 
@@ -398,6 +399,14 @@ struct ProfileView: View {
         VStack(alignment: .leading, spacing: Layout.Space.s) {
             sectionLabel("About")
             panel {
+                Button { showsKeySafety = true } label: {
+                    row("How Pulse protects your keys") {
+                        Image(systemName: "lock.shield.fill")
+                            .foregroundStyle(Brand.inkSecondary)
+                    }
+                }
+                .sheet(isPresented: $showsKeySafety) { KeySafetyView() }
+                divider
                 row("Version") {
                     Text(Self.appVersion)
                         .font(Typography.callout)

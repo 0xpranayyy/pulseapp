@@ -263,6 +263,29 @@ def check_ambiguous_names():
     return out
 
 
+SECRET_NAMES = re.compile(
+    r"\b(privateKey\w*|\w*PrivateKey\w*|keyHex|\w*Secret\b|secret|passphrase|mnemonic|seedPhrase|recoveryPhrase)\b"
+)
+LOG_CALL = re.compile(r"\b(print|debugPrint|NSLog|dump)\s*\(|\blog\.(error|info|debug|notice|warning|fault|trace)\s*\(")
+
+
+def check_secret_logging():
+    """(9) key material interpolated into a log or print call.
+
+    A log line is the easiest way for a key to leave the device by accident:
+    sysdiagnose bundles and crash reports carry them. Flags any print/log
+    call whose own line mentions a secret-looking identifier.
+    """
+    out = []
+    for f in app_files + core_files:
+        code = strip_comments(text[f])
+        for lineno, line in enumerate(code.splitlines(), 1):
+            if LOG_CALL.search(line) and SECRET_NAMES.search(line):
+                out.append(f"{f.name}:{lineno} a log/print call mentions "
+                           f"`{SECRET_NAMES.search(line).group(1)}`")
+    return out
+
+
 def main() -> int:
     checks = [
         ("undeclared properties", check_undeclared_properties),
@@ -273,6 +296,7 @@ def main() -> int:
         ("fonts", check_fonts),
         ("self-referential locals", check_self_reference),
         ("ambiguous SDK names", check_ambiguous_names),
+        ("secrets in logs", check_secret_logging),
     ]
     total = 0
     for label, fn in checks:
