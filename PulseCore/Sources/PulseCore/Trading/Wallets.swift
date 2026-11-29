@@ -179,6 +179,13 @@ public struct ContractCall: Sendable, Hashable, Codable {
         return ContractCall(target: token, data: data.hexString(prefixed: true))
     }
 
+    /// `transfer(address recipient, uint256 amount)` — a withdrawal.
+    static func transferErc20(token: String, to recipient: String, amount: UInt64) -> ContractCall? {
+        guard let encodedRecipient = EIP712.encodeAddress(recipient) else { return nil }
+        let data = Data([0xa9, 0x05, 0x9c, 0xbb]) + encodedRecipient + EIP712.encodeUInt(amount)
+        return ContractCall(target: token, data: data.hexString(prefixed: true))
+    }
+
     /// `setApprovalForAll(address operator, bool approved)`.
     public static func setApprovalForAll(token: String, operator op: String, approved: Bool = true) -> ContractCall? {
         guard let encodedOperator = EIP712.encodeAddress(op) else { return nil }
@@ -242,5 +249,18 @@ public extension TypedData {
                 })
             ]
         )
+    }
+}
+
+
+/// pUSD amounts. pUSD has six decimals.
+public enum PUSD {
+    public static let decimals = 6
+
+    /// Dollars to base units, rounded *down* so a withdrawal never asks for
+    /// a fraction of a cent more than the balance.
+    public static func baseUnits(_ dollars: Double) -> UInt64? {
+        guard dollars.isFinite, dollars > 0 else { return nil }
+        return UInt64((dollars * 1_000_000).rounded(.down))
     }
 }
