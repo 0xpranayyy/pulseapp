@@ -19,6 +19,7 @@ struct SignInView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var email = ""
+    @State private var showsImport = false
     @State private var code = ""
     @FocusState private var focus: Field?
 
@@ -68,10 +69,12 @@ struct SignInView: View {
             if case .signedIn = new { dismiss() }
             if case .awaitingCode = new { focus = .code }
         }
-        // A connected wallet app signs the user in too.
-        .onChange(of: environment.session.isWalletApp) { _, connected in
+        // An existing Polymarket account (wallet app or imported key) signs
+        // the user in too.
+        .onChange(of: environment.session.isExistingAccount) { _, connected in
             if connected { dismiss() }
         }
+        .sheet(isPresented: $showsImport) { ImportAccountView() }
     }
 
     // MARK: Scene
@@ -161,9 +164,7 @@ struct SignInView: View {
                 oauthButton("Continue with Google", icon: "g.circle.fill", provider: .google)
             }
 
-            if environment.walletConnection.isAvailable {
-                existingAccount
-            }
+            existingAccount
 
             if !auth.isConfigured {
                 notConfiguredNote
@@ -247,22 +248,42 @@ struct SignInView: View {
 
     /// For people who signed up on Polymarket with a wallet app: connect that
     /// wallet and trade the same account, funds and positions included.
+    /// Trade an account that already exists on polymarket.com, with its
+    /// balance, positions and history.
     private var existingAccount: some View {
-        VStack(spacing: Layout.Space.s) {
+        VStack(spacing: Layout.Space.m) {
             separator
-            Button {
-                environment.walletConnection.connect()
-            } label: {
+            Text("Already on Polymarket?")
+                .font(Typography.headline)
+                .foregroundStyle(ink)
+
+            Button { showsImport = true } label: {
                 HStack(spacing: Layout.Space.s) {
-                    Image(systemName: "link")
-                        .font(.system(size: 17, weight: .bold))
-                    Text("Use my Polymarket account")
+                    Image(systemName: "envelope.fill")
+                        .font(.system(size: 16, weight: .bold))
+                    Text("I signed up with email or Google")
                 }
             }
             .buttonStyle(.chunkyOnMeadow)
-            .disabled(environment.walletConnection.state == .connecting)
 
-            Text("For accounts created with a wallet app such as MetaMask or Rabby. You approve each trade in that app.")
+            if environment.walletConnection.isAvailable {
+                Button {
+                    environment.walletConnection.connect()
+                } label: {
+                    HStack(spacing: Layout.Space.s) {
+                        Image(systemName: "link")
+                            .font(.system(size: 16, weight: .bold))
+                        Text("I signed up with a wallet app")
+                    }
+                }
+                .buttonStyle(.chunky(
+                    Brand.meadowShadow, ink: .white, shadow: Color(hex: "124A0A"),
+                    height: 54, font: Typography.headline
+                ))
+                .disabled(environment.walletConnection.state == .connecting)
+            }
+
+            Text("Trade your existing account here: same balance, same positions.")
                 .font(Typography.captionMedium)
                 .foregroundStyle(ink)
                 .multilineTextAlignment(.center)
