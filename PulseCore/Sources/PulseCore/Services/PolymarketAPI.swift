@@ -184,20 +184,21 @@ public actor GammaService {
     public func search(_ term: String, limit: Int = 20) async throws -> [Event] {
         let trimmed = term.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return [] }
-        return try await client.get(
-            "/events",
+        // `/public-search` is Gamma's search. `/events?title_contains=` used to
+        // filter too, but Gamma now ignores that parameter and returns the
+        // top events whatever the query.
+        struct Response: Decodable { let events: [Event]? }
+        let response: Response = try await client.get(
+            "/public-search",
             query: [
-                "limit": String(limit),
-                "active": "true",
-                "closed": "false",
-                "archived": "false",
-                "order": "volume24hr",
-                "ascending": "false",
-                "title_contains": trimmed
+                "q": trimmed,
+                "limit_per_type": String(limit),
+                "events_status": "active"
             ],
-            as: [Event].self,
+            as: Response.self,
             freshness: .list
         )
+        return response.events ?? []
     }
 
     public func tags(limit: Int = 60) async throws -> [Tag] {
@@ -353,6 +354,22 @@ public actor ClobService {
         _ = try await client.data(for: HTTPRequest(
             path: "/balance-allowance/update",
             query: ["asset_type": "COLLATERAL", "signature_type": String(signatureType.rawValue)],
+            requiresAuth: true
+        ))
+    }
+
+    /// Refreshes the exchange's view of an outcome-token allowance:
+    /// `CONDITIONAL` for CTF positions, `CONDITIONAL-V2` for V2 positions.
+    public func updateConditionalAllowance(
+        tokenId: String, isProtocolV2: Bool, signatureType: SignatureType
+    ) async throws {
+        _ = try await client.data(for: HTTPRequest(
+            path: "/balance-allowance/update",
+            query: [
+                "asset_type": isProtocolV2 ? "CONDITIONAL-V2" : "CONDITIONAL",
+                "token_id": tokenId,
+                "signature_type": String(signatureType.rawValue)
+            ],
             requiresAuth: true
         ))
     }
