@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 /// Gasless wallet operations through Polymarket's relayer, via Pulse's own
 /// relay server.
@@ -36,11 +39,16 @@ public actor RelayerClient {
     ///   - token: the signed-in Pulse user's Privy access token, or nil for
     ///     someone connecting an existing Polymarket account (the relay
     ///     serves them only on owner-signed session-key routes).
-    public init(baseURL: URL, token: @escaping @Sendable () async -> String?) {
+    public init(
+        baseURL: URL,
+        session: URLSession = NetworkCache.session,
+        token: @escaping @Sendable () async -> String?
+    ) {
         // No automatic retries: a retried submit could relay a batch twice.
         // Polling is the retry.
         self.http = HTTPClient(
             baseURL: baseURL,
+            session: session,
             authorizer: BearerAuthorizer(token: token),
             maxRetries: 0
         )

@@ -59,8 +59,8 @@ struct RawDigest32: Digest {
 }
 
 /// Signs with a secp256k1 private key held in memory only for the duration of
-/// a signing call. The key itself lives in the Keychain (`KeychainWalletStore`)
-/// and is read on demand.
+/// a signing call. Callers keep it in the Keychain, sealed to the Secure
+/// Enclave (`KeyEnvelope`), and read it on demand.
 public struct PrivateKeySigner: EthereumSigner {
     private let privateKeyBytes: Data
 
