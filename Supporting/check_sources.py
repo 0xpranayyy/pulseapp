@@ -286,6 +286,24 @@ def check_secret_logging():
     return out
 
 
+def check_privacy_declarations():
+    """(10) Face ID used without its Info.plist string, or no privacy manifest.
+
+    iOS terminates an app that touches Face ID without
+    NSFaceIDUsageDescription, and App Store submission needs
+    PrivacyInfo.xcprivacy. Neither shows up in a compile.
+    """
+    out = []
+    plist = (ROOT / "Supporting/Info.plist").read_text()
+    uses_biometry = [f.name for f in app_files
+                     if re.search(r"\bLAContext\b|\.biometry\w*", strip_comments(text[f]))]
+    if uses_biometry and "<key>NSFaceIDUsageDescription</key>" not in plist:
+        out.append(f"Info.plist lacks NSFaceIDUsageDescription, used by {', '.join(sorted(set(uses_biometry)))}")
+    if not (ROOT / "Pulse/PrivacyInfo.xcprivacy").exists():
+        out.append("Pulse/PrivacyInfo.xcprivacy is missing")
+    return out
+
+
 def main() -> int:
     checks = [
         ("undeclared properties", check_undeclared_properties),
@@ -297,6 +315,7 @@ def main() -> int:
         ("self-referential locals", check_self_reference),
         ("ambiguous SDK names", check_ambiguous_names),
         ("secrets in logs", check_secret_logging),
+        ("privacy declarations", check_privacy_declarations),
     ]
     total = 0
     for label, fn in checks:
