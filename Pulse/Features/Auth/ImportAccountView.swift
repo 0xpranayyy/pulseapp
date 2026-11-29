@@ -16,6 +16,8 @@ import UIKit
 struct ImportAccountView: View {
     @Environment(AppEnvironment.self) private var environment
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var isCaptured = UIScreen.main.isCaptured
 
     @State private var key = ""
     @State private var preview: SessionStore.ImportPreview?
@@ -48,6 +50,17 @@ struct ImportAccountView: View {
                         .foregroundStyle(Brand.ink)
                 }
             }
+        }
+        // Hidden from the app switcher's snapshot and from screen recording
+        // or mirroring, and the field is cleared when the app leaves.
+        .overlay {
+            if scenePhase != .active || isCaptured { privacyCover }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background { key = "" }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIScreen.capturedDidChangeNotification)) { _ in
+            isCaptured = UIScreen.main.isCaptured
         }
         .interactiveDismissDisabled(isWorking)
         .onChange(of: session.canTrade) { _, ready in
@@ -98,6 +111,7 @@ struct ImportAccountView: View {
         VStack(alignment: .leading, spacing: Layout.Space.m) {
             HStack(spacing: Layout.Space.s) {
                 SecureField("Private key", text: $key)
+                    .privacySensitive()
                     .font(Typography.bodyMedium)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
@@ -119,11 +133,15 @@ struct ImportAccountView: View {
             .buttonStyle(.chunkyInk)
             .disabled(key.trimmingCharacters(in: .whitespacesAndNewlines).count < 64 || isWorking)
 
-            Label("Never share this key with anyone. Pulse uses it only on this iPhone.",
-                  systemImage: "lock.fill")
-                .font(Typography.caption)
-                .foregroundStyle(Brand.inkSecondary)
-                .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: Layout.Space.xs) {
+                Label("Your key never leaves this iPhone. Pulse never asks for your recovery phrase.",
+                      systemImage: "lock.fill")
+                Label("Pulse will never ask for your key by message, email or support chat.",
+                      systemImage: "exclamationmark.shield.fill")
+            }
+            .font(Typography.caption)
+            .foregroundStyle(Brand.inkSecondary)
+            .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -212,6 +230,22 @@ struct ImportAccountView: View {
         }
         .padding(Layout.Space.m)
         .chunkyCard(radius: Layout.Radius.medium)
+    }
+
+    private var privacyCover: some View {
+        ZStack {
+            Brand.canvas.ignoresSafeArea()
+            VStack(spacing: Layout.Space.m) {
+                Image(systemName: "eye.slash.fill")
+                    .font(.system(size: 36, weight: .bold))
+                    .foregroundStyle(Brand.ink)
+                Text(isCaptured ? "Hidden while your screen is being recorded" : "Hidden for your security")
+                    .font(Typography.headline)
+                    .foregroundStyle(Brand.ink)
+                    .multilineTextAlignment(.center)
+            }
+            .padding(Layout.gutter)
+        }
     }
 
     // MARK: Actions
