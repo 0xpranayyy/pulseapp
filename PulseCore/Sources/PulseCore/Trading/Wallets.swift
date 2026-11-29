@@ -180,7 +180,7 @@ public struct ContractCall: Sendable, Hashable, Codable {
     }
 
     /// `transfer(address recipient, uint256 amount)` — a withdrawal.
-    static func transferErc20(token: String, to recipient: String, amount: UInt64) -> ContractCall? {
+    public static func transferErc20(token: String, to recipient: String, amount: UInt64) -> ContractCall? {
         guard let encodedRecipient = EIP712.encodeAddress(recipient) else { return nil }
         let data = Data([0xa9, 0x05, 0x9c, 0xbb]) + encodedRecipient + EIP712.encodeUInt(amount)
         return ContractCall(target: token, data: data.hexString(prefixed: true))
