@@ -620,7 +620,7 @@ struct TradeSheet: View {
                         Text("Confirm order")
                             .font(Typography.title)
                             .foregroundStyle(ink)
-                        Text(environment.session.isWalletApp
+                        Text(environment.session.ordersNeedWalletApproval
                              ? "You'll approve it in your wallet app, then Pulse sends it to Polymarket."
                              : "This is signed on device and sent to Polymarket.")
                             .font(Typography.footnote)
@@ -648,7 +648,7 @@ struct TradeSheet: View {
                     if model.phase == .submitting {
                         ProgressView().tint(.white)
                     } else {
-                        Text(environment.session.isWalletApp ? "Approve in wallet" : "Sign & submit")
+                        Text(environment.session.ordersNeedWalletApproval ? "Approve in wallet" : "Sign & submit")
                     }
                 }
                 .buttonStyle(primaryStyle(model))

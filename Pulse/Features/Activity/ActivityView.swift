@@ -133,7 +133,9 @@ struct ActivityView: View {
             .background(ColourField())
             .toolbar(.hidden, for: .navigationBar)
         }
-        .task {
+        // Keyed on the account, so connecting or switching accounts reloads
+        // at once instead of showing the signed-out result until a refresh.
+        .task(id: environment.session.address) {
             if model == nil {
                 model = ActivityViewModel(
                     data: environment.data,
@@ -141,7 +143,7 @@ struct ActivityView: View {
                     session: environment.session
                 )
             }
-            await model?.load()
+            await model?.load(force: true)
         }
     }
 
