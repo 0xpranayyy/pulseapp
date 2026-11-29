@@ -153,12 +153,16 @@ public actor GammaService {
     /// off its address with `WalletDerivation.classify`. Nil when the address
     /// has no Polymarket profile.
     public func accountWallet(forSigner address: String) async throws -> String? {
-        struct Profile: Decodable { let proxyWallet: String? }
+        try await publicProfile(address: address)?.proxyWallet
+    }
+
+    /// A Polymarket public profile by signer or account-wallet address, or
+    /// nil when there is none.
+    public func publicProfile(address: String) async throws -> PublicProfile? {
         do {
-            let profile: Profile = try await client.send(HTTPRequest(
+            return try await client.send(HTTPRequest(
                 path: "/public-profile", query: ["address": address]
             ))
-            return profile.proxyWallet
         } catch APIError.http(status: 404, _) {
             return nil
         }
@@ -367,6 +371,16 @@ public actor ClobService {
         ))
         // pUSD has six decimals.
         return (Double(response.balance) ?? 0) / 1_000_000
+    }
+
+    /// Session signers authorized for the authenticated owner's Deposit
+    /// Wallet. A newly authorized key is usable only once it appears here.
+    public func sessionSigners() async throws -> [SessionSigner] {
+        struct Response: Decodable { let signers: [SessionSigner] }
+        let response: Response = try await client.send(HTTPRequest(
+            path: "/v1/user/session-signers", requiresAuth: true
+        ))
+        return response.signers
     }
 
     public func cancelAll() async throws {

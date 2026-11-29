@@ -424,3 +424,21 @@ public struct Tag: Codable, Identifiable, Hashable, Sendable {
 
     public var displayName: String { label ?? slug ?? id }
 }
+
+
+/// Polymarket's public profile: who an account is, as shown on polymarket.com.
+public struct PublicProfile: Decodable, Sendable, Hashable {
+    public let proxyWallet: String?
+    public let name: String?
+    public let pseudonym: String?
+    public let profileImage: String?
+    public let displayUsernamePublic: Bool?
+
+    /// The name polymarket.com would show.
+    public var displayName: String? {
+        if displayUsernamePublic != false, let name, !name.isEmpty, !name.hasPrefix("0x") { return name }
+        return pseudonym
+    }
+
+    public var imageURL: URL? { profileImage.flatMap(URL.init(string:)) }
+}

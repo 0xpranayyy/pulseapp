@@ -11,8 +11,10 @@ the worker:
 
 1. checks the caller is a signed-in Pulse user (a valid Privy access token
    for this app),
-2. allows only Deposit Wallet deployment and Deposit Wallet batches
-   addressed to the Deposit Wallet factory,
+2. allows only Deposit Wallet deployment, Deposit Wallet batches addressed
+   to the Deposit Wallet factory, and authorizing or revoking trade-only
+   session keys (how existing Polymarket users trade from Pulse without a
+   prompt per order),
 3. adds the builder signature headers and forwards to
    `relayer-v2.polymarket.com`.
 
@@ -78,6 +80,9 @@ in a browser; it answers `{"ok":true}`.
 | `GET /relayer/v1/account/transactions/params?address=&type=WALLET` | same path |
 | `GET /relayer/transaction?id=` | `/transaction` |
 | `POST /relayer/submit` | `/submit` (only `WALLET-CREATE` and `WALLET` to the factory) |
+| `POST /relayer/v1/session-signers/authorizations` | same path (CLOB scope only, ≤ 181 days) |
+| `POST /relayer/v1/session-signers/revocations` | same path |
+| `GET /relayer/v1/account/transactions/{id}` | same path |
 | `GET /health` | — |
 
 All `/relayer/*` routes require `Authorization: Bearer <Privy access token>`.
