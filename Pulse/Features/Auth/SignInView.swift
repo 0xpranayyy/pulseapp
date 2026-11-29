@@ -20,6 +20,7 @@ struct SignInView: View {
 
     @State private var email = ""
     @State private var showsImport = false
+    @State private var showsKeySafety = false
     @State private var code = ""
     @FocusState private var focus: Field?
 
@@ -288,6 +289,12 @@ struct SignInView: View {
                 .foregroundStyle(ink)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
+
+            Button("Is my key safe?") { showsKeySafety = true }
+                .font(Typography.captionMedium)
+                .foregroundStyle(ink)
+                .underline()
+                .sheet(isPresented: $showsKeySafety) { KeySafetyView() }
         }
     }
 

@@ -165,6 +165,9 @@ Polymarket trades from smart account wallets, not from bare keys. Pulse supports
 
 Every order from either kind carries Pulse's builder code.
 
+**Keys and recovery phrases:** see [SECURITY.md](SECURITY.md) for exactly what is stored, where, how it is locked
+(Secure Enclave sealing, Face ID), and what never leaves the phone.
+
 Configuration, all in `Config.xcconfig`, all public values:
 `PULSE_RELAY_URL` (the deployed worker) and `REOWN_PROJECT_ID` (from dashboard.reown.com).
 
