@@ -237,6 +237,32 @@ def check_self_reference():
     return out
 
 
+# Public names that a third-party SDK also declares. In a file importing both
+# PulseCore and that SDK, an unqualified use is "ambiguous for type lookup" —
+# an Xcode-only error the Linux parse cannot see.
+AMBIGUOUS_NAMES = {
+    # WalletConnectSigner (re-exported by ReownAppKit) declares its own
+    # `public protocol EthereumSigner`.
+    "ReownAppKit": ["EthereumSigner"],
+}
+
+
+def check_ambiguous_names():
+    """(8) PulseCore names that clash with an imported SDK's, used unqualified."""
+    out = []
+    for f in app_files:
+        code = strip_comments(text[f])
+        for module, names in AMBIGUOUS_NAMES.items():
+            if not re.search(rf"^\s*(@\w+\s+)*import\s+{module}\b", code, re.M):
+                continue
+            for name in names:
+                for m in re.finditer(rf"(?<![\w.]){name}\b", code):
+                    line = code[:m.start()].count("\n") + 1
+                    out.append(f"{f.name}:{line} `{name}` is declared by both PulseCore and "
+                               f"{module}; write `PulseCore.{name}`")
+    return out
+
+
 def main() -> int:
     checks = [
         ("undeclared properties", check_undeclared_properties),
@@ -246,6 +272,7 @@ def main() -> int:
         ("internal PulseCore members", check_core_visibility),
         ("fonts", check_fonts),
         ("self-referential locals", check_self_reference),
+        ("ambiguous SDK names", check_ambiguous_names),
     ]
     total = 0
     for label, fn in checks:
