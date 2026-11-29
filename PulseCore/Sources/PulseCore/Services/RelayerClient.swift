@@ -130,6 +130,101 @@ public actor RelayerClient {
         ])
     }
 
+    // MARK: Session keys
+
+    /// Authorizes `sessionSigner` to trade for the owner's Deposit Wallet.
+    ///
+    /// The owner signs one batch calling `authorizeSessionSigner` on the
+    /// wallet itself; the relayer registers it. Returns once the relayer
+    /// transaction confirms. The caller then waits for the CLOB to list the
+    /// signer (`ClobService.sessionSigners()`).
+    public func authorizeSessionSigner(
+        owner: TradingAccount,
+        ownerSigner: EthereumSigner,
+        sessionSigner: String,
+        validUntil: Int
+    ) async throws {
+        guard let call = ContractCall.authorizeSessionSigner(
+            wallet: owner.wallet, sessionSigner: sessionSigner, validUntil: UInt64(validUntil)
+        ) else { throw SignerError.signingFailed("invalid session signer") }
+        let (nonce, deadline, signature) = try await signBatch(owner: owner, calls: [call], signer: ownerSigner)
+        let id = try await sessionSignerOperation("/relayer/v1/session-signers/authorizations", [
+            "walletAddress": owner.wallet,
+            "sessionSignerAddress": sessionSigner,
+            "scopes": SessionKeys.scopes,
+            "validUntil": String(validUntil),
+            "nonce": nonce,
+            "deadline": deadline,
+            "signature": signature
+        ])
+        try await waitForAccountTransaction(id: id)
+    }
+
+    /// Revokes a session signer. Needs the owner's signature.
+    public func revokeSessionSigner(
+        owner: TradingAccount,
+        ownerSigner: EthereumSigner,
+        sessionSigner: String
+    ) async throws {
+        guard let call = ContractCall.revokeSessionSigner(wallet: owner.wallet, sessionSigner: sessionSigner)
+        else { throw SignerError.signingFailed("invalid session signer") }
+        let (nonce, deadline, signature) = try await signBatch(owner: owner, calls: [call], signer: ownerSigner)
+        let id = try await sessionSignerOperation("/relayer/v1/session-signers/revocations", [
+            "walletAddress": owner.wallet,
+            "sessionSignerAddress": sessionSigner,
+            "nonce": nonce,
+            "deadline": deadline,
+            "signature": signature
+        ])
+        try await waitForAccountTransaction(id: id)
+    }
+
+    private func signBatch(
+        owner: TradingAccount, calls: [ContractCall], signer: EthereumSigner
+    ) async throws -> (nonce: String, deadline: String, signature: String) {
+        let nonce = try await walletNonce(owner: owner.signer)
+        let deadline = String(Int(Date().timeIntervalSince1970 + 600))
+        let signature = try await signer.signTypedData(
+            TypedData.depositWalletBatch(wallet: owner.wallet, nonce: nonce, deadline: deadline, calls: calls)
+        )
+        return (nonce, deadline, signature)
+    }
+
+    private func sessionSignerOperation(_ path: String, _ body: [String: Any]) async throws -> String {
+        struct Response: Decodable { let status: String?; let transactionId: String }
+        let data = try JSONSerialization.data(withJSONObject: body, options: [.sortedKeys])
+        let response: Response = try await http.send(HTTPRequest(
+            method: .post,
+            path: path,
+            body: data,
+            headers: ["Content-Type": "application/json", "Idempotency-Key": UUID().uuidString],
+            requiresAuth: true
+        ))
+        if let status = response.status, ["FAILED", "SUPERSEDED", "REPAIR_REQUIRED"].contains(status) {
+            throw RelayerError.failed(state: status)
+        }
+        return response.transactionId
+    }
+
+    /// Polls `/v1/account/transactions/{id}`, the endpoint session-key
+    /// operations report on.
+    public func waitForAccountTransaction(id: String, timeout: TimeInterval = 90) async throws {
+        struct Response: Decodable { let state: String }
+        let start = Date()
+        while Date().timeIntervalSince(start) < timeout {
+            if let tx: Response = try? await http.send(HTTPRequest(
+                path: "/relayer/v1/account/transactions/\(id)", requiresAuth: true
+            )) {
+                if tx.state == "STATE_CONFIRMED" { return }
+                if tx.state == "STATE_FAILED" || tx.state == "STATE_INVALID" {
+                    throw RelayerError.failed(state: tx.state)
+                }
+            }
+            try await Task.sleep(nanoseconds: 2_000_000_000)
+        }
+        throw RelayerError.timedOut
+    }
+
     /// Polls until the transaction confirms, fails, or `timeout` passes.
     @discardableResult
     public func waitForConfirmation(

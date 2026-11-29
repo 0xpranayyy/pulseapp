@@ -1,7 +1,7 @@
 import { createHmac } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { builderHeaders, builderSignature } from '../src/hmac';
-import { allow, validateSubmit } from '../src/index';
+import { allow, routeMethod, validateSessionSigner, validateSubmit } from '../src/index';
 
 // A made-up secret in the URL-safe base64 alphabet Polymarket issues.
 const secret = 'c2VjcmV0LWZvci10ZXN0cy1vbmx5LW5vdC1yZWFs_-A=';
@@ -60,5 +60,40 @@ describe('rate limit', () => {
     expect(allow('did:privy:test', now + 21)).toBe(false);
     expect(allow('did:privy:other', now + 21)).toBe(true);
     expect(allow('did:privy:test', now + 61_000)).toBe(true);
+  });
+});
+
+describe('session signer routes', () => {
+  const now = 1_760_000_000_000;
+  const base = {
+    walletAddress: '0x6f908b3b67b9f9c40413775fff48b286aef9a081',
+    sessionSignerAddress: '0x2B5AD5c4795c026514f8317c7a215E218DcCD6cF',
+    nonce: '3', deadline: '1760000600', signature: '0xabcdef',
+  };
+
+  it('routes the session and transaction-status paths only', () => {
+    expect(routeMethod('/v1/session-signers/authorizations')).toBe('POST');
+    expect(routeMethod('/v1/session-signers/revocations')).toBe('POST');
+    expect(routeMethod('/v1/account/transactions/0190b317-a1d3-7bec')).toBe('GET');
+    expect(routeMethod('/v1/account/transactions/params')).toBe('GET');
+    expect(routeMethod('/v1/account/transactions/../../x')).toBeUndefined();
+    expect(routeMethod('/v1/session-signers/anything')).toBeUndefined();
+  });
+
+  it('accepts a CLOB-only authorization within 180 days', () => {
+    const body = JSON.stringify({ ...base, scopes: ['CLOB'], validUntil: `${now / 1000 + 4315 * 3600}` });
+    expect(validateSessionSigner('/v1/session-signers/authorizations', body, now)).toBeUndefined();
+  });
+
+  it('refuses wider scopes, long expiries and missing signatures', () => {
+    const path = '/v1/session-signers/authorizations';
+    const ok = { ...base, scopes: ['CLOB'], validUntil: `${now / 1000 + 3600}` };
+    expect(validateSessionSigner(path, JSON.stringify({ ...ok, scopes: ['ALL'] }), now)).toBeDefined();
+    expect(validateSessionSigner(path, JSON.stringify({ ...ok, validUntil: `${now / 1000 + 400 * 86400}` }), now)).toBeDefined();
+    expect(validateSessionSigner(path, JSON.stringify({ ...ok, signature: undefined }), now)).toBeDefined();
+  });
+
+  it('accepts a revocation', () => {
+    expect(validateSessionSigner('/v1/session-signers/revocations', JSON.stringify(base), now)).toBeUndefined();
   });
 });

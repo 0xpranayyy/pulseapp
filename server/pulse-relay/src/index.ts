@@ -31,7 +31,17 @@ const ROUTES: Record<string, 'GET' | 'POST'> = {
   '/v1/account/transactions/params': 'GET',
   '/transaction': 'GET',
   '/submit': 'POST',
+  '/v1/session-signers/authorizations': 'POST',
+  '/v1/session-signers/revocations': 'POST',
 };
+
+/** `/v1/account/transactions/{id}`, polled after session-key operations. */
+const TRANSACTION_STATUS = /^\/v1\/account\/transactions\/[A-Za-z0-9-]{1,80}$/;
+
+export function routeMethod(path: string): 'GET' | 'POST' | undefined {
+  if (path !== '/v1/account/transactions/params' && TRANSACTION_STATUS.test(path)) return 'GET';
+  return ROUTES[path];
+}
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -41,7 +51,7 @@ export default {
     if (!url.pathname.startsWith('/relayer/')) return json({ error: 'not found' }, 404);
 
     const relayerPath = url.pathname.slice('/relayer'.length);
-    const method = ROUTES[relayerPath];
+    const method = routeMethod(relayerPath);
     if (!method) return json({ error: 'not found' }, 404);
     if (request.method !== method) return json({ error: 'method not allowed' }, 405);
 
@@ -55,7 +65,7 @@ export default {
     let body: string | undefined;
     if (method === 'POST') {
       body = await request.text();
-      const problem = validateSubmit(body);
+      const problem = relayerPath === '/submit' ? validateSubmit(body) : validateSessionSigner(relayerPath, body);
       if (problem) return json({ error: problem }, 400);
       if (!allow(user)) return json({ error: 'too many requests' }, 429);
     }
@@ -71,9 +81,14 @@ export default {
       body,
     );
 
+    const idempotencyKey = request.headers.get('Idempotency-Key');
     const upstream = await fetch(`${env.RELAYER_URL}${relayerPath}${url.search}`, {
       method,
-      headers: { ...headers, ...(body !== undefined && { 'Content-Type': 'application/json' }) },
+      headers: {
+        ...headers,
+        ...(body !== undefined && { 'Content-Type': 'application/json' }),
+        ...(idempotencyKey && { 'Idempotency-Key': idempotencyKey }),
+      },
       body,
     });
 
@@ -131,6 +146,39 @@ export function validateSubmit(body: string): string | undefined {
     const params = request.depositWalletParams as Record<string, unknown> | undefined;
     if (!params || !Array.isArray(params.calls) || params.calls.length === 0) return 'missing batch calls';
     if (typeof request.signature !== 'string') return 'missing owner signature';
+  }
+  return undefined;
+}
+
+/**
+ * Session-key authorization and revocation. The owner's signature over the
+ * batch is what the wallet checks; here only the shape and limits Pulse uses
+ * are enforced: CLOB scope only, and the documented ~180-day lifetime.
+ */
+export function validateSessionSigner(path: string, body: string, now: number = Date.now()): string | undefined {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(body);
+  } catch {
+    return 'body must be JSON';
+  }
+  if (typeof parsed !== 'object' || parsed === null) return 'body must be an object';
+  const request = parsed as Record<string, unknown>;
+  const isAddress = (v: unknown) => typeof v === 'string' && /^0x[0-9a-fA-F]{40}$/.test(v);
+
+  if (!isAddress(request.walletAddress) || !isAddress(request.sessionSignerAddress)) return 'invalid addresses';
+  if (typeof request.signature !== 'string' || !/^0x[0-9a-fA-F]+$/.test(request.signature)) return 'missing owner signature';
+  if (typeof request.nonce !== 'string' || typeof request.deadline !== 'string') return 'missing nonce or deadline';
+
+  if (path === '/v1/session-signers/authorizations') {
+    if (!Array.isArray(request.scopes) || request.scopes.length === 0 || request.scopes.some((s) => s !== 'CLOB')) {
+      return 'only the CLOB scope is allowed';
+    }
+    const validUntil = Number(request.validUntil);
+    const maxUntil = Math.floor(now / 1000) + 181 * 24 * 60 * 60;
+    if (!Number.isInteger(validUntil) || validUntil <= Math.floor(now / 1000) || validUntil > maxUntil) {
+      return 'validUntil must be within 181 days';
+    }
   }
   return undefined;
 }

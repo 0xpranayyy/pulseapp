@@ -14,16 +14,27 @@ import Foundation
 /// The account signer is always the key that actually produces signatures
 /// and authenticates with the CLOB (`POLY_ADDRESS`); `wallet` holds the funds.
 public struct TradingAccount: Sendable, Hashable, Codable {
-    /// The key that signs (a Privy embedded wallet, or a wallet app's EOA).
+    /// How `signer` relates to the wallet.
+    public enum SignerKind: String, Sendable, Hashable, Codable {
+        /// The wallet's owner key.
+        case owner
+        /// A trade-only session key the owner authorized (Deposit Wallets only).
+        case sessionKey
+    }
+
+    /// The key that signs (a Privy embedded wallet, a wallet app's EOA, or a
+    /// session key).
     public let signer: String
     /// The account wallet holding funds and positions.
     public let wallet: String
     public let type: SignatureType
+    public let signerKind: SignerKind
 
-    public init(signer: String, wallet: String, type: SignatureType) {
+    public init(signer: String, wallet: String, type: SignatureType, signerKind: SignerKind = .owner) {
         self.signer = signer
         self.wallet = wallet
         self.type = type
+        self.signerKind = signerKind
     }
 
     /// A plain EOA trading for itself.
@@ -56,9 +67,14 @@ public struct TradingAccount: Sendable, Hashable, Codable {
             let inner = try await signer.signTypedData(
                 TypedData.depositWalletOrder(order, exchange: exchange)
             )
-            return try DepositWalletSignature.wrap(
+            let wrapped = try DepositWalletSignature.wrap(
                 innerSignature: inner, order: order, exchange: exchange
             )
+            // A session key's signature also names the session signer, so
+            // the wallet checks it against its authorized signers.
+            return signerKind == .sessionKey
+                ? try SessionKeys.wrap(signature: wrapped, sessionSigner: self.signer)
+                : wrapped
         case .eoa, .polyProxy, .polyGnosisSafe:
             return try await signer.signTypedData(TypedData.order(order, exchange: exchange))
         }
