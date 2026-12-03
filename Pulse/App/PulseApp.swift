@@ -11,6 +11,8 @@ struct PulseApp: App {
         // another, so market artwork only gets a usable cache if the shared
         // one is replaced. Must happen before the first image is requested.
         NetworkCache.installSharedCache()
+        // Debug Simulator builds only; does nothing anywhere else.
+        HotReload.install()
     }
 
     var body: some Scene {
@@ -43,6 +45,7 @@ struct PulseApp: App {
 /// canvas, in the same material as every card. Screens draw edge to edge and
 /// reserve clearance for it via `Layout.Size.tabBarClearance`.
 struct RootView: View {
+    @HotReloadObserver private var hotReload
     @Environment(AppEnvironment.self) private var environment
     @State private var selection: Tab = .home
 

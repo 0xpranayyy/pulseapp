@@ -10,6 +10,7 @@ import PulseCore
 /// the app runs light. The stored setting is kept for when a dark theme is
 /// designed, rather than offering a switch that does nothing.
 struct ProfileView: View {
+    @HotReloadObserver private var hotReload
     private var theme: Palette.Theme { Palette.Tabs.profile }
     @Environment(AppEnvironment.self) private var environment
     @State private var showsConnect = false

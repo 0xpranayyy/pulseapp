@@ -14,6 +14,7 @@ import PrivySDK
 /// wallet — so the screen can be about getting in rather than about warning
 /// people what they are about to lose.
 struct SignInView: View {
+    @HotReloadObserver private var hotReload
     @Environment(AppEnvironment.self) private var environment
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion

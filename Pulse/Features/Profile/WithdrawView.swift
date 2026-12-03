@@ -11,6 +11,7 @@ import UIKit
 /// final tap asks for Face ID — a withdrawal can't be undone, so every
 /// check happens before money moves.
 struct WithdrawView: View {
+    @HotReloadObserver private var hotReload
     @Environment(AppEnvironment.self) private var environment
     @Environment(\.dismiss) private var dismiss
 

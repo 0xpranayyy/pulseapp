@@ -304,6 +304,37 @@ def check_privacy_declarations():
     return out
 
 
+def check_hot_reload_scope():
+    """(11) Hot reload code outside its debug-only Simulator guard.
+
+    The InjectionNext client is loaded at run time in Debug Simulator builds
+    only. Loading it anywhere else would ship a code loader, so only
+    Pulse/App/HotReload.swift may mention it, and only inside
+    `#if DEBUG && targetEnvironment(simulator)`.
+    """
+    out = []
+    home = ROOT / "Pulse/App/HotReload.swift"
+    marker = re.compile(r"Injection(Next|Client|_BUNDLE)|iOSInjection")
+    for f in app_files + core_files:
+        code = strip_comments(text[f])
+        if f != home:
+            if marker.search(code):
+                out.append(f"{f.relative_to(ROOT)} refers to the injection client; keep that in Pulse/App/HotReload.swift")
+            continue
+        depth, guarded = 0, []
+        for lineno, line in enumerate(code.splitlines(), 1):
+            stripped = line.strip()
+            if stripped.startswith("#if"):
+                guarded.append(stripped == "#if DEBUG && targetEnvironment(simulator)")
+            elif stripped.startswith("#else") and guarded:
+                guarded[-1] = False
+            elif stripped.startswith("#endif") and guarded:
+                guarded.pop()
+            elif marker.search(line) and not (guarded and all(guarded)):
+                out.append(f"HotReload.swift:{lineno} loads injection code outside `#if DEBUG && targetEnvironment(simulator)`")
+    return out
+
+
 def main() -> int:
     checks = [
         ("undeclared properties", check_undeclared_properties),
@@ -316,6 +347,7 @@ def main() -> int:
         ("ambiguous SDK names", check_ambiguous_names),
         ("secrets in logs", check_secret_logging),
         ("privacy declarations", check_privacy_declarations),
+        ("hot reload scope", check_hot_reload_scope),
     ]
     total = 0
     for label, fn in checks:

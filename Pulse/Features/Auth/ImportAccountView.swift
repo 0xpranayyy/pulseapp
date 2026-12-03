@@ -14,6 +14,7 @@ import UIKit
 /// session key that cannot withdraw; the pasted key is not saved), clears the
 /// clipboard after pasting, and forgets the field when it closes.
 struct ImportAccountView: View {
+    @HotReloadObserver private var hotReload
     @Environment(AppEnvironment.self) private var environment
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase

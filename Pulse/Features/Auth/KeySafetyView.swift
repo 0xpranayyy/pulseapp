@@ -7,6 +7,7 @@ import PulseCore
 /// file that makes it true. Keep the two in step: a reassuring sentence the
 /// implementation does not back is worse than none.
 struct KeySafetyView: View {
+    @HotReloadObserver private var hotReload
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {

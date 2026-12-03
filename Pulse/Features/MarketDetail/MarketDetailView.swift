@@ -3,6 +3,7 @@ import Charts
 import PulseCore
 
 struct MarketDetailView: View {
+    @HotReloadObserver private var hotReload
     let event: Event
     let initialMarket: Market?
     /// When set, the trade sheet opens straight away on this outcome, so a
@@ -759,6 +760,7 @@ struct PriceChart: View {
 // MARK: - Order book
 
 struct OrderBookView: View {
+    @HotReloadObserver private var hotReload
     let book: OrderBook
     let theme: Palette.Theme
     var isLoading: Bool = false
@@ -854,6 +856,7 @@ struct OrderBookView: View {
 // MARK: - Rules sheet
 
 struct MarketRulesSheet: View {
+    @HotReloadObserver private var hotReload
     private var theme: Palette.Theme { Palette.brand }
     let event: Event
     let market: Market?

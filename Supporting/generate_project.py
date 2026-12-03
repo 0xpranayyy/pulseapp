@@ -360,6 +360,12 @@ def build() -> str:
       f"\t\t\t\tGCC_OPTIMIZATION_LEVEL = 0;\n"
       f"\t\t\t\tGCC_PREPROCESSOR_DEFINITIONS = (\n\t\t\t\t\t\"DEBUG=1\",\n\t\t\t\t\t\"$(inherited)\",\n\t\t\t\t);\n"
       f"\t\t\t\tMTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;\n\t\t\t\tONLY_ACTIVE_ARCH = YES;\n"
+      # Hot reload (see README): lets InjectionNext swap function bodies in a
+      # running Simulator build. Debug + Simulator only; Release and devices
+      # link exactly as before.
+      f"\t\t\t\tEMIT_FRONTEND_COMMAND_LINES = YES;\n"
+      f"\t\t\t\t\"OTHER_LDFLAGS[sdk=iphonesimulator*]\" = (\n"
+      f"\t\t\t\t\t\"-Xlinker\",\n\t\t\t\t\t\"-interposable\",\n\t\t\t\t\t\"$(inherited)\",\n\t\t\t\t);\n"
       f"\t\t\t\tSWIFT_ACTIVE_COMPILATION_CONDITIONS = \"DEBUG $(inherited)\";\n"
       f"\t\t\t\tSWIFT_OPTIMIZATION_LEVEL = \"-Onone\";\n"
       f"\t\t\t}};\n\t\t\tname = Debug;\n\t\t}};")

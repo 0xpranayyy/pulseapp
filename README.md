@@ -50,6 +50,51 @@ Manager resolves two dependencies on first build:
 No configuration is needed to browse markets. To place orders, see
 [docs/CONFIGURATION.md](docs/CONFIGURATION.md).
 
+## Hot reload in the Simulator
+
+Save a `.swift` file and the running app shows the change in about a second,
+on the same screen, still signed in. No rebuild.
+
+**One-time setup**
+
+1. Download **InjectionNext** from
+   [its releases page](https://github.com/johnno1962/InjectionNext/releases)
+   and move it to `/Applications`.
+2. Quit Xcode, open InjectionNext, and choose **Launch Xcode** from its
+   menu-bar icon. Open `Pulse.xcodeproj` in that Xcode.
+3. Run the **Pulse** scheme (Debug) on an iPhone Simulator. The menu-bar icon
+   turns orange when the app has connected.
+
+After that, just save. Green means it's compiling. Yellow means the file
+didn't compile: the app keeps the last good code, and the error shows in
+Xcode's console.
+
+**What reloads, and what needs a rebuild**
+
+| Change | Result |
+|---|---|
+| Layout, spacing, colours, fonts, text, show/hide logic in a screen's `body` | Shows at once |
+| Logic in methods and computed properties (formatting, sorting, tap handlers) | Next time it runs |
+| `init`, `.task`, `.onAppear` and other setup code | Leave the screen and come back |
+| A new stored property or `@State`, enum cases, function signatures, generic types | Rebuild |
+| Anything in `PulseCore`, assets, `Info.plist`, `Config.xcconfig`, `Package.swift` | Rebuild |
+
+Rule of thumb: if you changed what code *does* and it runs again, it reloads.
+If you changed what something *is*, rebuild. "Reloaded" doesn't mean safe:
+after adding a stored property the app may show stale state or crash, so
+rebuild.
+
+Screens redraw themselves after a reload because each one has
+`@HotReloadObserver private var hotReload`. A small component redraws when its
+screen does. If one doesn't update, go back and reopen the screen, or add
+that line to the component.
+
+**What ships:** nothing. The injection code is loaded at run time from the
+Mac app, only in Debug Simulator builds (`Pulse/App/HotReload.swift`). The
+extra linker flag (`-interposable`) is set for Debug Simulator builds only.
+Release and device builds are unchanged. `Supporting/check_sources.py` fails
+if injection code appears anywhere else.
+
 ## Running the core tests
 
 On macOS, via Xcode, or from the command line on any platform with a Swift

@@ -130,6 +130,7 @@ final class ExploreViewModel {
 // MARK: - View
 
 struct ExploreView: View {
+    @HotReloadObserver private var hotReload
     private var theme: Palette.Theme { Palette.Tabs.explore }
     @Environment(AppEnvironment.self) private var environment
     @State private var model: ExploreViewModel?

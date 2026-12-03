@@ -93,6 +93,7 @@ final class HomeViewModel {
 // MARK: - View
 
 struct HomeView: View {
+    @HotReloadObserver private var hotReload
     @Environment(AppEnvironment.self) private var environment
     @State private var model: HomeViewModel?
     @State private var route: MarketRoute?
