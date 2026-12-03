@@ -13,6 +13,7 @@ import PulseCore
 /// and the confirm step renders the very same `PreparedOrder` that gets
 /// signed — nothing is recomputed between seeing it and sending it.
 struct TradeSheet: View {
+    @HotReloadObserver private var hotReload
     let request: TradeRequest
 
     @Environment(AppEnvironment.self) private var environment
@@ -813,6 +814,7 @@ struct OrderSummaryCard: View {
 /// Failure shows the exchange's own reason verbatim and offers the way back
 /// — a dead end here means someone has to guess whether their money moved.
 struct OrderResultView: View {
+    @HotReloadObserver private var hotReload
     enum Outcome {
         case success(orderId: String?)
         case failure(message: String)

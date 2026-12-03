@@ -17,6 +17,7 @@ import PulseCore
 ///   and pays $1 takes a paragraph; letting someone drag the price takes a
 ///   second.
 struct OnboardingView: View {
+    @HotReloadObserver private var hotReload
     let onFinish: () -> Void
 
     @Environment(AppEnvironment.self) private var environment

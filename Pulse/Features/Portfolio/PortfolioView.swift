@@ -70,6 +70,7 @@ final class PortfolioViewModel {
 }
 
 struct PortfolioView: View {
+    @HotReloadObserver private var hotReload
     private var theme: Palette.Theme { Palette.Tabs.portfolio }
     @Environment(AppEnvironment.self) private var environment
     @State private var model: PortfolioViewModel?
