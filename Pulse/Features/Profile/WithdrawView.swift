@@ -107,7 +107,7 @@ struct WithdrawView: View {
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .padding(.horizontal, Layout.Space.l)
-                        .frame(height: 50)
+                        .frame(minHeight: 50)
                         .background(Capsule().fill(Brand.cardSunken))
                     Button("Paste") {
                         #if canImport(UIKit)
@@ -176,6 +176,7 @@ struct WithdrawView: View {
             }
             .buttonStyle(.chunkyInk)
             .disabled(isWorking)
+            .chunkyLoading(isWorking)
 
             Button("Edit") { reviewing = false }
                 .font(Typography.buttonSmall)

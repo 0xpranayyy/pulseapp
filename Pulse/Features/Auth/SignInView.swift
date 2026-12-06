@@ -210,7 +210,7 @@ struct SignInView: View {
                 .onSubmit { Task { await auth.sendCode(to: email) } }
         }
         .padding(.horizontal, 20)
-        .frame(height: 56)
+        .frame(minHeight: 56)
         .background(Capsule().fill(.white.opacity(0.18)))
         .overlay(
             Capsule().strokeBorder(.white.opacity(focus == .email ? 1 : 0.5), lineWidth: 2)
