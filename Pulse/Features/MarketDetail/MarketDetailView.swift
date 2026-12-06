@@ -472,7 +472,7 @@ struct MarketDetailView: View {
                 .padding(.horizontal, Layout.gutter)
 
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: Layout.Space.m) {
+                HStack(alignment: .top, spacing: Layout.Space.m) {
                     ForEach(model.relatedEvents) { related in
                         NavigationLink {
                             MarketDetailView(
@@ -482,10 +482,12 @@ struct MarketDetailView: View {
                         } label: {
                             FeaturedEventCard(event: related)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(PressableStyle())
                     }
                 }
+                .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, Layout.gutter)
+                .padding(.bottom, Layout.chunkyDepth)
             }
             .scrollClipDisabled()
         }
