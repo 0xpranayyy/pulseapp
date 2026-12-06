@@ -161,6 +161,8 @@ struct InlineNotice: View {
     var kind: Kind = .caution
     var actionTitle: String?
     var action: (() -> Void)?
+    /// The hard shadow under the card; the meadow uses its own green.
+    var shadow: Color = Brand.cardShadow
 
     private var icon: String {
         switch kind {
@@ -199,7 +201,7 @@ struct InlineNotice: View {
         .padding(.horizontal, Layout.Space.m)
         .padding(.vertical, Layout.Space.xs)
         .frame(minHeight: Layout.Size.minimumTapTarget)
-        .chunkyCard(radius: Layout.Radius.medium)
+        .chunkyCard(shadow: shadow, radius: Layout.Radius.medium)
         .accessibilityElement(children: .combine)
     }
 }

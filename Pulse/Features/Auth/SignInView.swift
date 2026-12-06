@@ -389,18 +389,8 @@ struct SignInView: View {
     /// A white card, so the exchange's message reads in navy rather than
     /// fighting the grass.
     private func errorNote(_ message: String) -> some View {
-        HStack(alignment: .top, spacing: Layout.Space.s) {
-            Image(systemName: "exclamationmark.circle.fill")
-                .foregroundStyle(Palette.caution)
-            Text(message)
-                .font(Typography.footnote)
-                .foregroundStyle(Brand.ink)
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
-        }
-        .padding(Layout.Space.m)
-        .chunkyCard(shadow: Brand.meadowShadow, radius: Layout.Radius.medium)
-        .transition(.opacity)
+        InlineNotice(message: message, shadow: Brand.meadowShadow)
+            .transition(.opacity)
     }
 
     private var notConfiguredNote: some View {
