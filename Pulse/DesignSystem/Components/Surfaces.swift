@@ -155,6 +155,7 @@ struct FloatingTopBar<Trailing: View>: View {
                         .font(Typography.captionMedium)
                         .foregroundStyle(tint)
                         .lineLimit(1)
+                        .numericValue(title)
                     if let subtitle {
                         Text(subtitle)
                             .font(Typography.caption)
@@ -166,6 +167,8 @@ struct FloatingTopBar<Trailing: View>: View {
                 .padding(.vertical, 4)
                 .frame(minHeight: 40)
                 .background(Capsule().fill(Brand.card))
+                .background(Capsule().fill(Brand.cardShadow).offset(y: 4))
+                .transition(.opacity.combined(with: .scale(scale: 0.9)))
             }
 
             Spacer(minLength: 0)
