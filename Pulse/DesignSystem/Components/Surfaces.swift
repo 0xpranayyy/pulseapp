@@ -186,6 +186,60 @@ extension FloatingTopBar where Trailing == EmptyView {
     }
 }
 
+// MARK: - Search
+
+/// The search box, in the app's own material: a white chunky capsule on its
+/// hard shadow. The system search bar lives in a navigation bar, which these
+/// screens hide, and renders in system grey against the cream.
+struct SearchField: View {
+    @Binding var text: String
+    var prompt: String = "Search"
+    var onSubmit: (() -> Void)?
+
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        HStack(spacing: Layout.Space.s) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(.body, weight: .bold))
+                .foregroundStyle(Brand.inkTertiary)
+                .accessibilityHidden(true)
+            TextField(prompt, text: $text)
+                .font(Typography.bodyMedium)
+                .foregroundStyle(Brand.ink)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .submitLabel(.search)
+                .focused($isFocused)
+                .onSubmit { onSubmit?() }
+            if !text.isEmpty {
+                Button {
+                    text = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(.body, weight: .bold))
+                        .foregroundStyle(Brand.inkTertiary)
+                        .frame(width: Layout.Size.minimumTapTarget, height: Layout.Size.minimumTapTarget)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Clear search")
+                .transition(.opacity)
+            }
+        }
+        .padding(.leading, Layout.Space.l)
+        .padding(.trailing, text.isEmpty ? Layout.Space.l : 0)
+        .frame(minHeight: 50)
+        .background(Capsule().fill(Brand.card))
+        .overlay(Capsule().strokeBorder(isFocused ? Brand.ink : .clear, lineWidth: 2))
+        .background(Capsule().fill(Brand.cardShadow).offset(y: 4))
+        .contentShape(Capsule())
+        .onTapGesture { isFocused = true }
+        .animation(Motion.quick, value: text.isEmpty)
+        .animation(Motion.quick, value: isFocused)
+    }
+}
+
 // MARK: - Chips
 
 /// A selectable filter chip. Selected chips invert — the clearest state
