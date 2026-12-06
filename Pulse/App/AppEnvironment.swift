@@ -1066,8 +1066,9 @@ final class SettingsStore {
 // MARK: - Haptics
 
 /// Haptics for events with real consequences — an order submitted, an order
-/// rejected — and for nothing else. Haptics on scroll or selection become
-/// noise and get the whole app silenced.
+/// rejected — and for direct manipulation: a pill picked, a chart scrubbed
+/// point by point. Never on scroll or on passive updates (a price ticking):
+/// those become noise and get the whole app silenced.
 @MainActor
 enum Haptics {
     static func success(enabled: Bool) {
