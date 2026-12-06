@@ -84,8 +84,7 @@ struct WithdrawView: View {
                         .keyboardType(.decimalPad)
                     if let available = session.availableBalance {
                         Button("Max") { amountText = String(format: "%.2f", floor(available * 100) / 100) }
-                            .font(Typography.buttonSmall)
-                            .foregroundStyle(Brand.ink)
+                            .buttonStyle(.text)
                     }
                 }
                 if let available = session.availableBalance {
@@ -114,8 +113,7 @@ struct WithdrawView: View {
                         recipient = UIPasteboard.general.string?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
                         #endif
                     }
-                    .font(Typography.buttonSmall)
-                    .foregroundStyle(Brand.ink)
+                    .buttonStyle(.text)
                 }
                 Label("Only send to a Polygon address that accepts pUSD. Sending to another network or an exchange that doesn't support pUSD on Polygon loses the funds.",
                       systemImage: "exclamationmark.triangle.fill")
@@ -179,8 +177,7 @@ struct WithdrawView: View {
             .chunkyLoading(isWorking)
 
             Button("Edit") { reviewing = false }
-                .font(Typography.buttonSmall)
-                .foregroundStyle(Brand.inkSecondary)
+                .buttonStyle(.text(Brand.inkSecondary))
                 .frame(maxWidth: .infinity)
                 .disabled(isWorking)
         }

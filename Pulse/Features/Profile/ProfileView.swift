@@ -287,7 +287,8 @@ struct ProfileView: View {
                         Button("Turn off") { Task { await session.revokeInstantTrading() } }
                             .font(Typography.captionMedium)
                             .foregroundStyle(Palette.danger)
-                            .padding(.top, 2)
+                            .frame(minHeight: Layout.Size.minimumTapTarget)
+                            .contentShape(Rectangle())
                     }
                 }
             }
@@ -370,20 +371,20 @@ struct ProfileView: View {
             sectionLabel("Trading")
             panel {
                 row("Confirm before trading") {
-                    Toggle("", isOn: $settings.confirmBeforeTrading)
+                    Toggle("Confirm before trading", isOn: $settings.confirmBeforeTrading)
                         .labelsHidden()
                         .tint(Brand.ink)
                 }
                 divider
                 row("Haptic feedback") {
-                    Toggle("", isOn: $settings.hapticsEnabled)
+                    Toggle("Haptic feedback", isOn: $settings.hapticsEnabled)
                         .labelsHidden()
                         .tint(Brand.ink)
                 }
                 divider
                 // Extra protection if someone gets hold of an unlocked phone.
                 row("Confirm trades with Face ID") {
-                    Toggle("", isOn: $settings.confirmTradesWithFaceID)
+                    Toggle("Confirm trades with Face ID", isOn: $settings.confirmTradesWithFaceID)
                         .labelsHidden()
                         .tint(Brand.ink)
                 }
@@ -400,6 +401,8 @@ struct ProfileView: View {
                     }
                     Slider(value: $settings.slippageLimit, in: 0.01...0.25, step: 0.01)
                         .tint(theme.control)
+                        .accessibilityLabel("Max price impact")
+                        .accessibilityValue(Format.percentChange(settings.slippageLimit))
                 }
                 .padding(.horizontal, Layout.Space.l)
                 .padding(.vertical, Layout.Space.m)

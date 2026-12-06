@@ -88,7 +88,7 @@ struct OutcomePills: View {
             isYes ? Brand.yes : Brand.no,
             ink: .white,
             shadow: isYes ? Brand.yesDeep : Brand.noDeep,
-            height: compact ? 34 : 44,
+            height: compact ? 40 : 44,
             font: compact ? Typography.captionMedium : Typography.buttonSmall
         ))
         .accessibilityLabel("Buy \(label) at \(Format.cents(price))")

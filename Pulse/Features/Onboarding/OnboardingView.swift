@@ -116,8 +116,12 @@ struct OnboardingView: View {
                 .font(Typography.captionMedium)
                 .foregroundStyle(Brand.ink)
                 .padding(.horizontal, Layout.Space.m)
-                .frame(height: 32)
+                .padding(.vertical, 6)
+                .frame(minHeight: 32)
                 .background(Capsule().fill(.white))
+                // The pill stays small on the sky; the target is 44pt.
+                .frame(minHeight: Layout.Size.minimumTapTarget)
+                .contentShape(Rectangle())
                 .opacity(isLast ? 0 : 1)
                 .disabled(isLast)
         }
