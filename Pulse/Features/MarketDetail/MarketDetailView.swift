@@ -19,6 +19,11 @@ struct MarketDetailView: View {
     @State private var showsRules = false
     /// The event has no market to show (Gamma returned it without outcomes).
     @State private var isUnavailable = false
+    /// The coloured header has scrolled up under the floating bar, so the
+    /// bar carries the live price instead.
+    @State private var headerCollapsed = false
+
+    private static let scrollSpace = "market.scroll"
 
     /// Navy on cream for the body of the screen; the category colour lives
     /// only in the header panel.
@@ -103,10 +108,21 @@ struct MarketDetailView: View {
     /// Back on the left, the market's controls on the right, floating over
     /// the header panel.
     private var floatingBar: some View {
-        FloatingTopBar(title: nil, subtitle: nil, tint: Brand.panel(category), onBack: { dismiss() }) {
+        FloatingTopBar(
+            title: headerCollapsed ? compactPrice : nil,
+            subtitle: nil,
+            tint: Brand.panel(category),
+            onBack: { dismiss() }
+        ) {
             if let model { controlRow(model) }
         }
         .padding(.top, Layout.Space.s)
+    }
+
+    /// "64% Yes", for the floating bar once the header is out of view.
+    private var compactPrice: String? {
+        guard let model, let p = model.displayedProbability else { return nil }
+        return "\(Format.probability(p)) \(model.outcomeLabel)"
     }
 
     // MARK: Content
@@ -143,6 +159,7 @@ struct MarketDetailView: View {
             }
             .padding(.bottom, 120)   // clearance for the trade bar
         }
+        .coordinateSpace(.named(Self.scrollSpace))
         .ignoresSafeArea(edges: .top)
         .refreshable { await model.refresh() }
         .safeAreaInset(edge: .bottom) { tradeBar(model) }
@@ -233,6 +250,17 @@ struct MarketDetailView: View {
             UnevenRoundedRectangle(bottomLeadingRadius: 34, bottomTrailingRadius: 34, style: .continuous)
                 .fill(Brand.panel(category))
         )
+        // Watches where the header's bottom edge is; once the big number
+        // has gone up under the floating bar, the bar shows the price.
+        .background {
+            GeometryReader { geometry in
+                let collapsed = geometry.frame(in: .named(Self.scrollSpace)).maxY < 150
+                Color.clear.onChange(of: collapsed, initial: true) { _, value in
+                    guard value != headerCollapsed else { return }
+                    withAnimation(Motion.quick) { headerCollapsed = value }
+                }
+            }
+        }
     }
 
     /// Watchlist, Dynamic Island, rules and share — white chunky circles on
