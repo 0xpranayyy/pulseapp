@@ -23,6 +23,12 @@ struct SignInView: View {
     @State private var showsImport = false
     @State private var showsKeySafety = false
     @State private var code = ""
+    /// Where the code was sent. Kept while the code is being checked, so the
+    /// screen stays on the code step instead of bouncing back to the email
+    /// field and then forward again when a code is wrong.
+    @State private var codeDestination: String?
+    /// Bumped on a wrong code, to shake the boxes.
+    @State private var codeRejections = 0
     @FocusState private var focus: Field?
 
     private enum Field { case email, code }
@@ -43,10 +49,9 @@ struct SignInView: View {
                         scene
 
                         Group {
-                            switch auth.state {
-                            case .awaitingCode(let destination):
+                            if let destination = visibleCodeDestination {
                                 codeStep(destination: destination)
-                            default:
+                            } else {
                                 entryStep
                             }
 
@@ -67,9 +72,22 @@ struct SignInView: View {
             header
         }
         .animation(reduceMotion ? nil : Motion.expressive, value: auth.state)
-        .onChange(of: auth.state) { _, new in
+        .onChange(of: auth.state) { old, new in
             if case .signedIn = new { dismiss() }
-            if case .awaitingCode = new { focus = .code }
+            if case .awaitingCode(let destination) = new {
+                // Back from checking a code to waiting for one: it was wrong.
+                if old == .working, codeDestination == destination, code.count == 6 {
+                    codeRejections += 1
+                    code = ""
+                    Haptics.error(enabled: environment.settings.hapticsEnabled)
+                }
+                codeDestination = destination
+                focus = .code
+            }
+            switch new {
+            case .working, .awaitingCode: break
+            default: codeDestination = nil
+            }
         }
         // An existing Polymarket account (wallet app or imported key) signs
         // the user in too.
@@ -93,9 +111,15 @@ struct SignInView: View {
         .frame(height: 330)
     }
 
-    private var isAwaitingCode: Bool {
-        if case .awaitingCode = auth.state { return true }
-        return false
+    private var isAwaitingCode: Bool { visibleCodeDestination != nil }
+
+    /// The code step shows while waiting for a code and while checking one.
+    private var visibleCodeDestination: String? {
+        switch auth.state {
+        case .awaitingCode(let destination): destination
+        case .working: codeDestination
+        default: nil
+        }
     }
 
     // MARK: Header
@@ -348,6 +372,8 @@ struct SignInView: View {
 
             CodeField(code: $code, ink: ink, length: 6)
                 .focused($focus, equals: .code)
+                .modifier(Shake(trigger: codeRejections))
+                .opacity(auth.state == .working ? 0.6 : 1)
                 .onChange(of: code) { _, value in
                     // Six digits is the whole input, so submitting on the
                     // last one saves a tap nobody needs to make.
@@ -372,7 +398,9 @@ struct SignInView: View {
 
     private var footer: some View {
         VStack(spacing: Layout.Space.s) {
-            if auth.state == .working {
+            // Checking a code has no button to carry a spinner; everything
+            // else shows its spinner in the button that started it.
+            if auth.state == .working, codeDestination != nil {
                 ProgressView().tint(ink)
             }
             Text("Prediction markets carry risk. A position can lose its full value.")
@@ -469,5 +497,26 @@ struct CodeField: View {
             )
             .frame(height: 58)
             .animation(Motion.quick, value: filled)
+    }
+}
+
+/// A short side-to-side shake, for a rejected code. Under Reduce Motion it
+/// does nothing; the error message and haptic still say what happened.
+private struct Shake: ViewModifier {
+    let trigger: Int
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content.keyframeAnimator(initialValue: 0.0, trigger: trigger) { view, offset in
+            view.offset(x: reduceMotion ? 0 : offset)
+        } keyframes: { _ in
+            KeyframeTrack {
+                CubicKeyframe(-10, duration: 0.07)
+                CubicKeyframe(9, duration: 0.07)
+                CubicKeyframe(-6, duration: 0.07)
+                CubicKeyframe(4, duration: 0.06)
+                CubicKeyframe(0, duration: 0.06)
+            }
+        }
     }
 }
