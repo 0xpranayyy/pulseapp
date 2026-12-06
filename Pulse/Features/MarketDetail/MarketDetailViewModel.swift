@@ -82,22 +82,35 @@ final class MarketDetailViewModel {
         return isViewingYes ? gammaValue : gammaValue.map { 1 - $0 }
     }
 
-    /// True when the socket is not delivering, so the UI can mark prices stale
-    /// rather than presenting frozen numbers as current.
-    var isPriceStale: Bool { !socketState.isLive }
+    /// True when the stream has dropped, so the UI can mark prices stale
+    /// rather than presenting frozen numbers as current. Not while it is
+    /// still connecting: the REST snapshot is fresh then, and flagging it
+    /// made "Delayed" flash every time a market opened.
+    var isPriceStale: Bool {
+        switch socketState {
+        case .reconnecting, .failed: true
+        case .idle, .connecting, .live: false
+        }
+    }
+
+    /// The order book couldn't be loaded and there is nothing to show.
+    var bookFailed: Bool { errorMessage != nil && book.bids.isEmpty && book.asks.isEmpty }
 
     var canTrade: Bool { selectedMarket.isTradable && activeTokenId != nil }
 
     // MARK: Loading
 
     func load() async {
-        async let bookLoad: () = loadBook()
+        // Stream as soon as the book is in, rather than after every section
+        // (holders, related markets) has loaded: the price goes live in a
+        // fraction of the time.
         async let historyLoad: () = loadHistory()
         async let holdersLoad: () = loadHolders()
         async let tradesLoad: () = loadTrades()
         async let relatedLoad: () = loadRelated()
-        _ = await (bookLoad, historyLoad, holdersLoad, tradesLoad, relatedLoad)
+        await loadBook()
         await startStreaming()
+        _ = await (historyLoad, holdersLoad, tradesLoad, relatedLoad)
     }
 
     func refresh() async {
