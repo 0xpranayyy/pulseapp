@@ -232,15 +232,7 @@ struct ImportAccountView: View {
     }
 
     private func errorNote(_ message: String) -> some View {
-        HStack(alignment: .top, spacing: Layout.Space.s) {
-            Image(systemName: "exclamationmark.circle.fill").foregroundStyle(Palette.caution)
-            Text(message)
-                .font(Typography.footnote)
-                .foregroundStyle(Brand.ink)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(Layout.Space.m)
-        .chunkyCard(radius: Layout.Radius.medium)
+        InlineNotice(message: message)
     }
 
     private var privacyCover: some View {
