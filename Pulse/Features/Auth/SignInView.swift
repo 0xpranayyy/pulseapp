@@ -114,12 +114,10 @@ struct SignInView: View {
                 Image(systemName: "chevron.left")
                     .font(.system(size: 16, weight: .black))
                     .foregroundStyle(Brand.ink)
-                    .frame(width: 42, height: 42)
-                    .background(Circle().fill(.white))
-                    .background(Circle().fill(Brand.cloudShade).offset(y: 3))
+                    .frame(width: Layout.Size.iconButton, height: Layout.Size.iconButton)
                     .contentShape(Circle())
             }
-            .buttonStyle(PressableStyle())
+            .buttonStyle(ChunkyCircleButtonStyle(fill: .white, shadow: Brand.cloudShade, depth: 3))
             .accessibilityLabel(isAwaitingCode ? "Use a different email" : "Close")
 
             Spacer()

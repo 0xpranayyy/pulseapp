@@ -186,6 +186,33 @@ extension FloatingTopBar where Trailing == EmptyView {
     }
 }
 
+// MARK: - Text button
+
+/// A word-only button ("Max", "Paste", "Edit"): its own font and colour,
+/// a full 44pt target however short the word, and a press you can see.
+struct TextButtonStyle: ButtonStyle {
+    var font: Font = Typography.buttonSmall
+    var ink: Color = Brand.ink
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(font)
+            .foregroundStyle(ink)
+            .padding(.horizontal, Layout.Space.xs)
+            .frame(minWidth: Layout.Size.minimumTapTarget, minHeight: Layout.Size.minimumTapTarget)
+            .contentShape(Rectangle())
+            .opacity(configuration.isPressed ? 0.55 : 1)
+            .animation(Motion.quick, value: configuration.isPressed)
+    }
+}
+
+extension ButtonStyle where Self == TextButtonStyle {
+    static var text: TextButtonStyle { TextButtonStyle() }
+    static func text(_ ink: Color, font: Font = Typography.buttonSmall) -> TextButtonStyle {
+        TextButtonStyle(font: font, ink: ink)
+    }
+}
+
 // MARK: - Search
 
 /// The search box, in the app's own material: a white chunky capsule on its

@@ -20,6 +20,7 @@ struct TradeSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var model: TradeViewModel?
     @FocusState private var focus: Field?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private enum Field: Hashable { case amount, limitPrice, limitShares }
 
@@ -94,7 +95,9 @@ struct TradeSheet: View {
     }
 
     private var stepTransition: AnyTransition {
-        .asymmetric(
+        // Reduce Motion: a cross-fade, no sideways travel.
+        if reduceMotion { return .opacity }
+        return .asymmetric(
             insertion: .opacity.combined(with: .offset(x: 28)),
             removal: .opacity.combined(with: .offset(x: -28))
         )
