@@ -39,6 +39,8 @@ struct MarketDetailView: View {
         .background(ColourField(market: event.id))
         .toolbar(.hidden, for: .navigationBar)
         .overlay(alignment: .top) { floatingBar }
+        // The Buy bar takes the bottom edge; the tab bar would cover it.
+        .hidesAppChrome()
         .sheet(item: $tradeRequest) { request in
             TradeSheet(request: request)
                 .presentationDetents([.large])
