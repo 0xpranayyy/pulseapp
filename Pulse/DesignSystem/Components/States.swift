@@ -148,6 +148,62 @@ extension StateView {
     }
 }
 
+// MARK: - Inline notice
+
+/// A small message card that sits in the flow of a screen: a refresh that
+/// failed while older data is still showing, a cancel that didn't go
+/// through. The full-screen `StateView` is for when there is nothing else
+/// to show; this is for when there is.
+struct InlineNotice: View {
+    enum Kind { case caution, error, info }
+
+    let message: String
+    var kind: Kind = .caution
+    var actionTitle: String?
+    var action: (() -> Void)?
+
+    private var icon: String {
+        switch kind {
+        case .caution: "exclamationmark.triangle.fill"
+        case .error: "exclamationmark.circle.fill"
+        case .info: "info.circle.fill"
+        }
+    }
+
+    private var tint: Color {
+        switch kind {
+        case .caution: Palette.caution
+        case .error: Palette.danger
+        case .info: Brand.inkTertiary
+        }
+    }
+
+    var body: some View {
+        HStack(alignment: .center, spacing: Layout.Space.s) {
+            Image(systemName: icon)
+                .foregroundStyle(tint)
+                .accessibilityHidden(true)
+            Text(message)
+                .font(Typography.footnote)
+                .foregroundStyle(Brand.ink)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if let actionTitle, let action {
+                Button(actionTitle, action: action)
+                    .font(Typography.buttonSmall)
+                    .foregroundStyle(Brand.ink)
+                    .frame(minHeight: Layout.Size.minimumTapTarget)
+                    .contentShape(Rectangle())
+            }
+        }
+        .padding(.horizontal, Layout.Space.m)
+        .padding(.vertical, Layout.Space.xs)
+        .frame(minHeight: Layout.Size.minimumTapTarget)
+        .chunkyCard(radius: Layout.Radius.medium)
+        .accessibilityElement(children: .combine)
+    }
+}
+
 // MARK: - Stat tiles
 
 /// A labelled figure.
