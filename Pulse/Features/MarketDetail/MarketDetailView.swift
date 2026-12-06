@@ -17,6 +17,8 @@ struct MarketDetailView: View {
     @State private var liveActivity = LiveActivityController()
     @State private var tradeRequest: TradeRequest?
     @State private var showsRules = false
+    /// The event has no market to show (Gamma returned it without outcomes).
+    @State private var isUnavailable = false
 
     /// Navy on cream for the body of the screen; the category colour lives
     /// only in the header panel.
@@ -32,6 +34,16 @@ struct MarketDetailView: View {
         Group {
             if let model {
                 content(model)
+            } else if isUnavailable {
+                StateView(
+                    icon: "questionmark.circle",
+                    title: "Market unavailable",
+                    message: "Polymarket isn't listing any outcomes for this market right now.",
+                    actionTitle: "Go back",
+                    action: { dismiss() },
+                    pip: .oops
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
@@ -57,7 +69,10 @@ struct MarketDetailView: View {
         .task {
             if model == nil {
                 let market = initialMarket ?? event.primaryMarket
-                guard let market else { return }
+                guard let market else {
+                    isUnavailable = true
+                    return
+                }
                 model = MarketDetailViewModel(
                     event: event,
                     market: market,
@@ -153,13 +168,17 @@ struct MarketDetailView: View {
                     Text("Delayed")
                         .font(Typography.captionMedium)
                         .padding(.horizontal, 10)
-                        .frame(height: 26)
+                        .padding(.vertical, 4)
+                        .frame(minHeight: 26)
                         .background(Capsule().fill(.white.opacity(0.2)))
                         .accessibilityLabel("Prices may be out of date")
-                } else {
+                        .transition(.opacity)
+                } else if model.socketState.isLive {
                     LiveBadge(onDark: false)
+                        .transition(.opacity.combined(with: .scale(scale: 0.8)))
                 }
             }
+            .animation(Motion.quick, value: model.socketState)
 
             Text(event.displayTitle)
                 .font(Typography.title)
@@ -394,7 +413,8 @@ struct MarketDetailView: View {
             .padding(.horizontal, Layout.gutter)
 
             OrderBookView(book: model.book, theme: theme, isLoading: model.isLoadingBook,
-                          outcomeLabel: model.outcomeLabel)
+                          outcomeLabel: model.outcomeLabel, failed: model.bookFailed,
+                          onRetry: { Task { await model.refresh() } })
                 .padding(.horizontal, Layout.gutter)
         }
     }
@@ -767,6 +787,9 @@ struct OrderBookView: View {
     var isLoading: Bool = false
     /// The outcome this book trades, for column titles in plain words.
     var outcomeLabel: String = "Yes"
+    /// Loading failed, so an empty book means "unknown", not "no orders".
+    var failed: Bool = false
+    var onRetry: (() -> Void)?
     var maxLevels: Int = 6
 
     /// Depth bars are scaled to the largest level in view, so the relative
@@ -780,6 +803,20 @@ struct OrderBookView: View {
         VStack(spacing: Layout.Space.m) {
             if isLoading && book.bids.isEmpty && book.asks.isEmpty {
                 ForEach(0..<4, id: \.self) { _ in SkeletonBlock(height: 18) }
+            } else if failed {
+                VStack(spacing: Layout.Space.s) {
+                    Text("Couldn't load the order book.")
+                        .font(Typography.subheadline)
+                        .foregroundStyle(theme.onField.opacity(0.68))
+                    if let onRetry {
+                        Button("Try again", action: onRetry)
+                            .font(Typography.buttonSmall)
+                            .foregroundStyle(Brand.ink)
+                            .frame(minHeight: Layout.Size.minimumTapTarget)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .center)
+                .padding(.vertical, Layout.Space.s)
             } else if book.bids.isEmpty && book.asks.isEmpty {
                 Text("No resting orders.")
                     .font(Typography.subheadline)
