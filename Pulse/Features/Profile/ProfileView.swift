@@ -17,6 +17,8 @@ struct ProfileView: View {
     @State private var showsKeySafety = false
     @State private var showsWithdraw = false
     @State private var confirmingDisconnect = false
+    /// "Copied" shows on the button for a moment after copying.
+    @State private var copiedAt: Date?
     @State private var stats: UserStats?
 
     private var ink: Color { theme.onField }
@@ -203,12 +205,24 @@ struct ProfileView: View {
                             .fixedSize(horizontal: false, vertical: true)
 
                         HStack(spacing: Layout.Space.s) {
-                            Button("Copy address") {
+                            Button {
                                 #if canImport(UIKit)
                                 UIPasteboard.general.string =
                                     EthereumAddress.checksummed(address)
                                 #endif
-                                Haptics.selection(enabled: environment.settings.hapticsEnabled)
+                                Haptics.success(enabled: environment.settings.hapticsEnabled)
+                                let stamp = Date()
+                                withAnimation(Motion.quick) { copiedAt = stamp }
+                                Task {
+                                    try? await Task.sleep(for: .seconds(1.6))
+                                    if copiedAt == stamp {
+                                        withAnimation(Motion.quick) { copiedAt = nil }
+                                    }
+                                }
+                            } label: {
+                                Label(copiedAt == nil ? "Copy address" : "Copied",
+                                      systemImage: copiedAt == nil ? "doc.on.doc" : "checkmark")
+                                    .contentTransition(.symbolEffect(.replace))
                             }
                             .buttonStyle(.pill(.secondary, tint: ink))
 
