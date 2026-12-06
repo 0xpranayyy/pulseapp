@@ -169,7 +169,7 @@ struct OnboardingView: View {
                 .multilineTextAlignment(.center)
                 // Reserved whether or not it is filled, so the button does
                 // not shift upward on the last page.
-                .frame(height: 16)
+                .frame(minHeight: 16)
         }
         .padding(.horizontal, Layout.gutter)
         .padding(.bottom, Layout.Space.l)
@@ -216,7 +216,8 @@ private struct PageContent: View {
                     .overlineStyle()
                     .foregroundStyle(.white)
                     .padding(.horizontal, 10)
-                    .frame(height: 24)
+                    .padding(.vertical, 3)
+                    .frame(minHeight: 24)
                     .background(Capsule().fill(Brand.meadowShadow))
                     .reveal(revealed, delay: 0.04)
 

@@ -163,7 +163,8 @@ struct FloatingTopBar<Trailing: View>: View {
                     }
                 }
                 .padding(.horizontal, Layout.Space.l)
-                .frame(height: 40)
+                .padding(.vertical, 4)
+                .frame(minHeight: 40)
                 .background(Capsule().fill(Brand.card))
             }
 

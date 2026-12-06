@@ -588,6 +588,7 @@ struct TradeSheet: View {
             }
             .buttonStyle(primaryStyle(model))
             .disabled(!model.isReady || model.phase == .submitting)
+            .chunkyLoading(model.phase == .submitting)
         }
         .padding(.horizontal, Layout.gutter)
         .padding(.top, Layout.Space.m)
@@ -658,6 +659,7 @@ struct TradeSheet: View {
                 }
                 .buttonStyle(primaryStyle(model))
                 .disabled(model.phase == .submitting)
+                .chunkyLoading(model.phase == .submitting)
 
                 Button("Back") { model.cancelConfirmation() }
                     .buttonStyle(.pill(.quiet, tint: ink, fullWidth: true))

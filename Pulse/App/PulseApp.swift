@@ -232,7 +232,7 @@ struct FloatingTabBar: View {
                 }
             }
             .padding(.horizontal, isSelected ? 18 : 0)
-            .frame(height: 50)
+            .frame(minHeight: 50)
             // The pill sizes to its label; the remaining icons share what is
             // left. The other way round makes the selected tab dominate.
             .frame(maxWidth: isSelected ? nil : .infinity)

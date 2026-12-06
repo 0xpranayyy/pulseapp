@@ -118,7 +118,7 @@ struct ImportAccountView: View {
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .padding(.horizontal, Layout.Space.l)
-                    .frame(height: 54)
+                    .frame(minHeight: 54)
                     .background(Capsule().fill(Brand.card))
                     .overlay(Capsule().strokeBorder(Brand.hairline, lineWidth: 2))
 
@@ -134,6 +134,7 @@ struct ImportAccountView: View {
             }
             .buttonStyle(.chunkyInk)
             .disabled(key.trimmingCharacters(in: .whitespacesAndNewlines).count < 64 || isWorking)
+            .chunkyLoading(isWorking)
 
             VStack(alignment: .leading, spacing: Layout.Space.xs) {
                 Button { showsKeySafety = true } label: {
@@ -203,6 +204,7 @@ struct ImportAccountView: View {
             }
             .buttonStyle(.chunkyYes)
             .disabled(isWorking)
+            .chunkyLoading(isWorking || session.isSettingUp)
 
             Button("Not my account") {
                 self.preview = nil

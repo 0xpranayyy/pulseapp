@@ -243,7 +243,8 @@ struct PortfolioView: View {
                     .font(Typography.captionMedium)
                     .foregroundStyle(.white)
                     .padding(.horizontal, 10)
-                    .frame(height: 26)
+                    .padding(.vertical, 4)
+                    .frame(minHeight: 26)
                     .background(Capsule().fill(portfolio.totalPnl >= 0 ? Brand.yes : Brand.no))
                     .padding(.top, 2)
                 }
@@ -519,6 +520,7 @@ struct PositionRow: View {
                 }
                 .buttonStyle(.chunkyYes)
                 .disabled(isRedeeming)
+                .chunkyLoading(isRedeeming)
             } else {
                 Text("Polymarket redeems winning positions automatically.")
                     .font(Typography.caption)

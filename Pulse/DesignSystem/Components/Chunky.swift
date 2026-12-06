@@ -18,6 +18,7 @@ struct ChunkyButtonStyle: ButtonStyle {
     var font: Font = Typography.button
 
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.chunkyIsLoading) private var isLoading
 
     func makeBody(configuration: Configuration) -> some View {
         let pressed = configuration.isPressed
@@ -27,8 +28,11 @@ struct ChunkyButtonStyle: ButtonStyle {
             .lineLimit(1)
             .minimumScaleFactor(0.8)
             .padding(.horizontal, fullWidth ? Layout.Space.l : 20)
+            .padding(.vertical, Layout.Space.s)
             .frame(maxWidth: fullWidth ? .infinity : nil)
-            .frame(height: height)
+            // A minimum, not a fixed height, so large Dynamic Type sizes
+            // grow the button instead of clipping its label.
+            .frame(minHeight: height)
             .background(Capsule().fill(fill))
             .background(
                 Capsule()
@@ -36,9 +40,30 @@ struct ChunkyButtonStyle: ButtonStyle {
                     .offset(y: pressed ? 0 : Layout.chunkyDepth)
             )
             .offset(y: pressed ? Layout.chunkyDepth : 0)
-            .opacity(isEnabled ? 1 : 0.45)
+            // Busy is not unavailable: a button showing its spinner stays
+            // at full strength rather than fading like a disabled one.
+            .opacity(isEnabled || isLoading ? 1 : 0.45)
             .contentShape(Capsule())
             .animation(.spring(response: 0.16, dampingFraction: 0.72), value: pressed)
+    }
+}
+
+private struct ChunkyIsLoadingKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    var chunkyIsLoading: Bool {
+        get { self[ChunkyIsLoadingKey.self] }
+        set { self[ChunkyIsLoadingKey.self] = newValue }
+    }
+}
+
+extension View {
+    /// Marks a chunky button as working: pair with `.disabled(busy)`, which
+    /// still blocks taps, while the button keeps its full colour.
+    func chunkyLoading(_ isLoading: Bool) -> some View {
+        environment(\.chunkyIsLoading, isLoading)
     }
 }
 
@@ -242,7 +267,8 @@ struct LiveBadge: View {
         }
         .foregroundStyle(onDark ? .white : Brand.ink)
         .padding(.horizontal, 10)
-        .frame(height: 26)
+        .padding(.vertical, 4)
+        .frame(minHeight: 26)
         .background(Capsule().fill(onDark ? Brand.ink : .white))
         .onAppear {
             guard !reduceMotion else { return }
@@ -298,7 +324,8 @@ struct ChangeChip: View {
             .font(Typography.captionMedium)
             .foregroundStyle(rising ? Brand.yes : Brand.no)
             .padding(.horizontal, filled ? 9 : 0)
-            .frame(height: filled ? 24 : nil)
+            .padding(.vertical, filled ? 3 : 0)
+            .frame(minHeight: filled ? 24 : nil)
             .background(filled ? Capsule().fill(.white) : nil)
             .accessibilityLabel("\(rising ? "Up" : "Down") \(abs(points)) points" + (suffix.map { " \($0)" } ?? ""))
     }
