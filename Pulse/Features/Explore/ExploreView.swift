@@ -261,7 +261,8 @@ struct ExploreView: View {
                             route = MarketRoute(event: event, market: market, autoOpenOutcome: isYes)
                         }
                     }
-                    .buttonStyle(.plain)
+                    // The same press as Home's rows.
+                    .buttonStyle(PressableStyle())
                     .task { await model.loadMoreIfNeeded(currentItem: event) }
                 }
 

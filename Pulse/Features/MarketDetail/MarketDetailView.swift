@@ -279,8 +279,7 @@ struct MarketDetailView: View {
                         .frame(width: Layout.Size.iconButton, height: Layout.Size.iconButton)
                         .contentShape(Circle())
                 }
-                .background(Circle().fill(Brand.card))
-                .background(Circle().fill(Brand.cardShadow).offset(y: 4))
+                .buttonStyle(.chunkyCircle())
                 .accessibilityLabel("Share market")
             }
         }

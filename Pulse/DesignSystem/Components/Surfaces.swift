@@ -109,9 +109,7 @@ struct CircleIconButton: View {
 
     var body: some View {
         Button(action: action) { label }
-            .buttonStyle(PressableStyle())
-            .background(Circle().fill(isOn ? tint : Brand.card))
-            .background(Circle().fill(Brand.cardShadow).offset(y: 4))
+            .buttonStyle(.chunkyCircle(isOn ? tint : Brand.card))
             .accessibilityLabel(accessibilityLabel)
             .accessibilityAddTraits(isOn ? [.isSelected, .isButton] : [.isButton])
     }
@@ -144,12 +142,10 @@ struct FloatingTopBar<Trailing: View>: View {
                     Image(systemName: "chevron.left")
                         .font(.system(size: 16, weight: .heavy))
                         .foregroundStyle(tint)
-                        .frame(width: 44, height: 44)
+                        .frame(width: Layout.Size.iconButton, height: Layout.Size.iconButton)
                         .contentShape(Circle())
                 }
-                .buttonStyle(PressableStyle())
-                .background(Circle().fill(Brand.card))
-                .background(Circle().fill(Brand.cardShadow).offset(y: 4))
+                .buttonStyle(.chunkyCircle())
                 .accessibilityLabel("Back")
             }
 
@@ -204,7 +200,6 @@ struct FilterChip: View {
     var body: some View {
         Button(action: action) { label }
             .buttonStyle(PressableStyle())
-            .background(selectedFill)
             .accessibilityAddTraits(isSelected ? [.isSelected] : [])
     }
 
@@ -214,14 +209,19 @@ struct FilterChip: View {
                 Image(systemName: systemImage)
                     .font(.system(size: 12, weight: .bold))
             }
+            // One font in both states: switching weight on selection
+            // changed the chip's width and reflowed the whole row.
             Text(title)
-                .font(isSelected ? Typography.buttonSmall : Typography.subheadlineMedium)
+                .font(Typography.subheadlineMedium)
         }
         .foregroundStyle(isSelected ? onTint : tint)
         .padding(.horizontal, Layout.Space.l)
         .padding(.vertical, Layout.Space.s)
-        .frame(minHeight: 38)
+        .frame(minHeight: Layout.Size.minimumTapTarget)
+        // The fill is part of the label so it presses with the text.
+        .background(selectedFill)
         .contentShape(Capsule())
+        .animation(Motion.quick, value: isSelected)
     }
 
     /// One shape with a computed fill rather than a conditional view, so the
