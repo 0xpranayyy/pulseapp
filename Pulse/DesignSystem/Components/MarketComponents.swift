@@ -189,8 +189,8 @@ struct EventRow: View {
                     url: event.imageURL,
                     category: category,
                     fallbackText: event.displayTitle,
-                    size: 48,
-                    cornerRadius: 15
+                    size: Layout.Size.rowArt,
+                    cornerRadius: Layout.Radius.art
                 )
 
                 VStack(alignment: .leading, spacing: 4) {
@@ -225,8 +225,7 @@ struct EventRow: View {
         HStack(spacing: 6) {
             Circle().fill(Brand.fill(category)).frame(width: 8, height: 8)
             Text(category.title.uppercased())
-                .font(Typography.overline)
-                .tracking(0.6)
+                .overlineStyle()
                 .foregroundStyle(Brand.inkSecondary)
             if let volume = event.volume24h ?? event.volumeTotal {
                 Text("·")
@@ -321,8 +320,7 @@ struct FeaturedEventCard: View {
                 Image(systemName: category.symbol)
                     .font(.system(size: 14, weight: .bold))
                 Text(category.title.uppercased())
-                    .font(Typography.overline)
-                    .tracking(0.8)
+                    .overlineStyle()
                 Spacer(minLength: 0)
                 if let volume = event.volume24h ?? event.volumeTotal {
                     Text(Format.compactCurrency(volume))

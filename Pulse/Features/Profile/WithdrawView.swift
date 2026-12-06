@@ -74,7 +74,7 @@ struct WithdrawView: View {
         VStack(alignment: .leading, spacing: Layout.Space.l) {
             VStack(alignment: .leading, spacing: Layout.Space.s) {
                 Text("AMOUNT")
-                    .font(Typography.overline).tracking(0.8)
+                    .overlineStyle()
                     .foregroundStyle(Brand.inkTertiary)
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
                     Text("$").font(Typography.currencyLarge).foregroundStyle(Brand.inkTertiary)
@@ -99,7 +99,7 @@ struct WithdrawView: View {
 
             VStack(alignment: .leading, spacing: Layout.Space.s) {
                 Text("TO (POLYGON ADDRESS)")
-                    .font(Typography.overline).tracking(0.8)
+                    .overlineStyle()
                     .foregroundStyle(Brand.inkTertiary)
                 HStack(spacing: Layout.Space.s) {
                     TextField("0x…", text: $recipient)

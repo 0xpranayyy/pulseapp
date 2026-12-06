@@ -213,8 +213,7 @@ private struct PageContent: View {
 
             VStack(spacing: Layout.Space.s) {
                 Text(page.eyebrow.uppercased())
-                    .font(Typography.overline)
-                    .tracking(1)
+                    .overlineStyle()
                     .foregroundStyle(.white)
                     .padding(.horizontal, 10)
                     .frame(height: 24)

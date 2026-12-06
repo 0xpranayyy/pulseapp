@@ -83,8 +83,7 @@ struct PortfolioView: View {
             VStack(spacing: 0) {
                 FieldHeader(
                     title: "Portfolio",
-                    subtitle: environment.session.address == nil
-                        ? nil : nil,
+                    subtitle: nil,
                     ink: theme.onField
                 )
 
@@ -222,8 +221,7 @@ struct PortfolioView: View {
             HStack(alignment: .top, spacing: 0) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("POSITIONS VALUE")
-                    .font(Typography.overline)
-                    .tracking(0.9)
+                    .overlineStyle()
                     .foregroundStyle(Brand.inkTertiary)
 
                 Text(Format.currency(portfolio.totalValue))
@@ -318,8 +316,7 @@ struct PortfolioView: View {
         return VStack(alignment: .leading, spacing: Layout.Space.s) {
             HStack {
                 Text("ALLOCATION")
-                    .font(Typography.overline)
-                    .tracking(0.9)
+                    .overlineStyle()
                     .foregroundStyle(Brand.inkTertiary)
                 Spacer()
                 Text("\(portfolio.openCount) position\(portfolio.openCount == 1 ? "" : "s")")
@@ -418,8 +415,8 @@ struct PositionRow: View {
                 MarketArt(
                     url: position.icon.flatMap(URL.init(string:)),
                     fallbackText: position.displayTitle,
-                    size: 48,
-                    cornerRadius: 15
+                    size: Layout.Size.rowArt,
+                    cornerRadius: Layout.Radius.art
                 )
 
                 VStack(alignment: .leading, spacing: 5) {
@@ -561,8 +558,7 @@ struct PositionRow: View {
     ) -> some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(label.uppercased())
-                .font(Typography.overline)
-                .tracking(0.6)
+                .overlineStyle()
                 .foregroundStyle(Palette.Card.inkTertiary)
             Text(value)
                 .font(Typography.tabularMedium)

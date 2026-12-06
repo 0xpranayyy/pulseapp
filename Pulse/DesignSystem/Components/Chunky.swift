@@ -59,7 +59,7 @@ extension ButtonStyle where Self == ChunkyButtonStyle {
     /// Buy No.
     static var chunkyNo: ChunkyButtonStyle { .chunky(Brand.no, ink: .white, shadow: Brand.noDeep) }
     /// The primary action on the cream canvas.
-    static var chunkyInk: ChunkyButtonStyle { .chunky(Brand.ink, ink: .white, shadow: Color(hex: "0F1335")) }
+    static var chunkyInk: ChunkyButtonStyle { .chunky(Brand.ink, ink: .white, shadow: Brand.inkDeep) }
     /// The primary action on the meadow.
     static var chunkyOnMeadow: ChunkyButtonStyle { .chunky(.white, ink: Brand.yes, shadow: Brand.meadowShadow) }
 }
@@ -199,8 +199,7 @@ struct LiveBadge: View {
                 Circle().fill(Brand.lime).frame(width: 8, height: 8)
             }
             Text("LIVE")
-                .font(Typography.overline)
-                .tracking(0.6)
+                .overlineStyle()
         }
         .foregroundStyle(onDark ? .white : Brand.ink)
         .padding(.horizontal, 10)

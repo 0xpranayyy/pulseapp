@@ -90,8 +90,10 @@ public enum Typography {
     public static let caption = BrandFont.ui(.bold, size: 12, relativeTo: .caption)
     public static let captionMedium = BrandFont.ui(.extrabold, size: 12, relativeTo: .caption)
 
-    /// Small all-caps labels. Pair with `.tracking(0.8)`.
+    /// Small all-caps labels. Use `.overlineStyle()`, which adds the tracking.
     public static let overline = BrandFont.ui(.black, size: 11, relativeTo: .caption2)
+    /// Letter-spacing for every overline, so all of them read as one voice.
+    public static let overlineTracking: CGFloat = 0.8
 
     /// Chunky buttons.
     public static let button = BrandFont.ui(.black, size: 18, relativeTo: .headline)
@@ -137,16 +139,16 @@ public enum Layout {
         public static let large: CGFloat = 28
         /// Hero artwork and sheets.
         public static let xlarge: CGFloat = 34
+        /// Market artwork in rows and cards.
+        public static let art: CGFloat = 15
         public static let pill: CGFloat = 999
     }
 
     public enum Size {
         public static let minimumTapTarget: CGFloat = 44
         public static let iconButton: CGFloat = 44
-        /// Artwork in a feed row. Large by design — the references lead with
-        /// the image, not with a favicon beside a headline.
-        public static let rowArt: CGFloat = 76
-        public static let heroArt: CGFloat = 132
+        /// Market artwork in rows, cards and the trade sheet.
+        public static let rowArt: CGFloat = 48
         /// Clearance so content scrolls clear of the floating tab bar.
         public static let tabBarClearance: CGFloat = 128
     }
@@ -168,4 +170,26 @@ public enum Motion {
     public static let expressive = Animation.spring(response: 0.5, dampingFraction: 0.78)
     public static let value = Animation.easeOut(duration: 0.22)
     public static let shimmer = Animation.linear(duration: 1.1).repeatForever(autoreverses: false)
+    /// Moving between steps of a flow (edit → review → done).
+    public static let phase = Animation.spring(response: 0.42, dampingFraction: 0.86)
+}
+
+// MARK: - Shared text treatments
+
+extension View {
+    /// The small all-caps label: Nunito Black 11 with the shared tracking.
+    /// Callers still uppercase the text and pick the colour.
+    func overlineStyle() -> some View {
+        font(Typography.overline).tracking(Typography.overlineTracking)
+    }
+
+    /// A number that rolls to its new value instead of jumping.
+    ///
+    /// `.contentTransition(.numericText())` only plays inside an animation;
+    /// this pairs it with one, keyed to the value, so every call site gets
+    /// the roll without remembering to drive it.
+    func numericValue(_ value: Double) -> some View {
+        contentTransition(.numericText(value: value))
+            .animation(Motion.value, value: value)
+    }
 }

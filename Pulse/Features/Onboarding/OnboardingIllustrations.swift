@@ -214,8 +214,7 @@ struct PayoutDemoMark: View {
     private func tile(_ label: String, _ value: String, highlight: Bool = false) -> some View {
         VStack(spacing: 3) {
             Text(label.uppercased())
-                .font(Typography.overline)
-                .tracking(0.6)
+                .overlineStyle()
                 .foregroundStyle(highlight ? Brand.yesDeep : Brand.inkTertiary)
             Text(value)
                 .font(BrandFont.ui(.black, size: 16))
@@ -260,8 +259,7 @@ struct LiveBookMark: View {
                         Text("MOVING")
                     }
                 }
-                .font(Typography.overline)
-                .tracking(0.6)
+                .overlineStyle()
                 .foregroundStyle(Brand.inkTertiary)
                 .padding(.bottom, 3)
 
@@ -271,8 +269,7 @@ struct LiveBookMark: View {
 
                 HStack {
                     Text("SPREAD")
-                        .font(Typography.overline)
-                        .tracking(0.8)
+                        .overlineStyle()
                     Spacer()
                     Text("1¢")
                         .font(BrandFont.ui(.black, size: 13))
@@ -288,8 +285,7 @@ struct LiveBookMark: View {
                     Text("BUYING YES")
                     Spacer()
                 }
-                .font(Typography.overline)
-                .tracking(0.6)
+                .overlineStyle()
                 .foregroundStyle(Brand.inkTertiary)
                 .padding(.top, 3)
             }
@@ -353,8 +349,7 @@ struct SettlementMark: View {
     private func outcome(_ label: String, _ value: String, tint: Color) -> some View {
         VStack(spacing: 2) {
             Text(label.uppercased())
-                .font(Typography.overline)
-                .tracking(0.8)
+                .overlineStyle()
                 .foregroundStyle(Brand.inkTertiary)
             Text(value)
                 .font(BrandFont.display(.bold, size: 40))
