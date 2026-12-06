@@ -50,8 +50,7 @@ struct ProfileView: View {
 
     private func sectionLabel(_ text: String) -> some View {
         Text(text.uppercased())
-            .font(Typography.overline)
-            .tracking(0.9)
+            .overlineStyle()
             .foregroundStyle(Brand.inkTertiary)
     }
 
@@ -110,7 +109,7 @@ struct ProfileView: View {
                             .fixedSize(horizontal: false, vertical: true)
                         Button("Sign in") { showsConnect = true }
                             .buttonStyle(.chunky(
-                                Brand.ink, ink: .white, shadow: Color(hex: "0F1335"),
+                                Brand.ink, ink: .white, shadow: Brand.inkDeep,
                                 height: 48, fullWidth: false, font: Typography.buttonSmall
                             ))
                             .padding(.top, Layout.Space.xs)
@@ -140,8 +139,7 @@ struct ProfileView: View {
                         HStack(alignment: .top) {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text("TRADING WALLET")
-                                    .font(Typography.overline)
-                                    .tracking(0.8)
+                                    .overlineStyle()
                                     .foregroundStyle(Brand.inkTertiary)
                                 Text(EthereumAddress.short(EthereumAddress.checksummed(address)))
                                     .font(Typography.currency)
@@ -175,7 +173,7 @@ struct ProfileView: View {
                                 Task { await environment.session.retrySetup() }
                             }
                             .buttonStyle(.chunky(
-                                Brand.ink, ink: .white, shadow: Color(hex: "0F1335"),
+                                Brand.ink, ink: .white, shadow: Brand.inkDeep,
                                 height: 44, fullWidth: false, font: Typography.buttonSmall
                             ))
                         }
@@ -187,7 +185,7 @@ struct ProfileView: View {
                                 Label("Withdraw", systemImage: "arrow.up.right.circle.fill")
                             }
                             .buttonStyle(.chunky(
-                                Brand.ink, ink: .white, shadow: Color(hex: "0F1335"),
+                                Brand.ink, ink: .white, shadow: Brand.inkDeep,
                                 height: 44, fullWidth: false, font: Typography.buttonSmall
                             ))
                             .sheet(isPresented: $showsWithdraw) { WithdrawView() }
@@ -305,7 +303,7 @@ struct ProfileView: View {
                     Label("Enable instant trading", systemImage: "bolt.fill")
                 }
                 .buttonStyle(.chunky(
-                    Brand.ink, ink: .white, shadow: Color(hex: "0F1335"),
+                    Brand.ink, ink: .white, shadow: Brand.inkDeep,
                     height: 44, fullWidth: false, font: Typography.buttonSmall
                 ))
             }

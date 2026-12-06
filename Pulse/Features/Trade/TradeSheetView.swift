@@ -374,8 +374,7 @@ struct TradeSheet: View {
     ) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             Text(label.uppercased())
-                .font(Typography.overline)
-                .tracking(0.8)
+                .overlineStyle()
                 .foregroundStyle(Brand.inkTertiary)
             HStack(spacing: 3) {
                 field()
@@ -492,8 +491,7 @@ struct TradeSheet: View {
     ) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(label.uppercased())
-                .font(Typography.overline)
-                .tracking(0.8)
+                .overlineStyle()
                 .foregroundStyle(Brand.inkTertiary)
             Text(value)
                 .font(Typography.probability)

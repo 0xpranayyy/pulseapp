@@ -47,7 +47,7 @@ struct EventRowSkeleton: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Layout.Space.m) {
             HStack(alignment: .center, spacing: Layout.Space.m) {
-                SkeletonBlock(width: 48, height: 48, cornerRadius: 15)
+                SkeletonBlock(width: Layout.Size.rowArt, height: Layout.Size.rowArt, cornerRadius: Layout.Radius.art)
                 VStack(alignment: .leading, spacing: Layout.Space.s) {
                     SkeletonBlock(height: 15)
                     SkeletonBlock(width: 140, height: 11)
@@ -109,7 +109,7 @@ struct StateView: View {
 
             if let actionTitle, let action {
                 Button(actionTitle, action: action)
-                    .buttonStyle(.chunky(Brand.ink, ink: .white, shadow: Color(hex: "0F1335"),
+                    .buttonStyle(.chunky(Brand.ink, ink: .white, shadow: Brand.inkDeep,
                                          height: 50, fullWidth: false, font: Typography.buttonSmall))
                     .padding(.top, Layout.Space.s)
             }
@@ -162,8 +162,7 @@ struct StatTile: View {
     var body: some View {
         VStack(alignment: alignment, spacing: 2) {
             Text(label.uppercased())
-                .font(Typography.overline)
-                .tracking(0.8)
+                .overlineStyle()
                 .foregroundStyle(Brand.inkTertiary)
                 .lineLimit(1)
 

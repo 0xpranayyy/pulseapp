@@ -29,6 +29,8 @@ public enum Brand {
     // MARK: Ink
 
     public static let ink = Color(hex: "1F2557")
+    /// The hard shadow under ink buttons.
+    public static let inkDeep = Color(hex: "0F1335")
     /// ≥ 7:1 on cream.
     public static let inkSecondary = Color(hex: "474E6E")
     /// ≥ 4.5:1 on cream and on white — the quietest text allowed.
@@ -54,6 +56,8 @@ public enum Brand {
     public static let meadowDeep = Color(hex: "26781A")
     /// The hard shadow under white things on the meadow.
     public static let meadowShadow = Color(hex: "1E6B12")
+    /// The hard shadow under dark-green buttons on the meadow.
+    public static let meadowShadowDeep = Color(hex: "124A0A")
 
     public static let skyTop = Color(hex: "46B7F0")
     public static let skyBottom = Color(hex: "C6EDFF")

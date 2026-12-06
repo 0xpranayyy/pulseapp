@@ -240,7 +240,7 @@ struct SignInView: View {
             }
         }
         .buttonStyle(.chunky(
-            Brand.meadowShadow, ink: .white, shadow: Color(hex: "124A0A"),
+            Brand.meadowShadow, ink: .white, shadow: Brand.meadowShadowDeep,
             height: 54, font: Typography.headline
         ))
         .disabled(auth.state == .working || !auth.isConfigured)
@@ -279,7 +279,7 @@ struct SignInView: View {
                     }
                 }
                 .buttonStyle(.chunky(
-                    Brand.meadowShadow, ink: .white, shadow: Color(hex: "124A0A"),
+                    Brand.meadowShadow, ink: .white, shadow: Brand.meadowShadowDeep,
                     height: 54, font: Typography.headline
                 ))
                 .disabled(environment.walletConnection.state == .connecting)

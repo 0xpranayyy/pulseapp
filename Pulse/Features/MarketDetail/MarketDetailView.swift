@@ -141,8 +141,7 @@ struct MarketDetailView: View {
                 MarketArt(url: event.imageURL, category: category, fallbackText: event.displayTitle,
                           size: 36, cornerRadius: 11)
                 Text(category.title.uppercased())
-                    .font(Typography.overline)
-                    .tracking(0.7)
+                    .overlineStyle()
                 if let volume = model.selectedMarket.volumeTotal {
                     Text("· \(Format.compactCurrency(volume))")
                         .font(Typography.captionMedium)
@@ -814,8 +813,7 @@ struct OrderBookView: View {
     ) -> some View {
         VStack(alignment: alignment, spacing: Layout.Space.xs) {
             Text(title.uppercased())
-                .font(Typography.overline)
-                .tracking(0.6)
+                .overlineStyle()
                 .foregroundStyle(theme.onField.opacity(0.5))
                 .frame(maxWidth: .infinity, alignment: alignment == .leading ? .leading : .trailing)
 
@@ -905,8 +903,7 @@ struct MarketRulesSheet: View {
     private func labelled(_ title: String, _ body: String) -> some View {
         VStack(alignment: .leading, spacing: Layout.Space.xs) {
             Text(title.uppercased())
-                .font(Typography.overline)
-                .tracking(0.6)
+                .overlineStyle()
                 .foregroundStyle(theme.onField.opacity(0.5))
             Text(body)
                 .font(Typography.callout)

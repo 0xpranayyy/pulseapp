@@ -420,8 +420,7 @@ struct OpenOrderRow: View {
     private func detail(_ label: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(label.uppercased())
-                .font(Typography.overline)
-                .tracking(0.6)
+                .overlineStyle()
                 .foregroundStyle(Palette.Card.inkTertiary)
             Text(value)
                 .font(Typography.tabularMedium)
