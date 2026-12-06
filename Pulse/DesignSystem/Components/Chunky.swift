@@ -42,6 +42,32 @@ struct ChunkyButtonStyle: ButtonStyle {
     }
 }
 
+/// The round chunky button: a disc on its hard shadow that drops onto the
+/// shadow when pressed, the same press as every chunky button. The fill lives
+/// in the style, not behind the Button, so the whole disc moves; drawn behind
+/// it, only the glyph pressed and the disc stayed put.
+struct ChunkyCircleButtonStyle: ButtonStyle {
+    var fill: Color = Brand.card
+    var shadow: Color = Brand.cardShadow
+    var depth: CGFloat = 4
+
+    func makeBody(configuration: Configuration) -> some View {
+        let pressed = configuration.isPressed
+        configuration.label
+            .background(Circle().fill(fill))
+            .background(Circle().fill(shadow).offset(y: pressed ? 0 : depth))
+            .offset(y: pressed ? depth : 0)
+            .contentShape(Circle())
+            .animation(.spring(response: 0.16, dampingFraction: 0.72), value: pressed)
+    }
+}
+
+extension ButtonStyle where Self == ChunkyCircleButtonStyle {
+    static func chunkyCircle(_ fill: Color = Brand.card) -> ChunkyCircleButtonStyle {
+        ChunkyCircleButtonStyle(fill: fill)
+    }
+}
+
 extension ButtonStyle where Self == ChunkyButtonStyle {
     static func chunky(
         _ fill: Color,
