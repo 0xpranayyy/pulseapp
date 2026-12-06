@@ -19,7 +19,9 @@ struct TradeSheet: View {
     @Environment(AppEnvironment.self) private var environment
     @Environment(\.dismiss) private var dismiss
     @State private var model: TradeViewModel?
-    @FocusState private var amountFocused: Bool
+    @FocusState private var focus: Field?
+
+    private enum Field: Hashable { case amount, limitPrice, limitShares }
 
     private var theme: Palette.Theme { Palette.brand }
     private var ink: Color { theme.onField }
@@ -37,6 +39,8 @@ struct TradeSheet: View {
         ZStack {
             if let model {
                 content(model)
+                    // Edit → review → result move as steps, not cuts.
+                    .animation(Motion.phase, value: step(model))
             } else {
                 ProgressView()
                     .tint(ink)
@@ -70,8 +74,30 @@ struct TradeSheet: View {
                     settings: environment.settings
                 )
                 await model?.load()
+                // A market buy is one number away from a quote: open with
+                // the keyboard up, the way every trading app does.
+                if model?.mode == .market, model?.side == .buy, model?.canTrade == true {
+                    focus = .amount
+                }
             }
         }
+    }
+
+    /// The visible step, for animating between them.
+    private func step(_ model: TradeViewModel) -> Int {
+        switch model.phase {
+        case .editing: 0
+        case .submitting: model.isReviewing ? 1 : 0
+        case .confirming: 1
+        case .succeeded, .failed: 2
+        }
+    }
+
+    private var stepTransition: AnyTransition {
+        .asymmetric(
+            insertion: .opacity.combined(with: .offset(x: 28)),
+            removal: .opacity.combined(with: .offset(x: -28))
+        )
     }
 
     private var showsPeek: Bool {
@@ -92,6 +118,7 @@ struct TradeSheet: View {
                 outcomeLabel: request.outcomeLabel,
                 theme: theme
             ) { dismiss() }
+                .transition(.opacity.combined(with: .scale(scale: 0.96)))
                 .onAppear { Haptics.success(enabled: environment.settings.hapticsEnabled) }
 
         case .failed(let message):
@@ -101,13 +128,20 @@ struct TradeSheet: View {
                 outcomeLabel: request.outcomeLabel,
                 theme: theme
             ) { model.reset() }
+                .transition(.opacity.combined(with: .scale(scale: 0.96)))
                 .onAppear { Haptics.error(enabled: environment.settings.hapticsEnabled) }
 
         case .confirming:
             confirmation(model)
+                .transition(stepTransition)
+
+        case .submitting where model.isReviewing:
+            confirmation(model)
+                .transition(stepTransition)
 
         case .editing, .submitting:
             editor(model)
+                .transition(stepTransition)
         }
     }
 
@@ -148,6 +182,8 @@ struct TradeSheet: View {
             Button("Cancel") { dismiss() }
                 .font(Typography.subheadlineMedium)
                 .foregroundStyle(Brand.inkSecondary)
+                .frame(minHeight: Layout.Size.minimumTapTarget)
+                .contentShape(Rectangle())
             Spacer()
             Capsule()
                 .fill(Brand.hairline)
@@ -225,7 +261,7 @@ struct TradeSheet: View {
                             .font(Typography.subheadlineMedium)
                             .foregroundStyle(model.mode == mode ? theme.onControl : ink)
                             .frame(maxWidth: .infinity)
-                            .frame(height: 38)
+                            .frame(minHeight: Layout.Size.minimumTapTarget)
                             .background(
                                 Capsule().fill(
                                     model.mode == mode ? theme.control : Brand.cardSunken
@@ -292,7 +328,7 @@ struct TradeSheet: View {
                         .font(Typography.currencyLarge)
                         .foregroundStyle(ink)
                         .keyboardType(.decimalPad)
-                        .focused($amountFocused)
+                        .focused($focus, equals: .amount)
                         .multilineTextAlignment(isBuy ? .leading : .trailing)
                         .onChange(of: model.amountText) { _, _ in model.recalculate() }
                     if !isBuy {
@@ -316,7 +352,7 @@ struct TradeSheet: View {
                                 .font(Typography.subheadlineMedium)
                                 .foregroundStyle(ink)
                                 .frame(maxWidth: .infinity)
-                                .frame(height: 38)
+                                .frame(minHeight: Layout.Size.minimumTapTarget)
                                 .background(Capsule().fill(Brand.cardSunken))
                                 .contentShape(Capsule())
                         }
@@ -352,11 +388,13 @@ struct TradeSheet: View {
                 labelledField("Price", suffix: "¢") {
                     TextField("0", text: $model.limitPriceText)
                         .keyboardType(.numberPad)
+                        .focused($focus, equals: .limitPrice)
                         .onChange(of: model.limitPriceText) { _, _ in model.recalculate() }
                 }
                 labelledField("Shares", suffix: nil) {
                     TextField("0", text: $model.limitSharesText)
                         .keyboardType(.decimalPad)
+                        .focused($focus, equals: .limitShares)
                         .onChange(of: model.limitSharesText) { _, _ in model.recalculate() }
                 }
             }
@@ -467,16 +505,27 @@ struct TradeSheet: View {
             .fieldPanel(theme, radius: Layout.Radius.large, strength: 0.07)
             .transition(.opacity)
         } else {
-            // A placeholder of the same height, so the sheet does not jump
-            // the moment a quote appears.
-            VStack(spacing: Layout.Space.s) {
-                Text(model.canTrade ? "Enter an amount to see the quote"
-                                    : "Connect a wallet to trade")
-                    .font(Typography.subheadline)
-                    .foregroundStyle(Brand.inkTertiary)
+            // The same receipt with dashes, so the sheet keeps its shape and
+            // nothing jumps the moment a quote appears.
+            VStack(spacing: Layout.Space.m) {
+                HStack(alignment: .top, spacing: Layout.Space.m) {
+                    quoteFigure(model.side == .buy ? "You get" : "You receive", "—",
+                                caption: model.canTrade ? "Enter an amount" : "Connect a wallet to trade",
+                                tint: Brand.inkTertiary)
+                    quoteFigure("If \(request.outcomeLabel), you get", "—", caption: nil,
+                                tint: Brand.inkTertiary)
+                }
+                Rectangle().fill(Brand.hairline).frame(height: 2)
+                VStack(spacing: 8) {
+                    quoteRow(model.side == .buy ? "Total cost" : "Proceeds", "—",
+                             tint: Brand.inkTertiary, emphasised: true)
+                    quoteRow("Fees (est.)", "—", tint: Brand.inkTertiary)
+                }
             }
-            .frame(maxWidth: .infinity, minHeight: 120)
+            .padding(Layout.Space.l)
             .fieldPanel(theme, radius: Layout.Radius.large, strength: 0.07)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(model.canTrade ? "Enter an amount to see the quote" : "Connect a wallet to trade")
         }
     }
 
@@ -577,7 +626,8 @@ struct TradeSheet: View {
     private func actionBar(_ model: TradeViewModel) -> some View {
         VStack(spacing: Layout.Space.s) {
             Button {
-                amountFocused = false
+                focus = nil
+                Haptics.impact(enabled: environment.settings.hapticsEnabled)
                 model.requestConfirmation()
             } label: {
                 if model.phase == .submitting {
@@ -649,6 +699,7 @@ struct TradeSheet: View {
 
             VStack(spacing: Layout.Space.s) {
                 Button {
+                    Haptics.impact(enabled: environment.settings.hapticsEnabled)
                     Task { await model.submit() }
                 } label: {
                     if model.phase == .submitting {

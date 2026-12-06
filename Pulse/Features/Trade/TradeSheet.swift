@@ -32,6 +32,10 @@ final class TradeViewModel {
     }
 
     private(set) var phase: Phase = .editing
+    /// The order was submitted from the review step, so the sheet keeps
+    /// showing the review (with its spinner) instead of jumping back to the
+    /// editor while the order is in flight.
+    private(set) var isReviewing = false
     private(set) var book: OrderBook = .empty
     private(set) var isLoadingBook = false
     private(set) var heldShares: Double?
@@ -194,6 +198,7 @@ final class TradeViewModel {
 
     func requestConfirmation() {
         guard isReady else { return }
+        isReviewing = settings.confirmBeforeTrading
         phase = settings.confirmBeforeTrading ? .confirming : .editing
         if !settings.confirmBeforeTrading {
             Task { await submit() }
@@ -201,6 +206,7 @@ final class TradeViewModel {
     }
 
     func cancelConfirmation() {
+        isReviewing = false
         phase = .editing
     }
 
@@ -224,6 +230,7 @@ final class TradeViewModel {
     }
 
     func reset() {
+        isReviewing = false
         phase = .editing
         amountText = ""
         prepared = nil
