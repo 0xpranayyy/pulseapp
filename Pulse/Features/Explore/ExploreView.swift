@@ -133,8 +133,11 @@ struct ExploreView: View {
     @HotReloadObserver private var hotReload
     private var theme: Palette.Theme { Palette.Tabs.explore }
     @Environment(AppEnvironment.self) private var environment
+    @Environment(AppChrome.self) private var chrome: AppChrome?
     @State private var model: ExploreViewModel?
     @State private var route: MarketRoute?
+
+    private static let topID = "explore.top"
 
     var body: some View {
         NavigationStack {
@@ -172,6 +175,10 @@ struct ExploreView: View {
         @Bindable var model = model
 
         VStack(spacing: 0) {
+            SearchField(text: $model.query, prompt: "Search markets")
+                .padding(.horizontal, Layout.gutter)
+                .padding(.bottom, Layout.Space.xs)
+
             filters(model)
 
             if model.isLoading && model.events.isEmpty {
@@ -200,11 +207,6 @@ struct ExploreView: View {
                 list(model)
             }
         }
-        .searchable(
-            text: $model.query,
-            placement: .navigationBarDrawer(displayMode: .always),
-            prompt: "Search markets"
-        )
         .onChange(of: model.query) { _, _ in model.queryChanged() }
     }
 
@@ -239,6 +241,7 @@ struct ExploreView: View {
                             ) {
                                 guard model.sort != sort else { return }
                                 model.sort = sort
+                                Haptics.selection(enabled: environment.settings.hapticsEnabled)
                                 Task { await model.reload() }
                             }
                         }
@@ -251,8 +254,10 @@ struct ExploreView: View {
     }
 
     private func list(_ model: ExploreViewModel) -> some View {
+        ScrollViewReader { proxy in
         ScrollView {
             LazyVStack(spacing: Layout.Space.m) {
+                Color.clear.frame(height: 0).id(Self.topID)
                 ForEach(model.events) { event in
                     Button {
                         route = MarketRoute(event: event, market: event.primaryMarket)
@@ -275,5 +280,13 @@ struct ExploreView: View {
             .padding(.bottom, Layout.Size.tabBarClearance)
         }
         .refreshable { await model.reload() }
+        // A new category, sort or tab re-tap starts at the top, not wherever
+        // the last list was scrolled to.
+        .onChange(of: model.category) { _, _ in proxy.scrollTo(Self.topID, anchor: .top) }
+        .onChange(of: model.sort) { _, _ in proxy.scrollTo(Self.topID, anchor: .top) }
+        .onChange(of: chrome?.reselections[.explore]) { _, _ in
+            withAnimation(Motion.standard) { proxy.scrollTo(Self.topID, anchor: .top) }
+        }
+        }
     }
 }
