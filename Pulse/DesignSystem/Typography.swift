@@ -192,4 +192,11 @@ extension View {
         contentTransition(.numericText(value: value))
             .animation(Motion.value, value: value)
     }
+
+    /// The same roll for an optional or preformatted value. Without a plain
+    /// number the digits can't know which way to roll, so they just roll.
+    func numericValue<Value: Equatable>(_ value: Value) -> some View {
+        contentTransition(.numericText())
+            .animation(Motion.value, value: value)
+    }
 }

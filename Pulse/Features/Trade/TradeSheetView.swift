@@ -496,7 +496,7 @@ struct TradeSheet: View {
             Text(value)
                 .font(Typography.probability)
                 .foregroundStyle(tint ?? ink)
-                .contentTransition(.numericText())
+                .numericValue(value)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
             if let caption {

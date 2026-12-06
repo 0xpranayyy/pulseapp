@@ -191,10 +191,18 @@ struct MarketDetailView: View {
             }
 
             HStack(alignment: .center, spacing: Layout.Space.m) {
-                Text(Format.probability(model.displayedProbability))
+                // Fredoka's digits are proportional, so the number's width
+                // changes as it ticks. A hidden "100%" holds the space, so
+                // "chance of Yes" beside it stays put.
+                Text("100%")
                     .font(Typography.probabilityHero)
-                    .contentTransition(.numericText())
-                    .animation(Motion.value, value: model.displayedProbability)
+                    .hidden()
+                    .overlay(alignment: .leading) {
+                        Text(Format.probability(model.displayedProbability))
+                            .font(Typography.probabilityHero)
+                            .numericValue(model.displayedProbability)
+                            .fixedSize()
+                    }
                 VStack(alignment: .leading, spacing: 4) {
                     Text("chance of \(model.outcomeLabel)")
                         .font(Typography.headline)

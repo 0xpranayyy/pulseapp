@@ -29,7 +29,7 @@ struct ProbabilityView: View {
                 Text(Format.probability(probability))
                     .font(font)
                     .foregroundStyle(ink)
-                    .contentTransition(.numericText())
+                    .numericValue(probability)
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
             }
@@ -338,7 +338,7 @@ struct FeaturedEventCard: View {
                 HStack(alignment: .center, spacing: Layout.Space.s) {
                     Text(Format.probability(market.yesProbability))
                         .font(Typography.probabilityLarge)
-                        .contentTransition(.numericText())
+                        .numericValue(market.yesProbability)
                     if let change = market.dayChange, abs(change) >= 0.005 {
                         ChangeChip(change: change, suffix: "today", filled: true)
                     }

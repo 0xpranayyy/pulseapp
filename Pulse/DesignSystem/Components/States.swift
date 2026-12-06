@@ -169,7 +169,7 @@ struct StatTile: View {
             Text(value)
                 .font(Typography.currency)
                 .foregroundStyle(tint ?? ink)
-                .contentTransition(.numericText())
+                .numericValue(value)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
 

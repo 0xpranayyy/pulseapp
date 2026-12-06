@@ -227,7 +227,7 @@ struct PortfolioView: View {
                 Text(Format.currency(portfolio.totalValue))
                     .font(Typography.currencyLarge)
                     .foregroundStyle(ink)
-                    .contentTransition(.numericText())
+                    .numericValue(portfolio.totalValue)
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)
 
@@ -451,7 +451,7 @@ struct PositionRow: View {
                     Text(Format.currency(position.currentValue))
                         .font(Typography.currency)
                         .foregroundStyle(Palette.Card.ink)
-                        .contentTransition(.numericText())
+                        .numericValue(position.currentValue)
                     Text(Format.currency(position.unrealizedPnl, showSign: true))
                         .font(Typography.captionMedium)
                         .foregroundStyle(position.unrealizedPnl >= 0 ? Palette.yes : Palette.no)
