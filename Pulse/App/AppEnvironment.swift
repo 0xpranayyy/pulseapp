@@ -1098,4 +1098,12 @@ enum Haptics {
         UISelectionFeedbackGenerator().selectionChanged()
         #endif
     }
+
+    /// A firm tap for committing to a step: Review, Sign & submit.
+    static func impact(enabled: Bool) {
+        #if canImport(UIKit)
+        guard enabled else { return }
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        #endif
+    }
 }
