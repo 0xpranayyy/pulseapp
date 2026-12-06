@@ -16,6 +16,12 @@ final class ActivityViewModel {
     private(set) var isLoading = false
     private(set) var isLoadingMore = false
     private(set) var errorMessage: String?
+    /// A cancel that failed. Shown above the orders, not instead of them.
+    private(set) var cancelError: String?
+    /// Scopes that have loaded at least once for the current account, so a
+    /// refresh keeps the rows on screen instead of swapping in skeletons.
+    private(set) var loadedScopes: Set<Scope> = []
+    private var loadedAddress: String?
     private(set) var hasMore = true
 
     var scope: Scope = .history {
@@ -40,8 +46,16 @@ final class ActivityViewModel {
         guard let address = session.address else { return }
         guard !isLoading else { return }
 
+        if address != loadedAddress {
+            // Another account: nothing on screen belongs to it.
+            loadedAddress = address
+            loadedScopes = []
+            items = []
+            openOrders = []
+        }
         isLoading = true
         errorMessage = nil
+        cancelError = nil
         cursor = nil
         hasMore = true
         defer { isLoading = false }
@@ -56,6 +70,7 @@ final class ActivityViewModel {
             case .openOrders:
                 openOrders = try await clob.openOrders()
             }
+            loadedScopes.insert(scope)
         } catch let error as APIError {
             errorMessage = error.userMessage
         } catch {
@@ -83,16 +98,27 @@ final class ActivityViewModel {
         }
     }
 
-    func cancel(order: OpenOrder) async {
+    /// Returns whether the order was cancelled, for the caller's haptic.
+    @discardableResult
+    func cancel(order: OpenOrder) async -> Bool {
+        cancelError = nil
         do {
             try await clob.cancel(orderId: order.id)
-            openOrders.removeAll { $0.id == order.id }
+            withAnimation(Motion.standard) {
+                openOrders.removeAll { $0.id == order.id }
+            }
+            return true
         } catch let error as APIError {
-            errorMessage = error.userMessage
+            cancelError = error.userMessage
         } catch {
-            errorMessage = "Couldn't cancel that order."
+            cancelError = "Couldn't cancel that order."
         }
+        return false
     }
+
+    /// Something to show for the current scope, even if a refresh is running
+    /// or just failed.
+    var hasContent: Bool { loadedScopes.contains(scope) }
 }
 
 struct ActivityView: View {
@@ -172,13 +198,13 @@ struct ActivityView: View {
             .padding(.horizontal, Layout.gutter)
             .padding(.bottom, Layout.Space.m)
 
-            if model.isLoading {
+            if model.isLoading && !model.hasContent {
                 FieldScroll {
                     ForEach(0..<6, id: \.self) { _ in
                         SkeletonBlock(height: 64, cornerRadius: Layout.Radius.medium)
                     }
                 }
-            } else if let error = model.errorMessage {
+            } else if let error = model.errorMessage, !model.hasContent {
                 ScrollView {
                     StateView.error(error) { Task { await model.load(force: true) } }
                         .padding(.top, 60)
@@ -209,6 +235,11 @@ struct ActivityView: View {
         } else {
             ScrollView {
                 LazyVStack(spacing: Layout.Space.m) {
+                    if let error = model.errorMessage {
+                        InlineNotice(message: error, actionTitle: "Retry") {
+                            Task { await model.load(force: true) }
+                        }
+                    }
                     ForEach(model.items) { item in
                         ActivityRow(item: item, theme: theme)
                             .task { await model.loadMoreIfNeeded(currentItem: item) }
@@ -240,12 +271,25 @@ struct ActivityView: View {
         } else {
             ScrollView {
                 LazyVStack(spacing: Layout.Space.m) {
+                    if let error = model.cancelError ?? model.errorMessage {
+                        InlineNotice(message: error, kind: .error)
+                            .transition(.opacity)
+                    }
                     ForEach(model.openOrders) { order in
                         OpenOrderRow(order: order, theme: theme) {
-                            Task { await model.cancel(order: order) }
+                            Task {
+                                let cancelled = await model.cancel(order: order)
+                                if cancelled {
+                                    Haptics.success(enabled: environment.settings.hapticsEnabled)
+                                } else {
+                                    Haptics.error(enabled: environment.settings.hapticsEnabled)
+                                }
+                            }
                         }
+                        .transition(.opacity.combined(with: .scale(scale: 0.95)))
                     }
                 }
+                .animation(Motion.standard, value: model.cancelError)
                 .padding(.horizontal, Layout.gutter)
                 .padding(.bottom, Layout.Size.tabBarClearance)
             }
@@ -369,7 +413,9 @@ struct OpenOrderRow: View {
                         .foregroundStyle(Palette.danger)
                         .frame(width: 32, height: 32)
                         .background(Circle().fill(Palette.danger.opacity(0.12)))
-                        .contentShape(Circle())
+                        // The disc stays small; the target is a full 44pt.
+                        .frame(width: Layout.Size.minimumTapTarget, height: Layout.Size.minimumTapTarget)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(PressableStyle())
                 .accessibilityLabel("Cancel order")
