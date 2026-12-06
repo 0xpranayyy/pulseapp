@@ -639,7 +639,13 @@ struct PriceChart: View {
     /// red: those mean Yes and No, and a falling Yes price is not "No".
     var accent: Color = Brand.ink
 
-    @State private var selected: PricePoint?
+    @Environment(AppEnvironment.self) private var environment: AppEnvironment?
+    /// The date under the finger while scrubbing. Charts' own selection
+    /// gesture rather than a drag gesture laid over the plot: that one took
+    /// every touch, so the page couldn't scroll over the chart.
+    @State private var selectedDate: Date?
+
+    private var selected: PricePoint? { selectedDate.flatMap(nearest(to:)) }
 
     private var range: ClosedRange<Double> {
         let values = points.map(\.p)
@@ -702,7 +708,7 @@ struct PriceChart: View {
                 .annotation(position: .top, spacing: 6) {
                     VStack(spacing: 1) {
                         Text(Format.probability(selected.p))
-                            .font(Typography.captionMedium.monospacedDigit())
+                            .font(Typography.captionMedium)
                             .foregroundStyle(theme.onField)
                         Text(Format.dateTime(selected.date))
                             .font(Typography.caption)
@@ -738,23 +744,11 @@ struct PriceChart: View {
                     .foregroundStyle(theme.onField.opacity(0.5))
             }
         }
-        .chartOverlay { proxy in
-            GeometryReader { geometry in
-                Rectangle()
-                    .fill(.clear)
-                    .contentShape(Rectangle())
-                    .gesture(
-                        DragGesture(minimumDistance: 0)
-                            .onChanged { value in
-                                guard let plotFrame = proxy.plotFrame else { return }
-                                let origin = geometry[plotFrame].origin
-                                let x = value.location.x - origin.x
-                                guard let date: Date = proxy.value(atX: x) else { return }
-                                selected = nearest(to: date)
-                            }
-                            .onEnded { _ in selected = nil }
-                    )
-            }
+        .chartXSelection(value: $selectedDate)
+        // A light tick each time the scrubbed point moves to another sample.
+        .onChange(of: selected?.date) { old, new in
+            guard old != nil, new != nil, old != new else { return }
+            Haptics.selection(enabled: environment?.settings.hapticsEnabled ?? true)
         }
         .accessibilityElement()
         .accessibilityLabel(accessibilitySummary)
