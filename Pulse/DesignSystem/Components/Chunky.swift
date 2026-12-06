@@ -104,9 +104,11 @@ extension View {
 /// a 6pt line in dense rows (no knot — it would crowd), 14pt on cards, 16pt
 /// in a market header.
 ///
-/// The stripes drift slowly so the rope reads as taut and live; under Reduce
-/// Motion they stop and the knot holds still. VoiceOver hears one element:
-/// "Odds, Yes 64¢, No 36¢".
+/// In a market header the stripes drift slowly so the rope reads as taut and
+/// live. Card and row bars hold still: a feed full of drifting ropes is a
+/// screen that never rests (and a 30fps redraw per row). Under Reduce Motion
+/// every bar holds still. When the price moves, the split and the knot glide
+/// to it together. VoiceOver hears one element: "Odds, Yes 64¢, No 36¢".
 struct TugBar: View {
     enum Size {
         case row, card, header
@@ -130,9 +132,12 @@ struct TugBar: View {
     private var p: Double { min(1, max(0, probability)) }
     private var cents: Int { Int((p * 100).rounded()) }
 
+    /// Only the header bar moves on its own.
+    private var drifts: Bool { size == .header && !reduceMotion }
+
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduceMotion || !size.striped)) { timeline in
-            let t = reduceMotion ? 0 : timeline.date.timeIntervalSinceReferenceDate
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !drifts)) { timeline in
+            let t = drifts ? timeline.date.timeIntervalSinceReferenceDate : 0
             GeometryReader { geometry in
                 let width = geometry.size.width
                 let split = width * p
@@ -145,7 +150,7 @@ struct TugBar: View {
                             .fill(Brand.lime)
                             .overlay(Circle().strokeBorder(Brand.ink, lineWidth: 3))
                             .frame(width: knot, height: knot)
-                            .offset(x: split - knot / 2 + CGFloat(sin(t * 3.2)) * 1.6)
+                            .offset(x: split - knot / 2 + (drifts ? CGFloat(sin(t * 3.2)) * 1.6 : 0))
                     }
                 }
             }
@@ -157,12 +162,22 @@ struct TugBar: View {
         .accessibilityValue("Yes \(cents)¢, No \(100 - cents)¢")
     }
 
+    /// The two colours are views, not Canvas fills, so the split animates with
+    /// the knot; a Canvas redraws at the new value and the colours snapped
+    /// while the knot slid.
     private func rope(width: CGFloat, split: CGFloat, phase: Double) -> some View {
+        ZStack(alignment: .leading) {
+            Rectangle().fill(Brand.no)
+            Rectangle().fill(Brand.yes).frame(width: max(0, split))
+            if size.striped { stripes(phase: phase) }
+        }
+        .clipShape(Capsule())
+        .overlay(ringed ? Capsule().strokeBorder(.white.opacity(0.28), lineWidth: 3).padding(-3) : nil)
+    }
+
+    private func stripes(phase: Double) -> some View {
         Canvas { context, canvas in
             let h = canvas.height
-            context.fill(Path(CGRect(x: 0, y: 0, width: split, height: h)), with: .color(Brand.yes))
-            context.fill(Path(CGRect(x: split, y: 0, width: canvas.width - split, height: h)), with: .color(Brand.no))
-            guard size.striped else { return }
             // Diagonal braid. Drifts 6pt a second — slow enough to read as
             // tension, not as a loading bar.
             let spacing: CGFloat = 8
@@ -176,8 +191,6 @@ struct TugBar: View {
             }
             context.stroke(stripes, with: .color(.white.opacity(0.22)), lineWidth: spacing / 2)
         }
-        .clipShape(Capsule())
-        .overlay(ringed ? Capsule().strokeBorder(.white.opacity(0.28), lineWidth: 3).padding(-3) : nil)
     }
 }
 
