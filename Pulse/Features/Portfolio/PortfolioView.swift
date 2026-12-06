@@ -9,6 +9,14 @@ final class PortfolioViewModel {
     private(set) var isLoading = false
     private(set) var errorMessage: String?
     private(set) var hasLoadedOnce = false
+    /// The filter the positions on screen were loaded for.
+    private(set) var loadedFilter: PositionStatus?
+    /// Bumped by every load, so a slow response for an old filter can't
+    /// overwrite a newer one.
+    private var generation = 0
+
+    /// Rows on screen belong to a different filter than the one selected.
+    var isSwitchingFilter: Bool { isLoading && loadedFilter != statusFilter }
 
     var statusFilter: PositionStatus = .open {
         didSet {
@@ -31,13 +39,20 @@ final class PortfolioViewModel {
             hasLoadedOnce = true
             return
         }
-        guard !isLoading, force || !hasLoadedOnce else { return }
+        // A forced load (a new filter, pull-to-refresh) supersedes one in
+        // flight instead of being dropped.
+        guard force || (!isLoading && !hasLoadedOnce) else { return }
 
+        generation += 1
+        let current = generation
+        let filter = statusFilter
         isLoading = true
         errorMessage = nil
         defer {
-            isLoading = false
-            hasLoadedOnce = true
+            if current == generation {
+                isLoading = false
+                hasLoadedOnce = true
+            }
         }
 
         do {
@@ -56,14 +71,18 @@ final class PortfolioViewModel {
             }
 
             let value = try? await data.portfolioValue(user: address)
+            guard current == generation else { return }
+            loadedFilter = filter
             portfolio = Portfolio(
                 positions: collected,
                 reportedValue: value,
                 availableBalance: session.availableBalance
             )
         } catch let error as APIError {
+            guard current == generation else { return }
             errorMessage = error.userMessage
         } catch {
+            guard current == generation else { return }
             errorMessage = "Couldn't load your portfolio."
         }
     }
@@ -150,7 +169,18 @@ struct PortfolioView: View {
 
                     filters(model)
 
-                    if model.portfolio.positions.isEmpty {
+                    if let error = model.errorMessage {
+                        InlineNotice(message: error, actionTitle: "Retry") {
+                            Task { await model.load(force: true) }
+                        }
+                    }
+
+                    if model.isSwitchingFilter {
+                        // The old filter's rows would read as the new one's.
+                        ForEach(0..<3, id: \.self) { _ in
+                            SkeletonBlock(height: 96, cornerRadius: Layout.Radius.large, ink: ink)
+                        }
+                    } else if model.portfolio.positions.isEmpty {
                         StateView(
                             icon: "tray",
                             title: emptyTitle(for: model.statusFilter),
@@ -161,10 +191,7 @@ struct PortfolioView: View {
                         .padding(.top, Layout.Space.l)
                     } else {
                         if let redeemError {
-                            Text(redeemError)
-                                .font(Typography.footnote)
-                                .foregroundStyle(Palette.danger)
-                                .frame(maxWidth: .infinity, alignment: .leading)
+                            InlineNotice(message: redeemError, kind: .error)
                         }
                         ForEach(model.portfolio.byValue) { position in
                             PositionRow(
@@ -191,12 +218,16 @@ struct PortfolioView: View {
         redeemError = nil
         redeeming = position.id
         defer { redeeming = nil }
+        let haptics = environment.settings.hapticsEnabled
         do {
             try await environment.session.redeem(position)
+            Haptics.success(enabled: haptics)
             await model.load(force: true)
         } catch let error as SessionStore.WithdrawError {
+            Haptics.error(enabled: haptics)
             redeemError = error.message
         } catch {
+            Haptics.error(enabled: haptics)
             redeemError = "Couldn't redeem right now. Polymarket usually redeems winnings automatically — check back shortly."
         }
     }
