@@ -14,6 +14,9 @@ final class HomeViewModel {
     private(set) var featured: [Event] = []
     private(set) var closingSoon: [Event] = []
     private(set) var watchlistEvents: [Event] = []
+    /// The last refresh got nothing back while older markets are showing.
+    private(set) var refreshFailed = false
+    private(set) var lastUpdated: Date?
 
     private let gamma: GammaService
     private var loadTask: Task<Void, Never>?
@@ -54,6 +57,8 @@ final class HomeViewModel {
                 }
             }
 
+            refreshFailed = t == nil && f == nil && c == nil && !trending.isEmpty
+            if t != nil || f != nil || c != nil { lastUpdated = Date() }
             if trending.isEmpty && featured.isEmpty {
                 state = .failed("Couldn't load markets. Pull to refresh.")
             } else {
@@ -95,6 +100,7 @@ final class HomeViewModel {
 struct HomeView: View {
     @HotReloadObserver private var hotReload
     @Environment(AppEnvironment.self) private var environment
+    @Environment(AppChrome.self) private var chrome: AppChrome?
     @State private var model: HomeViewModel?
     @State private var route: MarketRoute?
 
@@ -176,14 +182,31 @@ struct HomeView: View {
     }
 
     private func feed(_ model: HomeViewModel) -> some View {
+        ScrollViewReader { proxy in
         ScrollView {
             LazyVStack(alignment: .leading, spacing: Layout.Space.xl, pinnedViews: []) {
                 header
+                    .id(Self.topID)
+
+                if model.refreshFailed {
+                    InlineNotice(
+                        message: model.lastUpdated.map {
+                            "Couldn't refresh · updated \(Format.relative($0).lowercased())"
+                        } ?? "Couldn't refresh markets.",
+                        actionTitle: "Retry"
+                    ) {
+                        Task { await model.load(watchlistIds: environment.watchlist.eventIds, force: true) }
+                    }
+                    .padding(.horizontal, Layout.gutter)
+                }
 
                 if !model.featured.isEmpty {
                     section("Featured", nil) {
                         ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: Layout.Space.m) {
+                            // Top-aligned and stretched to the tallest card:
+                            // centred cards of different heights looked like
+                            // a ragged row.
+                            HStack(alignment: .top, spacing: Layout.Space.m) {
                                 ForEach(model.featured) { event in
                                     Button { open(event) } label: {
                                         FeaturedEventCard(event: event) { market, isYes in
@@ -193,6 +216,7 @@ struct HomeView: View {
                                     .buttonStyle(PressableStyle())
                                 }
                             }
+                            .fixedSize(horizontal: false, vertical: true)
                             .padding(.horizontal, Layout.gutter)
                             // Room for the cards' hard shadows.
                             .padding(.bottom, Layout.chunkyDepth)
@@ -221,7 +245,13 @@ struct HomeView: View {
         .refreshable {
             await model.load(watchlistIds: environment.watchlist.eventIds, force: true)
         }
+        .onChange(of: chrome?.reselections[.home]) { _, _ in
+            withAnimation(Motion.standard) { proxy.scrollTo(Self.topID, anchor: .top) }
+        }
+        }
     }
+
+    private static let topID = "home.top"
 
     @ViewBuilder
     private func section<Content: View>(
@@ -246,6 +276,7 @@ struct HomeView: View {
                 .contextMenu {
                     Button {
                         environment.watchlist.toggle(event.id)
+                        Haptics.selection(enabled: environment.settings.hapticsEnabled)
                     } label: {
                         Label(
                             environment.watchlist.contains(event.id)

@@ -310,7 +310,10 @@ struct FeaturedEventCard: View {
             header
             footer
         }
-        .frame(width: width, alignment: .topLeading)
+        // Grows to the height its row offers, so cards in a carousel line
+        // up; the coloured panel takes the extra space.
+        .frame(width: width)
+        .frame(maxHeight: .infinity, alignment: .top)
         .chunkyCard(clips: true)
     }
 
@@ -347,7 +350,7 @@ struct FeaturedEventCard: View {
         }
         .foregroundStyle(.white)
         .padding(Layout.Space.l)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Brand.panel(category))
     }
 

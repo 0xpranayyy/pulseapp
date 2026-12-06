@@ -142,6 +142,11 @@ final class AppChrome {
     var isVisible: Bool { hiders == 0 }
     func hide() { hiders += 1 }
     func show() { hiders = max(0, hiders - 1) }
+
+    /// Bumped when the user taps the tab they're already on; that tab's
+    /// screen scrolls back to the top, as in every iOS app.
+    private(set) var reselections: [RootView.Tab: Int] = [:]
+    func reselect(_ tab: RootView.Tab) { reselections[tab, default: 0] += 1 }
 }
 
 extension View {
@@ -178,6 +183,7 @@ struct FloatingTabBar: View {
     @Binding var selection: RootView.Tab
 
     @Environment(AppEnvironment.self) private var environment
+    @Environment(AppChrome.self) private var chrome
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Namespace private var pill
 
@@ -198,7 +204,10 @@ struct FloatingTabBar: View {
         let isSelected = selection == tab
 
         return Button {
-            guard !isSelected else { return }
+            guard !isSelected else {
+                chrome.reselect(tab)
+                return
+            }
             if reduceMotion {
                 selection = tab
             } else {
