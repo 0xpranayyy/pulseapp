@@ -48,6 +48,7 @@ struct RootView: View {
     @HotReloadObserver private var hotReload
     @Environment(AppEnvironment.self) private var environment
     @State private var selection: Tab = .home
+    @State private var chrome = AppChrome()
 
     enum Tab: Int, CaseIterable, Hashable, Identifiable {
         case home, explore, portfolio, activity, profile
@@ -89,12 +90,19 @@ struct RootView: View {
             }
             .ignoresSafeArea(.keyboard)
             // Scrims belong to the content layer. Applied to the outer stack
-            // they paint over the tab bar instead of behind it.
-            .overlay(alignment: .top) { ScrollScrim(edge: .top) }
-            .overlay(alignment: .bottom) { ScrollScrim(edge: .bottom) }
+            // they paint over the tab bar instead of behind it. A screen that
+            // hides the chrome (a market) has its own header and bottom bar,
+            // so the fades go with the tab bar.
+            .overlay(alignment: .top) { ScrollScrim(edge: .top).opacity(chrome.isVisible ? 1 : 0) }
+            .overlay(alignment: .bottom) { ScrollScrim(edge: .bottom).opacity(chrome.isVisible ? 1 : 0) }
 
             FloatingTabBar(selection: $selection)
+                .offset(y: chrome.isVisible ? 0 : 140)
+                .opacity(chrome.isVisible ? 1 : 0)
+                .allowsHitTesting(chrome.isVisible)
+                .accessibilityHidden(!chrome.isVisible)
         }
+        .environment(chrome)
         .overlay {
             if !environment.settings.hasOnboarded {
                 OnboardingView {
@@ -118,6 +126,45 @@ struct RootView: View {
             // Hidden tabs must not take hits, or taps land on the wrong screen.
             .allowsHitTesting(selection == tab)
             .accessibilityHidden(selection != tab)
+    }
+}
+
+/// Which parts of the app shell are showing.
+///
+/// A pushed screen with its own bottom bar — a market and its Buy Yes/No
+/// bar — hides the tab bar and the edge fades while it is on screen, the
+/// way `hidesBottomBarWhenPushed` does in UIKit. A count rather than a flag,
+/// so pushing one market from another and popping back stays balanced.
+@Observable
+@MainActor
+final class AppChrome {
+    private var hiders = 0
+    var isVisible: Bool { hiders == 0 }
+    func hide() { hiders += 1 }
+    func show() { hiders = max(0, hiders - 1) }
+}
+
+extension View {
+    /// Hides the tab bar and the edge fades while this screen is showing.
+    func hidesAppChrome() -> some View { modifier(HidesAppChrome()) }
+}
+
+private struct HidesAppChrome: ViewModifier {
+    @Environment(AppChrome.self) private var chrome: AppChrome?
+    @State private var isHiding = false
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear {
+                guard !isHiding else { return }
+                isHiding = true
+                withAnimation(Motion.standard) { chrome?.hide() }
+            }
+            .onDisappear {
+                guard isHiding else { return }
+                isHiding = false
+                withAnimation(Motion.standard) { chrome?.show() }
+            }
     }
 }
 
