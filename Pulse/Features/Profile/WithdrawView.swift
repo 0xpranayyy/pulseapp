@@ -21,6 +21,7 @@ struct WithdrawView: View {
     @State private var isWorking = false
     @State private var error: String?
     @State private var done = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var session: SessionStore { environment.session }
     private var amount: Double { Double(amountText.replacingOccurrences(of: ",", with: ".")) ?? 0 }
@@ -45,14 +46,23 @@ struct WithdrawView: View {
                 VStack(alignment: .leading, spacing: Layout.Space.l) {
                     if done {
                         doneView
+                            .transition(.opacity.combined(with: .scale(scale: 0.96)))
                     } else if reviewing {
                         review
+                            .transition(stepTransition)
                     } else {
                         form
+                            .transition(stepTransition)
                     }
-                    if let error { errorNote(error) }
+                    if let error {
+                        errorNote(error)
+                            .transition(.opacity)
+                    }
                 }
                 .padding(Layout.gutter)
+                .animation(Motion.phase, value: reviewing)
+                .animation(Motion.phase, value: done)
+                .animation(Motion.quick, value: error)
             }
             .background(Brand.canvas.ignoresSafeArea())
             .navigationTitle("Withdraw")
@@ -66,6 +76,14 @@ struct WithdrawView: View {
             }
         }
         .interactiveDismissDisabled(isWorking)
+    }
+
+    private var stepTransition: AnyTransition {
+        if reduceMotion { return .opacity }
+        return .asymmetric(
+            insertion: .opacity.combined(with: .offset(x: 28)),
+            removal: .opacity.combined(with: .offset(x: -28))
+        )
     }
 
     // MARK: Form
@@ -152,7 +170,7 @@ struct WithdrawView: View {
                     .foregroundStyle(Brand.inkSecondary)
                 // The full address, grouped for checking by eye.
                 Text(grouped(EthereumAddress.checksummed(recipient.trimmingCharacters(in: .whitespacesAndNewlines))))
-                    .font(.system(size: 17, weight: .semibold, design: .monospaced))
+                    .font(.system(.body, design: .monospaced, weight: .semibold))
                     .foregroundStyle(Brand.ink)
                     .textSelection(.enabled)
                 Text("On Polygon. Withdrawals can't be reversed — check the address against where you copied it.")
@@ -193,6 +211,9 @@ struct WithdrawView: View {
                 .font(Typography.callout)
                 .foregroundStyle(Brand.inkSecondary)
                 .multilineTextAlignment(.center)
+            Button("Done") { dismiss() }
+                .buttonStyle(.chunkyInk)
+                .padding(.top, Layout.Space.l)
         }
         .frame(maxWidth: .infinity)
         .padding(.top, Layout.Space.xl)
@@ -211,6 +232,7 @@ struct WithdrawView: View {
         do {
             try await session.withdraw(dollars: amount, to: recipient)
             done = true
+            Haptics.success(enabled: environment.settings.hapticsEnabled)
         } catch let withdrawError as SessionStore.WithdrawError {
             error = withdrawError.message
         } catch SignerError.signingFailed(let reason) {
@@ -220,6 +242,7 @@ struct WithdrawView: View {
         } catch {
             self.error = "The withdrawal didn't go through. Your funds haven't moved."
         }
+        if !done { Haptics.error(enabled: environment.settings.hapticsEnabled) }
     }
 
     /// `0x1234 5678 …` in groups of four, easier to compare by eye.
