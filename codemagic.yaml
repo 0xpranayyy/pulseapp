@@ -1,0 +1,89 @@
+# Codemagic: builds Pulse on a cloud Mac and uploads it to TestFlight.
+# One-time setup (Apple + Codemagic websites) is in README → "Building to TestFlight (Codemagic)".
+# No secrets live in this file: the App Store Connect key is a Codemagic team integration and the
+# certificate key is a secure variable in the `appstore_credentials` group.
+
+workflows:
+  ios-testflight:
+    name: Pulse → TestFlight
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+
+    integrations:
+      # Must match the name given to the App Store Connect API key in
+      # Codemagic → Team settings → Integrations → Developer Portal.
+      app_store_connect: Pulse ASC
+
+    environment:
+      xcode: latest
+      groups:
+        - appstore_credentials # CERTIFICATE_PRIVATE_KEY (secure)
+      vars:
+        BUNDLE_ID: com.pulse.polymarket
+        XCODE_PROJECT: Pulse.xcodeproj
+        XCODE_SCHEME: Pulse
+        # The app's numeric Apple ID from App Store Connect → App Information. Not a secret.
+        APP_STORE_APPLE_ID: ""
+
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: main
+          include: true
+        - pattern: claude/practical-cannon-2s7m77
+          include: true
+      cancel_previous_builds: true
+
+    scripts:
+      - name: Set up keychain
+        script: keychain initialize
+
+      - name: Fetch signing files (app, widgets, watch)
+        script: |
+          set -e
+          for id in "$BUNDLE_ID" "$BUNDLE_ID.PulseWidgets" "$BUNDLE_ID.watchkitapp"; do
+            echo "Signing files for $id"
+            app-store-connect fetch-signing-files "$id" \
+              --type IOS_APP_STORE \
+              --certificate-key=@env:CERTIFICATE_PRIVATE_KEY \
+              --create
+          done
+
+      - name: Install certificate and profiles
+        script: |
+          set -e
+          keychain add-certificates
+          xcode-project use-profiles
+
+      - name: Pick build number
+        script: |
+          set -e
+          LATEST=""
+          if [ -n "$APP_STORE_APPLE_ID" ]; then
+            LATEST=$(app-store-connect get-latest-testflight-build-number "$APP_STORE_APPLE_ID" 2>/dev/null || true)
+          fi
+          if [[ "$LATEST" =~ ^[0-9]+$ ]]; then
+            NEXT=$((LATEST + 1))
+          else
+            NEXT=${BUILD_NUMBER:-1}
+          fi
+          echo "Build number: $NEXT"
+          echo "PULSE_BUILD_NUMBER=$NEXT" >> "$CM_ENV"
+
+      - name: Build IPA
+        script: |
+          set -e
+          xcode-project build-ipa \
+            --project "$XCODE_PROJECT" \
+            --scheme "$XCODE_SCHEME" \
+            --archive-xcargs "CURRENT_PROJECT_VERSION=$PULSE_BUILD_NUMBER"
+
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true
