@@ -134,8 +134,8 @@ struct ActivityView: View {
                     VStack {
                         StateView(
                             icon: "clock.arrow.circlepath",
-                            title: "No wallet connected",
-                            message: "Connect a wallet in Profile to see your trades and orders.",
+                            title: "Not signed in",
+                            message: "Sign in from Profile to see your trades and orders.",
                             ink: theme.onField
                         )
                         .padding(.top, Layout.Space.xxl)

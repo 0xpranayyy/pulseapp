@@ -24,6 +24,7 @@ struct TradeSheet: View {
     @FocusState private var focus: Field?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Namespace private var segments
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private enum Field: Hashable { case amount, limitPrice, limitShares }
 
@@ -156,7 +157,10 @@ struct TradeSheet: View {
                 .padding(.bottom, Layout.Space.xl)
             }
             .scrollDismissesKeyboard(.interactively)
-            .scrollEdgeEffectStyle(.soft, for: .bottom)
+            // At accessibility sizes the sheet's text fills the space
+            // under the action bar; a hard edge keeps the two from reading
+            // through each other.
+            .scrollEdgeEffectStyle(typeSize.isAccessibilitySize ? .hard : .soft, for: .bottom)
             .safeAreaBar(edge: .bottom) { actionBar(model) }
         }
     }
@@ -226,16 +230,22 @@ struct TradeSheet: View {
     private func sideSelector(_ model: TradeViewModel) -> some View {
         @Bindable var model = model
 
-        return HStack(spacing: Layout.Space.l) {
+        // One line; at accessibility sizes, two, so neither control is
+        // squeezed to nothing.
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Layout.Space.m))
+            : AnyLayout(HStackLayout(spacing: Layout.Space.l))
+
+        return layout {
             HStack(spacing: 0) {
                 sidePill("Buy", side: .buy, model: model)
                 sidePill("Sell", side: .sell, model: model)
             }
             .padding(Layout.Space.xxs)
             .background(Capsule().fill(Brand.card))
-            .frame(maxWidth: 190)
+            .frame(maxWidth: typeSize.isAccessibilitySize ? .infinity : 190)
 
-            Spacer(minLength: 0)
+            if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
 
             HStack(spacing: Layout.Space.l) {
                 ForEach(TradeViewModel.Mode.allCases) { mode in
@@ -288,8 +298,10 @@ struct TradeSheet: View {
             Text(title)
                 .font(Typography.subheadlineMedium)
                 .foregroundStyle(selected ? Brand.onAccent : Brand.inkSecondary)
+                .lineLimit(1)
                 .frame(maxWidth: .infinity)
-                .frame(height: 38)
+                .padding(.vertical, Layout.Space.s)
+                .frame(minHeight: 38)
                 .background {
                     if selected {
                         Capsule()

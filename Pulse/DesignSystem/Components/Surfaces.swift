@@ -229,6 +229,7 @@ struct CategoryTabs<Item: Identifiable & Hashable>: View {
     var onChange: ((Item) -> Void)?
 
     @Namespace private var underline
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -258,10 +259,14 @@ struct CategoryTabs<Item: Identifiable & Hashable>: View {
             onChange?(item)
         } label: {
             VStack(spacing: Layout.Space.s) {
-                Image(systemName: icon(item))
-                    .font(.system(size: 20, weight: isSelected ? .semibold : .regular))
-                    .symbolEffect(.bounce, value: isSelected)
-                    .frame(height: 24)
+                // At accessibility text sizes the labels carry the row
+                // alone: the icons would only crowd the words.
+                if !typeSize.isAccessibilitySize {
+                    Image(systemName: icon(item))
+                        .font(.system(size: 20, weight: .medium))
+                        .symbolEffect(.bounce, value: isSelected)
+                        .frame(height: 24)
+                }
                 Text(title(item))
                     .font(Typography.captionMedium)
                     .lineLimit(1)

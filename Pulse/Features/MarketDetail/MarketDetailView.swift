@@ -636,17 +636,31 @@ struct MarketDetailView: View {
         Button {
             openTrade(model, isYes: isYes)
         } label: {
-            HStack(spacing: Layout.Space.s) {
-                Text("Buy \(label)")
-                Text(Format.cents(price))
-                    .monospacedDigit()
-                    .opacity(0.85)
-                    .contentTransition(.numericText())
-                    .animation(Motion.value, value: price)
+            // Drops words before it truncates: "Buy Yes 62¢", then
+            // "Yes 62¢", then "Yes", so the largest text sizes still read.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: Layout.Space.s) {
+                    Text("Buy \(label)")
+                    priceText(price)
+                }
+                HStack(spacing: Layout.Space.s) {
+                    Text(label)
+                    priceText(price)
+                }
+                Text(label)
             }
+            .lineLimit(1)
         }
         .buttonStyle(isYes ? PulseButtonStyle.buyYes : PulseButtonStyle.buyNo)
         .accessibilityLabel("Buy \(label) at \(Format.cents(price))")
+    }
+
+    private func priceText(_ price: Double?) -> some View {
+        Text(Format.cents(price))
+            .monospacedDigit()
+            .opacity(0.85)
+            .contentTransition(.numericText())
+            .animation(Motion.value, value: price)
     }
 }
 

@@ -117,7 +117,7 @@ struct ProfileView: View {
                 case .signedOut:
                     HStack(alignment: .top, spacing: Layout.Space.s) {
                     VStack(alignment: .leading, spacing: Layout.Space.s) {
-                        Text("No wallet connected")
+                        Text("Not signed in")
                             .font(Typography.title3)
                             .foregroundStyle(ink)
                         Text("Sign in to trade")

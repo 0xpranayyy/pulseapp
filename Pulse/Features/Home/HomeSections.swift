@@ -35,7 +35,8 @@ struct SectionJumpBar: View {
                         }
                         .foregroundStyle(Brand.ink)
                         .padding(.horizontal, Layout.Space.m)
-                        .frame(height: 36)
+                        .padding(.vertical, Layout.Space.s)
+                        .frame(minHeight: 36)
                         .background(Capsule().fill(Brand.card))
                     }
                     .buttonStyle(PressableStyle())
@@ -122,7 +123,7 @@ struct LiveGameCard: View {
             }
         }
         .padding(Layout.Space.l)
-        .frame(width: 272, height: 172, alignment: .topLeading)
+        .railCardFrame(width: 272, height: 172)
         .background(
             RoundedRectangle(cornerRadius: Layout.Radius.medium + 2, style: .continuous)
                 .fill(Brand.card)
@@ -209,7 +210,7 @@ struct TopStoryCard: View {
             }
         }
         .padding(Layout.Space.xl - 4)
-        .frame(height: 300, alignment: .topLeading)
+        .railCardFrame(width: nil, height: 300)
         .background(
             RoundedRectangle(cornerRadius: Layout.Radius.card, style: .continuous)
                 .fill(Brand.card)
@@ -301,12 +302,46 @@ struct MoverCard: View {
             }
         }
         .padding(Layout.Space.l)
-        .frame(width: 190, height: 180, alignment: .topLeading)
+        .railCardFrame(width: 190, height: 180)
         .background(
             RoundedRectangle(cornerRadius: Layout.Radius.medium + 2, style: .continuous)
                 .fill(Brand.card)
         )
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
+    }
+}
+
+// MARK: - Card sizing
+
+extension View {
+    /// A card in a horizontal rail: a fixed size, so a rail reads as one
+    /// even row, until the reader's text size outgrows it. At accessibility
+    /// sizes the card takes the screen's width and grows to fit, rather than
+    /// clipping or spilling its text over the next section.
+    ///
+    /// `width` nil leaves the width to the rail (the top stories set it).
+    func railCardFrame(width: CGFloat?, height: CGFloat) -> some View {
+        modifier(RailCardFrame(width: width, height: height))
+    }
+}
+
+private struct RailCardFrame: ViewModifier {
+    let width: CGFloat?
+    let height: CGFloat
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    func body(content: Content) -> some View {
+        if typeSize.isAccessibilitySize {
+            if width == nil {
+                content.frame(maxWidth: .infinity, minHeight: height, alignment: .topLeading)
+            } else {
+                content
+                    .frame(maxWidth: .infinity, minHeight: height, alignment: .topLeading)
+                    .containerRelativeFrame(.horizontal) { length, _ in length - Layout.gutter * 2 }
+            }
+        } else {
+            content.frame(width: width, height: height, alignment: .topLeading)
+        }
     }
 }

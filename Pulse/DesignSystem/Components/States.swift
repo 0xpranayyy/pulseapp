@@ -212,7 +212,19 @@ extension StateView {
         ink: Color = Brand.ink,
         retry: @escaping () -> Void
     ) -> StateView {
-        StateView(
+        // Being offline isn't the app going wrong: say what it is, calmly.
+        if message.hasPrefix("You're offline") {
+            return StateView(
+                icon: "wifi.slash",
+                title: "You're offline",
+                message: "Markets load again when you're back online.",
+                ink: ink,
+                actionTitle: "Try again",
+                action: retry,
+                mood: .zzz
+            )
+        }
+        return StateView(
             icon: "exclamationmark.triangle",
             title: "Something went wrong",
             message: message,
