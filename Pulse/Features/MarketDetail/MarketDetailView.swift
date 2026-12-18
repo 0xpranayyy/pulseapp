@@ -204,7 +204,6 @@ struct MarketDetailView: View {
             .padding(.bottom, Layout.Space.xl)
         }
         .coordinateSpace(.named(Self.scrollSpace))
-        .ignoresSafeArea(edges: .top)
         .refreshable { await model.refresh() }
         .scrollEdgeEffectStyle(.soft, for: [.top, .bottom])
         // A bar the content scrolls beneath, so the glass has something to
@@ -282,7 +281,9 @@ struct MarketDetailView: View {
             .padding(.top, Layout.Space.xs)
         }
         .padding(.horizontal, Layout.gutter)
-        .padding(.top, 108)
+        // Below the navigation bar on every device, clear of its soft
+        // scroll-edge fade, which had dimmed the header's first line.
+        .padding(.top, Layout.Space.m)
         .frame(maxWidth: .infinity, alignment: .leading)
         // Watches where the header's bottom edge is; once the big number
         // has gone up under the navigation bar, the bar shows the price.
