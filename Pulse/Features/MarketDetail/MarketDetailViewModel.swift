@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import SwiftUI
 import PulseCore
 
 @MainActor
@@ -47,6 +48,17 @@ final class MarketDetailViewModel {
 
     /// Last price seen on the stream, which leads the REST snapshot.
     private(set) var livePrice: Double?
+
+    /// Yes prices from the order book for the event's other markets, by
+    /// market id: a batch quote on open and every 10 seconds, and the
+    /// socket between those for the rows and lines on screen.
+    private(set) var liveYes: [String: Double] = [:]
+    /// Bid, ask and last trade per streamed token, for the display rule.
+    @ObservationIgnored private var tokenQuotes: [String: TokenQuote] = [:]
+    /// The market each Yes token prices.
+    @ObservationIgnored private var marketByYesToken: [String: String] = [:]
+    /// Yes tokens of the rows on screen, which the socket also streams.
+    @ObservationIgnored private var watchedTokens: [String] = []
     private(set) var lastUpdate: Date?
 
     var interval: PriceHistoryInterval = .oneDay {
@@ -128,6 +140,13 @@ final class MarketDetailViewModel {
         isViewingYes ? displayedProbability : displayedProbability.map { 1 - $0 }
     }
 
+    /// A market's Yes chance as a row shows it: the selected market's live
+    /// figure, otherwise the order book's, otherwise Gamma's listing.
+    func chance(of market: Market) -> Double? {
+        if market.id == selectedMarket.id { return selectedYes }
+        return liveYes[market.id] ?? market.yesProbability
+    }
+
     private func market(id: String) -> Market? {
         id == selectedMarket.id ? selectedMarket : event.markets?.first { $0.id == id }
     }
@@ -140,7 +159,7 @@ final class MarketDetailViewModel {
         } else if line.marketId == selectedMarket.id {
             yes = selectedYes
         } else {
-            yes = market(id: line.marketId)?.yesProbability
+            yes = liveYes[line.marketId] ?? market(id: line.marketId)?.yesProbability
         }
         return line.invert ? yes.map { 1 - $0 } : yes
     }
@@ -161,9 +180,47 @@ final class MarketDetailViewModel {
         async let holdersLoad: () = loadHolders()
         async let tradesLoad: () = loadTrades()
         async let relatedLoad: () = loadRelated()
+        async let quotesLoad: () = refreshQuotes()
         await loadBook()
         await startStreaming()
-        _ = await (historyLoad, holdersLoad, tradesLoad, relatedLoad)
+        _ = await (historyLoad, holdersLoad, tradesLoad, relatedLoad, quotesLoad)
+    }
+
+    /// Every open market's Yes price in one batch from the order book
+    /// (chunks of 200, in parallel; about 0.2s even for a game's 500
+    /// lines). Rows and chart lines then read the book, not the listing.
+    func refreshQuotes() async {
+        let markets = (event.markets ?? []).filter { $0.closed != true }
+        if marketByYesToken.isEmpty {
+            for market in markets {
+                if let token = market.yesTokenId { marketByYesToken[token] = market.id }
+            }
+        }
+        let prices = await clob.quotes(tokenIds: markets.compactMap(\.yesTokenId))
+        guard !prices.isEmpty, !Task.isCancelled else { return }
+        var next = liveYes
+        for market in markets {
+            if let token = market.yesTokenId, let price = prices[token] { next[market.id] = price }
+        }
+        guard next != liveYes else { return }
+        withAnimation(Motion.value) { liveYes = next }
+    }
+
+    /// Streams the rows on screen as well as the market in view, so every
+    /// visible chance moves with the book. Capped so a "Show all" on a
+    /// 300-line game can't flood the socket.
+    func watch(_ markets: [Market]) async {
+        let tokens = markets.prefix(40).compactMap(\.yesTokenId)
+        guard tokens != watchedTokens else { return }
+        watchedTokens = tokens
+        await subscribeAll()
+    }
+
+    /// The market in view, every charted line and the watched rows.
+    private func subscribeAll() async {
+        guard let active = activeTokenId else { return }
+        let chart = MarketBoard.chartMarkets(for: event, selected: selectedMarket).compactMap(\.yesTokenId)
+        await socket.subscribe(to: [active] + chart + watchedTokens)
     }
 
     func refresh() async {
@@ -318,7 +375,8 @@ final class MarketDetailViewModel {
         await socket.onEvents { [weak self] events in
             Task { @MainActor in self?.enqueue(events) }
         }
-        await socket.subscribe(to: [tokenId])
+        _ = tokenId
+        await subscribeAll()
     }
 
     func stopStreaming() async {
@@ -352,32 +410,47 @@ final class MarketDetailViewModel {
         // observed property at most once, and only if it changed: an
         // unchanged write would still redraw every view that reads it.
         var nextBook: OrderBook?
-        var nextPrice: Double?
+        var touched = Set<String>()
         var needsMetadata = false
 
-        for event in events where event.assetId == tokenId {
+        for event in events {
+            let asset = event.assetId
+            guard asset == tokenId || marketByYesToken[asset] != nil else { continue }
+            var quote = tokenQuotes[asset] ?? TokenQuote()
             switch event {
             case .book(_, let newBook):
-                nextBook = newBook
-                if let mid = newBook.midpoint { nextPrice = mid }
-            case .priceChange(_, _, let bid, let ask):
-                if let bid, let ask, bid > 0, ask > 0 {
-                    nextPrice = (bid + ask) / 2
-                }
-            case .bestBidAsk(_, let bid, let ask, _):
-                if let bid, let ask, bid > 0, ask > 0 {
-                    nextPrice = (bid + ask) / 2
-                }
+                if asset == tokenId { nextBook = newBook }
+                quote.bid = newBook.bestBid
+                quote.ask = newBook.bestAsk
+            case .priceChange(_, _, let bid, let ask), .bestBidAsk(_, let bid, let ask, _):
+                if let bid, bid > 0 { quote.bid = bid }
+                if let ask, ask > 0 { quote.ask = ask }
             case .lastTradePrice(_, let price, _, _):
-                nextPrice = price
+                quote.last = price
             case .tickSizeChange:
                 // The tick size changed under us; the cached market's value is
                 // now wrong and every later order would be rejected, so refetch.
-                needsMetadata = true
+                if asset == tokenId { needsMetadata = true }
             }
+            tokenQuotes[asset] = quote
+            touched.insert(asset)
         }
+
+        // The price in view, by Polymarket's display rule: the midpoint,
+        // or the last trade when the spread is wider than 10¢.
+        let nextPrice = touched.contains(tokenId) ? tokenQuotes[tokenId]?.display : nil
+
+        // Every other streamed row, moved only by a visible amount.
+        var nextLive = liveYes
+        for asset in touched where asset != tokenId {
+            guard let marketId = marketByYesToken[asset], marketId != selectedMarket.id,
+                  let price = tokenQuotes[asset]?.display else { continue }
+            if abs((nextLive[marketId] ?? -1) - price) >= 0.0005 { nextLive[marketId] = price }
+        }
+
         if let nextBook, nextBook != book { book = nextBook }
         if let nextPrice, nextPrice != livePrice { livePrice = nextPrice }
+        if nextLive != liveYes { withAnimation(Motion.value) { liveYes = nextLive } }
         if nextBook != nil || nextPrice != nil { lastUpdate = Date() }
         if needsMetadata { Task { await self.refreshMarketMetadata() } }
     }
@@ -399,6 +472,19 @@ struct OddsLine: Identifiable, Equatable {
     let points: [PricePoint]
 
     var current: Double? { points.last?.p }
+}
+
+/// One token's top of book and last trade, as the socket reports them.
+private struct TokenQuote {
+    var bid: Double?
+    var ask: Double?
+    var last: Double?
+
+    var display: Double? {
+        let mid: Double? = if let bid, let ask, bid > 0, ask > 0 { (bid + ask) / 2 } else { nil }
+        let spread: Double? = if let bid, let ask { ask - bid } else { nil }
+        return LivePrice.display(mid: mid, spread: spread, last: last)
+    }
 }
 
 /// A chart line as fetched, before it is fitted to the range on screen.

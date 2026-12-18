@@ -114,6 +114,15 @@ public struct PriceResponse: Codable, Sendable {
     }
 }
 
+/// One entry of `/last-trades-prices`.
+public struct LastTradeQuote: Decodable, Sendable {
+    public let tokenId: String
+    public let price: LenientDouble
+    private enum CodingKeys: String, CodingKey {
+        case tokenId = "token_id", price
+    }
+}
+
 public struct MidpointResponse: Codable, Sendable {
     public let mid: Double
     private enum CodingKeys: String, CodingKey { case mid }

@@ -84,6 +84,11 @@ public struct Market: Codable, Identifiable, Hashable, Sendable {
     /// moneyline is the market that says who wins.
     public let sportsMarketType: String?
 
+    /// The Yes price straight from the CLOB (`ClobService.quotes`), which
+    /// leads Gamma's figures by seconds to minutes. Never decoded: set by
+    /// `Event.withLivePrices`.
+    public var livePrice: Double?
+
     public init(
         id: String,
         question: String? = nil,
@@ -266,14 +271,18 @@ public extension Market {
     /// The CLOB token id for the "No" (index 1) outcome, if present.
     var noTokenId: String? { tokenIds.count > 1 ? tokenIds[1] : nil }
 
-    /// Probability of the first ("Yes") outcome as reported by Gamma, 0...1.
+    /// Probability of the first ("Yes") outcome, 0...1, as Polymarket
+    /// displays it.
     ///
-    /// Prefers the mid of best bid/ask because `outcomePrices` can lag; falls
-    /// back to `outcomePrices`, then to `lastTradePrice`.
+    /// The CLOB's live price when there is one. Otherwise Gamma's book, by
+    /// Polymarket's rule: the midpoint of best bid and ask, unless the
+    /// spread is wider than 10¢, when the last trade is the better guide.
+    /// Then `outcomePrices`, which can lag, then whatever is left.
     var yesProbability: Double? {
-        if let bid = bestBid?.value, let ask = bestAsk?.value, bid > 0 || ask > 0 {
-            // Guard against a one-sided book reporting 0 on the empty side.
-            if bid > 0 && ask > 0 { return (bid + ask) / 2 }
+        if let livePrice { return livePrice }
+        if let bid = bestBid?.value, let ask = bestAsk?.value, bid > 0, ask > 0 {
+            // A one-sided book reports 0 on its empty side; that isn't a mid.
+            return LivePrice.display(mid: (bid + ask) / 2, spread: ask - bid, last: lastTradePrice?.value)
         }
         if let p = outcomePrices?.doubles.first { return p }
         if let l = lastTradePrice?.value { return l }
@@ -346,7 +355,7 @@ public struct Event: Codable, Identifiable, Hashable, Sendable {
     public let showAllOutcomes: Bool?
     public let showMarketImages: Bool?
 
-    public let markets: [Market]?
+    public private(set) var markets: [Market]?
     public let tags: [Tag]?
 
     // Games. Verified against live responses on 2026-12-18: a game in
@@ -475,6 +484,21 @@ public extension Event {
 
 // MARK: - Tag
 
+extension Tag {
+    /// The label as a chip shows it: emoji and stray symbols removed
+    /// ("Today 🚀" reads "Today"), nil when nothing is left.
+    public var title: String? {
+        guard let label else { return nil }
+        let kept = label.unicodeScalars.filter { scalar in
+            !(scalar.properties.isEmojiPresentation || scalar.properties.isEmoji && scalar.value > 0x238C)
+                && scalar.value != 0xFE0F && scalar.value != 0x200D
+        }
+        let text = String(String.UnicodeScalarView(kept))
+            .split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        return text.isEmpty ? nil : text
+    }
+}
+
 public struct Tag: Codable, Identifiable, Hashable, Sendable {
     public let id: String
     public let label: String?
@@ -524,3 +548,49 @@ public struct PublicProfile: Decodable, Sendable, Hashable {
 
     public var imageURL: URL? { profileImage.flatMap(URL.init(string:)) }
 }
+
+// MARK: - Live prices
+
+/// Polymarket's rule for the price it shows.
+public enum LivePrice {
+    /// The spread beyond which a midpoint stops meaning much.
+    public static let maxDisplaySpread = 0.10
+
+    /// The midpoint of the book, or the last trade when the spread is
+    /// wider than 10¢ (docs.polymarket.com, "Get midpoint price").
+    public static func display(mid: Double?, spread: Double?, last: Double?) -> Double? {
+        if let spread, spread > maxDisplaySpread + 1e-9, let last, last > 0 { return last }
+        if let mid, mid > 0 { return mid }
+        return last
+    }
+}
+
+public extension Event {
+    /// Every outcome token whose Yes price this event shows.
+    var yesTokenIds: [String] { (markets ?? []).compactMap(\.yesTokenId) }
+
+    /// The tokens a list row or card for this event shows a price for:
+    /// every outcome of an ordinary event, but only who-wins for a game,
+    /// whose hundreds of lines no card shows.
+    var displayedTokenIds: [String] {
+        let markets = (markets ?? []).filter { $0.closed != true }
+        let moneylines = markets.filter { $0.sportsMarketType == "moneyline" }
+        let shown = markets.count > 30 ? (moneylines.isEmpty ? Array(markets.prefix(1)) : moneylines) : markets
+        return shown.compactMap(\.yesTokenId)
+    }
+
+    /// The event with each market's Yes price taken from `prices` (token
+    /// id to price), where it has one.
+    func withLivePrices(_ prices: [String: Double]) -> Event {
+        guard !prices.isEmpty, let markets else { return self }
+        var copy = self
+        copy.markets = markets.map { market in
+            guard let token = market.yesTokenId, let price = prices[token] else { return market }
+            var updated = market
+            updated.livePrice = price
+            return updated
+        }
+        return copy
+    }
+}
+

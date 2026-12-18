@@ -102,6 +102,15 @@ struct MarketDetailView: View {
                 }
             }
         }
+        .task(id: model == nil) {
+            // Every row's odds from the order book every 10 seconds, on
+            // top of the socket streaming the ones on screen.
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(10))
+                guard !Task.isCancelled else { return }
+                await model?.refreshQuotes()
+            }
+        }
         .onChange(of: model?.displayedProbability) { _, new in
             guard let new, liveActivity.isTracking else { return }
             liveActivity.update(probability: new, book: model?.book)
@@ -558,6 +567,9 @@ struct MarketDetailView: View {
             .padding(.horizontal, Layout.gutter)
             .id(group.id)
             .transition(.opacity)
+            // The rows on screen stream from the socket, so their odds move
+            // with the book, not every 10 seconds.
+            .task(id: rows.map(\.id)) { await model.watch(rows) }
 
             if group.markets.count > Self.collapsedRows {
                 Button {
@@ -619,7 +631,7 @@ struct MarketDetailView: View {
     /// An outcome: its name, the swatch of its line if it is on the chart,
     /// today's move and its chance.
     private func outcomeRow(_ model: MarketDetailViewModel, _ market: Market, isSelected: Bool) -> some View {
-        let chance = isSelected ? model.selectedYes : market.yesProbability
+        let chance = model.chance(of: market)
         return HStack(spacing: Layout.Space.s) {
             Text(MarketBoard.rowTitle(market, in: event))
                 .font(isSelected ? Typography.bodyMedium : Typography.body)
@@ -648,7 +660,7 @@ struct MarketDetailView: View {
     /// side of a small tug.
     private func twoSidedRow(_ model: MarketDetailViewModel, _ market: Market, isSelected: Bool) -> some View {
         let labels = market.outcomeLabels
-        let first = isSelected ? model.selectedYes : market.yesProbability
+        let first = model.chance(of: market)
         return VStack(alignment: .leading, spacing: Layout.Space.s) {
             Text(MarketBoard.rowTitle(market, in: event))
                 .font(isSelected ? Typography.bodyMedium : Typography.body)

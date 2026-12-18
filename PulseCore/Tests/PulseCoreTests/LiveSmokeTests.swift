@@ -98,6 +98,25 @@ final class LiveSmokeTests: XCTestCase {
                       "unexpected tick size \(tick)")
     }
 
+    /// One batch call prices many outcomes, and agrees with each book.
+    func testBatchQuotesMatchTheBooks() async throws {
+        let gamma = GammaService()
+        let clob = ClobService(authenticator: ClobAuthenticator())
+        let events = try await gamma.events(limit: 10, sort: .volume24hr)
+        let tokens = Array(events.flatMap(\.yesTokenIds).prefix(40))
+        try XCTSkipIf(tokens.count < 5, "too few live markets right now")
+
+        let quotes = await clob.quotes(tokenIds: tokens)
+        XCTAssertGreaterThanOrEqual(quotes.count, tokens.count * 8 / 10, "most tokens should price")
+        for price in quotes.values { XCTAssertTrue((0...1).contains(price)) }
+
+        let token = try XCTUnwrap(quotes.keys.first)
+        let book = try await clob.book(tokenId: token)
+        if let mid = book.midpoint, let spread = book.spread, spread <= LivePrice.maxDisplaySpread {
+            XCTAssertEqual(try XCTUnwrap(quotes[token]), mid, accuracy: 0.02)
+        }
+    }
+
     /// Every range the chart offers returns a usable series once fitted.
     func testPriceHistoryIsOrderedAndInRange() async throws {
         let gamma = GammaService()

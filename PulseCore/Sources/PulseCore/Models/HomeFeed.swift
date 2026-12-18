@@ -151,6 +151,15 @@ public enum HomeFeed {
         public let probability: Double
         public let change: Double
         public var id: String { market.id }
+
+        /// The same swing, priced live from the CLOB where it can be.
+        public func withLivePrices(_ prices: [String: Double]) -> Mover {
+            guard let token = market.yesTokenId, let price = prices[token] else { return self }
+            var live = market
+            live.livePrice = price
+            return Mover(event: event.withLivePrices(prices), market: live, label: label,
+                         probability: price, change: change)
+        }
     }
 
     /// The biggest 24-hour swings that mean something.
