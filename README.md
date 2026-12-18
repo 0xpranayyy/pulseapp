@@ -281,9 +281,12 @@ screen beside the design it replaced.
 * **Liquid Glass, per Apple's guidelines,** and only on what floats: the
   system tab bar and its selection pill, navigation bars, the round back,
   close and star buttons, the trade bar and sheets. Text fields and the
-  sign-in code boxes are solid grey, the same in every form. Tint is meaning
-  only: green glass is Buy Yes, red is Buy No, ink is the one primary
-  action. Adjacent glass shares a `GlassEffectContainer`; content scrolls
+  sign-in code boxes are solid grey, the same in every form. Coloured
+  buttons are solid paint, not tinted glass: tinted glass takes its tone
+  from what is behind it, and on a phone a green Buy read as a grey,
+  disabled one. Colour is meaning only: green is Buy Yes, red is Buy No,
+  ink is the one primary action. Adjacent glass shares a
+  `GlassEffectContainer`; content scrolls
   under soft scroll-edge effects (`safeAreaBar`).
 * **The tab bar** is the system's own, icons only: Home (the mark),
   Portfolio, Activity, Search and Profile. Search is a tab in the row, with
@@ -315,9 +318,19 @@ screen beside the design it replaced.
   towards lilac for an error, level when unsure or empty.
 * **The tug.** Odds also show as a thin split bar: Yes share on the left,
   No on the right (`TugBar` in `DesignSystem/Components/Controls.swift`).
-* **Market detail** is type on the page: a small picture and what is
-  trading, the question, the probability large, then an ink price line with
-  the range's opening price dotted across it.
+* **Market detail** puts the odds first: the question, the chance large,
+  and the odds chart right under it.
+  * **The chart** draws one line per outcome when outcomes compete (the
+    leader in ink, then violet, blue and amber, `Brand.series`; never green
+    or red), both sides of a two-sided line, or one Yes line over a dotted
+    rule at the range's opening price. Scrubbing moves a legend of values.
+  * **Two named sides** (a team, Over or Under) show both chances large over
+    a tug bar, in the chart's ink and violet, and their Buy buttons match.
+  * **Games** get a scoreboard (logos, score and clock, or the start time)
+    and open on who wins. An NBA game is one event with around 500 markets,
+    so `MarketBoard` (PulseCore) sorts them into sportsbook sections (game,
+    spread, total, halves, quarters, player props), main line first, behind
+    a row of chips. Every section shows five rows, then "Show all".
 * **Onboarding** is five short steps on the white page with a progress rail:
   live markets, interests, a price you drag, a first call that shows in
   dollars what it would mean, then the risks. Skip goes to the risks, never
