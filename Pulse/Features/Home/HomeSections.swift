@@ -109,7 +109,7 @@ struct LiveGameCard: View {
 
             if let favourite = event.favourite {
                 HStack(spacing: 6) {
-                    Text("\(favourite.label) to win")
+                    Text("\(shortName(favourite.label)) to win")
                         .lineLimit(1)
                         .foregroundStyle(Brand.inkSecondary)
                     Spacer(minLength: 4)
@@ -129,6 +129,12 @@ struct LiveGameCard: View {
         )
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
+    }
+
+    /// The scoreboard's name for a team the market calls by its full
+    /// name: "SS Lazio" reads as "Lazio", as it does above.
+    private func shortName(_ label: String) -> String {
+        teams.first { $0.name == label || $0.alias == label }?.displayName ?? label
     }
 
     private func isLeading(_ index: Int) -> Bool {
