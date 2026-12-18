@@ -80,7 +80,7 @@ struct LiveGameCard: View {
         VStack(alignment: .leading, spacing: Layout.Space.m) {
             HStack(spacing: 6) {
                 LiveDot()
-                Text("LIVE")
+                Text("Live")
                     .font(Typography.captionMedium)
                     .foregroundStyle(Brand.noInk)
                 if let clock = event.gameClock {
@@ -179,10 +179,9 @@ struct TopStoryCard: View {
                 MarketArt(url: event.imageURL, category: event.category, fallbackText: event.displayTitle,
                           size: 40, cornerRadius: 11)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(event.category.title.uppercased())
-                        .font(Typography.captionMedium)
-                        .tracking(0.6)
-                        .foregroundStyle(Brand.inkTertiary)
+                    Text(event.category.title)
+                        .font(Typography.subheadlineMedium)
+                        .foregroundStyle(Brand.inkSecondary)
                     if let volume = event.volume24h ?? event.volumeTotal {
                         Text("\(Format.compactCurrency(volume)) traded today")
                             .font(Typography.footnote.monospacedDigit())
