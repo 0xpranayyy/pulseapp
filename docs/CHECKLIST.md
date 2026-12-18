@@ -147,10 +147,17 @@ passed against production hosts. Read-only: no credentials, no orders.
       week from busy markets only. Rows show the leading outcome.
 - [x] Search: field pinned at the top, 9 categories in an icon row, a sort
       sheet with 6 described orders, infinite scroll
-- [x] Market detail: header set in type on the page, ink Swift Charts price
-      line with the opening price dotted and scrubbing, 6 ranges that end at
-      the live price, stats, depth-visualised order book, recent trades,
-      top holders, related markets, rules sheet, live price follows the scroll
+- [x] Market detail: the chance large with the odds chart right under it;
+      a line per competing outcome (up to 4, histories fetched in parallel)
+      with a scrubbable legend, both sides of a two-sided line, or one line
+      over its opening price; 6 ranges that end at the live price; stats,
+      depth-visualised order book, recent trades, top holders, related
+      markets, rules sheet, live price follows the scroll
+- [x] Games: open on the moneyline, scoreboard header, markets in
+      sportsbook sections with the main line first (`MarketBoard`, 12 tests),
+      five rows per section then Show all
+- [x] Buy buttons in solid colour; team and Over/Under buttons in the
+      chart's ink and violet
 - [x] Multi-outcome event handling
 - [x] Trade sheet: market + limit, buy + sell, live quote, fees, payout,
       confirmation step, success/failure states
