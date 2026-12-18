@@ -38,7 +38,7 @@ struct OnboardingView: View {
     @Environment(AppEnvironment.self) private var environment
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    @State private var step: Step = .welcome
+    @State private var step: Step = ScreenshotRoute.onboardingStep.flatMap(Step.init(rawValue:)) ?? .welcome
     /// Which way the last move went, so pages slide the right way back.
     @State private var forward = true
     @State private var interests: Set<String> = []

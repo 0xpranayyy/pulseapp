@@ -1071,5 +1071,10 @@ final class SettingsStore {
         self.hasOnboarded = defaults.bool(forKey: "pulse.hasOnboarded")
         self.interests = defaults.stringArray(forKey: "pulse.interests") ?? []
         self.confirmTradesWithFaceID = defaults.bool(forKey: "pulse.confirmTradesWithFaceID")
+        // Screenshot runs (Debug only) show onboarding or skip it, whatever
+        // was stored. Set here, so `didSet` doesn't save it.
+        if let screen = ScreenshotRoute.current {
+            self.hasOnboarded = !screen.hasPrefix("onboarding")
+        }
     }
 }

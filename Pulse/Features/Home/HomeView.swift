@@ -168,6 +168,15 @@ struct HomeView: View {
         .task {
             if model == nil { model = HomeViewModel(gamma: environment.gamma) }
             await reload(force: false)
+            // Screenshot runs open the lead market, or its trade sheet.
+            if ScreenshotRoute.is("market") || ScreenshotRoute.is("trade"),
+               let event = model?.featured.first ?? model?.trending.first {
+                route = MarketRoute(
+                    event: event,
+                    market: event.primaryMarket,
+                    autoOpenOutcome: ScreenshotRoute.is("trade") ? true : nil
+                )
+            }
         }
         .onChange(of: environment.settings.interests) { _, interests in
             Task { await model?.loadForYou(interests: interests) }
