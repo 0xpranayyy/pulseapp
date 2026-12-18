@@ -178,12 +178,15 @@ passed against production hosts. Read-only: no credentials, no orders.
 - [x] Hot reload in the Simulator (InjectionNext, Debug Simulator builds only)
 - [x] `Supporting/check_sources.py` static checks pass (31 app files, 29 core files)
 - [x] Codemagic workflow that builds and uploads to TestFlight
+- [x] Compiles: app, widgets and watch app build with Xcode 27.2 on
+      Codemagic (`ios-compile-check`), no warnings in Pulse's own code
 
 ## Not done
 
-- [ ] **Run on a simulator.** No macOS available in this environment, so the
-      app target has never been compiled. See the build caveat in the README.
-      The iOS 26 glass APIs are the likeliest source of first-build errors.
+- [ ] **Run on a simulator or phone.** It compiles, but hasn't been launched.
+- [ ] TestFlight signing in Codemagic: the `Pulse ASC` App Store Connect
+      key, `CERTIFICATE_PRIVATE_KEY` in `appstore_credentials`, and
+      `APP_STORE_APPLE_ID`
 - [ ] Deposits other than sending pUSD on Polygon to the wallet address:
       no in-app bridging or buying
 - [ ] Withdrawals for imported-key accounts (done on polymarket.com)

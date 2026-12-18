@@ -7,14 +7,16 @@ affiliated with or endorsed by Polymarket.
 
 ---
 
-## Build caveat — read this first
+## Build status
 
-**The app target has never been compiled.** It was written in a Linux
-container with no macOS, Xcode or iOS SDK, so `Pulse/` has had no compiler
-run over it. Expect to fix some errors on first build.
+**The app, widgets and watch app compile** with Xcode 27.2 (iOS 27.2 SDK)
+on Codemagic, with no warnings in Pulse's own code, under Swift 6 strict
+concurrency (last run 2026-12-18). The `ios-compile-check` workflow in
+`codemagic.yaml` builds every target for the iPhone Simulator with signing
+off, so it needs no Apple credentials. The app hasn't been run on a
+simulator or a phone yet, and no TestFlight build has been uploaded.
 
-What *has* been verified, by a Swift 6.2 toolchain on Linux (last run
-2026-12-18):
+Also verified, by a Swift 6.2 toolchain on Linux:
 
 * `PulseCore` — all 29 source files — **compiles clean**, with no warnings,
   under Swift 6 strict concurrency.
@@ -26,12 +28,7 @@ What *has* been verified, by a Swift 6.2 toolchain on Linux (last run
   the chart now reads the Data API's `/v2/prices-history`.)
 * The relay worker's 11 tests pass.
 * `Supporting/check_sources.py` runs static checks over the app targets'
-  sources, since they can't be compiled here. It reports no issues, and
-  every app, widget and watch source file parses with `swiftc -parse`.
-* The Quiet design uses iOS 26 SDK APIs (`glassEffect`,
-  `GlassEffectContainer`, `safeAreaBar`, `tabBarMinimizeBehavior` and others)
-  that no compiler has checked yet. That is where first-build errors are
-  most likely.
+  sources for use off a Mac. It reports no issues.
 
 Verifying the core this way caught two real bugs that would otherwise have
 shipped: `Data` slices keep their parent's indices, so hashing anything from
@@ -139,7 +136,8 @@ The relay worker has its own tests (Node 18+):
 cd server/pulse-relay && npm install && npm test
 ```
 
-Static checks for the app targets, which can't be compiled off a Mac:
+Static checks for the app targets, for use off a Mac (the real compile is
+the Codemagic `ios-compile-check` workflow):
 
 ```bash
 python3 Supporting/check_sources.py
@@ -196,6 +194,8 @@ or in a chat.
    `DEVELOPMENT_TEAM` in `Config.xcconfig`.
 7. **Connect the repo.** Codemagic → Add application → GitHub → this repo → **codemagic.yaml**.
    Press **Start new build**, pick the branch and the `ios-testflight` workflow.
+   (Pulse is already added to Codemagic, where `ios-compile-check` passes; only the
+   signing steps above remain.)
 8. **Install.** After upload, App Store Connect processes the build (about 10–20 minutes). Add
    yourself under TestFlight → Internal Testing, install the TestFlight app on the iPhone and
    open Pulse from there.
