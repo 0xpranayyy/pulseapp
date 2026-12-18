@@ -99,6 +99,15 @@ passed against production hosts. Read-only: no credentials, no orders.
 - [x] JSON decoded off the HTTP actor, so concurrent feeds decode in
       parallel
 - [x] Market WebSocket: reconnect, re-subscribe, 10s heartbeat, stale-state publishing
+- [x] Subscriptions change with `subscribe`/`unsubscribe` operations (a
+      second subscription message is ignored by the server), and returning
+      to a market reconnects
+- [x] Live odds from the order book everywhere: batched `/midpoints`,
+      `/spreads` and `/last-trades-prices` (200 tokens a request, in
+      parallel), with Polymarket's display rule (midpoint, or last trade past
+      a 10¢ spread) — *verified, test + live test*
+- [x] Home and Search reprice every 10s; the market page streams the market
+      in view, every chart line and the rows on screen
 - [x] Cursor pagination (Data API) and offset pagination (Gamma)
 - [x] Debounced search (280 ms)
 
@@ -145,8 +154,11 @@ passed against production hosts. Read-only: no credentials, no orders.
       settled markets or live games); biggest movers (no games, thin or
       near-certain markets); watchlist; for you; ending soon within the
       week from busy markets only. Rows show the leading outcome.
-- [x] Search: field pinned at the top, 9 categories in an icon row, a sort
-      sheet with 6 described orders, infinite scroll
+- [x] Search: field pinned at the top; Polymarket's 14 categories in an
+      icon row (Trending, New, Politics, Sports, Crypto, Finance,
+      Geopolitics, Tech, Culture, World, Economy, Science, Elections,
+      Weather), each with its sub-topic chips from Gamma's related tags; a
+      sort sheet with 6 described orders; infinite scroll
 - [x] Market detail: the chance large with the odds chart right under it;
       a line per competing outcome (up to 4, histories fetched in parallel)
       with a scrubbable legend, both sides of a two-sided line, or one line
@@ -160,9 +172,13 @@ passed against production hosts. Read-only: no credentials, no orders.
       chart's ink and violet
 - [x] Multi-outcome event handling
 - [x] Trade sheet: market + limit, buy + sell, live quote, fees, payout,
-      confirmation step, success/failure states
+      confirmation step, and a result for each thing the exchange can do
+      (bought, sold, placed, received, not filled, failed), each with its own
+      motion and haptic — *status mapping verified, test*
 - [x] Portfolio: value, P&L, allocations, 5 lifecycle filters, manual redeem
-- [x] Activity: history with paging, open orders, cancel
+      (a collected win celebrates)
+- [x] Activity: history with paging, open orders, cancel (the order slides
+      away, with a toast)
 - [x] Profile: trading wallet and balance, deposit address, lifetime stats,
       instant trading, settings, appearance (System, Light, Dark), key
       safety, legal and risks on their own page, sign out
