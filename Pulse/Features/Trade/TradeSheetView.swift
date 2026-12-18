@@ -52,6 +52,15 @@ struct TradeSheet: View {
             }
         }
         .background(Brand.canvas.ignoresSafeArea())
+        .task(id: model?.phase == .editing) {
+            // The quote follows the book every 2 seconds while editing.
+            guard model?.phase == .editing else { return }
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(2))
+                guard !Task.isCancelled else { return }
+                await model?.refreshBook()
+            }
+        }
         .task {
             if model == nil {
                 model = TradeViewModel(

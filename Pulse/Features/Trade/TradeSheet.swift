@@ -140,6 +140,17 @@ final class TradeViewModel {
         recalculate()
     }
 
+    /// Re-reads the book while the order is being set up, so the quote,
+    /// payout and price impact track the market rather than the moment the
+    /// sheet opened. Only while editing: the review screen keeps the exact
+    /// numbers that were reviewed.
+    func refreshBook() async {
+        guard phase == .editing, let fresh = try? await clob.book(tokenId: request.tokenId),
+              phase == .editing, fresh != book else { return }
+        book = fresh
+        recalculate()
+    }
+
     private func loadHeldShares() async {
         guard let address = session.address else { return }
         let page = try? await data.positions(user: address, status: .open, limit: 100)
