@@ -5,39 +5,50 @@ import PulseCore
 @MainActor
 @Observable
 final class ExploreViewModel {
-    /// Categories shown as chips. Slugs match Gamma's `tag_slug`.
+    /// The category tabs, in Polymarket's own order. Slugs match Gamma's
+    /// `tag_slug`; every one was checked to have live markets.
     struct Category: Identifiable, Hashable {
         let id: String
         let title: String
         let icon: String
         /// `nil` means "everything".
         let slug: String?
+        /// A tab that is really an ordering of everything (New), which
+        /// overrides the sort sheet while it is selected.
+        var sort: GammaService.Sort? = nil
+        /// Offered in onboarding as something a person can be into.
+        var isInterest = false
 
         static let all: [Category] = [
-            Category(id: "all", title: "All", icon: "square.grid.2x2", slug: nil),
-            Category(id: "politics", title: "Politics", icon: "building.columns", slug: "politics"),
-            Category(id: "sports", title: "Sports", icon: "sportscourt", slug: "sports"),
-            Category(id: "crypto", title: "Crypto", icon: "bitcoinsign.circle", slug: "crypto"),
-            Category(id: "economy", title: "Economy", icon: "chart.line.uptrend.xyaxis", slug: "economy"),
-            Category(id: "tech", title: "Tech", icon: "cpu", slug: "tech"),
-            Category(id: "culture", title: "Culture", icon: "theatermasks", slug: "pop-culture"),
-            Category(id: "science", title: "Science", icon: "atom", slug: "science"),
-            Category(id: "world", title: "World", icon: "globe", slug: "world")
+            Category(id: "all", title: "Trending", icon: "flame", slug: nil),
+            Category(id: "new", title: "New", icon: "sparkles", slug: nil, sort: .startDate),
+            Category(id: "politics", title: "Politics", icon: "building.columns", slug: "politics", isInterest: true),
+            Category(id: "sports", title: "Sports", icon: "sportscourt", slug: "sports", isInterest: true),
+            Category(id: "crypto", title: "Crypto", icon: "bitcoinsign.circle", slug: "crypto", isInterest: true),
+            Category(id: "finance", title: "Finance", icon: "chart.bar", slug: "finance"),
+            Category(id: "geopolitics", title: "Geopolitics", icon: "globe.europe.africa", slug: "geopolitics"),
+            Category(id: "tech", title: "Tech", icon: "cpu", slug: "tech", isInterest: true),
+            Category(id: "culture", title: "Culture", icon: "theatermasks", slug: "pop-culture", isInterest: true),
+            Category(id: "world", title: "World", icon: "globe", slug: "world", isInterest: true),
+            Category(id: "economy", title: "Economy", icon: "chart.line.uptrend.xyaxis", slug: "economy", isInterest: true),
+            Category(id: "science", title: "Science", icon: "atom", slug: "science", isInterest: true),
+            Category(id: "elections", title: "Elections", icon: "checkmark.seal", slug: "elections"),
+            Category(id: "weather", title: "Weather", icon: "cloud.sun", slug: "weather")
         ]
 
-        /// The categories a person can say they are into: everything but "All".
-        static var interests: [Category] { all.filter { $0.slug != nil } }
+        /// The categories a person can say they are into in onboarding.
+        static var interests: [Category] { all.filter(\.isInterest) }
 
         /// The colour family this category draws in.
         var marketCategory: MarketCategory {
             switch id {
-            case "politics": .politics
+            case "politics", "elections": .politics
             case "sports": .sport
             case "crypto": .crypto
-            case "economy": .economy
-            case "tech", "science": .tech
+            case "economy", "finance": .economy
+            case "tech", "science", "weather": .tech
             case "culture": .culture
-            case "world": .world
+            case "world", "geopolitics": .world
             default: .other
             }
         }
@@ -49,19 +60,73 @@ final class ExploreViewModel {
     private(set) var errorMessage: String?
     private(set) var hasMore = true
 
+    /// The selected category's sub-topics (NBA, EPL... under Sports), in
+    /// Polymarket's order; empty for Trending and New.
+    private(set) var subtopics: [Tag] = []
+    /// One sub-topic narrowing the category, or nil for all of it.
+    var subtopic: Tag?
+
     var query: String = ""
     var category: Category = Category.all[0]
     var sort: GammaService.Sort = .volume24hr
 
+    /// The order the list is in: New's own, otherwise the sort sheet's.
+    var effectiveSort: GammaService.Sort { category.sort ?? sort }
+
+    /// "Trending", "Newest", "Trending · Sports · NBA".
+    var listTitle: String {
+        var parts = [effectiveSort.displayName]
+        if category.slug != nil { parts.append(category.title) }
+        if let title = subtopic?.title { parts.append(title) }
+        return parts.joined(separator: " · ")
+    }
+
     private let gamma: GammaService
+    private let clob: ClobService
     private var offset = 0
     private var searchTask: Task<Void, Never>?
     private var loadTask: Task<Void, Never>?
+    private var subtopicTask: Task<Void, Never>?
+    private var subtopicCache: [String: [Tag]] = [:]
 
     private let pageSize = 20
 
-    init(gamma: GammaService) {
+    init(gamma: GammaService, clob: ClobService) {
         self.gamma = gamma
+        self.clob = clob
+    }
+
+    /// A new category: clear its sub-topic, show the cached chips at once
+    /// (or none), fetch them in the background, and reload the list.
+    func categoryChanged() async {
+        subtopic = nil
+        subtopicTask?.cancel()
+        if let slug = category.slug {
+            subtopics = subtopicCache[slug] ?? []
+            if subtopicCache[slug] == nil {
+                subtopicTask = Task { [gamma] in
+                    let tags = (try? await gamma.relatedTags(slug: slug)) ?? []
+                    guard !Task.isCancelled else { return }
+                    subtopicCache[slug] = tags
+                    if category.slug == slug {
+                        withAnimation(Motion.standard) { subtopics = tags }
+                    }
+                }
+            }
+        } else {
+            subtopics = []
+        }
+        await reload()
+    }
+
+    /// Re-reads the odds of every loaded row from the order book, so the
+    /// list never shows Gamma's minutes-old listing price.
+    func refreshPrices() async {
+        let prices = await clob.quotes(tokenIds: events.prefix(60).flatMap(\.displayedTokenIds))
+        guard !prices.isEmpty, !Task.isCancelled else { return }
+        withAnimation(Motion.value) {
+            events = events.map { $0.withLivePrices(prices) }
+        }
     }
 
     var isSearching: Bool {
@@ -118,13 +183,20 @@ final class ExploreViewModel {
                 page = try await gamma.events(
                     limit: pageSize,
                     offset: offset,
-                    sort: sort,
-                    tagSlug: category.slug
+                    sort: effectiveSort,
+                    tagSlug: subtopic?.slug ?? category.slug
                 )
                 hasMore = page.count == pageSize
                 offset += page.count
             }
 
+            guard !Task.isCancelled else { return }
+
+            // Odds from the order book before the rows appear, so a price
+            // never visibly jumps from Gamma's listing to the live one.
+            // One batch, about 0.2s; on failure the listing price stands.
+            let prices = await clob.quotes(tokenIds: page.flatMap(\.displayedTokenIds))
+            let page = page.map { $0.withLivePrices(prices) }
             guard !Task.isCancelled else { return }
 
             if replacing {
@@ -209,8 +281,17 @@ struct ExploreView: View {
         }
         .task {
             if model == nil {
-                model = ExploreViewModel(gamma: environment.gamma)
+                model = ExploreViewModel(gamma: environment.gamma, clob: environment.clob)
                 await model?.reload()
+            }
+        }
+        .task(id: model == nil) {
+            // Odds every 10 seconds from the order book while Search is on
+            // screen and no market is open over it.
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(10))
+                guard !Task.isCancelled, route == nil else { continue }
+                await model?.refreshPrices()
             }
         }
     }
@@ -228,16 +309,27 @@ struct ExploreView: View {
             .onChange(of: model.query) { _, _ in model.queryChanged() }
             .safeAreaBar(edge: .top) {
                 if !model.isSearching {
-                    CategoryTabs(
-                        items: ExploreViewModel.Category.all,
-                        selection: $model.category,
-                        title: \.title,
-                        icon: \.icon
-                    ) { _ in
-                        Haptics.selection(enabled: environment.settings.hapticsEnabled)
-                        Task { await model.reload() }
+                    VStack(spacing: 0) {
+                        CategoryTabs(
+                            items: ExploreViewModel.Category.all,
+                            selection: $model.category,
+                            title: \.title,
+                            icon: \.icon
+                        ) { _ in
+                            Haptics.selection(enabled: environment.settings.hapticsEnabled)
+                            Task { await model.categoryChanged() }
+                        }
+                        if !model.subtopics.isEmpty {
+                            SubtopicChips(tags: model.subtopics, selection: $model.subtopic) {
+                                Haptics.selection(enabled: environment.settings.hapticsEnabled)
+                                Task { await model.reload() }
+                            }
+                            .padding(.vertical, Layout.Space.s)
+                            .transition(.move(edge: .top).combined(with: .opacity))
+                        }
                     }
                     .padding(.top, Layout.Space.xs)
+                    .animation(Motion.standard, value: model.subtopics)
                     .transition(.opacity)
                 }
             }
@@ -280,7 +372,7 @@ struct ExploreView: View {
                 Color.clear.frame(height: 0).id(Self.topID)
 
                 if !model.isSearching {
-                    Text("\(model.sort.displayName) · \(model.category.title)")
+                    Text(model.listTitle)
                         .font(Typography.caption)
                         .foregroundStyle(Brand.inkTertiary)
                         .contentTransition(.opacity)
@@ -314,10 +406,72 @@ struct ExploreView: View {
         // the last list was scrolled to.
         .onChange(of: model.category) { _, _ in proxy.scrollTo(Self.topID, anchor: .top) }
         .onChange(of: model.sort) { _, _ in proxy.scrollTo(Self.topID, anchor: .top) }
+        .onChange(of: model.subtopic) { _, _ in proxy.scrollTo(Self.topID, anchor: .top) }
         .onChange(of: chrome?.reselections[.explore]) { _, _ in
             withAnimation(Motion.standard) { proxy.scrollTo(Self.topID, anchor: .top) }
         }
         }
+    }
+}
+
+// MARK: - Sub-topic chips
+
+/// The selected category's sub-topics as a row of chips: "All" first, then
+/// Polymarket's own order. The selected chip fills with ink and slides
+/// there, the others stay outlined, so the row reads as one control.
+private struct SubtopicChips: View {
+    let tags: [Tag]
+    @Binding var selection: Tag?
+    var onChange: () -> Void
+
+    @Namespace private var fill
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: Layout.Space.s) {
+                    chip(title: "All", isSelected: selection == nil, id: "all") {
+                        selection = nil
+                    }
+                    ForEach(tags) { tag in
+                        chip(title: tag.title ?? "", isSelected: selection?.slug == tag.slug, id: tag.id) {
+                            selection = tag
+                        }
+                    }
+                }
+                .padding(.horizontal, Layout.gutter)
+            }
+            .onChange(of: selection) { _, tag in
+                withAnimation(Motion.standard) { proxy.scrollTo(tag?.id ?? "all", anchor: .center) }
+            }
+        }
+    }
+
+    private func chip(title: String, isSelected: Bool, id: String, select: @escaping () -> Void) -> some View {
+        Button {
+            guard !isSelected else { return }
+            withAnimation(Motion.standard) { select() }
+            onChange()
+        } label: {
+            Text(title)
+                .font(Typography.captionMedium)
+                .lineLimit(1)
+                .fixedSize()
+                .padding(.horizontal, Layout.Space.m)
+                .frame(minHeight: 32)
+                .foregroundStyle(isSelected ? Brand.onAccent : Brand.inkSecondary)
+                .background {
+                    if isSelected {
+                        Capsule().fill(Brand.ink).matchedGeometryEffect(id: "fill", in: fill)
+                    } else {
+                        Capsule().strokeBorder(Brand.hairline, lineWidth: 1)
+                    }
+                }
+                .contentShape(Capsule())
+        }
+        .buttonStyle(PressableStyle())
+        .id(id)
+        .accessibilityAddTraits(isSelected ? [.isSelected, .isButton] : [.isButton])
     }
 }
 

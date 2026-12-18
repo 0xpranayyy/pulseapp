@@ -31,10 +31,32 @@ final class HomeViewModel {
     /// Everything fetched, for the watchlist to reuse.
     private var pool: [Event] = []
     private let gamma: GammaService
+    private let clob: ClobService
     private var loadTask: Task<Void, Never>?
 
-    init(gamma: GammaService) {
+    init(gamma: GammaService, clob: ClobService) {
         self.gamma = gamma
+        self.clob = clob
+    }
+
+    /// Every card's odds straight from the CLOB: Gamma's listings trail the
+    /// order book by seconds to minutes (measured 2026-12-18: 1.55% listed,
+    /// 0.75% trading). One batch for the whole page, about 0.2s, so it runs
+    /// after every load and every few seconds while Home is on screen.
+    func refreshPrices() async {
+        let shown = topStories + live + trending + endingSoon + watchlistEvents + forYou + movers.map(\.event)
+        let tokens = shown.flatMap(\.displayedTokenIds) + movers.compactMap(\.market.yesTokenId)
+        let prices = await clob.quotes(tokenIds: tokens)
+        guard !prices.isEmpty, !Task.isCancelled else { return }
+        withAnimation(Motion.value) {
+            topStories = topStories.map { $0.withLivePrices(prices) }
+            live = live.map { $0.withLivePrices(prices) }
+            trending = trending.map { $0.withLivePrices(prices) }
+            endingSoon = endingSoon.map { $0.withLivePrices(prices) }
+            watchlistEvents = watchlistEvents.map { $0.withLivePrices(prices) }
+            forYou = forYou.map { $0.withLivePrices(prices) }
+            movers = movers.map { $0.withLivePrices(prices) }
+        }
     }
 
     /// Three fetches in flight at once: the busiest 100 markets (trending,
@@ -85,6 +107,7 @@ final class HomeViewModel {
 
             await loadWatchlist(ids: watchlistIds)
             await loadForYou(interests: interests)
+            await refreshPrices()
         }
         loadTask = task
         await task.value
@@ -93,7 +116,8 @@ final class HomeViewModel {
     /// Scores and odds move by the minute; this refreshes only the games.
     func refreshLive() async {
         guard let games = try? await gamma.events(limit: 40, sort: .volume24hr, live: true) else { return }
-        withAnimation(Motion.standard) { live = HomeFeed.live(games) }
+        let prices = await clob.quotes(tokenIds: games.flatMap(\.displayedTokenIds))
+        withAnimation(Motion.standard) { live = HomeFeed.live(games).map { $0.withLivePrices(prices) } }
     }
 
     /// Up to three interests, six markets each, fetched together. A failed
@@ -199,7 +223,7 @@ struct HomeView: View {
             }
         }
         .task {
-            if model == nil { model = HomeViewModel(gamma: environment.gamma) }
+            if model == nil { model = HomeViewModel(gamma: environment.gamma, clob: environment.clob) }
             await reload(force: false)
             // Screenshot runs open the lead market, or its trade sheet, or
             // the busiest game with all its lines.
@@ -222,12 +246,19 @@ struct HomeView: View {
             }
         }
         .task(id: model == nil) {
-            // Live scores every 30 seconds while Home is on screen; the
-            // task ends when the view goes away.
+            // While Home is on screen: odds every 10 seconds from the
+            // order book, scores every 30. The task ends when the view goes
+            // away, and pauses while a market is open on top of it.
+            var tick = 0
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(30))
+                try? await Task.sleep(for: .seconds(10))
                 guard !Task.isCancelled, route == nil else { continue }
-                await model?.refreshLive()
+                tick += 1
+                if tick % 3 == 0 {
+                    await model?.refreshLive()
+                } else {
+                    await model?.refreshPrices()
+                }
             }
         }
         .onChange(of: environment.settings.interests) { _, interests in

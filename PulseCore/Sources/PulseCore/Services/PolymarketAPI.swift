@@ -154,6 +154,23 @@ public actor GammaService {
         )
     }
 
+    /// The sub-topics Polymarket files under a category, in Polymarket's
+    /// own order, with empty ones left out: NBA, NFL and EPL under Sports;
+    /// Fed rates and inflation under Economy.
+    public func relatedTags(slug: String) async throws -> [Tag] {
+        let tags = try await client.get(
+            "/tags/slug/\(slug)/related-tags/tags",
+            query: ["omit_empty": "true", "status": "active"],
+            as: [Tag].self, freshness: .list
+        )
+        var seen = Set<String>()
+        return tags.filter { tag in
+            guard let slug = tag.slug, !slug.isEmpty, tag.title != nil,
+                  seen.insert(slug).inserted else { return false }
+            return true
+        }
+    }
+
     public func event(id: String) async throws -> Event? {
         let events = try await client.get(
             "/events", query: ["id": id], as: [Event].self, freshness: .list
@@ -302,6 +319,60 @@ public actor ClobService {
 
     public func spread(tokenId: String) async throws -> Double {
         try await client.get("/spread", query: ["token_id": tokenId], as: SpreadResponse.self).spread
+    }
+
+    /// Live displayed prices for many outcome tokens at once: token id to
+    /// price, by Polymarket's rule (`LivePrice.display`).
+    ///
+    /// Three batch calls instead of one request per token: midpoints and
+    /// spreads together, then last trades for the few books wider than
+    /// 10¢. Chunked so no body grows unbounded; a chunk that fails is left
+    /// out, so the caller keeps its older figure for those tokens.
+    public func quotes(tokenIds: [String]) async -> [String: Double] {
+        let unique = Array(Set(tokenIds.filter { !$0.isEmpty }))
+        guard !unique.isEmpty else { return [:] }
+        let chunks = stride(from: 0, to: unique.count, by: Self.quoteChunk).map {
+            Array(unique[$0..<min($0 + Self.quoteChunk, unique.count)])
+        }
+        return await withTaskGroup(of: [String: Double].self) { group in
+            for chunk in chunks {
+                group.addTask { await self.quoteChunk(chunk) }
+            }
+            var all: [String: Double] = [:]
+            for await part in group { all.merge(part) { new, _ in new } }
+            return all
+        }
+    }
+
+    static let quoteChunk = 200
+
+    private func quoteChunk(_ tokens: [String]) async -> [String: Double] {
+        let body = try? JSONSerialization.data(withJSONObject: tokens.map { ["token_id": $0] })
+        async let mids = try? client.send(
+            HTTPRequest(method: .post, path: "/midpoints", body: body), as: [String: LenientDouble].self)
+        async let spreads = try? client.send(
+            HTTPRequest(method: .post, path: "/spreads", body: body), as: [String: LenientDouble].self)
+        let (midMap, spreadMap) = await (mids ?? [:], spreads ?? [:])
+
+        let wide = tokens.filter { (spreadMap[$0]?.value ?? 0) > LivePrice.maxDisplaySpread + 1e-9 }
+        var lasts: [String: Double] = [:]
+        if !wide.isEmpty {
+            let wideBody = try? JSONSerialization.data(withJSONObject: wide.map { ["token_id": $0] })
+            let trades = (try? await client.send(
+                HTTPRequest(method: .post, path: "/last-trades-prices", body: wideBody),
+                as: [LastTradeQuote].self
+            )) ?? []
+            for trade in trades { if let price = trade.price.value { lasts[trade.tokenId] = price } }
+        }
+
+        var result: [String: Double] = [:]
+        for token in tokens {
+            if let price = LivePrice.display(mid: midMap[token]?.value, spread: spreadMap[token]?.value,
+                                             last: lasts[token]) {
+                result[token] = price
+            }
+        }
+        return result
     }
 
     public func tickSize(tokenId: String) async throws -> Double {
