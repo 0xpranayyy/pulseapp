@@ -94,25 +94,27 @@ struct TradeSheet: View {
     @ViewBuilder
     private func content(_ model: TradeViewModel) -> some View {
         switch model.phase {
-        case .succeeded(let orderId):
+        case .succeeded(let result):
             OrderResultView(
-                outcome: .success(orderId: orderId),
+                outcome: .accepted(result),
                 summary: model.prepared,
                 outcomeLabel: request.outcomeLabel,
+                otherLabel: otherLabel,
+                tint: outcomeTint,
                 theme: theme
             ) { dismiss() }
                 .transition(.opacity.combined(with: .scale(scale: 0.96)))
-                .onAppear { Haptics.success(enabled: environment.settings.hapticsEnabled) }
 
         case .failed(let message):
             OrderResultView(
                 outcome: .failure(message: message),
                 summary: model.prepared,
                 outcomeLabel: request.outcomeLabel,
+                otherLabel: otherLabel,
+                tint: outcomeTint,
                 theme: theme
             ) { model.reset() }
                 .transition(.opacity.combined(with: .scale(scale: 0.96)))
-                .onAppear { Haptics.error(enabled: environment.settings.hapticsEnabled) }
 
         case .confirming:
             confirmation(model)
@@ -899,84 +901,185 @@ struct OrderSummaryCard: View {
 
 // MARK: - Result
 
-/// The screen after submitting.
+/// The screen after submitting, one per thing that can happen.
 ///
-/// Success states what the exchange accepted, never what it will become.
-/// Failure shows the exchange's own reason verbatim and offers the way back
-/// — a dead end here means someone has to guess whether their money moved.
+/// Each says exactly what the exchange did, never what it will become:
+/// bought and sold are matched trades, "placed" is an order waiting on the
+/// book, "received" is one held for a live game's matching delay, and "not
+/// filled" means nothing was spent. A failure shows the exchange's reason
+/// verbatim and the way back. Each has its own movement and haptic, so the
+/// hand knows what happened before the eye reads it:
+///
+/// * **Bought:** the mark swings up, a ring and confetti in the outcome's
+///   colour, the shares roll up, and a short rising celebration.
+/// * **Sold:** the mark swings up, one ring, the dollars roll up, a
+///   success tap.
+/// * **Placed / received:** a quiet beacon ring that keeps going while
+///   the order waits, one firm tap.
+/// * **Not filled:** the mark leans unsure, a warning tap.
+/// * **Failed:** the mark drops and shakes its head, with taps timed to it.
 struct OrderResultView: View {
     @HotReloadObserver private var hotReload
     enum Outcome {
-        case success(orderId: String?)
+        case accepted(TradeResult)
         case failure(message: String)
     }
 
     let outcome: Outcome
     let summary: TradingService.PreparedOrder?
     let outcomeLabel: String
+    let otherLabel: String
+    let tint: Color
     var theme: Palette.Theme
     let onDismiss: () -> Void
 
+    @Environment(AppEnvironment.self) private var environment
+    @State private var shown = false
+
     private var ink: Color { theme.onField }
-    private var isSuccess: Bool {
-        if case .success = outcome { return true }
-        return false
+
+    private enum Kind { case bought, sold, placed, received, unfilled, failed }
+
+    private var kind: Kind {
+        guard case .accepted(let result) = outcome else { return .failed }
+        switch result.fill {
+        case .filled: return result.side == .buy ? .bought : .sold
+        case .resting: return .placed
+        case .delayed: return .received
+        case .unmatched: return .unfilled
+        }
+    }
+
+    private var result: TradeResult? {
+        if case .accepted(let result) = outcome { return result }
+        return nil
     }
 
     var body: some View {
         VStack(spacing: Layout.Space.l) {
             Spacer()
 
-            // The glyph reacts to what happened — the order, not the market.
-            MoodGlyph(mood: isSuccess ? .yay : .oops, size: 112)
+            ZStack {
+                switch kind {
+                case .bought, .sold: Ripple(tint: tint)
+                case .placed, .received: Ripple(tint: Brand.ink, style: .waiting)
+                default: EmptyView()
+                }
+                MoodGlyph(mood: mood, size: 112)
+            }
+            .frame(height: 140)
+            .overlay { if kind == .bought { ConfettiBurst(tint: tint).frame(width: 360, height: 520) } }
 
             VStack(spacing: Layout.Space.xs) {
-                Text(isSuccess ? "Order submitted" : "Order not placed")
+                Text(title)
                     .font(Typography.title)
                     .foregroundStyle(ink)
-
-                Text(message)
+                    .reveal(1, shown: shown)
+                Text(subtitle)
                     .font(Typography.callout)
                     .foregroundStyle(Brand.inkSecondary)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
+                    .reveal(2, shown: shown)
             }
 
-            if isSuccess, let summary {
-                VStack(spacing: Layout.Space.xs) {
-                    Text("\(Format.shares(summary.shares)) \(outcomeLabel)")
-                        .font(Typography.probability)
-                        .foregroundStyle(ink)
-                    Text("for \(Format.currency(summary.totalCost))")
-                        .font(Typography.subheadline)
-                        .foregroundStyle(Brand.inkSecondary)
-                    Text("Pays \(Format.currency(summary.payoutIfWon)) if \(outcomeLabel) wins")
-                        .font(Typography.footnote)
-                        .foregroundStyle(Brand.yesInk)
-                        .padding(.top, Layout.Space.xxs)
-                }
-                .padding(Layout.Space.l)
-                .frame(maxWidth: .infinity)
-                .fieldPanel(theme, radius: Layout.Radius.large, strength: 0.07)
+            if let result, kind != .unfilled {
+                receipt(result)
+                    .reveal(3, shown: shown)
             }
 
             Spacer()
 
-            Button(isSuccess ? "Done" : "Try again", action: onDismiss)
+            Button(kind == .failed ? "Try again" : "Done", action: onDismiss)
                 .buttonStyle(.primary)
+                .reveal(4, shown: shown)
         }
         .padding(.horizontal, Layout.gutter)
         .padding(.bottom, Layout.Space.l)
+        .onAppear {
+            shown = true
+            playHaptic()
+        }
+        .accessibilityElement(children: .contain)
     }
 
-    private var message: String {
+    /// One figure and its label, set on the panel: what you now hold, or
+    /// what you got, or what is waiting.
+    private func receipt(_ result: TradeResult) -> some View {
+        VStack(spacing: Layout.Space.xs) {
+            switch kind {
+            case .bought:
+                CountUp(value: result.shares) { "\(Format.shares($0)) \(outcomeLabel)" }
+                    .font(Typography.probability)
+                    .foregroundStyle(ink)
+                Text("For \(Format.currency(result.dollars)) · pays \(Format.currency(result.shares)) if \(outcomeLabel) wins")
+                    .font(Typography.footnote)
+                    .foregroundStyle(Brand.inkSecondary)
+                    .multilineTextAlignment(.center)
+            case .sold:
+                CountUp(value: result.dollars) { Format.currency($0) }
+                    .font(Typography.probability)
+                    .foregroundStyle(Brand.yesInk)
+                Text("For \(Format.shares(result.shares)) \(outcomeLabel)")
+                    .font(Typography.footnote)
+                    .foregroundStyle(Brand.inkSecondary)
+            default:
+                Text("\(Format.shares(result.shares)) \(outcomeLabel) at \(Format.cents(result.price))")
+                    .font(Typography.headline)
+                    .foregroundStyle(ink)
+                Text(result.side == .buy ? "Buy order · \(Format.currency(result.shares * result.price))" : "Sell order")
+                    .font(Typography.footnote)
+                    .foregroundStyle(Brand.inkSecondary)
+            }
+        }
+        .padding(Layout.Space.l)
+        .frame(maxWidth: .infinity)
+        .fieldPanel(theme, radius: Layout.Radius.large, strength: 0.07)
+    }
+
+    private var mood: Mood {
+        switch kind {
+        case .bought, .sold: .yay
+        case .placed, .received: .hello
+        case .unfilled: .hmm
+        case .failed: .oops
+        }
+    }
+
+    private var title: String {
+        switch kind {
+        case .bought: "Bought"
+        case .sold: "Sold"
+        case .placed: "Order placed"
+        case .received: "Order received"
+        case .unfilled: "Not filled"
+        case .failed: "Order not placed"
+        }
+    }
+
+    private var subtitle: String {
         switch outcome {
-        case .success(let orderId):
-            orderId?.isEmpty == false
-                ? "Polymarket accepted the order. Track it under Activity."
-                : "Polymarket accepted the order."
         case .failure(let message):
-            message
+            return message
+        case .accepted(let result):
+            switch kind {
+            case .bought: return "You're in on \(outcomeLabel)."
+            case .sold: return "Cash is back in your balance."
+            case .placed: return "Waiting on the book at \(Format.cents(result.price)). Track it in Activity."
+            case .received: return "Live games match after a short delay. Track it in Activity."
+            default: return "Nobody matched in time. Nothing was spent."
+            }
+        }
+    }
+
+    private func playHaptic() {
+        let enabled = environment.settings.hapticsEnabled
+        switch kind {
+        case .bought: Haptics.celebrate(enabled: enabled)
+        case .sold: Haptics.success(enabled: enabled)
+        case .placed, .received: Haptics.impact(enabled: enabled)
+        case .unfilled: Haptics.warning(enabled: enabled)
+        case .failed: Haptics.reject(enabled: enabled)
         }
     }
 }

@@ -196,15 +196,15 @@ final class ExploreViewModel {
             // never visibly jumps from Gamma's listing to the live one.
             // One batch, about 0.2s; on failure the listing price stands.
             let prices = await clob.quotes(tokenIds: page.flatMap(\.displayedTokenIds))
-            let page = page.map { $0.withLivePrices(prices) }
+            let priced = page.map { $0.withLivePrices(prices) }
             guard !Task.isCancelled else { return }
 
             if replacing {
-                events = page
+                events = priced
             } else {
                 // Guard against duplicates when a page boundary shifts under us.
                 let existing = Set(events.map(\.id))
-                events.append(contentsOf: page.filter { !existing.contains($0.id) })
+                events.append(contentsOf: priced.filter { !existing.contains($0.id) })
             }
             errorMessage = events.isEmpty && isSearching ? nil : errorMessage
         } catch let error as APIError {

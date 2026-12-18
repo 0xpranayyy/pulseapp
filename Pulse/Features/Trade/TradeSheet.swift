@@ -14,6 +14,16 @@ struct TradeRequest: Identifiable, Hashable {
     var id: String { "\(market.id)-\(tokenId)-\(side.rawValue)" }
 }
 
+/// What an accepted order did, as the result screen tells it.
+struct TradeResult: Equatable {
+    let orderId: String?
+    let fill: OrderFill
+    let side: OrderSide
+    let price: Double
+    let shares: Double
+    let dollars: Double
+}
+
 @MainActor
 @Observable
 final class TradeViewModel {
@@ -27,7 +37,7 @@ final class TradeViewModel {
         case editing
         case confirming
         case submitting
-        case succeeded(orderId: String?)
+        case succeeded(TradeResult)
         case failed(String)
     }
 
@@ -218,7 +228,17 @@ final class TradeViewModel {
 
         do {
             let response = try await trading.submit(prepared)
-            phase = .succeeded(orderId: response.orderId)
+            phase = .succeeded(TradeResult(
+                orderId: response.orderId,
+                fill: response.fill(isMarketOrder: prepared.isMarketOrder),
+                side: prepared.side,
+                price: prepared.price,
+                // The exchange's own figures for what matched, when it
+                // sends them; the quote's otherwise.
+                shares: (prepared.side == .buy ? response.takingAmount : response.makingAmount) ?? prepared.shares,
+                dollars: (prepared.side == .buy ? response.makingAmount : response.takingAmount)
+                    ?? (prepared.side == .buy ? prepared.totalCost : prepared.netProceeds)
+            ))
             await session.refreshBalances()
         } catch let error as TradingService.TradingError {
             phase = .failed(error.userMessage)
