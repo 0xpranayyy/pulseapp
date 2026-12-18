@@ -35,7 +35,7 @@ PRIVY_CLIENT_ID = client-WY6fo7MV97WZyDBcTaf6jVzm8hQjxaT7BTryYhnrjzAC7
 // the `//` as `/$()/` because a bare `//` starts an xcconfig comment, e.g.
 //   PULSE_RELAY_URL = https:/$()/pulse-relay.example.workers.dev
 // Builder API secrets never go here — only into `wrangler secret put`.
-PULSE_RELAY_URL =
+PULSE_RELAY_URL = https:/$()/pulse-relay.pulse-markets.workers.dev
 
 // From polymarket.com → Settings → Builders. Leave empty for no attribution.
 // Public bytes32 identifier: it is signed into every order's `builder` field
