@@ -43,6 +43,8 @@
 	<string>$(PULSE_RELAY_URL)</string>
 	<key>ReownProjectId</key>
 	<string>$(REOWN_PROJECT_ID)</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Pulse uses the camera to scan a wallet's WalletConnect QR code when you connect a Polymarket account.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Pulse uses Face ID to confirm trades and withdrawals, and to unlock a saved Polymarket key.</string>
 	<key>LSApplicationQueriesSchemes</key>
