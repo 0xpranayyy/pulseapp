@@ -187,8 +187,21 @@ struct HomeView: View {
         switch model.state {
         case .loading where model.trending.isEmpty:
             FieldScroll {
-                SkeletonBlock(height: 300, cornerRadius: Layout.Radius.card)
-                ForEach(0..<4, id: \.self) { _ in EventRowSkeleton(theme: theme) }
+                // The featured card's own shape: a 16:9 picture over its
+                // caption, then rows. Nothing shifts when the data lands.
+                VStack(alignment: .leading, spacing: Layout.Space.m) {
+                    SkeletonBlock(height: nil, cornerRadius: 22)
+                        .aspectRatio(16 / 9, contentMode: .fit)
+                    SkeletonBlock(height: 18)
+                    SkeletonBlock(width: 160, height: 12)
+                }
+                .padding(.bottom, Layout.Space.l)
+                VStack(spacing: 0) {
+                    ForEach(0..<4, id: \.self) { index in
+                        if index > 0 { DottedRule() }
+                        EventRowSkeleton(theme: theme)
+                    }
+                }
             }
 
         case .failed(let message) where model.trending.isEmpty:

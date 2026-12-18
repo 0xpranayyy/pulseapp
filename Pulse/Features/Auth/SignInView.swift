@@ -190,7 +190,7 @@ struct SignInView: View {
                 .disabled(auth.state == .working || !auth.isConfigured)
                 .opacity(auth.state == .working || !auth.isConfigured ? 0.5 : 1)
 
-                oauthButton("Continue with Google", icon: "g.circle.fill", provider: .google)
+                oauthButton("Continue with Google", icon: "g.circle", provider: .google)
             }
 
             existingAccount
@@ -221,9 +221,10 @@ struct SignInView: View {
 
     private var emailField: some View {
         HStack(spacing: Layout.Space.s) {
-            Image(systemName: "envelope.fill")
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(ink.opacity(0.7))
+            Image(systemName: "envelope")
+                .font(.system(size: 15, weight: .regular))
+                .foregroundStyle(Brand.inkTertiary)
+                .accessibilityHidden(true)
             TextField("", text: $email, prompt: Text("you@example.com")
                 .foregroundColor(ink.opacity(0.55)))
                 .font(Typography.bodyMedium)
@@ -237,12 +238,17 @@ struct SignInView: View {
                 .submitLabel(.continue)
                 .onSubmit { Task { await auth.sendCode(to: email) } }
         }
-        .padding(.horizontal, 20)
+        .padding(.horizontal, 18)
         .frame(minHeight: 56)
-        // A field is a control, so it is glass too; focus brightens its rim.
-        .glassEffect(.regular, in: .capsule)
+        // Fields are solid grey, the same in every form in the app; glass is
+        // kept for controls that float over content. Focus draws an ink rim.
+        .background(
+            RoundedRectangle(cornerRadius: Layout.Radius.medium, style: .continuous)
+                .fill(Brand.card)
+        )
         .overlay(
-            Capsule().strokeBorder(Brand.ink.opacity(focus == .email ? 0.35 : 0), lineWidth: 1.5)
+            RoundedRectangle(cornerRadius: Layout.Radius.medium, style: .continuous)
+                .strokeBorder(Brand.ink.opacity(focus == .email ? 1 : 0), lineWidth: 1.5)
         )
         .animation(Motion.quick, value: focus)
         .accessibilityLabel("Email address")
@@ -264,7 +270,7 @@ struct SignInView: View {
         } label: {
             HStack(spacing: Layout.Space.s) {
                 Image(systemName: icon)
-                    .font(.system(size: 18, weight: .bold))
+                    .font(.system(size: 17, weight: .medium))
                 Text(title)
             }
         }
@@ -287,8 +293,8 @@ struct SignInView: View {
 
             Button { showsImport = true } label: {
                 HStack(spacing: Layout.Space.s) {
-                    Image(systemName: "envelope.fill")
-                        .font(.system(size: 16, weight: .bold))
+                    Image(systemName: "envelope")
+                        .font(.system(size: 16, weight: .medium))
                     Text("I signed up with email or Google")
                 }
             }
@@ -300,7 +306,7 @@ struct SignInView: View {
                 } label: {
                     HStack(spacing: Layout.Space.s) {
                         Image(systemName: "link")
-                            .font(.system(size: 16, weight: .bold))
+                            .font(.system(size: 16, weight: .medium))
                         Text("I signed up with a wallet app")
                     }
                 }
@@ -459,11 +465,9 @@ struct CodeField: View {
                     code = String(digits.prefix(length))
                 }
 
-            GlassEffectContainer(spacing: Layout.Space.s) {
-                HStack(spacing: Layout.Space.s) {
-                    ForEach(0..<length, id: \.self) { index in
-                        box(at: index)
-                    }
+            HStack(spacing: Layout.Space.s) {
+                ForEach(0..<length, id: \.self) { index in
+                    box(at: index)
                 }
             }
             .allowsHitTesting(false)
@@ -479,27 +483,47 @@ struct CodeField: View {
     private func box(at index: Int) -> some View {
         let characters = Array(code)
         let filled = index < characters.count
-        let isNext = index == characters.count
+        let isNext = index == characters.count && isFocused
+        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
 
-        return Color.clear
-            .frame(height: 58)
-            .glassEffect(
-                filled ? .regular.tint(Brand.accent.opacity(0.35)) : .regular,
-                in: .rect(cornerRadius: 16)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .strokeBorder(ink.opacity(isNext && isFocused ? 0.8 : 0), lineWidth: 1.5)
-            )
-            .overlay(
-                Text(filled ? String(characters[index]) : "")
-                    .font(BrandFont.display(.semibold, size: 26, relativeTo: .title2))
-                    .monospacedDigit()
-                    .foregroundStyle(ink)
-                    .contentTransition(.numericText())
-            )
-            .scaleEffect(filled ? 1 : 0.97)
-            .animation(Motion.quick, value: filled)
+        return shape
+            .fill(Brand.card)
+            .frame(height: 60)
+            .overlay(shape.strokeBorder(Brand.ink.opacity(isNext ? 1 : 0), lineWidth: 1.5))
+            .overlay {
+                if filled {
+                    Text(String(characters[index]))
+                        .font(BrandFont.display(.semibold, size: 28, relativeTo: .title2))
+                        .monospacedDigit()
+                        .foregroundStyle(ink)
+                        .transition(.scale(scale: 0.6).combined(with: .opacity))
+                } else if isNext {
+                    Caret()
+                }
+            }
+            .animation(Motion.press, value: filled)
+            .animation(Motion.quick, value: isNext)
+    }
+}
+
+/// The text cursor, drawn: a thin ink bar that blinks at the system's rate.
+/// Under Reduce Motion it holds still.
+private struct Caret: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var visible = true
+
+    var body: some View {
+        Capsule()
+            .fill(Brand.ink)
+            .frame(width: 2, height: 26)
+            .opacity(visible ? 1 : 0)
+            .task {
+                guard !reduceMotion else { return }
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .milliseconds(530))
+                    withAnimation(.easeInOut(duration: 0.12)) { visible.toggle() }
+                }
+            }
     }
 }
 

@@ -89,123 +89,168 @@ struct WithdrawView: View {
     // MARK: Form
 
     private var form: some View {
-        VStack(alignment: .leading, spacing: Layout.Space.l) {
-            VStack(alignment: .leading, spacing: Layout.Space.s) {
-                Text("AMOUNT")
+        VStack(alignment: .leading, spacing: Layout.Space.xl) {
+            // The amount is the whole first screen: large, centred, and
+            // typed straight in, the way the trade sheet asks for money.
+            VStack(spacing: Layout.Space.s) {
+                Text("Amount")
                     .overlineStyle()
                     .foregroundStyle(Brand.inkTertiary)
-                HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    Text("$").font(Typography.currencyLarge).foregroundStyle(Brand.inkTertiary)
-                    TextField("0", text: $amountText)
+                HStack(alignment: .firstTextBaseline, spacing: 2) {
+                    Text("$")
                         .font(Typography.currencyLarge)
+                        .foregroundStyle(amount > 0 ? Brand.ink : Brand.inkTertiary)
+                    TextField("0", text: $amountText)
+                        .font(Typography.amountHero)
                         .foregroundStyle(Brand.ink)
                         .keyboardType(.decimalPad)
-                    if let available = session.availableBalance {
-                        Button("Max") { amountText = String(format: "%.2f", floor(available * 100) / 100) }
-                            .buttonStyle(.text)
+                        .fixedSize()
+                        .accessibilityLabel("Amount in dollars")
+                }
+                .frame(maxWidth: .infinity)
+                if let available = session.availableBalance {
+                    HStack(spacing: Layout.Space.s) {
+                        Text("\(Format.currency(available)) available")
+                            .font(Typography.footnote)
+                            .foregroundStyle(Brand.inkSecondary)
+                        Button("Max") {
+                            amountText = String(format: "%.2f", floor(available * 100) / 100)
+                            Haptics.selection(enabled: environment.settings.hapticsEnabled)
+                        }
+                        .font(Typography.footnote.weight(.semibold))
+                        .foregroundStyle(Brand.ink)
+                        .padding(.horizontal, 10)
+                        .frame(height: 26)
+                        .background(Capsule().fill(Brand.card))
+                        .frame(minHeight: Layout.Size.minimumTapTarget)
+                        .contentShape(Rectangle())
                     }
                 }
-                if let available = session.availableBalance {
-                    Text("\(Format.currency(available)) available")
-                        .font(Typography.caption)
-                        .foregroundStyle(Brand.inkSecondary)
-                }
             }
-            .padding(Layout.Space.l)
-            .surfaceCard()
+            .padding(.top, Layout.Space.l)
 
             VStack(alignment: .leading, spacing: Layout.Space.s) {
-                Text("TO (POLYGON ADDRESS)")
+                Text("To · Polygon address")
                     .overlineStyle()
                     .foregroundStyle(Brand.inkTertiary)
                 HStack(spacing: Layout.Space.s) {
                     TextField("0x…", text: $recipient)
-                        .font(Typography.bodyMedium)
+                        .font(Typography.bodyMedium.monospacedDigit())
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
-                        .padding(.horizontal, Layout.Space.l)
-                        .frame(minHeight: 50)
-                        .background(Capsule().fill(Brand.cardSunken))
                     Button("Paste") {
                         #if canImport(UIKit)
                         recipient = UIPasteboard.general.string?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
                         #endif
+                        Haptics.selection(enabled: environment.settings.hapticsEnabled)
                     }
-                    .buttonStyle(.text)
+                    .buttonStyle(.text(Brand.ink))
                 }
-                Label("Only send to a Polygon address that accepts pUSD. Sending to another network or an exchange that doesn't support pUSD on Polygon loses the funds.",
-                      systemImage: "exclamationmark.triangle.fill")
-                    .font(Typography.caption)
-                    .foregroundStyle(Palette.caution)
-                    .fixedSize(horizontal: false, vertical: true)
+                .padding(.leading, Layout.Space.l)
+                .padding(.trailing, Layout.Space.s)
+                .frame(minHeight: 54)
+                .background(
+                    RoundedRectangle(cornerRadius: Layout.Radius.medium, style: .continuous)
+                        .fill(Brand.card)
+                )
+
+                HStack(alignment: .top, spacing: Layout.Space.s) {
+                    Image(systemName: "exclamationmark.triangle")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(Palette.caution)
+                        .padding(.top, 1)
+                        .accessibilityHidden(true)
+                    Text("Only send to a Polygon address that accepts pUSD. Sending to another network, or to an exchange that doesn't support pUSD on Polygon, loses the funds.")
+                        .font(Typography.caption)
+                        .foregroundStyle(Brand.inkSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.top, Layout.Space.xs)
             }
-            .padding(Layout.Space.l)
-            .surfaceCard()
 
             if let problem = inputProblem {
                 Text(problem)
                     .font(Typography.footnote)
-                    .foregroundStyle(Palette.danger)
+                    .foregroundStyle(Brand.noInk)
+                    .transition(.opacity)
             }
 
             Button("Review") { error = nil; reviewing = true }
                 .buttonStyle(.primary)
                 .disabled(!canReview)
         }
+        .animation(Motion.quick, value: inputProblem)
     }
 
     // MARK: Review
 
     private var review: some View {
-        VStack(alignment: .leading, spacing: Layout.Space.l) {
-            VStack(alignment: .leading, spacing: Layout.Space.m) {
+        VStack(alignment: .leading, spacing: Layout.Space.xl) {
+            VStack(spacing: Layout.Space.xs) {
                 Text("You're sending")
                     .font(Typography.subheadline)
                     .foregroundStyle(Brand.inkSecondary)
-                Text("\(Format.currency(amount)) pUSD")
-                    .font(Typography.currencyLarge)
+                Text(Format.currency(amount))
+                    .font(Typography.amountHero)
                     .foregroundStyle(Brand.ink)
-                Text("to")
-                    .font(Typography.subheadline)
-                    .foregroundStyle(Brand.inkSecondary)
-                // The full address, grouped for checking by eye.
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
+                Text("pUSD on Polygon")
+                    .font(Typography.footnote)
+                    .foregroundStyle(Brand.inkTertiary)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.top, Layout.Space.l)
+
+            VStack(alignment: .leading, spacing: Layout.Space.s) {
+                Text("To")
+                    .overlineStyle()
+                    .foregroundStyle(Brand.inkTertiary)
+                // The full address, grouped in fours for checking by eye.
                 Text(grouped(EthereumAddress.checksummed(recipient.trimmingCharacters(in: .whitespacesAndNewlines))))
-                    .font(.system(.body, design: .monospaced, weight: .semibold))
+                    .font(.system(.body, design: .monospaced, weight: .medium))
                     .foregroundStyle(Brand.ink)
+                    .lineSpacing(4)
                     .textSelection(.enabled)
-                Text("On Polygon. Withdrawals can't be reversed — check the address against where you copied it.")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(Layout.Space.l)
+                    .background(
+                        RoundedRectangle(cornerRadius: Layout.Radius.medium, style: .continuous)
+                            .fill(Brand.card)
+                    )
+                Text("Withdrawals can't be reversed. Check the address against where you copied it.")
                     .font(Typography.caption)
                     .foregroundStyle(Brand.inkSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(Layout.Space.l)
-            .surfaceCard()
 
-            Button {
-                Task { await send() }
-            } label: {
-                if isWorking {
-                    HStack(spacing: Layout.Space.s) { ProgressView().tint(Brand.onAccent); Text("Sending…") }
-                } else {
-                    Label("Withdraw \(Format.currency(amount))", systemImage: "faceid")
+            VStack(spacing: Layout.Space.s) {
+                Button {
+                    Task { await send() }
+                } label: {
+                    if isWorking {
+                        HStack(spacing: Layout.Space.s) { ProgressView().tint(Brand.onAccent); Text("Sending…") }
+                    } else {
+                        Label("Withdraw \(Format.currency(amount))", systemImage: "faceid")
+                    }
                 }
-            }
-            .buttonStyle(.primary)
-            .disabled(isWorking)
-            .buttonLoading(isWorking)
-
-            Button("Edit") { reviewing = false }
-                .buttonStyle(.text(Brand.inkSecondary))
-                .frame(maxWidth: .infinity)
+                .buttonStyle(.primary)
                 .disabled(isWorking)
+                .buttonLoading(isWorking)
+
+                Button("Edit") { reviewing = false }
+                    .buttonStyle(.text(Brand.inkSecondary))
+                    .frame(maxWidth: .infinity)
+                    .disabled(isWorking)
+            }
         }
     }
 
     private var doneView: some View {
         VStack(spacing: Layout.Space.l) {
-            MoodGlyph(mood: .yay, size: 112)
+            MoodGlyph(mood: .yay, size: 96)
             Text("Sent \(Format.currency(amount))")
-                .font(Typography.title)
+                .font(Typography.display)
                 .foregroundStyle(Brand.ink)
             Text("It's on its way to \(EthereumAddress.short(EthereumAddress.checksummed(recipient))).")
                 .font(Typography.callout)

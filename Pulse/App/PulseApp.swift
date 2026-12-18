@@ -52,7 +52,7 @@ struct PulseApp: App {
     private static func setNavigationTitlesInAllo() {
         #if canImport(UIKit)
         let bar = UINavigationBar.appearance()
-        if let large = UIFont(name: BrandFont.Display.bold.rawValue, size: 34) {
+        if let large = UIFont(name: BrandFont.Display.semibold.rawValue, size: 34) {
             bar.largeTitleTextAttributes = [
                 .font: UIFontMetrics(forTextStyle: .largeTitle).scaledFont(for: large),
                 .kern: Typography.displayTracking

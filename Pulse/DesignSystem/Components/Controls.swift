@@ -211,7 +211,7 @@ struct LiveBadge: View {
                 .font(.system(size: 7))
                 .foregroundStyle(Brand.accent)
                 .symbolEffect(.pulse, options: .repeating, isActive: !reduceMotion)
-            Text("LIVE")
+            Text("Live")
                 .overlineStyle()
         }
         .padding(.horizontal, 10)

@@ -250,8 +250,8 @@ struct PortfolioView: View {
             // allows: one number is the whole point of this screen.
             VStack(alignment: .leading, spacing: Layout.Space.xs) {
                 Text("Positions value")
-                    .font(Typography.subheadlineMedium)
-                    .foregroundStyle(Brand.inkSecondary)
+                    .font(Typography.callout)
+                    .foregroundStyle(Brand.inkTertiary)
 
                 Text(Format.currency(portfolio.totalValue))
                     .font(Typography.probabilityHero)
@@ -263,16 +263,13 @@ struct PortfolioView: View {
 
                 if let totalReturn = portfolio.totalReturn {
                     let up = portfolio.totalPnl >= 0
-                    HStack(spacing: 6) {
-                        Image(systemName: up ? "arrow.up.right" : "arrow.down.right")
-                            .font(.system(size: 12, weight: .bold))
+                    HStack(spacing: 5) {
                         Text(Format.currency(portfolio.totalPnl, showSign: true))
-                        Text(Format.percentChange(totalReturn))
-                            .foregroundStyle(Brand.inkTertiary)
-                        Text("all time")
+                        Text("·").foregroundStyle(Brand.inkTertiary)
+                        Text("\(Format.percentChange(totalReturn)) all time")
                             .foregroundStyle(Brand.inkTertiary)
                     }
-                    .font(Typography.subheadlineMedium)
+                    .font(Typography.callout)
                     .monospacedDigit()
                     .foregroundStyle(up ? Brand.yesInk : Brand.noInk)
                 }
@@ -286,14 +283,14 @@ struct PortfolioView: View {
                     label: "Unrealised",
                     value: Format.currency(portfolio.unrealizedPnl, showSign: true),
                     ink: ink,
-                    tint: portfolio.unrealizedPnl >= 0 ? Palette.yes : Palette.no
+                    tint: portfolio.unrealizedPnl >= 0 ? Brand.yesInk : Brand.noInk
                 )
                 .frame(maxWidth: .infinity, alignment: .leading)
                 StatTile(
                     label: "Realised",
                     value: Format.currency(portfolio.realizedPnl, showSign: true),
                     ink: ink,
-                    tint: portfolio.realizedPnl >= 0 ? Palette.yes : Palette.no
+                    tint: portfolio.realizedPnl >= 0 ? Brand.yesInk : Brand.noInk
                 )
                 .padding(.leading, Layout.Space.m)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -313,8 +310,8 @@ struct PortfolioView: View {
 
             if portfolio.redeemableValue > 0 {
                 HStack(spacing: Layout.Space.s) {
-                    Image(systemName: "checkmark.seal.fill")
-                        .foregroundStyle(Palette.yes)
+                    Image(systemName: "checkmark.seal")
+                        .foregroundStyle(Brand.yesInk)
                     Text("\(Format.currency(portfolio.redeemableValue)) ready to redeem")
                         .font(Typography.subheadlineMedium)
                         .foregroundStyle(ink)
@@ -332,17 +329,17 @@ struct PortfolioView: View {
     /// How the money is spread, as one bar.
     ///
     /// Concentration is the thing worth seeing at a glance, and a single bar
-    /// shows it faster than a column of percentages. Positions carry no tags,
-    /// so the segments take distinct colours in size order rather than
-    /// pretending to be categories; a legend names the largest three. Never
-    /// green or red, which would read as winning and losing.
+    /// shows it faster than a column of percentages. Segments are ink at
+    /// falling strengths in size order — the biggest holding is the darkest
+    /// — and a legend names the largest three. Never green or red, which
+    /// would read as winning and losing.
     private func allocationStrip(_ portfolio: Portfolio) -> some View {
         let allocations = portfolio.allocations().prefix(8)
 
         return VStack(alignment: .leading, spacing: Layout.Space.s) {
             HStack {
-                Text("ALLOCATION")
-                    .overlineStyle()
+                Text("Allocation")
+                    .font(Typography.footnote)
                     .foregroundStyle(Brand.inkTertiary)
                 Spacer()
                 Text("\(portfolio.openCount) position\(portfolio.openCount == 1 ? "" : "s")")
@@ -359,7 +356,7 @@ struct PortfolioView: View {
                 }
                 .clipShape(Capsule())
             }
-            .frame(height: 14)
+            .frame(height: 8)
 
             VStack(spacing: 6) {
                 ForEach(Array(allocations.prefix(3).enumerated()), id: \.element.position.id) { index, entry in
@@ -377,8 +374,6 @@ struct PortfolioView: View {
                 }
             }
         }
-        .padding(Layout.Space.l)
-        .fieldPanel(theme, radius: Layout.Radius.large)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Allocation across \(portfolio.openCount) positions")
     }
@@ -429,7 +424,6 @@ struct PositionRow: View {
 
     private var isYes: Bool { (position.outcomeIndex ?? 0) == 0 }
     private var outcomeTint: Color { isYes ? Palette.yes : Palette.no }
-    private var outcomeSurface: Color { isYes ? Palette.yesSurface : Palette.noSurface }
     private var share: Double { total > 0 ? position.currentValue / total : 0 }
 
     var body: some View {
@@ -438,78 +432,76 @@ struct PositionRow: View {
                 MarketArt(
                     url: position.icon.flatMap(URL.init(string:)),
                     fallbackText: position.displayTitle,
-                    size: Layout.Size.rowArt,
-                    cornerRadius: Layout.Radius.art
+                    size: 40,
+                    cornerRadius: 11
                 )
 
-                VStack(alignment: .leading, spacing: 5) {
+                VStack(alignment: .leading, spacing: 3) {
                     Text(position.eventTitle ?? position.title ?? "Position")
-                        .font(Typography.headline)
-                        .foregroundStyle(Palette.Card.ink)
+                        .font(Typography.body)
+                        .foregroundStyle(Brand.ink)
                         .lineLimit(2)
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
 
-                    HStack(spacing: 6) {
+                    // The side in its own colour, then the leg, in one line.
+                    HStack(spacing: 5) {
                         if let outcome = position.outcome, !outcome.isEmpty {
                             Text(outcome)
-                                .font(Typography.captionMedium)
-                                .foregroundStyle(outcomeTint)
-                                .padding(.horizontal, Layout.Space.s)
-                                .padding(.vertical, 3)
-                                .background(Capsule().fill(outcomeSurface))
+                                .font(Typography.footnote.weight(.medium))
+                                .foregroundStyle(isYes ? Brand.yesInk : Brand.noInk)
                         }
                         if let leg = position.groupItemTitle, !leg.isEmpty {
-                            Text(leg)
-                                .font(Typography.caption)
-                                .foregroundStyle(Palette.Card.inkSecondary)
-                                .lineLimit(1)
+                            Text("·")
+                            Text(leg).lineLimit(1)
                         }
                     }
+                    .font(Typography.footnote)
+                    .foregroundStyle(Brand.inkTertiary)
                 }
 
                 Spacer(minLength: Layout.Space.s)
 
                 VStack(alignment: .trailing, spacing: 2) {
                     Text(Format.currency(position.currentValue))
-                        .font(Typography.currency)
-                        .foregroundStyle(Palette.Card.ink)
+                        .font(Typography.bodyMedium.monospacedDigit())
+                        .foregroundStyle(Brand.ink)
                         .numericValue(position.currentValue)
                     Text(Format.currency(position.unrealizedPnl, showSign: true))
-                        .font(Typography.captionMedium)
-                        .foregroundStyle(position.unrealizedPnl >= 0 ? Palette.yes : Palette.no)
+                        .font(Typography.footnote.monospacedDigit())
+                        .foregroundStyle(position.unrealizedPnl >= 0 ? Brand.yesInk : Brand.noInk)
                 }
                 .fixedSize()
             }
 
-            // Entry versus now, drawn as one bar: the fill is the current
-            // price and the notch marks what was paid, so a position's
-            // direction reads without comparing two numbers.
-            priceTrack
-
-            HStack(spacing: Layout.Space.l) {
-                detail("Shares", Format.shares(position.currentSize))
-                detail("Avg", Format.cents(position.avgPrice))
-                detail("Now", Format.cents(position.currentPrice))
-                Spacer(minLength: 0)
-                detail("If won", Format.currency(position.payoutIfWon), tint: Palette.yes)
+            // Entry versus now, drawn as one thin line: the fill is the
+            // current price and the pin marks what was paid, so a
+            // position's direction reads without comparing two numbers.
+            VStack(alignment: .leading, spacing: 6) {
+                priceTrack
+                Text("\(Format.shares(position.currentSize)) shares · paid \(Format.cents(position.avgPrice)) · now \(Format.cents(position.currentPrice)) · pays \(Format.currency(position.payoutIfWon)) if right")
+                    .font(Typography.footnote.monospacedDigit())
+                    .foregroundStyle(Brand.inkTertiary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
             }
+            .padding(.leading, 52)
 
             redeemRow
 
             if position.redeemable || share > 0.25 {
                 HStack(spacing: Layout.Space.s) {
                     if position.redeemable {
-                        Label("Redeemable", systemImage: "checkmark.seal.fill")
-                            .font(Typography.caption)
-                            .foregroundStyle(Palette.yes)
+                        Label("Redeemable", systemImage: "checkmark.seal")
+                            .font(Typography.footnote)
+                            .foregroundStyle(Brand.yesInk)
                     }
                     if share > 0.25 {
                         Label(
                             "\(Format.probability(share)) of portfolio",
-                            systemImage: "chart.pie.fill"
+                            systemImage: "chart.pie"
                         )
-                        .font(Typography.caption)
+                        .font(Typography.footnote)
                         .foregroundStyle(Palette.caution)
                     }
                     Spacer()
@@ -535,12 +527,12 @@ struct PositionRow: View {
             if canRedeemHere, let onRedeem {
                 Button(action: onRedeem) {
                     if isRedeeming {
-                        HStack(spacing: Layout.Space.s) { ProgressView().tint(.white); Text("Redeeming…") }
+                        HStack(spacing: Layout.Space.s) { ProgressView().tint(Brand.onAccent); Text("Redeeming…") }
                     } else {
-                        Label("Redeem \(Format.currency(position.currentValue))", systemImage: "arrow.down.circle.fill")
+                        Label("Redeem \(Format.currency(position.currentValue))", systemImage: "arrow.down")
                     }
                 }
-                .buttonStyle(.prominent(Brand.yes, height: 46, font: Typography.buttonSmall))
+                .buttonStyle(.prominent(Brand.accent, ink: Brand.onAccent, height: 46, font: Typography.buttonSmall))
                 .disabled(isRedeeming)
                 .buttonLoading(isRedeeming)
             } else {
@@ -558,37 +550,21 @@ struct PositionRow: View {
             let entry = min(1, max(0, position.avgPrice))
 
             ZStack(alignment: .leading) {
-                Capsule().fill(Brand.cardSunken).frame(height: 8)
+                Capsule().fill(Brand.cardSunken).frame(height: 4)
                 Capsule()
                     .fill(outcomeTint)
-                    .frame(height: 8)
+                    .frame(height: 4)
                     .frame(width: max(4, width * now))
-                // The entry marker: what was paid, as an ink pin on the track.
+                // The entry marker: what was paid, as an ink pin on the line.
                 Capsule()
                     .fill(Brand.ink)
-                    .frame(width: 4, height: 18)
-                    .overlay(Capsule().strokeBorder(Brand.card, lineWidth: 1))
-                    .offset(x: max(0, min(width - 4, width * entry - 2)))
+                    .frame(width: 2.5, height: 12)
+                    .offset(x: max(0, min(width - 2.5, width * entry - 1.25)))
             }
             .frame(maxHeight: .infinity)
         }
-        .frame(height: 18)
+        .frame(height: 12)
         .accessibilityHidden(true)
-    }
-
-    private func detail(
-        _ label: String,
-        _ value: String,
-        tint: Color = Palette.Card.inkSecondary
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
-            Text(label.uppercased())
-                .overlineStyle()
-                .foregroundStyle(Palette.Card.inkTertiary)
-            Text(value)
-                .font(Typography.tabularMedium)
-                .foregroundStyle(tint)
-        }
     }
 
     private var accessibilityDescription: String {

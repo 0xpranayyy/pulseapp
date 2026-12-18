@@ -287,7 +287,7 @@ private struct PageHeading: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Layout.Space.m) {
             if let eyebrow {
-                Text(eyebrow.uppercased())
+                Text(eyebrow)
                     .overlineStyle()
                     .foregroundStyle(Brand.accent)
                     .reveal(shown, delay: 0)
@@ -424,7 +424,7 @@ private struct LiveMarkets: View {
                             .scaleEffect(pulse && !reduceMotion ? 2.6 : 1)
                             .opacity(pulse && !reduceMotion ? 0 : 1)
                     )
-                Text("LIVE ON POLYMARKET")
+                Text("Live on Polymarket")
                     .overlineStyle()
                     .foregroundStyle(Ground.inkSecondary)
             }
@@ -658,7 +658,7 @@ private struct PricePage: View {
                         Text("Will it rain tomorrow?")
                             .font(Typography.headline)
                         Spacer()
-                        Text("EXAMPLE")
+                        Text("Example")
                             .overlineStyle()
                             .foregroundStyle(Ground.inkSecondary)
                     }
@@ -697,7 +697,7 @@ private struct PricePage: View {
 
     private func figure(_ label: String, _ value: String, tint: Color = Ground.ink) -> some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(label.uppercased())
+            Text(label)
                 .overlineStyle()
                 .foregroundStyle(Ground.inkSecondary)
                 .lineLimit(2)
@@ -880,7 +880,7 @@ private struct FirstCallPage: View {
             HStack(spacing: 6) {
                 if chosen {
                     Image(systemName: "checkmark")
-                        .font(.system(size: 14, weight: .bold))
+                        .font(.system(size: 14, weight: .semibold))
                         .transition(.scale.combined(with: .opacity))
                 }
                 Text(isYes ? "Yes" : "No")

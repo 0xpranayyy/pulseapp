@@ -4,10 +4,10 @@ import PulseCore
 /// Profile and settings.
 ///
 /// A page of properties, the way a good workspace tool lays out settings:
-/// quiet section labels, rows on one surface with hairlines between, a
-/// small coloured tile naming each row, and nothing else. Built by hand
-/// rather than from `Form`, so the rows share the app's own type and
-/// surfaces instead of the system's grouped-list grey.
+/// the account as one summary panel, then quiet sentence-case labels over
+/// rows that sit on the page with dotted rules between, each named by a
+/// thin ink icon. Built by hand rather than from `Form`, so the rows share
+/// the app's own type instead of the system's grouped-list grey.
 struct ProfileView: View {
     @HotReloadObserver private var hotReload
     private var theme: Palette.Theme { Palette.Tabs.profile }
@@ -47,14 +47,24 @@ struct ProfileView: View {
     // MARK: Building blocks
 
     private func sectionLabel(_ text: String) -> some View {
-        Text(text.uppercased())
+        Text(text)
             .overlineStyle()
             .foregroundStyle(Brand.inkTertiary)
     }
 
+    /// Settings rows sit on the page between dotted rules.
     private func panel<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         VStack(spacing: 0) { content() }
-            .fieldPanel(theme, radius: Layout.Radius.medium)
+    }
+
+    /// The account is the one summary on this page, so it alone gets the
+    /// soft grey panel.
+    private func summaryPanel<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        VStack(spacing: 0) { content() }
+            .background(
+                RoundedRectangle(cornerRadius: Layout.Radius.card, style: .continuous)
+                    .fill(Brand.card)
+            )
     }
 
     private func row<Trailing: View>(
@@ -78,13 +88,14 @@ struct ProfileView: View {
             Spacer(minLength: Layout.Space.m)
             trailing()
         }
-        .padding(.horizontal, Layout.Space.l)
-        .frame(minHeight: 52)
+        .frame(minHeight: 54)
+        .contentShape(Rectangle())
     }
 
+    /// Starts under the row's title, so the icons hang in a clean column.
     private var divider: some View {
         DottedRule()
-            .padding(.leading, 56)
+            .padding(.leading, 28 + Layout.Space.m)
     }
 
     private func footnote(_ text: String) -> some View {
@@ -101,7 +112,7 @@ struct ProfileView: View {
         VStack(alignment: .leading, spacing: Layout.Space.s) {
             sectionLabel("Account")
 
-            panel {
+            summaryPanel {
                 switch environment.session.state {
                 case .signedOut:
                     HStack(alignment: .top, spacing: Layout.Space.s) {
@@ -118,7 +129,7 @@ struct ProfileView: View {
                             .padding(.top, Layout.Space.xs)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    MoodGlyph(mood: .hello, size: 64)
+                    MoodGlyph(mood: .hello, size: 56)
                     }
                     .padding(Layout.Space.l)
 
@@ -137,35 +148,52 @@ struct ProfileView: View {
                     }
 
                 case .walletOnly(let address), .ready(let address):
-                    VStack(alignment: .leading, spacing: Layout.Space.m) {
+                    VStack(alignment: .leading, spacing: Layout.Space.l) {
                         if environment.session.isExistingAccount { polymarketIdentity }
-                        HStack(alignment: .top) {
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text("TRADING WALLET")
-                                    .overlineStyle()
-                                    .foregroundStyle(Brand.inkTertiary)
+
+                        // Whose wallet, and whether it can trade.
+                        HStack(alignment: .center, spacing: Layout.Space.m) {
+                            PulseMark(size: 22, ink: Brand.onAccent)
+                                .frame(width: 40, height: 40)
+                                .background(Circle().fill(Brand.ink))
+                                .accessibilityHidden(true)
+                            VStack(alignment: .leading, spacing: 1) {
                                 Text(EthereumAddress.short(EthereumAddress.checksummed(address)))
                                     .font(Typography.currency)
                                     .foregroundStyle(ink)
+                                Text("Trading wallet · Polygon")
+                                    .font(Typography.footnote)
+                                    .foregroundStyle(Brand.inkTertiary)
                             }
-                            Spacer()
+                            Spacer(minLength: 0)
                             statusChip
                         }
 
+                        // The balance is the headline.
                         if let balance = environment.session.availableBalance {
-                            Text("\(Format.currency(balance)) available to trade")
-                                .font(Typography.subheadlineMedium)
-                                .foregroundStyle(ink)
-                        }
-                        if let value = environment.session.portfolioValue {
-                            Text("Positions worth \(Format.currency(value))")
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(Format.currency(balance))
+                                    .font(Typography.display.monospacedDigit())
+                                    .foregroundStyle(ink)
+                                    .numericValue(balance)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.6)
+                                Group {
+                                    if let value = environment.session.portfolioValue, value > 0 {
+                                        Text("available to trade · \(Format.currency(value)) in positions")
+                                    } else {
+                                        Text("available to trade")
+                                    }
+                                }
                                 .font(Typography.footnote)
                                 .foregroundStyle(Brand.inkSecondary)
+                            }
+                            .accessibilityElement(children: .combine)
                         }
 
                         if let error = environment.session.lastError {
                             HStack(alignment: .top, spacing: Layout.Space.s) {
-                                Image(systemName: "exclamationmark.circle.fill")
+                                Image(systemName: "exclamationmark.circle")
                                     .foregroundStyle(Palette.caution)
                                 Text(error)
                                     .font(Typography.footnote)
@@ -180,13 +208,7 @@ struct ProfileView: View {
 
                         instantTrading
 
-                        if environment.session.canWithdraw {
-                            Button { showsWithdraw = true } label: {
-                                Label("Withdraw", systemImage: "arrow.up.right.circle.fill")
-                            }
-                            .buttonStyle(.clearGlass(height: 44, fullWidth: false, font: Typography.buttonSmall))
-                            .sheet(isPresented: $showsWithdraw) { WithdrawView() }
-                        } else if environment.session.isExistingAccount {
+                        if !environment.session.canWithdraw, environment.session.isExistingAccount {
                             Text("To withdraw, use polymarket.com: Pulse's trade-only access can't move funds out.")
                                 .font(Typography.caption)
                                 .foregroundStyle(Brand.inkSecondary)
@@ -221,8 +243,18 @@ struct ProfileView: View {
                             }
                             .buttonStyle(.pill(.secondary, tint: ink))
 
+                            if environment.session.canWithdraw {
+                                Button { showsWithdraw = true } label: {
+                                    Label("Withdraw", systemImage: "arrow.up.right")
+                                }
+                                .buttonStyle(.pill(.secondary, tint: ink))
+                                .sheet(isPresented: $showsWithdraw) { WithdrawView() }
+                            }
+
+                            Spacer(minLength: 0)
+
                             Button("Sign out") { confirmingDisconnect = true }
-                                .buttonStyle(.pill(.quiet, tint: ink))
+                                .buttonStyle(.pill(.quiet, tint: Brand.inkSecondary))
                         }
                         .font(Typography.footnote)
                     }
@@ -259,7 +291,7 @@ struct ProfileView: View {
                 } else {
                     Image(systemName: "person.crop.circle.fill")
                         .font(.system(size: 48))
-                        .foregroundStyle(Brand.accent.opacity(0.85))
+                        .foregroundStyle(Brand.inkTertiary)
                 }
             }
             .frame(width: 48, height: 48)
@@ -283,7 +315,7 @@ struct ProfileView: View {
         let session = environment.session
         if session.hasInstantTrading {
             HStack(alignment: .top, spacing: Layout.Space.s) {
-                Image(systemName: "bolt.fill").foregroundStyle(Brand.yesInk)
+                Image(systemName: "bolt").foregroundStyle(ink)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Instant trading is on")
                         .font(Typography.subheadlineMedium)
@@ -312,7 +344,7 @@ struct ProfileView: View {
                 Button {
                     Task { await session.enableInstantTrading() }
                 } label: {
-                    Label("Enable instant trading", systemImage: "bolt.fill")
+                    Label("Enable instant trading", systemImage: "bolt")
                 }
                 .buttonStyle(.prominent(Brand.accent, ink: Brand.onAccent, height: 44, fullWidth: false, font: Typography.buttonSmall))
             }
@@ -330,17 +362,18 @@ struct ProfileView: View {
         .padding(Layout.Space.l)
     }
 
+    /// A dot and a word, not a badge: green only when it can trade.
     private var statusChip: some View {
         let ready = environment.session.canTrade
-        return Label(
-            ready ? "Ready" : "Not ready",
-            systemImage: ready ? "checkmark.seal.fill" : "exclamationmark.triangle.fill"
-        )
-        .font(Typography.caption)
-        .foregroundStyle(ready ? Brand.yesInk : Palette.caution)
-        .padding(.horizontal, Layout.Space.m)
-        .padding(.vertical, 6)
-        .background(Capsule().fill(ready ? Brand.yesTint : Brand.cardSunken))
+        return HStack(spacing: 6) {
+            Circle()
+                .fill(ready ? Brand.yes : Palette.caution)
+                .frame(width: 7, height: 7)
+            Text(ready ? "Ready" : "Not ready")
+                .font(Typography.footnote)
+                .foregroundStyle(Brand.inkSecondary)
+        }
+        .accessibilityElement(children: .combine)
     }
 
     // MARK: Stats
@@ -350,7 +383,8 @@ struct ProfileView: View {
         if let stats, let pnl = stats.allTimePnl {
             VStack(alignment: .leading, spacing: Layout.Space.s) {
                 sectionLabel("Lifetime")
-                panel {
+                VStack(spacing: 0) {
+                    DottedRule()
                     HStack(spacing: Layout.Space.l) {
                         StatTile(label: "Trades", value: "\(stats.trades ?? 0)", ink: ink)
                         StatTile(
@@ -362,10 +396,11 @@ struct ProfileView: View {
                             label: "Realised",
                             value: Format.currency(pnl.realizedPnl ?? 0, showSign: true),
                             ink: ink,
-                            tint: (pnl.realizedPnl ?? 0) >= 0 ? Palette.yes : Palette.no
+                            tint: (pnl.realizedPnl ?? 0) >= 0 ? Brand.yesInk : Brand.noInk
                         )
                     }
-                    .padding(Layout.Space.l)
+                    .padding(.vertical, Layout.Space.l)
+                    DottedRule()
                 }
             }
         }
@@ -417,7 +452,6 @@ struct ProfileView: View {
                         .accessibilityLabel("Max price impact")
                         .accessibilityValue(Format.percentChange(settings.slippageLimit))
                 }
-                .padding(.horizontal, Layout.Space.l)
                 .padding(.vertical, Layout.Space.m)
             }
             footnote("""

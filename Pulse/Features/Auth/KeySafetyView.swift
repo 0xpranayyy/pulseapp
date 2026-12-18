@@ -30,7 +30,7 @@ struct KeySafetyView: View {
                     card("person.crop.circle.badge.checkmark", "Pulse wallet (email, Google, Apple)",
                          "Pulse never sees or stores this key. Privy secures it, and Pulse only asks it to sign.")
 
-                    card("bolt.shield.fill", "Your Polymarket account",
+                    card("bolt.shield", "Your Polymarket account",
                          "The key you paste is used once, on this iPhone, to create a trade-only key — then it isn't saved. The trade-only key can't withdraw your funds, expires after 180 days, and is locked by this iPhone's Secure Enclave.")
 
                     card("faceid", "Older Polymarket accounts",
@@ -49,7 +49,11 @@ struct KeySafetyView: View {
                         limit("Pulse can't recover a lost key. Polymarket keeps your account; you can export the key from polymarket.com again.")
                     }
                     .padding(Layout.Space.l)
-                    .surfaceCard(fill: Brand.cardSunken)
+                    .background(
+                        RoundedRectangle(cornerRadius: Layout.Radius.card, style: .continuous)
+                            .fill(Brand.card)
+                    )
+                    .padding(.top, Layout.Space.m)
                 }
                 .padding(Layout.gutter)
             }
@@ -63,13 +67,17 @@ struct KeySafetyView: View {
         }
     }
 
+    /// One promise: a thin ink icon, a title and the detail, on the page
+    /// with a dotted rule beneath, like a row in a spec sheet.
     private func card(_ symbol: String, _ title: String, _ body: String) -> some View {
         HStack(alignment: .top, spacing: Layout.Space.m) {
             Image(systemName: symbol)
-                .font(.system(size: 18, weight: .bold))
+                .font(.system(size: 18, weight: .regular))
+                .symbolVariant(.none)
                 .foregroundStyle(Brand.ink)
                 .frame(width: 40, height: 40)
-                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Brand.cardSunken))
+                .background(Circle().fill(Brand.card))
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
                 Text(title)
                     .font(Typography.headline)
@@ -81,14 +89,17 @@ struct KeySafetyView: View {
             }
             Spacer(minLength: 0)
         }
-        .padding(Layout.Space.l)
-        .surfaceCard()
+        .padding(.vertical, Layout.Space.l)
+        .overlay(alignment: .bottom) { DottedRule().padding(.leading, 40 + Layout.Space.m) }
     }
 
     private func limit(_ text: String) -> some View {
         HStack(alignment: .top, spacing: Layout.Space.s) {
-            Image(systemName: "info.circle.fill")
-                .foregroundStyle(Brand.inkSecondary)
+            Circle()
+                .fill(Brand.inkTertiary)
+                .frame(width: 4, height: 4)
+                .padding(.top, 7)
+                .accessibilityHidden(true)
             Text(text)
                 .font(Typography.footnote)
                 .foregroundStyle(Brand.ink)

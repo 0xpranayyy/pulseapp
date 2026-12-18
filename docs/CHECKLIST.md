@@ -155,11 +155,15 @@ passed against production hosts. Read-only: no credentials, no orders.
       the pebble mark (Home tab, app icon in light, dark and tinted,
       onboarding, sign-in); rows on the page with dotted rules; Allo type
 - [x] Liquid Glass (iOS 26) for controls only: glass buttons, toolbars,
-      trade bar, fields and code boxes, system tab bar and sheets; tint only
+      trade bar, system tab bar and sheets (fields and code boxes are solid
+      grey, with an ink rim and drawn caret on focus); tint only
       for Yes, No and the ink primary action; GlassEffectContainer for adjacent
       glass; soft scroll-edge effects
 - [x] Design system: borderless grey panels, dotted rules, tug bar, mood
-      glyphs, skeletons, empty and error states for every screen
+      glyphs drawn from the pebble mark, skeletons shaped like the rows they
+      replace, empty and error states for every screen
+- [x] Sentence-case labels and line icons throughout; amounts typed large
+      and centred in the trade sheet and withdraw flow
 - [x] Light and dark themes, every text colour at 4.5:1 or better in both
 - [x] Haptic vocabulary (`Haptics.swift`): prepared UIKit generators plus
       Core Haptics signatures (heartbeat, celebrate, reject, arrive), all

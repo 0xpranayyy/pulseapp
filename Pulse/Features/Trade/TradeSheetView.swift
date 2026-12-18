@@ -182,59 +182,59 @@ struct TradeSheet: View {
         return model.side == .buy ? "Buy \(request.outcomeLabel)" : "Sell \(request.outcomeLabel)"
     }
 
+    /// What is being traded, in one quiet line: the sheet's title already
+    /// says which side.
     private var identity: some View {
-        VStack(alignment: .leading, spacing: Layout.Space.m) {
-            HStack(spacing: Layout.Space.m) {
-                MarketArt(
-                    url: request.event.imageURL,
-                    category: request.event.category,
-                    fallbackText: request.event.displayTitle,
-                    size: 52,
-                    cornerRadius: 15
-                )
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(request.event.displayTitle)
-                        .font(Typography.headline)
-                        .foregroundStyle(ink)
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if request.event.isMultiOutcome {
-                        Text(request.market.displayTitle)
-                            .font(Typography.caption)
-                            .foregroundStyle(Brand.inkSecondary)
-                    }
-                }
-                Spacer(minLength: 0)
-                Text(request.outcomeLabel)
-                    .font(Typography.buttonSmall)
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 12)
-                    .frame(height: 30)
-                    .background(Capsule().fill(outcomeTint))
-                    .accessibilityLabel("Outcome: \(request.outcomeLabel)")
-            }
+        HStack(spacing: 10) {
+            MarketArt(
+                url: request.event.imageURL,
+                category: request.event.category,
+                fallbackText: request.event.displayTitle,
+                size: 30,
+                cornerRadius: 8
+            )
+            Text(identityLine)
+                .font(Typography.subheadline)
+                .foregroundStyle(Brand.inkSecondary)
+                .lineLimit(1)
+                .truncationMode(.middle)
+            Spacer(minLength: 0)
             if let p = request.market.yesProbability {
-                TugBar(probability: p, size: .card)
+                Text(Format.cents(isYes ? p : 1 - p))
+                    .font(Typography.subheadlineMedium.monospacedDigit())
+                    .foregroundStyle(isYes ? Brand.yesInk : Brand.noInk)
             }
         }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(identityLine), \(request.outcomeLabel)")
     }
 
-    /// Side and order type.
+    private var identityLine: String {
+        request.event.isMultiOutcome
+            ? "\(request.event.displayTitle) · \(request.market.displayTitle)"
+            : request.event.displayTitle
+    }
+
+    /// Side and order type, on one line.
     ///
-    /// Pills rather than a system segmented control: buy versus sell is
-    /// consequential enough to deserve a target you cannot miss.
+    /// Buy and sell is a filled ink segment — consequential enough for a
+    /// target you cannot miss. Market and limit is a pair of words with a
+    /// line under the chosen one: a setting, not an action.
     private func sideSelector(_ model: TradeViewModel) -> some View {
         @Bindable var model = model
 
-        return HStack(spacing: Layout.Space.s) {
+        return HStack(spacing: Layout.Space.l) {
             HStack(spacing: 0) {
                 sidePill("Buy", side: .buy, model: model)
                 sidePill("Sell", side: .sell, model: model)
             }
             .padding(3)
-            .background(Capsule().fill(Brand.cardSunken))
+            .background(Capsule().fill(Brand.card))
+            .frame(maxWidth: 190)
 
-            HStack(spacing: 0) {
+            Spacer(minLength: 0)
+
+            HStack(spacing: Layout.Space.l) {
                 ForEach(TradeViewModel.Mode.allCases) { mode in
                     let selected = model.mode == mode
                     Button {
@@ -244,27 +244,28 @@ struct TradeSheet: View {
                         }
                         Haptics.selection(enabled: environment.settings.hapticsEnabled)
                     } label: {
-                        Text(mode.rawValue)
-                            .font(Typography.subheadlineMedium)
-                            .foregroundStyle(selected ? ink : Brand.inkSecondary)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 40)
-                            .background {
+                        VStack(spacing: 5) {
+                            Text(mode.rawValue)
+                                .font(Typography.subheadlineMedium)
+                                .foregroundStyle(selected ? ink : Brand.inkTertiary)
+                            ZStack {
+                                Capsule().fill(Color.clear).frame(height: 2)
                                 if selected {
                                     Capsule()
-                                        .fill(Brand.card)
-                                        .overlay(Capsule().strokeBorder(Brand.hairline, lineWidth: 1))
+                                        .fill(ink)
+                                        .frame(height: 2)
                                         .matchedGeometryEffect(id: "mode", in: segments)
                                 }
                             }
-                            .contentShape(Capsule())
+                        }
+                        .fixedSize()
+                        .frame(minHeight: Layout.Size.minimumTapTarget)
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(selected ? [.isSelected] : [])
                 }
             }
-            .padding(3)
-            .background(Capsule().fill(Brand.cardSunken))
         }
     }
 
@@ -283,9 +284,9 @@ struct TradeSheet: View {
         } label: {
             Text(title)
                 .font(Typography.subheadlineMedium)
-                .foregroundStyle(selected ? Brand.canvas : Brand.inkSecondary)
+                .foregroundStyle(selected ? Brand.onAccent : Brand.inkSecondary)
                 .frame(maxWidth: .infinity)
-                .frame(height: 40)
+                .frame(height: 38)
                 .background {
                     if selected {
                         Capsule()
@@ -301,69 +302,90 @@ struct TradeSheet: View {
 
     // MARK: Amount
 
+    /// The amount is the sheet: one large figure in the middle, what you
+    /// have under it, and a row of round numbers to reach for.
     private func amountField(_ model: TradeViewModel) -> some View {
         @Bindable var model = model
         let isBuy = model.side == .buy
 
-        return VStack(spacing: Layout.Space.m) {
-            HStack {
-                Text(isBuy ? "You spend" : "You sell")
-                    .font(Typography.subheadlineMedium)
-                    .foregroundStyle(Brand.inkSecondary)
-                Spacer()
-                Text(availabilityText(model))
-                    .font(Typography.caption)
-                    .foregroundStyle(Brand.inkSecondary)
-            }
-
+        return VStack(spacing: Layout.Space.s) {
             if model.mode == .market {
+                Text(isBuy ? "You spend" : "You sell")
+                    .font(Typography.footnote)
+                    .foregroundStyle(Brand.inkTertiary)
+
                 HStack(alignment: .firstTextBaseline, spacing: 2) {
                     if isBuy {
                         Text("$")
-                            .font(Typography.currencyLarge)
-                            .foregroundStyle(Brand.inkTertiary)
+                            .font(Typography.amountHero)
+                            .foregroundStyle(model.amountText.isEmpty ? Brand.inkTertiary : ink)
                     }
                     TextField("0", text: $model.amountText)
-                        .font(Typography.currencyLarge)
+                        .font(Typography.amountHero)
+                        .tracking(Typography.heroTracking)
                         .foregroundStyle(ink)
+                        .tint(ink)
                         .keyboardType(.decimalPad)
                         .focused($focus, equals: .amount)
-                        .multilineTextAlignment(isBuy ? .leading : .trailing)
+                        .fixedSize()
                         .onChange(of: model.amountText) { _, _ in model.recalculate() }
+                        .accessibilityLabel(isBuy ? "Amount to spend, in dollars" : "Shares to sell")
                     if !isBuy {
-                        Text("shares")
-                            .font(Typography.headline)
+                        Text("sh")
+                            .font(Typography.title2)
                             .foregroundStyle(Brand.inkTertiary)
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+                .frame(maxWidth: .infinity)
+                .contentShape(Rectangle())
+                .onTapGesture { focus = .amount }
+
+                Text(availabilityText(model))
+                    .font(Typography.footnote.monospacedDigit())
+                    .foregroundStyle(Brand.inkTertiary)
 
                 HStack(spacing: Layout.Space.s) {
                     ForEach(model.presets, id: \.self) { preset in
+                        let text = isBuy
+                            ? String(Int(preset))
+                            : String(Int((model.heldShares ?? 0) * preset / 100))
+                        let selected = !model.amountText.isEmpty && model.amountText == text
                         Button {
-                            model.amountText = isBuy
-                                ? String(Int(preset))
-                                : String(Int((model.heldShares ?? 0) * preset / 100))
+                            model.amountText = text
                             model.recalculate()
                             Haptics.selection(enabled: environment.settings.hapticsEnabled)
                         } label: {
                             Text(isBuy ? "$\(Int(preset))" : "\(Int(preset))%")
-                                .font(Typography.subheadlineMedium)
-                                .foregroundStyle(ink)
-                                .frame(maxWidth: .infinity)
-                                .frame(minHeight: Layout.Size.minimumTapTarget)
-                                .background(Capsule().fill(Brand.cardSunken))
+                                .font(Typography.subheadlineMedium.monospacedDigit())
+                                .foregroundStyle(selected ? Brand.onAccent : ink)
+                                .padding(.horizontal, 14)
+                                .frame(height: 36)
+                                .background(Capsule().fill(selected ? Brand.ink : Brand.card))
+                                .padding(.vertical, 4)
                                 .contentShape(Capsule())
+                                .animation(Motion.quick, value: selected)
                         }
                         .buttonStyle(PressableStyle())
+                        .accessibilityAddTraits(selected ? [.isSelected] : [])
                     }
                 }
+                .padding(.top, Layout.Space.s)
             } else {
+                HStack {
+                    Text(isBuy ? "Limit buy" : "Limit sell")
+                        .font(Typography.subheadlineMedium)
+                        .foregroundStyle(ink)
+                    Spacer()
+                    Text(availabilityText(model))
+                        .font(Typography.footnote.monospacedDigit())
+                        .foregroundStyle(Brand.inkTertiary)
+                }
                 limitFields(model)
             }
         }
-        .padding(Layout.Space.l)
-        .fieldPanel(theme, radius: Layout.Radius.large)
+        .padding(.vertical, Layout.Space.m)
     }
 
     private func availabilityText(_ model: TradeViewModel) -> String {
@@ -404,14 +426,15 @@ struct TradeSheet: View {
     private func labelledField<Field: View>(
         _ label: String, suffix: String?, @ViewBuilder field: () -> Field
     ) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Text(label.uppercased())
-                .overlineStyle()
+        VStack(alignment: .leading, spacing: 6) {
+            Text(label)
+                .font(Typography.footnote)
                 .foregroundStyle(Brand.inkTertiary)
             HStack(spacing: 3) {
                 field()
                     .font(Typography.currency)
                     .foregroundStyle(ink)
+                    .tint(ink)
                 if let suffix {
                     Text(suffix)
                         .font(Typography.currency)
@@ -419,159 +442,129 @@ struct TradeSheet: View {
                 }
             }
             .padding(.horizontal, Layout.Space.m)
-            .frame(height: 48)
+            .frame(height: 50)
             .background(
-                RoundedRectangle(cornerRadius: Layout.Radius.small, style: .continuous)
-                    .fill(Brand.cardSunken)
+                RoundedRectangle(cornerRadius: Layout.Radius.small + 2, style: .continuous)
+                    .fill(Brand.card)
             )
         }
     }
 
     // MARK: Quote
 
-    /// What the order actually does, directly under the amount.
+    /// One line of the quote.
+    private struct QuoteLine: Identifiable {
+        let label: String
+        let value: String
+        var detail: String? = nil
+        var detailTint: Color? = nil
+        var tint: Color? = nil
+        var emphasised = false
+        var id: String { label }
+    }
+
+    /// What the order actually does, directly under the amount: a receipt
+    /// set as rows on the page, a dotted rule between each.
     ///
     /// Shares and payout lead because they are what the trade is for. Fees
     /// and price impact are present but quiet — they matter, and hiding them
-    /// behind a disclosure would be the dishonest choice.
-    @ViewBuilder
+    /// behind a disclosure would be the dishonest choice. Before there is a
+    /// quote the same rows show dashes, so nothing jumps when one arrives.
     private func quotePanel(_ model: TradeViewModel) -> some View {
-        if let order = model.prepared {
-            VStack(spacing: Layout.Space.m) {
-                HStack(alignment: .top, spacing: Layout.Space.m) {
-                    quoteFigure(
-                        model.side == .buy ? "You get" : "You receive",
-                        model.side == .buy
-                            ? "\(Format.shares(order.shares)) sh"
-                            : Format.currency(order.netProceeds),
-                        caption: order.isMarketOrder
-                            ? "est. at \(Format.cents(order.price))"
-                            : "at \(Format.cents(order.price))"
-                    )
-                    quoteFigure(
-                        "If \(request.outcomeLabel), you get",
-                        Format.currency(order.payoutIfWon),
-                        caption: model.side == .buy
-                            ? profitCaption(order) : nil
-                    )
-                }
-
-                DottedRule()
-
-                VStack(spacing: 8) {
-                    quoteRow(
-                        model.side == .buy ? "Total cost" : "Proceeds",
-                        Format.currency(
-                            model.side == .buy ? order.totalCost : order.netProceeds
-                        ),
-                        emphasised: true
-                    )
-                    if order.fees.total > 0 {
-                        // Shown apart: Polymarket's fee, then Pulse's own.
-                        if order.fees.platformFee > 0 {
-                            quoteRow("Polymarket fee (est.)", Format.currency(order.fees.platformFee))
-                        }
-                        if order.fees.builderFee > 0 {
-                            quoteRow("Pulse fee (est.)", Format.currency(order.fees.builderFee))
-                        }
-                    }
-                    if model.side == .buy, order.totalCost > 0 {
-                        // Said plainly, beside the payout rather than in a
-                        // footnote: what happens if the other side wins.
-                        quoteRow(
-                            "If \(otherLabel), you lose",
-                            Format.currency(order.totalCost),
-                            tint: Brand.no
-                        )
-                    }
-                    if let quote = order.quote,
-                       let slippage = quote.slippage, slippage > 0.005 {
-                        quoteRow(
-                            "Price impact",
-                            Format.percentChange(slippage),
-                            tint: slippage > 0.03 ? Palette.caution : nil
-                        )
+        let lines = quoteLines(model)
+        return VStack(spacing: 0) {
+            ForEach(lines) { line in
+                if line.id != lines.first?.id { DottedRule() }
+                HStack(alignment: .firstTextBaseline) {
+                    Text(line.label)
+                        .font(Typography.callout)
+                        .foregroundStyle(Brand.inkSecondary)
+                    Spacer(minLength: Layout.Space.m)
+                    Text(line.value)
+                        .font(line.emphasised ? Typography.currency : Typography.callout.monospacedDigit())
+                        .foregroundStyle(line.tint ?? ink)
+                        .numericValue(line.value)
+                    if let detail = line.detail {
+                        Text(detail)
+                            .font(Typography.callout.monospacedDigit())
+                            .foregroundStyle(line.detailTint ?? Brand.inkTertiary)
                     }
                 }
-            }
-            .padding(Layout.Space.l)
-            // The summary sits on the sunken inset, as a receipt does.
-            .fieldPanel(theme, radius: Layout.Radius.large, strength: 0.07)
-            .transition(.opacity)
-        } else {
-            // The same receipt with dashes, so the sheet keeps its shape and
-            // nothing jumps the moment a quote appears.
-            VStack(spacing: Layout.Space.m) {
-                HStack(alignment: .top, spacing: Layout.Space.m) {
-                    quoteFigure(model.side == .buy ? "You get" : "You receive", "—",
-                                caption: model.canTrade ? "Enter an amount" : "Connect a wallet to trade",
-                                tint: Brand.inkTertiary)
-                    quoteFigure("If \(request.outcomeLabel), you get", "—", caption: nil,
-                                tint: Brand.inkTertiary)
-                }
-                DottedRule()
-                VStack(spacing: 8) {
-                    quoteRow(model.side == .buy ? "Total cost" : "Proceeds", "—",
-                             tint: Brand.inkTertiary, emphasised: true)
-                    quoteRow("Fees (est.)", "—", tint: Brand.inkTertiary)
-                }
-            }
-            .padding(Layout.Space.l)
-            .fieldPanel(theme, radius: Layout.Radius.large, strength: 0.07)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(model.canTrade ? "Enter an amount to see the quote" : "Connect a wallet to trade")
-        }
-    }
-
-    private func profitCaption(_ order: TradingService.PreparedOrder) -> String? {
-        let profit = order.payoutIfWon - order.totalCost
-        guard order.totalCost > 0 else { return nil }
-        return "\(Format.currency(profit, showSign: true)) profit"
-    }
-
-    private func quoteFigure(
-        _ label: String, _ value: String, caption: String?, tint: Color? = nil
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(label.uppercased())
-                .overlineStyle()
-                .foregroundStyle(Brand.inkTertiary)
-            Text(value)
-                .font(Typography.probability)
-                .foregroundStyle(tint ?? ink)
-                .numericValue(value)
                 .lineLimit(1)
-                .minimumScaleFactor(0.6)
-            if let caption {
-                Text(caption)
-                    .font(Typography.caption)
-                    .foregroundStyle(Brand.inkTertiary)
-                    .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .padding(.vertical, 13)
+                .accessibilityElement(children: .combine)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .animation(Motion.value, value: model.prepared?.totalCost)
     }
 
-    private func quoteRow(
-        _ label: String, _ value: String, tint: Color? = nil, emphasised: Bool = false
-    ) -> some View {
-        HStack {
-            Text(label)
-                .font(Typography.subheadline)
-                .foregroundStyle(Brand.inkSecondary)
-            Spacer()
-            Text(value)
-                .font(emphasised ? Typography.currency : Typography.tabularMedium)
-                .foregroundStyle(tint ?? ink)
+    private func quoteLines(_ model: TradeViewModel) -> [QuoteLine] {
+        let isBuy = model.side == .buy
+        guard let order = model.prepared else {
+            let dash = Brand.inkTertiary
+            return [
+                QuoteLine(label: isBuy ? "Shares" : "You receive", value: "—", tint: dash),
+                QuoteLine(label: "Average price", value: "—", tint: dash),
+                QuoteLine(label: "If \(request.outcomeLabel), you get", value: "—", tint: dash),
+                QuoteLine(label: isBuy ? "Total cost" : "Proceeds", value: "—", tint: dash, emphasised: true)
+            ]
         }
+        var lines: [QuoteLine] = []
+        if isBuy {
+            lines.append(QuoteLine(label: "Shares", value: Format.shares(order.shares)))
+        } else {
+            lines.append(QuoteLine(label: "You receive", value: Format.currency(order.netProceeds)))
+        }
+        lines.append(QuoteLine(
+            label: order.isMarketOrder ? "Average price (est.)" : "Limit price",
+            value: Format.cents(order.price)
+        ))
+        let profit = order.payoutIfWon - order.totalCost
+        lines.append(QuoteLine(
+            label: "If \(request.outcomeLabel), you get",
+            value: Format.currency(order.payoutIfWon),
+            detail: isBuy && order.totalCost > 0 ? Format.currency(profit, showSign: true) : nil,
+            detailTint: profit >= 0 ? Brand.yesInk : Brand.noInk
+        ))
+        if isBuy, order.totalCost > 0 {
+            // Said plainly, beside the payout rather than in a footnote:
+            // what happens if the other side wins.
+            lines.append(QuoteLine(
+                label: "If \(otherLabel)",
+                value: "−" + Format.currency(order.totalCost),
+                tint: Brand.noInk
+            ))
+        }
+        // Shown apart: Polymarket's fee, then Pulse's own.
+        if order.fees.platformFee > 0 {
+            lines.append(QuoteLine(label: "Polymarket fee (est.)", value: Format.currency(order.fees.platformFee)))
+        }
+        if order.fees.builderFee > 0 {
+            lines.append(QuoteLine(label: "Pulse fee (est.)", value: Format.currency(order.fees.builderFee)))
+        }
+        if let quote = order.quote, let slippage = quote.slippage, slippage > 0.005 {
+            lines.append(QuoteLine(
+                label: "Price impact",
+                value: Format.percentChange(slippage),
+                tint: slippage > 0.03 ? Palette.caution : nil
+            ))
+        }
+        lines.append(QuoteLine(
+            label: isBuy ? "Total cost" : "Proceeds",
+            value: Format.currency(isBuy ? order.totalCost : order.netProceeds),
+            emphasised: true
+        ))
+        return lines
     }
 
     // MARK: Supporting
 
     private func issueBanner(_ issue: OrderValidator.Issue) -> some View {
         HStack(alignment: .top, spacing: Layout.Space.s) {
-            Image(systemName: "exclamationmark.circle.fill")
+            Image(systemName: "exclamationmark.circle")
                 .foregroundStyle(Palette.caution)
+                .accessibilityHidden(true)
             Text(issue.message)
                 .font(Typography.footnote)
                 .foregroundStyle(ink)
@@ -666,18 +659,30 @@ struct TradeSheet: View {
 
             ScrollView {
                 VStack(spacing: Layout.Space.l) {
-                    VStack(spacing: Layout.Space.xs) {
-                        Text("Confirm order")
-                            .font(Typography.title)
-                            .foregroundStyle(ink)
+                    // The money first: what leaves, and for what.
+                    VStack(spacing: 6) {
+                        if let prepared = model.prepared {
+                            Text(Format.currency(prepared.side == .buy ? prepared.totalCost : prepared.netProceeds))
+                                .font(Typography.currencyLarge)
+                                .tracking(Typography.heroTracking)
+                                .foregroundStyle(ink)
+                            Text(prepared.side == .buy
+                                 ? "for about \(Format.shares(prepared.shares)) \(request.outcomeLabel) shares"
+                                 : "for \(Format.shares(prepared.shares)) \(request.outcomeLabel) shares")
+                                .font(Typography.callout)
+                                .foregroundStyle(Brand.inkSecondary)
+                        }
                         Text(environment.session.ordersNeedWalletApproval
                              ? "You'll approve it in your wallet app, then Pulse sends it to Polymarket."
-                             : "This is signed on device and sent to Polymarket.")
+                             : "Signed on this iPhone and sent to Polymarket.")
                             .font(Typography.footnote)
-                            .foregroundStyle(Brand.inkSecondary)
+                            .foregroundStyle(Brand.inkTertiary)
                             .multilineTextAlignment(.center)
+                            .padding(.top, Layout.Space.xs)
                     }
-                    .padding(.top, Layout.Space.m)
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, Layout.Space.l)
+                    .accessibilityElement(children: .combine)
 
                     identity
 
@@ -732,7 +737,7 @@ struct OrderSummaryCard: View {
     private var ink: Color { theme.onField }
 
     var body: some View {
-        VStack(spacing: Layout.Space.s) {
+        VStack(spacing: 0) {
             row("Outcome", order.outcomeLabel, emphasised: true)
             row(
                 order.isMarketOrder ? "Est. average price" : "Limit price",
@@ -767,16 +772,16 @@ struct OrderSummaryCard: View {
 
             divider
 
-            row("If \(order.outcomeLabel), you get", Format.currency(order.payoutIfWon), tint: Brand.yes)
+            row("If \(order.outcomeLabel), you get", Format.currency(order.payoutIfWon), tint: Brand.yesInk)
 
             if order.side == .buy, order.notional > 0 {
                 let profit = order.payoutIfWon - order.totalCost
                 row(
                     "Profit if right",
                     Format.currency(profit, showSign: true),
-                    tint: profit >= 0 ? Brand.yes : Brand.no
+                    tint: profit >= 0 ? Brand.yesInk : Brand.noInk
                 )
-                row("If wrong, you lose", Format.currency(order.totalCost), tint: Brand.no)
+                row("If wrong, you lose", Format.currency(order.totalCost), tint: Brand.noInk)
             }
 
             if expanded {
@@ -801,15 +806,13 @@ struct OrderSummaryCard: View {
                     .foregroundStyle(Brand.inkTertiary)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.top, Layout.Space.xs)
+                    .padding(.top, Layout.Space.m)
             }
         }
-        .padding(Layout.Space.l)
-        .fieldPanel(theme, radius: Layout.Radius.large, strength: 0.07)
     }
 
     private var divider: some View {
-        DottedRule()
+        DottedRule().padding(.vertical, Layout.Space.xs)
     }
 
     private var orderTypeDescription: String {
@@ -838,15 +841,18 @@ struct OrderSummaryCard: View {
     private func row(
         _ label: String, _ value: String, tint: Color? = nil, emphasised: Bool = false
     ) -> some View {
-        HStack {
+        HStack(alignment: .firstTextBaseline) {
             Text(label)
-                .font(Typography.subheadline)
+                .font(Typography.callout)
                 .foregroundStyle(Brand.inkSecondary)
-            Spacer()
+            Spacer(minLength: Layout.Space.m)
             Text(value)
-                .font(emphasised ? Typography.currency : Typography.tabularMedium)
+                .font(emphasised ? Typography.currency : Typography.callout.monospacedDigit())
                 .foregroundStyle(tint ?? ink)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
         }
+        .padding(.vertical, 8)
         .accessibilityElement(children: .combine)
     }
 }
@@ -905,8 +911,8 @@ struct OrderResultView: View {
                         .font(Typography.subheadline)
                         .foregroundStyle(Brand.inkSecondary)
                     Text("Pays \(Format.currency(summary.payoutIfWon)) if \(outcomeLabel) wins")
-                        .font(Typography.caption)
-                        .foregroundStyle(Palette.yes)
+                        .font(Typography.footnote)
+                        .foregroundStyle(Brand.yesInk)
                         .padding(.top, 2)
                 }
                 .padding(Layout.Space.l)
