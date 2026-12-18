@@ -46,7 +46,8 @@ final class AppEnvironment {
         self.marketSocket = MarketSocket()
 
         self.watchlist = WatchlistStore()
-        self.settings = SettingsStore()
+        let settings = SettingsStore()
+        self.settings = settings
 
         let auth = PrivyAuth(configuration: configuration)
         self.auth = auth

@@ -106,14 +106,15 @@ struct MoodGlyph: View {
     @State private var breathe = false
 
     var body: some View {
-        PulseMark(size: size * 0.78, ink: Brand.ink, beat: beat, smile: appeared ? mood.smile : 1)
+        // Read once, outside the animator's Sendable closures.
+        let amplitude: Double = mood == .oops && !reduceMotion ? 1 : 0
+        return PulseMark(size: size * 0.78, ink: Brand.ink, beat: beat, smile: appeared ? mood.smile : 1)
             .rotationEffect(.degrees(mood == .hmm && appeared && !reduceMotion ? -9 : 0), anchor: .bottom)
             .scaleEffect(x: 1, y: breathe ? 1.045 : 1, anchor: .bottom)
             // A failure shakes its head once, like a wrong password field.
             .keyframeAnimator(initialValue: 0.0, trigger: appeared) { content, x in
                 content.offset(x: x)
             } keyframes: { _ in
-                let amplitude: Double = mood == .oops && !reduceMotion ? 1 : 0
                 KeyframeTrack {
                     CubicKeyframe(0, duration: 0.25)
                     CubicKeyframe(-7 * amplitude, duration: 0.07)
