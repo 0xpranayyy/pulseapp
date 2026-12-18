@@ -173,8 +173,12 @@ struct ActivityView: View {
         Group {
             if model.isLoading && !model.hasContent {
                 FieldScroll {
-                    ForEach(0..<6, id: \.self) { _ in
-                        SkeletonBlock(height: 64, cornerRadius: Layout.Radius.medium)
+                    // The shape of a row, so the list doesn't jump when it lands.
+                    VStack(spacing: 0) {
+                        ForEach(0..<7, id: \.self) { index in
+                            if index > 0 { DottedRule().padding(.leading, 50) }
+                            ActivityRowSkeleton()
+                        }
                     }
                 }
             } else if let error = model.errorMessage, !model.hasContent {
@@ -297,81 +301,116 @@ struct ActivityView: View {
     }
 }
 
+/// One line of the log: what happened, where, and the money that moved.
+///
+/// The icon is ink on soft grey, the same for every kind of entry, so the
+/// page stays quiet. Colour is kept for meaning: the outcome is green for
+/// Yes and red for No, and money coming in is green with a plus sign;
+/// money going out is plain ink.
 struct ActivityRow: View {
     let item: ActivityItem
     let theme: Palette.Theme
-
-    private var tint: Color {
-        switch item.type {
-        case .trade: item.orderSide == .buy ? Palette.yes : Palette.no
-        case .redeem, .reward: Palette.yes
-        default: Palette.Card.inkSecondary
-        }
-    }
 
     private var icon: String {
         switch item.type {
         case .trade: item.orderSide == .buy ? "arrow.down.left" : "arrow.up.right"
         case .split: "arrow.triangle.branch"
         case .merge: "arrow.triangle.merge"
-        case .redeem: "checkmark.seal.fill"
-        case .reward: "gift.fill"
+        case .redeem: "checkmark"
+        case .reward: "gift"
         case .conversion: "arrow.2.squarepath"
         case .unknown: "circle"
         }
     }
 
-    private var actionText: String {
+    /// Money that arrived: a sale, a payout or a reward.
+    private var isIncoming: Bool {
         switch item.type {
-        case .trade:
-            let verb = item.orderSide == .buy ? "Bought" : "Sold"
-            return item.hasOutcome ? "\(verb) \(item.outcome ?? "")" : verb
-        default:
-            return item.type.displayName
+        case .trade: item.orderSide == .sell
+        case .redeem, .reward, .merge: true
+        default: false
+        }
+    }
+
+    private var verb: String {
+        switch item.type {
+        case .trade: item.orderSide == .buy ? "Bought" : "Sold"
+        default: item.type.displayName
+        }
+    }
+
+    private var outcomeTint: Color {
+        switch item.outcome?.lowercased() {
+        case "yes": Brand.yesInk
+        case "no": Brand.noInk
+        default: Brand.ink
         }
     }
 
     var body: some View {
-        HStack(spacing: Layout.Space.m) {
+        HStack(alignment: .center, spacing: Layout.Space.m) {
             Image(systemName: icon)
-                .font(.system(size: 14, weight: .bold))
-                .foregroundStyle(tint)
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(Brand.ink)
                 .frame(width: 38, height: 38)
-                .background(Circle().fill(tint.opacity(0.14)))
+                .background(Circle().fill(Brand.card))
+                .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(item.title ?? "Market")
                     .font(Typography.subheadlineMedium)
-                    .foregroundStyle(Palette.Card.ink)
+                    .foregroundStyle(Brand.ink)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
 
                 HStack(spacing: 4) {
-                    Text(actionText)
-                        .foregroundStyle(tint)
+                    Text(verb).foregroundStyle(Brand.inkSecondary)
+                    if item.type == .trade, item.hasOutcome, let outcome = item.outcome {
+                        Text(outcome).foregroundStyle(outcomeTint)
+                    }
                     if item.type == .trade, item.price > 0 {
-                        Text("· \(Format.shares(item.size)) @ \(Format.cents(item.price))")
-                            .foregroundStyle(Palette.Card.inkSecondary)
+                        Text("· \(Format.shares(item.size)) at \(Format.cents(item.price))")
+                            .foregroundStyle(Brand.inkTertiary)
                     }
                 }
-                .font(Typography.caption)
+                .font(Typography.footnote)
                 .lineLimit(1)
             }
 
             Spacer(minLength: Layout.Space.s)
 
-            VStack(alignment: .trailing, spacing: 2) {
-                Text(Format.currency(item.usdcSize))
+            VStack(alignment: .trailing, spacing: 3) {
+                Text((isIncoming ? "+" : "") + Format.currency(item.usdcSize))
                     .font(Typography.currency)
-                    .foregroundStyle(Palette.Card.ink)
+                    .foregroundStyle(isIncoming ? Brand.yesInk : Brand.ink)
                 Text(Format.relative(item.date))
-                    .font(Typography.caption)
-                    .foregroundStyle(Palette.Card.inkTertiary)
+                    .font(Typography.footnote)
+                    .foregroundStyle(Brand.inkTertiary)
             }
             .fixedSize()
         }
-        .padding(.vertical, Layout.Space.m)
+        .padding(.vertical, 14)
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// A placeholder in the shape of an `ActivityRow`.
+struct ActivityRowSkeleton: View {
+    var body: some View {
+        HStack(spacing: Layout.Space.m) {
+            SkeletonBlock(width: 38, height: 38, cornerRadius: 19)
+            VStack(alignment: .leading, spacing: Layout.Space.s) {
+                SkeletonBlock(height: 13)
+                SkeletonBlock(width: 120, height: 10)
+            }
+            Spacer(minLength: Layout.Space.l)
+            VStack(alignment: .trailing, spacing: Layout.Space.s) {
+                SkeletonBlock(width: 58, height: 13)
+                SkeletonBlock(width: 34, height: 10)
+            }
+        }
+        .padding(.vertical, 14)
+        .accessibilityHidden(true)
     }
 }
 
@@ -382,24 +421,30 @@ struct OpenOrderRow: View {
 
     @State private var confirmingCancel = false
 
-    private var sideTint: Color { order.side == .buy ? Palette.yes : Palette.no }
+    private var outcomeTint: Color {
+        switch order.outcome?.lowercased() {
+        case "yes": Brand.yesInk
+        case "no": Brand.noInk
+        default: Brand.ink
+        }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Layout.Space.m) {
             HStack(spacing: Layout.Space.s) {
-                Text(order.side == .buy ? "Buy" : "Sell")
-                    .font(Typography.captionMedium)
-                    .foregroundStyle(sideTint)
-                    .padding(.horizontal, Layout.Space.m)
-                    .padding(.vertical, 5)
-                    .background(Capsule().fill(sideTint.opacity(0.14)))
-
-                if let outcome = order.outcome {
-                    Text(outcome)
-                        .font(Typography.subheadlineMedium)
-                        .foregroundStyle(Palette.Card.ink)
-                        .lineLimit(1)
+                // "Buy Yes at 42¢": the order as a sentence.
+                HStack(spacing: 5) {
+                    Text(order.side == .buy ? "Buy" : "Sell")
+                        .foregroundStyle(Brand.ink)
+                    if let outcome = order.outcome {
+                        Text(outcome)
+                            .foregroundStyle(outcomeTint)
+                            .lineLimit(1)
+                    }
+                    Text("at \(Format.cents(order.price))")
+                        .foregroundStyle(Brand.inkSecondary)
                 }
+                .font(Typography.bodyMedium)
 
                 Spacer(minLength: 0)
 
@@ -407,10 +452,10 @@ struct OpenOrderRow: View {
                 // small word that sits next to the numbers.
                 Button { confirmingCancel = true } label: {
                     Image(systemName: "xmark")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(Palette.danger)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Brand.ink)
                         .frame(width: 32, height: 32)
-                        .background(Circle().fill(Palette.danger.opacity(0.12)))
+                        .background(Circle().fill(Brand.card))
                         // The disc stays small; the target is a full 44pt.
                         .frame(width: Layout.Size.minimumTapTarget, height: Layout.Size.minimumTapTarget)
                         .contentShape(Rectangle())
@@ -420,7 +465,6 @@ struct OpenOrderRow: View {
             }
 
             HStack(spacing: Layout.Space.l) {
-                detail("Price", Format.cents(order.price))
                 detail("Size", Format.shares(order.originalSize))
                 detail("Filled", Format.shares(order.sizeMatched ?? 0))
                 Spacer(minLength: 0)
@@ -431,17 +475,17 @@ struct OpenOrderRow: View {
                 VStack(alignment: .leading, spacing: 4) {
                     GeometryReader { geometry in
                         ZStack(alignment: .leading) {
-                            Capsule().fill(Palette.Card.separator)
+                            Capsule().fill(Brand.cardSunken)
                             Capsule()
-                                .fill(Palette.yes)
+                                .fill(Brand.ink)
                                 .frame(width: max(3, geometry.size.width * order.fillFraction))
                         }
                     }
-                    .frame(height: 6)
+                    .frame(height: 4)
 
                     Text("\(Format.probability(order.fillFraction)) filled")
-                        .font(Typography.caption)
-                        .foregroundStyle(Palette.Card.inkSecondary)
+                        .font(Typography.footnote)
+                        .foregroundStyle(Brand.inkSecondary)
                 }
             }
         }
@@ -462,12 +506,12 @@ struct OpenOrderRow: View {
 
     private func detail(_ label: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 1) {
-            Text(label.uppercased())
+            Text(label)
                 .overlineStyle()
-                .foregroundStyle(Palette.Card.inkTertiary)
+                .foregroundStyle(Brand.inkTertiary)
             Text(value)
                 .font(Typography.tabularMedium)
-                .foregroundStyle(Palette.Card.ink)
+                .foregroundStyle(Brand.ink)
         }
     }
 }

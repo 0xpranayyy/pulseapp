@@ -172,7 +172,7 @@ extension ButtonStyle where Self == TextButtonStyle {
 
 /// A selectable filter chip. Selected chips invert to ink — the clearest
 /// state signal without adding a checkmark — and unselected ones are just
-/// their word, so a row of them reads as one quiet control.
+/// their word, with no outline, so a row of them reads as one quiet line.
 struct FilterChip: View {
     let title: String
     var systemImage: String?
@@ -205,7 +205,6 @@ struct FilterChip: View {
         .frame(minHeight: 36)
         // The fill is part of the label so it presses with the text.
         .background(Capsule().fill(isSelected ? tint : Color.clear))
-        .overlay(Capsule().strokeBorder(isSelected ? Color.clear : Brand.hairline, lineWidth: 1))
         // A 36pt chip with a 44pt target.
         .padding(.vertical, 4)
         .contentShape(Capsule())

@@ -284,7 +284,8 @@ screen beside the design it replaced.
   the point.
 * **Liquid Glass, per Apple's guidelines,** and only on what floats: the
   system tab bar and its selection pill, navigation bars, the round back,
-  close and star buttons, the trade bar, fields and sheets. Tint is meaning
+  close and star buttons, the trade bar and sheets. Text fields and the
+  sign-in code boxes are solid grey, the same in every form. Tint is meaning
   only: green glass is Buy Yes, red is Buy No, ink is the one primary
   action. Adjacent glass shares a `GlassEffectContainer`; content scrolls
   under soft scroll-edge effects (`safeAreaBar`).
@@ -292,8 +293,14 @@ screen beside the design it replaced.
   Portfolio, Activity, Search and Profile. Search is a tab in the row, with
   its field pinned at the top of the screen.
 * **Type does the work.** Allo Text at regular weight for rows; Allo
-  Display, tight, for titles and the big numbers; tabular figures on
-  anything that ticks.
+  Display SemiBold, tight, for titles and the big numbers; tabular figures
+  on anything that ticks. Labels are sentence case at footnote size, never
+  spaced capitals.
+* **Icons are line icons in ink.** Settings, activity and safety rows use
+  thin outlined symbols on soft grey, never coloured tiles; filled symbols
+  are kept for state (a starred market, a selected option).
+* **Moods are the mark.** Empty, error and success states show the pebble
+  itself: it grins, frowns, tilts unsure, or lies flat and breathes.
 * **The tug.** Odds also show as a thin split bar: Yes share on the left,
   No on the right (`TugBar` in `DesignSystem/Components/Controls.swift`).
 * **Market detail** is type on the page: a small picture and what is

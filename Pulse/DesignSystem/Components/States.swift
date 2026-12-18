@@ -6,7 +6,8 @@ import PulseCore
 /// A shimmering placeholder block, tinted to the field it sits on.
 struct SkeletonBlock: View {
     var width: CGFloat?
-    var height: CGFloat
+    /// Nil lets the caller size it, e.g. with an aspect ratio.
+    var height: CGFloat?
     var cornerRadius: CGFloat = Layout.Radius.small
     var ink: Color = Palette.ink
 
@@ -39,8 +40,8 @@ struct SkeletonBlock: View {
     }
 }
 
-/// Placeholder shaped like `EventRow`, so the layout does not jump when real
-/// data lands.
+/// Placeholder shaped like a feed row, so the layout does not jump when
+/// real data lands.
 struct EventRowSkeleton: View {
     var theme: Palette.Theme = Palette.brand
 
@@ -55,24 +56,21 @@ struct EventRowSkeleton: View {
                 Spacer(minLength: Layout.Space.s)
                 SkeletonBlock(width: 52, height: 24)
             }
-            SkeletonBlock(height: 14, cornerRadius: Layout.Radius.pill)
-            HStack(spacing: Layout.Space.s) {
-                SkeletonBlock(height: 44, cornerRadius: Layout.Radius.pill)
-                SkeletonBlock(height: 44, cornerRadius: Layout.Radius.pill)
-            }
+            SkeletonBlock(height: 4, cornerRadius: Layout.Radius.pill)
         }
-        .padding(Layout.Space.l)
-        .surfaceCard()
+        .padding(.vertical, Layout.Space.l)
     }
 }
 
 // MARK: - Mood glyph
 
-/// How an outcome feels, as one symbol in a soft disc.
+/// How an outcome feels, said by the Pulse mark itself.
 ///
-/// The mascot this replaces carried the feeling of a state so the words
-/// could stay plain; a symbol with the right motion does the same job
-/// without asking a dense trading app to host a character. Each mood has
+/// The pebble has one feature — its smile — and that is enough: it grins
+/// when an order goes through, frowns when something fails, lies flat and
+/// breathes slowly when there is nothing happening, and tilts, unsure, when
+/// nothing matched. The same character greets you in onboarding and sits in
+/// the tab bar, so a state screen is never a stranger's icon. Each mood has
 /// one meaning and one movement, and holds still under Reduce Motion.
 enum Mood {
     /// Nothing matched.
@@ -86,22 +84,14 @@ enum Mood {
     /// Welcome; signed out.
     case hello
 
-    var symbol: String {
+    /// The mouth: 1 is the mark at rest, higher grins, below 0 frowns.
+    var smile: CGFloat {
         switch self {
-        case .hmm: "magnifyingglass"
-        case .oops: "exclamationmark.triangle.fill"
-        case .zzz: "moon.zzz.fill"
-        case .yay: "checkmark.seal.fill"
-        case .hello: "hand.wave.fill"
-        }
-    }
-
-    var tint: Color {
-        switch self {
-        case .hmm, .hello: Brand.accent
-        case .oops: Palette.caution
-        case .zzz: Brand.inkTertiary
-        case .yay: Brand.yesInk
+        case .yay: 1.6
+        case .hello: 1.15
+        case .hmm: 0.3
+        case .zzz: 0
+        case .oops: -0.7
         }
     }
 }
@@ -112,34 +102,48 @@ struct MoodGlyph: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var appeared = false
+    @State private var beat = 0
+    @State private var breathe = false
 
     var body: some View {
-        Image(systemName: mood.symbol)
-            .font(.system(size: size * 0.38, weight: .semibold))
-            .foregroundStyle(mood.tint)
-            .symbolRenderingMode(.hierarchical)
-            .modifier(MoodMotion(mood: mood, active: appeared && !reduceMotion))
+        PulseMark(size: size * 0.78, ink: Brand.ink, beat: beat, smile: appeared ? mood.smile : 1)
+            .rotationEffect(.degrees(mood == .hmm && appeared && !reduceMotion ? -9 : 0), anchor: .bottom)
+            .scaleEffect(x: 1, y: breathe ? 1.045 : 1, anchor: .bottom)
+            // A failure shakes its head once, like a wrong password field.
+            .keyframeAnimator(initialValue: 0.0, trigger: appeared) { content, x in
+                content.offset(x: x)
+            } keyframes: { _ in
+                let amplitude: Double = mood == .oops && !reduceMotion ? 1 : 0
+                KeyframeTrack {
+                    CubicKeyframe(0, duration: 0.25)
+                    CubicKeyframe(-7 * amplitude, duration: 0.07)
+                    CubicKeyframe(6 * amplitude, duration: 0.08)
+                    CubicKeyframe(-4 * amplitude, duration: 0.08)
+                    CubicKeyframe(2 * amplitude, duration: 0.08)
+                    CubicKeyframe(0, duration: 0.1)
+                }
+            }
             .frame(width: size, height: size)
-            .background(Circle().fill(mood.tint.opacity(0.12)))
-            .overlay(Circle().strokeBorder(mood.tint.opacity(0.18), lineWidth: 1))
             .scaleEffect(appeared || reduceMotion ? 1 : 0.6)
             .opacity(appeared || reduceMotion ? 1 : 0)
-            .onAppear { withAnimation(Motion.expressive) { appeared = true } }
+            .onAppear {
+                withAnimation(Motion.expressive) { appeared = true }
+                guard !reduceMotion else { return }
+                switch mood {
+                case .yay, .hello:
+                    Task {
+                        try? await Task.sleep(for: .milliseconds(320))
+                        beat += 1
+                    }
+                case .zzz:
+                    withAnimation(.easeInOut(duration: 2.6).repeatForever(autoreverses: true)) {
+                        breathe = true
+                    }
+                case .oops, .hmm:
+                    break
+                }
+            }
             .accessibilityHidden(true)
-    }
-}
-
-private struct MoodMotion: ViewModifier {
-    let mood: Mood
-    let active: Bool
-
-    func body(content: Content) -> some View {
-        switch mood {
-        case .oops: content.symbolEffect(.wiggle, value: active)
-        case .zzz: content.symbolEffect(.breathe, options: .repeating, isActive: active)
-        case .hello: content.symbolEffect(.wiggle.byLayer, value: active)
-        case .yay, .hmm: content.symbolEffect(.bounce, value: active)
-        }
     }
 }
 
@@ -242,9 +246,9 @@ struct InlineNotice: View {
 
     private var icon: String {
         switch kind {
-        case .caution: "exclamationmark.triangle.fill"
-        case .error: "exclamationmark.circle.fill"
-        case .info: "info.circle.fill"
+        case .caution: "exclamationmark.triangle"
+        case .error: "exclamationmark.circle"
+        case .info: "info.circle"
         }
     }
 
@@ -268,13 +272,17 @@ struct InlineNotice: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             if let actionTitle, let action {
                 Button(actionTitle, action: action)
-                    .buttonStyle(.text(Brand.accent))
+                    .buttonStyle(.text(Brand.ink))
             }
         }
         .padding(.horizontal, Layout.Space.m)
         .padding(.vertical, Layout.Space.xs)
         .frame(minHeight: Layout.Size.minimumTapTarget)
-        .surfaceCard(radius: Layout.Radius.medium)
+        // A soft grey strip; only the small icon carries the warning colour.
+        .background(
+            RoundedRectangle(cornerRadius: Layout.Radius.medium, style: .continuous)
+                .fill(Brand.card)
+        )
         .accessibilityElement(children: .combine)
     }
 }
@@ -292,8 +300,8 @@ struct StatTile: View {
 
     var body: some View {
         VStack(alignment: alignment, spacing: 2) {
-            Text(label.uppercased())
-                .overlineStyle()
+            Text(label)
+                .font(Typography.footnote)
                 .foregroundStyle(Brand.inkTertiary)
                 .lineLimit(1)
 
@@ -328,8 +336,7 @@ struct SectionHeader<Trailing: View>: View {
         HStack(alignment: .firstTextBaseline) {
             VStack(alignment: .leading, spacing: 1) {
                 Text(title)
-                    .font(Typography.title2)
-                    .tracking(Typography.displayTracking)
+                    .font(Typography.title3)
                     .foregroundStyle(ink)
                 if let subtitle {
                     Text(subtitle)
@@ -374,7 +381,7 @@ struct RiskNotice: View {
         .padding(Layout.Space.m)
         .background(
             RoundedRectangle(cornerRadius: Layout.Radius.medium, style: .continuous)
-                .fill(Brand.cardSunken)
+                .fill(Brand.card)
         )
     }
 

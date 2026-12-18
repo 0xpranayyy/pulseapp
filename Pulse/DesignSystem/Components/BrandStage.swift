@@ -50,11 +50,14 @@ struct PebbleSmile: Shape {
 }
 
 /// The mark at any size, in any ink. It beats when `beat` changes: a quick
-/// swell and settle, with the smile widening for a moment.
+/// swell and settle, with the smile widening for a moment. `smile` sets its
+/// resting expression — 1 is the mark, higher grins, 0 is flat, below 0
+/// frowns — and changes to it animate, so the mark can react.
 struct PulseMark: View {
     var size: CGFloat = 56
     var ink: Color = Brand.ink
     var beat: Int = 0
+    var smile: CGFloat = 1
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var swell = false
@@ -62,13 +65,14 @@ struct PulseMark: View {
     var body: some View {
         ZStack {
             PebbleShape().fill(ink)
-            PebbleSmile(curve: swell ? 1.35 : 1)
+            PebbleSmile(curve: swell ? max(smile, 1) + 0.35 : smile)
                 .stroke(style: StrokeStyle(lineWidth: size / 24 * 1.7, lineCap: .round))
                 .blendMode(.destinationOut)
         }
         .compositingGroup()
         .frame(width: size, height: size)
         .scaleEffect(x: swell ? 1.06 : 1, y: swell ? 0.95 : 1, anchor: .bottom)
+        .animation(Motion.standard, value: smile)
         .onChange(of: beat) { _, _ in
             guard !reduceMotion else { return }
             withAnimation(Motion.press) { swell = true }

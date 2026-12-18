@@ -91,17 +91,17 @@ struct ImportAccountView: View {
             step(2, "Copy it, come back here and tap Paste.")
             step(3, "Check it's your account, then connect.")
         }
-        .padding(Layout.Space.l)
-        .surfaceCard()
+        .padding(.vertical, Layout.Space.s)
     }
 
     private func step(_ number: Int, _ text: String) -> some View {
         HStack(alignment: .top, spacing: Layout.Space.m) {
             Text("\(number)")
-                .font(Typography.buttonSmall)
-                .foregroundStyle(Brand.onAccent)
+                .font(Typography.buttonSmall.monospacedDigit())
+                .foregroundStyle(Brand.ink)
                 .frame(width: 28, height: 28)
-                .background(Circle().fill(Brand.accent))
+                .background(Circle().fill(Brand.card))
+                .accessibilityHidden(true)
             Text(text)
                 .font(Typography.body)
                 .foregroundStyle(Brand.ink)
@@ -119,8 +119,10 @@ struct ImportAccountView: View {
                     .autocorrectionDisabled()
                     .padding(.horizontal, Layout.Space.l)
                     .frame(minHeight: 54)
-                    .background(Capsule().fill(Brand.card))
-                    .overlay(Capsule().strokeBorder(Brand.hairline, lineWidth: 1))
+                    .background(
+                        RoundedRectangle(cornerRadius: Layout.Radius.medium, style: .continuous)
+                            .fill(Brand.card)
+                    )
 
                 Button("Paste") { paste() }
                     .buttonStyle(.clearGlass(height: 54, fullWidth: false, font: Typography.buttonSmall))
@@ -137,15 +139,16 @@ struct ImportAccountView: View {
 
             VStack(alignment: .leading, spacing: Layout.Space.xs) {
                 Button { showsKeySafety = true } label: {
-                    Label("Is this safe? How Pulse protects your key", systemImage: "lock.shield.fill")
+                    Label("Is this safe? How Pulse protects your key", systemImage: "lock.shield")
                         .font(Typography.captionMedium)
-                        .foregroundStyle(Brand.accent)
+                        .foregroundStyle(Brand.ink)
+                        .underline(color: Brand.hairline)
                 }
                 .sheet(isPresented: $showsKeySafety) { KeySafetyView() }
                 Label("Your key never leaves this iPhone. Pulse never asks for your recovery phrase.",
-                      systemImage: "lock.fill")
+                      systemImage: "lock")
                 Label("Pulse will never ask for your key by message, email or support chat.",
-                      systemImage: "exclamationmark.shield.fill")
+                      systemImage: "exclamationmark.shield")
             }
             .font(Typography.caption)
             .foregroundStyle(Brand.inkSecondary)
@@ -162,7 +165,7 @@ struct ImportAccountView: View {
                     } else {
                         Image(systemName: "person.crop.circle.fill")
                             .font(.system(size: 56))
-                            .foregroundStyle(Brand.accent.opacity(0.85))
+                            .foregroundStyle(Brand.inkTertiary)
                     }
                 }
                 .frame(width: 56, height: 56)
@@ -181,12 +184,12 @@ struct ImportAccountView: View {
 
             VStack(alignment: .leading, spacing: Layout.Space.s) {
                 if preview.usesSessionKey {
-                    fact("bolt.fill", "Instant trading: orders go through without extra prompts.")
-                    fact("hand.raised.fill", "Pulse gets a trade-only key. It can't withdraw your funds and expires in 180 days.")
-                    fact("trash.fill", "Your pasted key is used once and not saved.")
+                    fact("bolt", "Instant trading: orders go through without extra prompts.")
+                    fact("hand.raised", "Pulse gets a trade-only key. It can't withdraw your funds and expires in 180 days.")
+                    fact("trash", "Your pasted key is used once and not saved.")
                 } else {
                     fact("faceid", "This is an older account type, so Pulse keeps your key on this iPhone, locked behind Face ID.")
-                    fact("checkmark.shield.fill", "Each order asks for Face ID. Signing out deletes the key.")
+                    fact("checkmark.shield", "Each order asks for Face ID. Signing out deletes the key.")
                 }
             }
 
@@ -195,14 +198,14 @@ struct ImportAccountView: View {
             } label: {
                 if isWorking || session.isSettingUp {
                     HStack(spacing: Layout.Space.s) {
-                        ProgressView().tint(.white)
+                        ProgressView().tint(Brand.onAccent)
                         if case .settingUp(let step) = session.state { Text(step.label) }
                     }
                 } else {
                     Text("This is me — connect")
                 }
             }
-            .buttonStyle(.buyYes)
+            .buttonStyle(.primary)
             .disabled(isWorking)
             .buttonLoading(isWorking || session.isSettingUp)
 
@@ -221,9 +224,10 @@ struct ImportAccountView: View {
     private func fact(_ symbol: String, _ text: String) -> some View {
         HStack(alignment: .top, spacing: Layout.Space.s) {
             Image(systemName: symbol)
-                .font(.system(size: 14, weight: .bold))
+                .font(.system(size: 14, weight: .regular))
                 .foregroundStyle(Brand.ink)
                 .frame(width: 20)
+                .accessibilityHidden(true)
             Text(text)
                 .font(Typography.subheadline)
                 .foregroundStyle(Brand.ink)
@@ -239,8 +243,8 @@ struct ImportAccountView: View {
         ZStack {
             Brand.canvas.ignoresSafeArea()
             VStack(spacing: Layout.Space.m) {
-                Image(systemName: "eye.slash.fill")
-                    .font(.system(size: 36, weight: .bold))
+                Image(systemName: "eye.slash")
+                    .font(.system(size: 34, weight: .regular))
                     .foregroundStyle(Brand.ink)
                 Text(isCaptured ? "Hidden while your screen is being recorded" : "Hidden for your security")
                     .font(Typography.headline)

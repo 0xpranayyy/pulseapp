@@ -171,7 +171,9 @@ struct MarketDetailView: View {
 
     private func content(_ model: MarketDetailViewModel) -> some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: Layout.Space.l) {
+            // Sections breathe: the space between them does the work a box
+            // would otherwise do.
+            VStack(alignment: .leading, spacing: Layout.Space.xxl) {
                 header(model)
 
                 if event.isMultiOutcome {
@@ -369,39 +371,45 @@ struct MarketDetailView: View {
 
     // MARK: Stats
 
+    /// The market's properties as plain rows, label left, figure right,
+    /// a dotted rule between each: read down, not across a grid.
     private func statsSection(_ model: MarketDetailViewModel) -> some View {
         let market = model.selectedMarket
-        return VStack(alignment: .leading, spacing: Layout.Space.m) {
+        let rows: [(String, String)] = [
+            ("Volume", Format.compactCurrency(market.volumeTotal)),
+            ("24h volume", Format.compactCurrency(market.volume24hr?.value)),
+            ("Liquidity", Format.compactCurrency(market.liquidityTotal)),
+            ("Spread", model.book.spread.map { Format.cents($0) } ?? "—"),
+            ("Closes", "\(Format.timeRemaining(until: market.resolvedEndDate)) · \(Format.date(market.resolvedEndDate))"),
+            ("Minimum order", "\(Format.shares(market.minimumOrderSize)) shares")
+        ]
+        return VStack(alignment: .leading, spacing: Layout.Space.xs) {
             SectionHeader(title: "Market")
-                .padding(.horizontal, Layout.gutter)
-
-            VStack(spacing: Layout.Space.m) {
-                HStack(spacing: Layout.Space.l) {
-                    StatTile(label: "Volume", value: Format.compactCurrency(market.volumeTotal))
-                    StatTile(label: "24h volume", value: Format.compactCurrency(market.volume24hr?.value))
-                    StatTile(label: "Liquidity", value: Format.compactCurrency(market.liquidityTotal))
-                }
-                DottedRule()
-                HStack(spacing: Layout.Space.l) {
-                    StatTile(
-                        label: "Spread",
-                        value: model.book.spread.map { Format.cents($0) } ?? "—"
-                    )
-                    StatTile(
-                        label: "Closes",
-                        value: Format.timeRemaining(until: market.resolvedEndDate),
-                        caption: Format.date(market.resolvedEndDate)
-                    )
-                    StatTile(
-                        label: "Min order",
-                        value: "\(Format.shares(market.minimumOrderSize)) sh"
-                    )
+            VStack(spacing: 0) {
+                ForEach(rows, id: \.0) { label, value in
+                    if label != rows.first?.0 { DottedRule() }
+                    propertyRow(label, value)
                 }
             }
-            .padding(Layout.Space.l)
-            .fieldPanel(theme, radius: Layout.Radius.large)
-            .padding(.horizontal, Layout.gutter)
         }
+        .padding(.horizontal, Layout.gutter)
+    }
+
+    private func propertyRow(_ label: String, _ value: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: Layout.Space.m) {
+            Text(label)
+                .font(Typography.callout)
+                .foregroundStyle(Brand.inkSecondary)
+            Spacer(minLength: Layout.Space.m)
+            Text(value)
+                .font(Typography.callout.monospacedDigit())
+                .foregroundStyle(Brand.ink)
+                .numericValue(value)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        .padding(.vertical, 13)
+        .accessibilityElement(children: .combine)
     }
 
     // MARK: Order book
@@ -422,43 +430,42 @@ struct MarketDetailView: View {
     }
 
     private func recentTradesSection(_ model: MarketDetailViewModel) -> some View {
-        VStack(alignment: .leading, spacing: Layout.Space.m) {
+        let trades = Array(model.recentTrades.prefix(8))
+        return VStack(alignment: .leading, spacing: Layout.Space.xs) {
             SectionHeader(title: "Recent trades", subtitle: "Across all outcomes")
-                .padding(.horizontal, Layout.gutter)
-
-            VStack(spacing: Layout.Space.s) {
-                ForEach(model.recentTrades.prefix(8)) { trade in
+            VStack(spacing: 0) {
+                ForEach(trades) { trade in
+                    if trade.id != trades.first?.id { DottedRule() }
                     HStack(spacing: Layout.Space.s) {
                         Text(trade.side == .buy ? "Buy" : "Sell")
-                            .font(Typography.caption)
+                            .font(Typography.subheadlineMedium)
                             .foregroundStyle(trade.side == .buy ? Palette.up : Palette.down)
-                            .frame(width: 32, alignment: .leading)
+                            .frame(width: 36, alignment: .leading)
 
                         if let outcome = trade.outcome, !outcome.isEmpty {
                             Text(outcome)
-                                .font(Typography.caption)
-                                .foregroundStyle(theme.onField)
+                                .font(Typography.subheadline)
+                                .foregroundStyle(Brand.ink)
                                 .lineLimit(1)
                         }
 
                         Spacer(minLength: Layout.Space.xs)
 
-                        Text("\(Format.shares(trade.size)) @ \(Format.cents(trade.price))")
-                            .font(Typography.tabular)
-                            .foregroundStyle(theme.onField.opacity(0.68))
+                        Text("\(Format.shares(trade.size)) at \(Format.cents(trade.price))")
+                            .font(Typography.subheadline.monospacedDigit())
+                            .foregroundStyle(Brand.ink)
 
                         Text(Format.relative(trade.date))
-                            .font(Typography.caption)
-                            .foregroundStyle(theme.onField.opacity(0.5))
+                            .font(Typography.footnote)
+                            .foregroundStyle(Brand.inkTertiary)
                             .frame(width: 58, alignment: .trailing)
                     }
+                    .padding(.vertical, 11)
                     .accessibilityElement(children: .combine)
                 }
             }
-            .padding(Layout.Space.l)
-            .fieldPanel(theme, radius: Layout.Radius.large)
-            .padding(.horizontal, Layout.gutter)
         }
+        .padding(.horizontal, Layout.gutter)
     }
 
     private func relatedSection(_ model: MarketDetailViewModel) -> some View {
@@ -488,28 +495,31 @@ struct MarketDetailView: View {
     }
 
     private func holdersSection(_ model: MarketDetailViewModel) -> some View {
-        VStack(alignment: .leading, spacing: Layout.Space.m) {
+        VStack(alignment: .leading, spacing: Layout.Space.xs) {
             SectionHeader(title: "Top holders", subtitle: model.outcomeLabel)
-                .padding(.horizontal, Layout.gutter)
-
-            VStack(spacing: Layout.Space.s) {
-                ForEach(model.holders) { holder in
-                    HStack {
+            VStack(spacing: 0) {
+                ForEach(Array(model.holders.enumerated()), id: \.element.id) { index, holder in
+                    if index > 0 { DottedRule() }
+                    HStack(spacing: Layout.Space.m) {
+                        Text("\(index + 1)")
+                            .font(Typography.subheadline.monospacedDigit())
+                            .foregroundStyle(Brand.inkTertiary)
+                            .frame(minWidth: 18, alignment: .leading)
                         Text(holder.displayName)
-                            .font(Typography.subheadline)
-                            .foregroundStyle(theme.onField)
+                            .font(Typography.callout)
+                            .foregroundStyle(Brand.ink)
                             .lineLimit(1)
                         Spacer()
                         Text("\(Format.shares(holder.amount)) sh")
-                            .font(Typography.tabular)
-                            .foregroundStyle(theme.onField.opacity(0.68))
+                            .font(Typography.callout.monospacedDigit())
+                            .foregroundStyle(Brand.inkSecondary)
                     }
+                    .padding(.vertical, 12)
+                    .accessibilityElement(children: .combine)
                 }
             }
-            .padding(Layout.Space.l)
-            .fieldPanel(theme, radius: Layout.Radius.large)
-            .padding(.horizontal, Layout.gutter)
         }
+        .padding(.horizontal, Layout.gutter)
     }
 
     @ViewBuilder
@@ -520,7 +530,8 @@ struct MarketDetailView: View {
                 SectionHeader(title: "About")
                 Text(description)
                     .font(Typography.callout)
-                    .foregroundStyle(theme.onField.opacity(0.68))
+                    .lineSpacing(3)
+                    .foregroundStyle(Brand.inkSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Button("Rules & resolution") { showsRules = true }
                     .buttonStyle(.pill(.quiet, tint: theme.onField))
@@ -536,7 +547,7 @@ struct MarketDetailView: View {
         GlassEffectContainer(spacing: Layout.Space.s) {
             if !model.canTrade {
                 HStack(spacing: Layout.Space.s) {
-                    Image(systemName: "moon.zzz.fill")
+                    Image(systemName: "moon.zzz")
                         .foregroundStyle(Brand.inkTertiary)
                     Text(
                         model.selectedMarket.closed == true
@@ -857,8 +868,7 @@ struct OrderBookView: View {
                 }
             }
         }
-        .padding(Layout.Space.l)
-        .fieldPanel(theme, radius: Layout.Radius.large)
+        .padding(.top, Layout.Space.xs)
     }
 
     private func column(
@@ -868,16 +878,16 @@ struct OrderBookView: View {
         alignment: HorizontalAlignment
     ) -> some View {
         VStack(alignment: alignment, spacing: Layout.Space.xs) {
-            Text(title.uppercased())
-                .overlineStyle()
-                .foregroundStyle(theme.onField.opacity(0.5))
+            Text(title)
+                .font(Typography.footnote)
+                .foregroundStyle(Brand.inkTertiary)
                 .frame(maxWidth: .infinity, alignment: alignment == .leading ? .leading : .trailing)
 
             ForEach(Array(levels.enumerated()), id: \.offset) { _, level in
                 ZStack(alignment: alignment == .leading ? .leading : .trailing) {
                     // Depth bar behind the numbers.
                     GeometryReader { geometry in
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        RoundedRectangle(cornerRadius: 5, style: .continuous)
                             .fill(tint == Palette.up ? Brand.yesTint : Brand.noTint)
                             .frame(width: geometry.size.width * (level.size / maxSize))
                             .frame(
@@ -899,7 +909,7 @@ struct OrderBookView: View {
                     }
                     .padding(.horizontal, Layout.Space.xs)
                 }
-                .frame(height: 24)
+                .frame(height: 26)
                 .animation(Motion.value, value: level.size)
             }
         }
@@ -958,9 +968,9 @@ struct MarketRulesSheet: View {
 
     private func labelled(_ title: String, _ body: String) -> some View {
         VStack(alignment: .leading, spacing: Layout.Space.xs) {
-            Text(title.uppercased())
-                .overlineStyle()
-                .foregroundStyle(theme.onField.opacity(0.5))
+            Text(title)
+                .font(Typography.footnote)
+                .foregroundStyle(Brand.inkTertiary)
             Text(body)
                 .font(Typography.callout)
                 .foregroundStyle(theme.onField)

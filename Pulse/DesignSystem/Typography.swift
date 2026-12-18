@@ -67,15 +67,17 @@ public enum BrandFont {
 /// The type scale.
 ///
 /// Built like an editorial grid: few sizes, far apart. Display sizes jump
-/// (64 / 44 / 34 / 28 / 22) so a screen has one unmistakable headline; text
-/// sizes step by one or two points so dense screens stay calm.
+/// (76 / 68 / 56 / 44 / 34 / 28 / 22) so a screen has one unmistakable
+/// headline; text sizes step by one or two points so dense screens stay
+/// calm. Quiet sets display at SemiBold, never Bold: large type at full
+/// weight shouts, and on a white page it doesn't need to.
 public enum Typography {
 
     // MARK: Display — Allo Display
 
-    public static let hero = BrandFont.display(.bold, size: 44, relativeTo: .largeTitle)
+    public static let hero = BrandFont.display(.semibold, size: 44, relativeTo: .largeTitle)
     /// Screen titles.
-    public static let display = BrandFont.display(.bold, size: 34, relativeTo: .largeTitle)
+    public static let display = BrandFont.display(.semibold, size: 34, relativeTo: .largeTitle)
     public static let title = BrandFont.display(.semibold, size: 28, relativeTo: .title)
     public static let title2 = BrandFont.display(.semibold, size: 22, relativeTo: .title2)
 
@@ -94,10 +96,12 @@ public enum Typography {
     public static let caption = BrandFont.ui(.medium, size: 12, relativeTo: .caption)
     public static let captionMedium = BrandFont.ui(.semibold, size: 12, relativeTo: .caption)
 
-    /// Small all-caps labels. Use `.overlineStyle()`, which adds the tracking.
-    public static let overline = BrandFont.ui(.semibold, size: 11, relativeTo: .caption2)
-    /// Letter-spacing for every overline, so all of them read as one voice.
-    public static let overlineTracking: CGFloat = 1.1
+    /// Field and section labels. Quiet labels are sentence case at
+    /// footnote size: no shouting caps, no letter-spacing. Use
+    /// `.overlineStyle()` so every label reads as one voice.
+    public static let overline = BrandFont.ui(.medium, size: 13, relativeTo: .footnote)
+    /// Kept at zero: sentence-case labels need no extra spacing.
+    public static let overlineTracking: CGFloat = 0
 
     public static let button = BrandFont.ui(.semibold, size: 17, relativeTo: .headline)
     public static let buttonSmall = BrandFont.ui(.semibold, size: 15, relativeTo: .subheadline)
@@ -105,13 +109,15 @@ public enum Typography {
     // MARK: Numerals — tabular, so nothing jitters
 
     /// The probability on a market screen.
-    public static let probabilityHero = BrandFont.display(.bold, size: 64, relativeTo: .largeTitle).monospacedDigit()
-    public static let probabilityLarge = BrandFont.display(.bold, size: 40, relativeTo: .largeTitle).monospacedDigit()
+    public static let probabilityHero = BrandFont.display(.semibold, size: 68, relativeTo: .largeTitle).monospacedDigit()
+    public static let probabilityLarge = BrandFont.display(.semibold, size: 40, relativeTo: .largeTitle).monospacedDigit()
     /// Probability in a feed row.
     public static let probability = BrandFont.ui(.semibold, size: 20, relativeTo: .title3).monospacedDigit()
     public static let probabilitySmall = BrandFont.ui(.semibold, size: 15, relativeTo: .subheadline).monospacedDigit()
 
-    public static let currencyLarge = BrandFont.display(.bold, size: 48, relativeTo: .largeTitle).monospacedDigit()
+    public static let currencyLarge = BrandFont.display(.semibold, size: 56, relativeTo: .largeTitle).monospacedDigit()
+    /// The amount being traded: the one figure a trade sheet is about.
+    public static let amountHero = BrandFont.display(.semibold, size: 76, relativeTo: .largeTitle).monospacedDigit()
     public static let currency = BrandFont.ui(.semibold, size: 17, relativeTo: .headline).monospacedDigit()
     public static let currencySmall = BrandFont.ui(.medium, size: 13, relativeTo: .footnote).monospacedDigit()
 
@@ -195,8 +201,8 @@ public enum Motion {
 // MARK: - Shared text treatments
 
 extension View {
-    /// The small all-caps label: Allo Text SemiBold 11 with the shared
-    /// tracking. Callers still uppercase the text and pick the colour.
+    /// The field and section label: Allo Text Medium 13, sentence case.
+    /// Callers pick the colour.
     func overlineStyle() -> some View {
         font(Typography.overline).tracking(Typography.overlineTracking)
     }
