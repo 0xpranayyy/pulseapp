@@ -186,9 +186,10 @@ passed against production hosts. Read-only: no credentials, no orders.
 - [x] Runs in the iOS 27.2 Simulator (iPhone 18 Pro): every screen opens,
       light and dark, captured by the `ios-screenshots` workflow
 - [ ] Run on a real phone (needs TestFlight signing, below)
-- [ ] TestFlight signing in Codemagic: the `Pulse ASC` App Store Connect
-      key, `CERTIFICATE_PRIVATE_KEY` in `appstore_credentials`, and
-      `APP_STORE_APPLE_ID`
+- [x] TestFlight signing in Codemagic: App Store Connect key, certificate
+      key, bundle ID, distribution certificate and profiles; signed IPA builds
+- [ ] App Store Connect app record for `com.pulse.polymarket` (Apple's API
+      can't create one), then the first TestFlight upload
 - [ ] Deposits other than sending pUSD on Polygon to the wallet address:
       no in-app bridging or buying
 - [ ] Withdrawals for imported-key accounts (done on polymarket.com)

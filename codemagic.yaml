@@ -79,7 +79,9 @@ workflows:
         XCODE_PROJECT: Pulse.xcodeproj
         XCODE_SCHEME: Pulse
         # The app's numeric Apple ID from App Store Connect → App Information. Not a secret.
-        APP_STORE_APPLE_ID: "6797911254"
+        # Empty until the app record for com.pulse.polymarket exists; build numbers then
+        # come from Codemagic's counter, and the upload finds the record by bundle ID.
+        APP_STORE_APPLE_ID: ""
 
     triggering:
       events:
