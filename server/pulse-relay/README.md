@@ -13,8 +13,8 @@ the worker:
    for this app),
 2. allows only Deposit Wallet deployment, Deposit Wallet batches addressed
    to the Deposit Wallet factory, and authorizing or revoking trade-only
-   session keys (how existing Polymarket users trade from Pulse without a
-   prompt per order),
+   session keys (how Pulse signs orders on the phone without a round trip
+   to the wallet for each one),
 3. adds the builder signature headers and forwards to
    `relayer-v2.polymarket.com`.
 
@@ -85,17 +85,15 @@ in a browser; it answers `{"ok":true}`.
 | `GET /relayer/v1/account/transactions/{id}` | same path |
 | `GET /health` | — |
 
-Wallet deployment and `/deployed` / `/transaction` require
-`Authorization: Bearer <Privy access token>`. The session-key routes and their
-nonce and status reads also serve existing Polymarket users who are not Pulse
-(Privy) users, as do `WALLET` batches (withdrawals, redemptions): the relayer
-acts only on the wallet owner's own signature, the worker limits scope and
-lifetime, and writes are rate-limited per IP.
+Every route except `/health` requires `Authorization: Bearer <Privy access
+token>` for this app; anything else gets 401. Pulse is social login only, so
+the builder key only ever pays for Pulse's own users. Writes are
+rate-limited per user.
 
 ## Develop
 
 ```bash
-npm test          # HMAC, validation and rate-limit tests
+npm test          # HMAC, validation, auth and rate-limit tests
 npx wrangler dev  # local server; put secrets in .dev.vars (gitignored)
 ```
 

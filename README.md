@@ -57,19 +57,17 @@ open Pulse.xcodeproj
 ```
 
 Select the **Pulse** scheme and an iPhone simulator, then run. Swift Package
-Manager resolves four dependencies on first build. `PulseCore` uses two:
+Manager resolves three dependencies on first build. `PulseCore` uses two:
 
 * [`swift-secp256k1`](https://github.com/21-DOT-DEV/swift-secp256k1) — the
   audited libsecp256k1 wrapper, for order signing
 * [`swift-crypto`](https://github.com/apple/swift-crypto) — HMAC-SHA256 for
   CLOB request signing
 
-The app target adds two more:
+The app target adds one more:
 
 * [`privy-ios`](https://github.com/privy-io/privy-ios) (2.19 or later, below 3) — sign-in with
-  email, Google or Apple, and the embedded wallet that holds a Pulse wallet's key
-* [`reown-swift`](https://github.com/reown-com/reown-swift) (exactly 2.4.0) — WalletConnect, for
-  trading an existing Polymarket account from its wallet app
+  email, Google or Apple, and the embedded wallet that holds the account's owner key
 
 No configuration is needed to browse markets. To place orders, see
 [docs/CONFIGURATION.md](docs/CONFIGURATION.md).
@@ -179,8 +177,7 @@ is processed and in TestFlight for internal testers. External beta review is off
 
 Apple rejects a build at upload or during processing (by email only) unless: every app in the
 bundle has an icon, the watch app included (`PulseWatch/Assets.xcassets`); `Info.plist` has a
-purpose string for every protected API the binary links, dependencies included (the camera, for
-Reown's QR scanner); and `Pulse/PrivacyInfo.xcprivacy` declares every required-reason API
+purpose string for every protected API the binary links, dependencies included; and `Pulse/PrivacyInfo.xcprivacy` declares every required-reason API
 (UserDefaults, system boot time).
 
 Never put API keys or the certificate key in the repo or in a chat.
@@ -328,30 +325,33 @@ geometry as the in-app mark (`Supporting/render/pebble.js`).
 
 ### Trading accounts
 
-Polymarket trades from smart account wallets, not from bare keys. Pulse supports two kinds:
+Pulse is **social login only**: email, Apple or Google through Privy. There is no key import,
+no wallet app and no recovery phrase.
 
-- **Pulse wallet (email, Google, Apple).** Privy holds the key. On first sign-in Pulse sets up the user's
-  **Deposit Wallet** for free through Polymarket's relayer: it deploys the wallet, approves it for trading
-  and connects it to the exchange. The relayer needs Builder API credentials, which live only in
-  `server/pulse-relay` (a Cloudflare Worker; see its README). Users fund the Deposit Wallet by sending pUSD
-  on Polygon to the address shown in Profile.
-- **Existing Polymarket account (WalletConnect).** For accounts created with a wallet app such as MetaMask
-  or Rabby. Pulse finds the account from the wallet's public Polymarket profile, works out whether it is a
-  Safe or a Deposit Wallet from its address, and trades it directly. Every signature is approved in the
-  wallet app, and Pulse checks it recovers to the connected account before using it. Accounts created with
-  email or Google on polymarket.com can't be connected, because Polymarket holds their keys.
+- **Owner key.** Privy creates and holds the wallet's key and signs on request, without a
+  prompt. Pulse never sees it.
+- **Deposit Wallet.** On first sign-in Pulse sets up the user's Polymarket Deposit Wallet for
+  free through Polymarket's relayer: it deploys the wallet and approves it for trading. The
+  relayer needs Builder API credentials, which live only in `server/pulse-relay` (a Cloudflare
+  Worker; see its README). The relay accepts only signed-in Pulse users.
+- **Session key.** The owner then authorizes a trade-only session key, which signs every order
+  on the phone. It can't withdraw, is sealed by the Secure Enclave, and is renewed by the owner
+  before it expires. If it can't be set up, the owner signs orders instead and the next launch
+  tries again. Signing out revokes it on-chain.
+- **Funding.** Users send pUSD on Polygon to the address shown in Profile.
 
-Every order from either kind carries Pulse's builder code
+Every order carries Pulse's builder code
 (`0xbf6c…9377`), signed into the order's `builder` field. The code is
 compiled into `PulseCore` as well as set in `Config.xcconfig`, so a build
 with a missing or mistyped setting still attributes every trade, and
 `TradingService` refuses to sign an order without a valid code.
 
-**Keys and recovery phrases:** see [SECURITY.md](SECURITY.md) for exactly what is stored, where, how it is locked
+**Keys:** see [SECURITY.md](SECURITY.md) for exactly what is stored, where, how it is locked
 (Secure Enclave sealing, Face ID), and what never leaves the phone.
 
-Configuration, all in `Config.xcconfig`, all public values:
-`PULSE_RELAY_URL` (the deployed worker) and `REOWN_PROJECT_ID` (from dashboard.reown.com).
+Configuration, all in `Config.xcconfig`, all public values: `PRIVY_APP_ID`, `PRIVY_CLIENT_ID`
+and `PULSE_RELAY_URL` (the deployed worker). Apple and Google sign-in must also be switched on in
+the Privy dashboard (Login methods → Socials; Apple's Client ID is the bundle ID).
 
 ### Safety properties worth knowing
 
@@ -365,16 +365,14 @@ Configuration, all in `Config.xcconfig`, all public values:
   instead of presenting frozen numbers as live.
 * **Open markets never show certainty.** A 99.85% market renders as `>99%`,
   because `100%` is a resolution value.
-* **Keys never leave the device that holds them.** A Pulse wallet's key is
-  held by Privy, which signs on request. Any key Pulse stores itself (a
-  trade-only session key, or a legacy owner key) is sealed to the Secure
-  Enclave inside a device-only Keychain item, excluded from backups. Only
-  addresses and signatures leave the phone. Details in
-  [SECURITY.md](SECURITY.md).
+* **Keys never leave the device that holds them.** The owner key is held by
+  Privy, which signs on request. The one key Pulse stores itself, the
+  trade-only session key, is sealed to the Secure Enclave inside a
+  device-only Keychain item, excluded from backups. Only addresses and
+  signatures leave the phone. Details in [SECURITY.md](SECURITY.md).
 * **Withdrawals always ask for Face ID** (or the passcode), whatever the
-  trade setting, and are offered only where Pulse can get the owner's
-  signature: a Pulse wallet or a connected wallet app. A session key can't
-  move funds out.
+  trade setting, and are signed by the owner key. A session key can't move
+  funds out.
 
 ---
 
