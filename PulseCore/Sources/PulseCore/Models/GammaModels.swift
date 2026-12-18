@@ -80,6 +80,10 @@ public struct Market: Codable, Identifiable, Hashable, Sendable {
     public let competitive: LenientDouble?
     public let umaResolutionStatuses: JSONStringArray?
 
+    /// Sports only: "moneyline", "spreads", "totals" and so on. The
+    /// moneyline is the market that says who wins.
+    public let sportsMarketType: String?
+
     public init(
         id: String,
         question: String? = nil,
@@ -124,7 +128,8 @@ public struct Market: Codable, Identifiable, Hashable, Sendable {
         feesEnabled: Bool? = nil,
         feeType: String? = nil,
         competitive: LenientDouble? = nil,
-        umaResolutionStatuses: JSONStringArray? = nil
+        umaResolutionStatuses: JSONStringArray? = nil,
+        sportsMarketType: String? = nil
     ) {
         self.id = id
         self.question = question
@@ -170,6 +175,7 @@ public struct Market: Codable, Identifiable, Hashable, Sendable {
         self.feeType = feeType
         self.competitive = competitive
         self.umaResolutionStatuses = umaResolutionStatuses
+        self.sportsMarketType = sportsMarketType
     }
 
     /// Gamma returns `id` as a string, but be tolerant of a number.
@@ -230,6 +236,7 @@ public struct Market: Codable, Identifiable, Hashable, Sendable {
         feeType = try c.decodeIfPresent(String.self, forKey: .feeType)
         competitive = try c.decodeIfPresent(LenientDouble.self, forKey: .competitive)
         umaResolutionStatuses = try c.decodeIfPresent(JSONStringArray.self, forKey: .umaResolutionStatuses)
+        sportsMarketType = try? c.decodeIfPresent(String.self, forKey: .sportsMarketType)
     }
 }
 
@@ -342,6 +349,20 @@ public struct Event: Codable, Identifiable, Hashable, Sendable {
     public let markets: [Market]?
     public let tags: [Tag]?
 
+    // Games. Verified against live responses on 2026-12-18: a game in
+    // progress has `live: true`, `score` "0-6" (teams in `teams` order),
+    // `period` "2H" and `elapsed` "68". Side markets for the same game are
+    // separate events that point back with `parentEventId`.
+    public let live: Bool?
+    public let ended: Bool?
+    public let score: String?
+    public let period: String?
+    public let elapsed: String?
+    public let startTime: String?
+    public let gameId: LenientInt?
+    public let parentEventId: LenientInt?
+    public let teams: [Team]?
+
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         if let s = try? c.decode(String.self, forKey: .id) {
@@ -382,7 +403,39 @@ public struct Event: Codable, Identifiable, Hashable, Sendable {
         showMarketImages = try c.decodeIfPresent(LenientBool.self, forKey: .showMarketImages)?.value
         markets = try c.decodeIfPresent([Market].self, forKey: .markets)
         tags = try c.decodeIfPresent([Tag].self, forKey: .tags)
+        // A malformed game field never costs the event.
+        live = (try? c.decodeIfPresent(LenientBool.self, forKey: .live))??.value
+        ended = (try? c.decodeIfPresent(LenientBool.self, forKey: .ended))??.value
+        score = try? c.decodeIfPresent(String.self, forKey: .score)
+        period = try? c.decodeIfPresent(String.self, forKey: .period)
+        elapsed = try? c.decodeIfPresent(String.self, forKey: .elapsed)
+        startTime = try? c.decodeIfPresent(String.self, forKey: .startTime)
+        gameId = (try? c.decodeIfPresent(LenientInt.self, forKey: .gameId)) ?? nil
+        parentEventId = (try? c.decodeIfPresent(LenientInt.self, forKey: .parentEventId)) ?? nil
+        teams = try? c.decodeIfPresent([Team].self, forKey: .teams)
     }
+}
+
+/// One side of a game.
+public struct Team: Codable, Hashable, Sendable {
+    public let name: String?
+    /// Short name as shown on scoreboards, e.g. "UConn".
+    public let alias: String?
+    public let abbreviation: String?
+    public let logo: String?
+    public let league: String?
+
+    public init(name: String? = nil, alias: String? = nil, abbreviation: String? = nil,
+                logo: String? = nil, league: String? = nil) {
+        self.name = name
+        self.alias = alias
+        self.abbreviation = abbreviation
+        self.logo = logo
+        self.league = league
+    }
+
+    public var displayName: String { alias ?? name ?? abbreviation?.uppercased() ?? "" }
+    public var logoURL: URL? { logo.flatMap(URL.init(string:)) }
 }
 
 public extension Event {
@@ -397,8 +450,11 @@ public extension Event {
     var primaryMarket: Market? {
         guard let markets, !markets.isEmpty else { return nil }
         if markets.count == 1 { return markets[0] }
-        // Highest-probability leg reads best as the headline.
-        return markets.max { ($0.yesProbability ?? 0) < ($1.yesProbability ?? 0) }
+        // Highest-probability open leg reads best as the headline; a leg
+        // that already resolved at 100% would otherwise always win.
+        let open = markets.filter { $0.closed != true }
+        return (open.isEmpty ? markets : open)
+            .max { ($0.yesProbability ?? 0) < ($1.yesProbability ?? 0) }
     }
 
     var volumeTotal: Double? { volume?.value }

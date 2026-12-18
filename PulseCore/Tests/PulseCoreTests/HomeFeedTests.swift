@@ -1,0 +1,162 @@
+import XCTest
+@testable import PulseCore
+
+/// The Home screen's curation rules, on events shaped like Gamma's real
+/// responses of 2026-12-18.
+final class HomeFeedTests: XCTestCase {
+
+    // MARK: Fixtures
+
+    private func event(_ json: String) throws -> Event {
+        try JSONDecoder().decode(Event.self, from: Data(json.utf8))
+    }
+
+    private func market(
+        id: String, title: String? = nil, yes: Double, change: Double? = nil,
+        volume24: Double = 50_000, closed: Bool = false, type: String? = nil,
+        outcomes: String = #"[\"Yes\", \"No\"]"#, prices: String? = nil
+    ) -> String {
+        let p = prices ?? "[\\\"\(yes)\\\", \\\"\(1 - yes)\\\"]"
+        return """
+        {"id": "\(id)", "question": "Q\(id)", \(title.map { "\"groupItemTitle\": \"\($0)\"," } ?? "")
+         "outcomes": "\(outcomes)", "outcomePrices": "\(p)",
+         "active": true, "closed": \(closed), "volume24hr": \(volume24)
+         \(change.map { ", \"oneDayPriceChange\": \($0)" } ?? "")
+         \(type.map { ", \"sportsMarketType\": \"\($0)\"" } ?? "")}
+        """
+    }
+
+    private var lazioGame: String {
+        """
+        {"id": "1540577", "title": "Frosinone Calcio vs. SS Lazio", "live": true, "ended": false,
+         "score": "0-6", "period": "2H", "elapsed": "68", "gameId": 9001, "volume24hr": 3000000,
+         "teams": [{"id": 3284864, "name": "Frosinone Calcio", "league": "sea", "logo": "https://x/f.png"},
+                   {"id": 3284865, "name": "SS Lazio", "league": "sea", "logo": "https://x/l.png"}],
+         "markets": [\(market(id: "a", title: "Frosinone Calcio", yes: 0.0005, type: "moneyline")),
+                     \(market(id: "b", title: "Draw", yes: 0.0005, type: "moneyline")),
+                     \(market(id: "c", title: "SS Lazio", yes: 0.9995, type: "moneyline")),
+                     \(market(id: "d", title: "O/U 4.5", yes: 0.99, change: 0.9, type: "totals"))]}
+        """
+    }
+
+    // MARK: Games
+
+    func testLiveGameReadsScoreClockAndFavourite() throws {
+        let game = try event(lazioGame)
+        XCTAssertTrue(game.isGame)
+        XCTAssertTrue(game.isLiveGame)
+        XCTAssertEqual(game.scores, ["0", "6"])
+        XCTAssertEqual(game.gameClock, "2H · 68′")
+        // The totals market is ignored: only the moneyline says who wins.
+        XCTAssertEqual(game.favourite?.label, "SS Lazio")
+        XCTAssertEqual(game.teams?.map(\.displayName), ["Frosinone Calcio", "SS Lazio"])
+    }
+
+    func testNamedOutcomeGameUsesOutcomePrices() throws {
+        let game = try event("""
+            {"id": "2", "title": "UConn vs. Florida Atlantic", "live": true, "period": "Q4", "elapsed": "12:23",
+             "score": "35-7", "gameId": 7,
+             "markets": [\(market(id: "m", yes: 0, type: "moneyline",
+                                  outcomes: #"[\"UConn\", \"Florida Atlantic\"]"#,
+                                  prices: #"[\"0.97\", \"0.03\"]"#))]}
+            """)
+        XCTAssertEqual(game.gameClock, "Q4 · 12:23")
+        XCTAssertEqual(game.favourite?.label, "UConn")
+        XCTAssertEqual(game.favourite?.probability ?? 0, 0.97, accuracy: 1e-9)
+    }
+
+    func testEsportsScoreUsesSeriesAndJunkScoresAreDropped() throws {
+        let esports = try event(#"{"id": "3", "score": "25-12|1-0|Bo3", "period": "2/3"}"#)
+        XCTAssertEqual(esports.scores, ["1", "0"])
+        XCTAssertEqual(esports.gameClock, "2/3")
+        let messy = try event(#"{"id": "4", "score": "5-13,missing,missing"}"#)
+        XCTAssertNil(messy.scores)
+    }
+
+    func testLiveDropsSideListingsAndRepeatsOfTheSameGame() throws {
+        let game = try event(lazioGame)
+        let side = try event("""
+            {"id": "5", "title": "Frosinone Calcio vs. SS Lazio - More Markets", "live": true,
+             "gameId": 9001, "parentEventId": 1540577}
+            """)
+        let repeatGame = try event(#"{"id": "6", "title": "Same game", "live": true, "gameId": 9001}"#)
+        let finished = try event(#"{"id": "7", "title": "Over", "live": true, "ended": true, "gameId": 12}"#)
+        XCTAssertEqual(HomeFeed.live([game, side, repeatGame, finished]).map(\.id), ["1540577"])
+    }
+
+    // MARK: Front page
+
+    func testTopStoriesPreferFeaturedAndSkipGames() throws {
+        let fed = try event(#"{"id": "fed", "title": "Fed decision", "markets": [\#(market(id: "f", yes: 0.6))]}"#)
+        let game = try event(lazioGame)
+        let busy = try event(#"{"id": "busy", "title": "Busy", "markets": [\#(market(id: "b2", yes: 0.4))]}"#)
+        let stories = HomeFeed.topStories(featured: [game, fed], fallback: [fed, busy])
+        XCTAssertEqual(stories.map(\.id), ["fed", "busy"])
+    }
+
+    func testSettledMarketsAreNotNews() throws {
+        let now = ISO8601DateFormatter().date(from: "2026-12-18T19:00:00Z")!
+        let ended = try event(#"{"id": "tw", "title": "Tweets", "endDate": "2026-12-18T17:00:00Z", "markets": [\#(market(id: "a", title: "320-339", yes: 0.6)), \#(market(id: "b", title: "340-359", yes: 0.3))]}"#)
+        let decided = try event(#"{"id": "cs", "title": "Match", "markets": [\#(market(id: "c", yes: 0.999))]}"#)
+        let open = try event(#"{"id": "fed", "title": "Fed", "endDate": "2027-01-28T04:59:00Z", "markets": [\#(market(id: "d", yes: 0.83))]}"#)
+        XCTAssertEqual(HomeFeed.topStories(featured: [ended, decided, open], fallback: [], now: now).map(\.id), ["fed"])
+        XCTAssertEqual(HomeFeed.trending([ended, decided, open], now: now).map(\.id), ["fed"])
+    }
+
+    func testTrendingLeavesOutLiveGamesAndSideListings() throws {
+        let game = try event(lazioGame)
+        let side = try event(#"{"id": "s", "parentEventId": 1}"#)
+        let fed = try event(#"{"id": "fed", "title": "Fed"}"#)
+        XCTAssertEqual(HomeFeed.trending([game, side, fed]).map(\.id), ["fed"])
+        XCTAssertEqual(HomeFeed.trending([fed], excluding: ["fed"]).count, 0)
+    }
+
+    func testMoversKeepMeaningfulSwingsOnlyOnePerEvent() throws {
+        let avengers = try event("""
+            {"id": "av", "title": "Who will die in Avengers: Doomsday?",
+             "markets": [\(market(id: "loki", title: "Loki", yes: 0.77, change: 0.26)),
+                         \(market(id: "thor", title: "Thor", yes: 0.30, change: -0.05)),
+                         \(market(id: "settled", title: "Cap", yes: 0.99, change: 0.5)),
+                         \(market(id: "thin", title: "Hulk", yes: 0.5, change: 0.6, volume24: 900))]}
+            """)
+        let btc = try event("""
+            {"id": "btc", "title": "Bitcoin above 46,000 on December 19?",
+             "markets": [\(market(id: "b", yes: 0.40, change: -0.175))]}
+            """)
+        let quiet = try event(#"{"id": "q", "title": "Quiet", "markets": [\#(market(id: "qq", yes: 0.5, change: 0.01))]}"#)
+        let game = try event(lazioGame)
+
+        let movers = HomeFeed.movers([avengers, btc, quiet, game])
+        XCTAssertEqual(movers.map(\.market.id), ["loki", "b"])
+        XCTAssertEqual(movers.first?.label, "Loki")
+        // A plain Yes/No market is named by its question.
+        XCTAssertEqual(movers.last?.label, "Bitcoin above 46,000 on December 19?")
+    }
+
+    func testEndingSoonDrawsOnBusyMarketsWithinAWeek() throws {
+        let now = ISO8601DateFormatter().date(from: "2026-12-18T19:00:00Z")!
+        let tweets = try event(#"{"id": "t", "endDate": "2026-12-19T17:00:00Z", "volume24hr": 32000}"#)
+        let boxOffice = try event(#"{"id": "bo", "endDate": "2026-12-20T12:00:00Z", "volume24hr": 355000}"#)
+        let fiveMinute = try event(#"{"id": "btc5", "endDate": "2026-12-18T19:05:00Z", "volume24hr": 80}"#)
+        let later = try event(#"{"id": "fed", "endDate": "2027-01-28T04:59:00Z", "volume24hr": 999000}"#)
+        let past = try event(#"{"id": "old", "endDate": "2026-12-18T17:00:00Z", "volume24hr": 700000}"#)
+        let ending = HomeFeed.endingSoon([later, boxOffice, fiveMinute, tweets, past], now: now)
+        XCTAssertEqual(ending.map(\.id), ["t", "bo"])
+    }
+
+    func testTopOutcomesForElectionAndBinary() throws {
+        let election = try event("""
+            {"id": "e", "title": "Democratic Presidential Nominee 2028",
+             "markets": [\(market(id: "1", title: "Jon Ossoff", yes: 0.23, change: 0.02)),
+                         \(market(id: "2", title: "Gavin Newsom", yes: 0.19)),
+                         \(market(id: "3", title: "Already out", yes: 1.0, closed: true)),
+                         \(market(id: "4", title: "AOC", yes: 0.11))]}
+            """)
+        XCTAssertEqual(election.topOutcomes(3).map(\.label), ["Jon Ossoff", "Gavin Newsom", "AOC"])
+        // A resolved leg never becomes the headline.
+        XCTAssertEqual(election.primaryMarket?.id, "1")
+
+        let binary = try event(#"{"id": "b", "title": "Fed cut?", "markets": [\#(market(id: "x", yes: 0.62))]}"#)
+        XCTAssertEqual(binary.topOutcomes().map(\.label), ["Yes"])
+    }
+}

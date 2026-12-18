@@ -376,11 +376,18 @@ struct CompactEventRow: View {
                 }
             }
             .fixedSize()
-        } else {
-            Text("\(event.markets?.count ?? 0) outcomes")
-                .font(Typography.caption)
-                .foregroundStyle(Brand.inkTertiary)
-                .fixedSize()
+        } else if let favourite = event.favourite {
+            // The leader and its odds: "Jon Ossoff 23%" says more than
+            // "30 outcomes".
+            VStack(alignment: .trailing, spacing: 1) {
+                PriceTick(probability: favourite.probability, font: Typography.probabilitySmall)
+                Text(favourite.label)
+                    .font(Typography.caption)
+                    .foregroundStyle(Brand.inkTertiary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
+            .frame(maxWidth: 112, alignment: .trailing)
         }
     }
 }
