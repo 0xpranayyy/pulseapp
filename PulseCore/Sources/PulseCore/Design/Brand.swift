@@ -50,6 +50,13 @@ public enum Brand {
     /// The wash behind a selected row or chip.
     public static let accentTint = Color.adaptive(light: "EBEBEF", dark: "232328")
 
+    // MARK: The mark
+
+    /// The second half of the Pulse mark, and nowhere else: the mark is a
+    /// market split at its odds, ink on one side and lilac on the other.
+    /// Never used for text, so it carries no contrast duty.
+    public static let markLilac = Color.adaptive(light: "B9A9FF", dark: "A797FF")
+
     // MARK: Yes and No — the only meanings green and red ever carry
 
     /// Yes as a fill, under white text.

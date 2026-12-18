@@ -152,8 +152,18 @@ public actor HTTPClient {
         as type: T.Type = T.self
     ) async throws -> T {
         let data = try await data(for: request)
+        return try await Self.decode(T.self, from: data)
+    }
+
+    /// Decodes away from this actor. A nonisolated async function runs on
+    /// the shared concurrent pool, so the three feeds Home asks for at once
+    /// decode in parallel instead of queueing behind each other here, and a
+    /// large page never holds up a small one.
+    private nonisolated static func decode<T: Decodable & Sendable>(
+        _ type: T.Type, from data: Data
+    ) async throws -> T {
         do {
-            return try Self.jsonDecoder.decode(T.self, from: data)
+            return try jsonDecoder.decode(T.self, from: data)
         } catch {
             let preview = String(data: data.prefix(300), encoding: .utf8) ?? "<binary>"
             throw APIError.decoding("\(type): \(error.localizedDescription). Body: \(preview)")

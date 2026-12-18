@@ -10,9 +10,9 @@ struct PulseApp: App {
     @State private var environment = AppEnvironment()
 
     init() {
-        // AsyncImage uses URLSession.shared and offers no way to pass
-        // another, so market artwork only gets a usable cache if the shared
-        // one is replaced. Must happen before the first image is requested.
+        // Artwork goes through `ImagePipeline` on `NetworkCache.session`;
+        // anything else that reaches for URLSession.shared gets the same
+        // properly sized cache.
         NetworkCache.installSharedCache()
         // Debug Simulator builds only; does nothing anywhere else.
         HotReload.install()
@@ -90,8 +90,42 @@ struct RootView: View {
     @Environment(AppEnvironment.self) private var environment
     @State private var selection: AppTab = ScreenshotRoute.tab ?? .home
     @State private var chrome = AppChrome()
+    @Environment(\.colorScheme) private var colorScheme
+
+    /// The opening plays once per cold launch. Screenshot runs skip it,
+    /// except `splash`, which holds on its settled frame, and `opening`,
+    /// which plays it over Home for the recording.
+    @State private var showsSplash = ScreenshotRoute.current == nil
+        || ScreenshotRoute.is("splash") || ScreenshotRoute.is("opening")
+    /// The app settles to full size as the opening clears.
+    @State private var settled = ScreenshotRoute.current != nil && !ScreenshotRoute.is("opening")
 
     var body: some View {
+        tabs
+            .environment(\.isOpening, showsSplash)
+            .scaleEffect(settled ? 1 : 0.965)
+            .overlay {
+                if showsSplash {
+                    SplashView(
+                        hapticsEnabled: environment.settings.hapticsEnabled,
+                        holds: ScreenshotRoute.is("splash"),
+                        onOpen: {
+                            withAnimation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.75)) {
+                                settled = true
+                            }
+                        },
+                        onFinished: { showsSplash = false }
+                    )
+                    .zIndex(2)
+                }
+            }
+            // While the opening shows the phone's own appearance over an app
+            // held in another, the status bar would be the wrong ink for a
+            // second; hide it until the two agree.
+            .statusBarHidden(showsSplash && SplashView.systemColorScheme.map { $0 != colorScheme } == true)
+    }
+
+    private var tabs: some View {
         TabView(selection: selectionBinding) {
             Tab(value: AppTab.home) {
                 HomeView()
@@ -101,7 +135,7 @@ struct RootView: View {
             Tab(value: AppTab.portfolio) {
                 PortfolioView()
             } label: {
-                Image(systemName: "chart.pie").accessibilityLabel("Portfolio")
+                Image(systemName: "briefcase").accessibilityLabel("Portfolio")
             }
             Tab(value: AppTab.activity) {
                 ActivityView()

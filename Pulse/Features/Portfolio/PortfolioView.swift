@@ -125,7 +125,7 @@ struct PortfolioView: View {
     private var signedOut: some View {
         VStack {
             StateView(
-                icon: "chart.pie",
+                icon: "briefcase",
                 title: "No wallet connected",
                 message: "Browse markets without one. Connect a wallet to track positions and P&L.",
                 ink: theme.onField
@@ -499,7 +499,7 @@ struct PositionRow: View {
                     if share > 0.25 {
                         Label(
                             "\(Format.probability(share)) of portfolio",
-                            systemImage: "chart.pie"
+                            systemImage: "briefcase"
                         )
                         .font(Typography.footnote)
                         .foregroundStyle(Palette.caution)

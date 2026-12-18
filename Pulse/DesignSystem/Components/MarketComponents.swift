@@ -131,13 +131,8 @@ struct MarketArt: View {
     var cornerRadius: CGFloat = Layout.Radius.small
 
     var body: some View {
-        AsyncImage(url: url, transaction: Transaction(animation: .easeOut(duration: 0.18))) { phase in
-            switch phase {
-            case .success(let image):
-                image.resizable().aspectRatio(contentMode: .fill)
-            default:
-                placeholder
-            }
+        RemoteImage(url: url, size: CGSize(width: size, height: size)) {
+            placeholder
         }
         .frame(width: size, height: size)
         .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
@@ -444,16 +439,13 @@ struct FeaturedEventCard: View {
         Color.clear
             .aspectRatio(16 / 9, contentMode: .fit)
             .overlay {
-                AsyncImage(url: event.imageURL, transaction: Transaction(animation: .easeOut(duration: 0.25))) { phase in
-                    if case .success(let image) = phase {
-                        image.resizable().aspectRatio(contentMode: .fill)
-                    } else {
-                        ZStack {
-                            Brand.card
-                            Image(systemName: category.symbol)
-                                .font(.system(size: 34, weight: .regular))
-                                .foregroundStyle(Brand.inkTertiary)
-                        }
+                // At most the width of a large phone, 16:9.
+                RemoteImage(url: event.imageURL, size: CGSize(width: width ?? 440, height: (width ?? 440) * 9 / 16)) {
+                    ZStack {
+                        Brand.card
+                        Image(systemName: category.symbol)
+                            .font(.system(size: 34, weight: .regular))
+                            .foregroundStyle(Brand.inkTertiary)
                     }
                 }
             }
