@@ -65,9 +65,10 @@ workflows:
     max_build_duration: 60
 
     integrations:
-      # Must match the name given to the App Store Connect API key in
-      # Codemagic → Team settings → Integrations → Developer Portal.
-      app_store_connect: Pulse ASC
+      # The team's App Store Connect API key, as named in Codemagic → Team
+      # settings → Integrations → Developer Portal. One key serves every app
+      # on the Apple account; it was first added for hoyakerii.
+      app_store_connect: hoyakerii-asc
 
     environment:
       xcode: latest
@@ -78,7 +79,7 @@ workflows:
         XCODE_PROJECT: Pulse.xcodeproj
         XCODE_SCHEME: Pulse
         # The app's numeric Apple ID from App Store Connect → App Information. Not a secret.
-        APP_STORE_APPLE_ID: ""
+        APP_STORE_APPLE_ID: "6797911254"
 
     triggering:
       events:
