@@ -88,7 +88,7 @@ enum StressFixtures {
         case ("clob.polymarket.com", "/book"):
             return ok(book)
         case ("data-api.polymarket.com", "/v2/prices-history"):
-            return ok(["data": history(seed: query["tokenId"] ?? query["market"] ?? "")])
+            return ok(["data": history(seed: query["token_id"] ?? "")])
         case (_, let path) where path.hasPrefix("/v1/") || path.contains("positions") || path.contains("activity"):
             return ok([] as [Any])
         default:

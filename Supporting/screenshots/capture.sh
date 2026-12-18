@@ -84,6 +84,21 @@ shoot() { # appearance screen seconds
 xcrun simctl launch "$UDID" "$BUNDLE" -PulseScreen home > /dev/null
 sleep 20
 
+# ONLY=market shoots the market screens alone, normal and stressed.
+if [ "${ONLY:-}" = market ]; then
+  for mode in light dark; do
+    for screen in market game game-lines trade; do shoot "$mode" "$screen" 16; done
+  done
+  DATA=stress PREFIX="stress-"
+  shoot light market 10
+  xcrun simctl ui "$UDID" content_size accessibility-extra-extra-extra-large
+  PREFIX="stress-a11y-"
+  shoot light market 10
+  xcrun simctl ui "$UDID" content_size large
+  unset DATA PREFIX
+  exit 0
+fi
+
 # ONLY=stress skips straight to the stress runs.
 if [ "${ONLY:-}" != stress ]; then
 # Onboarding is always light.
@@ -93,6 +108,7 @@ for mode in light dark; do
   for screen in home search portfolio activity profile signin keysafety legal; do shoot "$mode" "$screen" 9; done
   shoot "$mode" market 14
   shoot "$mode" game 16
+  shoot "$mode" game-lines 18
   shoot "$mode" trade 18
 done
 

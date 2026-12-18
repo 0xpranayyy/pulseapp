@@ -180,6 +180,7 @@ struct MarketDetailView: View {
     // MARK: Content
 
     private func content(_ model: MarketDetailViewModel) -> some View {
+        ScrollViewReader { proxy in
         ScrollView {
             // Sections breathe: the space between them does the work a box
             // would otherwise do.
@@ -190,6 +191,7 @@ struct MarketDetailView: View {
 
                 if !groups.isEmpty {
                     marketsSection(model)
+                        .id("markets")
                 }
 
                 statsSection(model)
@@ -220,6 +222,13 @@ struct MarketDetailView: View {
         // A bar the content scrolls beneath, so the glass has something to
         // refract and the scroll-edge effect fades rows out under it.
         .safeAreaBar(edge: .bottom) { tradeBar(model) }
+        .task {
+            // Screenshot runs only: open scrolled to the markets.
+            guard ScreenshotRoute.is("game-lines") else { return }
+            try? await Task.sleep(for: .seconds(2))
+            proxy.scrollTo("markets", anchor: .top)
+        }
+        }
     }
 
     /// The market, set in type on the page: a small picture and what is
@@ -929,14 +938,23 @@ struct MarketDetailView: View {
         } label: {
             // Drops words before it truncates: "Buy Yes 62¢", then
             // "Yes 62¢", then "Yes", so the largest text sizes still read.
+            // Each step is measured against the longer of the two labels,
+            // so the pair always drops words together: never "Buy Lakers"
+            // beside a bare "Timberwolves".
+            let labels = model.selectedMarket.outcomeLabels
+            let longest = labels.max { $0.count < $1.count } ?? label
             ViewThatFits(in: .horizontal) {
-                HStack(spacing: Layout.Space.s) {
-                    Text("Buy \(label)")
-                    priceText(price)
+                sized(by: HStack(spacing: Layout.Space.s) { Text("Buy \(longest)"); priceText(price) }) {
+                    HStack(spacing: Layout.Space.s) {
+                        Text("Buy \(label)")
+                        priceText(price)
+                    }
                 }
-                HStack(spacing: Layout.Space.s) {
-                    Text(label)
-                    priceText(price)
+                sized(by: HStack(spacing: Layout.Space.s) { Text(longest); priceText(price) }) {
+                    HStack(spacing: Layout.Space.s) {
+                        Text(label)
+                        priceText(price)
+                    }
                 }
                 Text(label)
             }
@@ -954,6 +972,17 @@ struct MarketDetailView: View {
             return isYes ? .buyYes : .buyNo
         }
         return .prominent(isYes ? Brand.series[0] : Brand.series[1], ink: Brand.onAccent)
+    }
+
+    /// The content, at least as wide as `template` (which is never seen).
+    private func sized<Template: View, Content: View>(
+        by template: Template,
+        @ViewBuilder _ content: () -> Content
+    ) -> some View {
+        ZStack {
+            template.hidden()
+            content()
+        }
     }
 
     private func priceText(_ price: Double?) -> some View {

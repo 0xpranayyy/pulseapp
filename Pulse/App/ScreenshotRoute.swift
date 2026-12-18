@@ -11,7 +11,8 @@ import Foundation
 /// (the opening, played over Home),
 /// `onboarding-1` … `onboarding-5`, `home`, `search`, `portfolio`,
 /// `activity`, `profile`, `signin`, `keysafety`, `legal`, `market`, `game`
-/// (the busiest game, with all its lines), `trade`.
+/// (the busiest game), `game-lines` (the same, scrolled to its markets),
+/// `trade`.
 enum ScreenshotRoute {
     static var current: String? {
         #if DEBUG
@@ -33,7 +34,7 @@ enum ScreenshotRoute {
     /// The tab a screen lives on.
     static var tab: AppTab? {
         switch current {
-        case "home", "market", "game", "trade": .home
+        case "home", "market", "game", "game-lines", "trade": .home
         case "search": .explore
         case "portfolio": .portfolio
         case "activity": .activity
