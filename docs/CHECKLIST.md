@@ -4,7 +4,7 @@ Status as of 2026-12-18. "Verified" means covered by a test that runs, or
 exercised against the live API during development.
 
 Test counts, from a run on 2026-12-18 with Swift 6.2 on Linux: `PulseCore` builds
-with no warnings, and 182 of its 189 tests pass. The other 7 are the live tests
+with no warnings, and 194 of its 201 tests pass. The other 7 are the live tests
 below, which skip unless switched on. The relay worker's 11 tests pass
 (`cd server/pulse-relay && npm test`).
 
@@ -17,7 +17,9 @@ below, which skip unless switched on. The relay worker's 11 tests pass
 - [x] Mixed string/number numerics — *verified, test*
 - [x] Data API **v2** envelope, snake_case, cursor paging — *verified, test*
 - [x] Order book normalisation (best-first, zero levels dropped) — *verified, test*
-- [x] Price history decode — *verified, test*
+- [x] Price history decode (Data API v2, and the retired CLOB shape) — *verified, test*
+- [x] Price series fitted to the range on screen: clipped, opened by the
+      last earlier price, ended at the live price — *verified, test*
 - [x] All five date formats Polymarket emits — *verified, test*
 - [x] Market categories from Gamma tags (first match wins, unknown is "other") — *verified, test*
 - [x] View contracts: Yes/No complementary, one-sided books don't invent a midpoint,
@@ -69,18 +71,16 @@ below, which skip unless switched on. The relay worker's 11 tests pass
 
 ## Live integration — verified against the real APIs
 
-Run with `PULSE_LIVE_TESTS=1 swift test --filter LiveSmokeTests`. On 2026-12-18, 6 of the
-7 passed against production hosts. Read-only: no credentials, no orders.
+Run with `PULSE_LIVE_TESTS=1 swift test --filter LiveSmokeTests`. On 2026-12-18, all 7
+passed against production hosts. Read-only: no credentials, no orders.
 
 - [x] Existing account lookup and wallet-type classification
 - [x] Gamma returns tradable events with usable token ids and probabilities
 - [x] CLOB book parses, is best-first, uncrossed, and agrees with `/midpoint`
 - [x] Tick size is one of the six documented values
-- [ ] **Price history — broken.** The CLOB's `GET /prices-history` now returns
-      HTTP 410 ("CLOB price history has been retired") and points to
-      `https://data-api.polymarket.com/v2/prices-history`. `ClobService` still
-      calls the old endpoint, so the market detail price chart won't load
-      until it moves.
+- [x] Price history from the Data API (`/v2/prices-history`) for all six
+      chart ranges, each drawable once fitted. The CLOB endpoint it replaces
+      answers HTTP 410.
 - [x] Data API **v2** envelope, cursor paging, `/value`, `/activity`
 - [x] Recent trades decode, notional arithmetic holds
 - [x] Search returns relevant events
@@ -127,8 +127,7 @@ Run with `PULSE_LIVE_TESTS=1 swift test --filter LiveSmokeTests`. On 2026-12-18,
 - [x] Explore: system search, 9 categories in an icon row, a sort sheet with
       6 described orders, infinite scroll
 - [x] Market detail: category-coloured header, Swift Charts price chart with
-      scrubbing, 6 ranges (the chart's data source is retired; see Live
-      integration), stats, depth-visualised order book, recent trades,
+      scrubbing, 6 ranges that end at the live price, stats, depth-visualised order book, recent trades,
       top holders, related markets, rules sheet, live price follows the scroll
 - [x] Multi-outcome event handling
 - [x] Trade sheet: market + limit, buy + sell, live quote, fees, payout,
@@ -166,8 +165,6 @@ Run with `PULSE_LIVE_TESTS=1 swift test --filter LiveSmokeTests`. On 2026-12-18,
 
 ## Not done
 
-- [ ] **Move price history to the Data API.** The CLOB endpoint is retired
-      (see Live integration).
 - [ ] **Run on a simulator.** No macOS available in this environment, so the
       app target has never been compiled. See the build caveat in the README.
       The iOS 26 glass APIs are the likeliest source of first-build errors.

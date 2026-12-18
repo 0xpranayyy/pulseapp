@@ -18,13 +18,12 @@ What *has* been verified, by a Swift 6.2 toolchain on Linux (last run
 
 * `PulseCore` — all 29 source files — **compiles clean**, with no warnings,
   under Swift 6 strict concurrency.
-* **All 182 offline tests pass**, including decoding of unmodified production
+* **All 194 offline tests pass**, including decoding of unmodified production
   JSON and cryptographic vectors from outside this codebase. Seven more live
   tests call the real APIs and skip unless `PULSE_LIVE_TESTS=1` is set.
-* **6 of the 7 live tests pass.** The price-history one fails: Polymarket
-  has retired the CLOB's `/prices-history` endpoint (HTTP 410) in favour of
-  `data-api.polymarket.com/v2/prices-history`, so the market price chart
-  won't load until `ClobService` moves to it.
+* **All 7 live tests pass** against production, including price history
+  for every chart range. (Polymarket retired the CLOB's `/prices-history`;
+  the chart now reads the Data API's `/v2/prices-history`.)
 * The relay worker's 11 tests pass.
 * `Supporting/check_sources.py` runs static checks over the app targets'
   sources, since they can't be compiled here. It reports no issues, and

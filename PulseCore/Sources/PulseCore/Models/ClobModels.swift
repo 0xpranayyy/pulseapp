@@ -143,6 +143,10 @@ public struct TickSizeResponse: Codable, Sendable {
 
 // MARK: - Price history
 
+/// One point of an outcome's price history.
+///
+/// Decodes the Data API's `{"timestamp", "price"}` and, for older cached
+/// payloads, the retired CLOB endpoint's `{"t", "p"}`.
 public struct PricePoint: Codable, Hashable, Sendable, Identifiable {
     /// Unix seconds.
     public let t: Int
@@ -156,21 +160,26 @@ public struct PricePoint: Codable, Hashable, Sendable, Identifiable {
         self.p = p
     }
 
-    private enum CodingKeys: String, CodingKey { case t, p }
+    private enum CodingKeys: String, CodingKey { case t, p, timestamp, price }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        t = try c.decode(LenientInt.self, forKey: .t).value ?? 0
-        p = try c.decode(LenientDouble.self, forKey: .p).value ?? 0
+        let time = try c.decodeIfPresent(LenientInt.self, forKey: .timestamp)?.value
+            ?? c.decodeIfPresent(LenientInt.self, forKey: .t)?.value
+        let price = try c.decodeIfPresent(LenientDouble.self, forKey: .price)?.value
+            ?? c.decodeIfPresent(LenientDouble.self, forKey: .p)?.value
+        t = time ?? 0
+        p = price ?? 0
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(t, forKey: .t)
+        try c.encode(p, forKey: .p)
     }
 }
 
-public struct PriceHistoryResponse: Codable, Sendable {
-    public let history: [PricePoint]
-    public init(history: [PricePoint]) { self.history = history }
-}
-
-/// Time ranges accepted by `GET /prices-history`.
+/// The chart's time ranges, as `GET /v2/prices-history` takes them.
 public enum PriceHistoryInterval: String, CaseIterable, Sendable {
     case oneHour = "1h"
     case sixHours = "6h"
@@ -190,16 +199,92 @@ public enum PriceHistoryInterval: String, CaseIterable, Sendable {
         }
     }
 
-    /// Resolution in minutes to request, balancing detail against payload size.
-    public var fidelity: Int {
+    /// How far back the chart shows, in seconds; nil for the whole history.
+    public var span: Int? {
         switch self {
-        case .oneHour: 1
-        case .sixHours: 5
-        case .oneDay: 10
-        case .oneWeek: 60
-        case .oneMonth: 180
-        case .max: 720
+        case .oneHour: 3_600
+        case .sixHours: 21_600
+        case .oneDay: 86_400
+        case .oneWeek: 604_800
+        case .oneMonth: 2_592_000
+        case .max: nil
         }
+    }
+
+    /// The window actually requested.
+    ///
+    /// The two short ranges ask for the next one up and are clipped
+    /// locally: the series runs behind real time, and a quiet market can
+    /// go an hour without a point, so a bare one-hour request is often
+    /// empty. The wider request supplies the last price *before* the
+    /// window, which the chart carries in to its left edge.
+    public var requestInterval: PriceHistoryInterval {
+        switch self {
+        case .oneHour: .sixHours
+        case .sixHours: .oneDay
+        default: self
+        }
+    }
+
+    /// Bucket width in seconds: a few hundred points per range at most.
+    ///
+    /// Only widths the API keeps for at least the range are used — one
+    /// minute for a week, five for sixty days, three and twelve hours
+    /// forever — and none below the documented floors (300 for `1w`, 600
+    /// for `1m` and `max`). A width the store cannot fill comes back empty.
+    public var bucketSeconds: Int {
+        switch self {
+        case .oneHour: 60
+        case .sixHours: 300
+        case .oneDay: 600
+        case .oneWeek: 3_600
+        case .oneMonth: 10_800
+        case .max: 43_200
+        }
+    }
+}
+
+/// Fits a fetched history to the range on screen.
+public enum PriceSeries {
+    /// The points inside the range, with the last earlier price carried in
+    /// to the range's start and the current price placed at `now`.
+    ///
+    /// Both additions are prices the market actually had: the carried-in
+    /// point is the last trade before the window, still standing when it
+    /// opened, and the end point is the live price. Together they stop a
+    /// quiet window from drawing nothing, and stop a series that lags real
+    /// time from ending in the past.
+    public static func fitted(
+        _ points: [PricePoint],
+        span: Int?,
+        now: Date,
+        current: Double?
+    ) -> [PricePoint] {
+        let sorted = points
+            .filter { (0...1).contains($0.p) && $0.t > 0 }
+            .sorted { $0.t < $1.t }
+        let end = Int(now.timeIntervalSince1970)
+
+        var series: [PricePoint]
+        if let span {
+            let start = end - span
+            series = sorted.filter { $0.t >= start && $0.t <= end }
+            if let prior = sorted.last(where: { $0.t < start }),
+               series.first.map({ $0.t > start }) ?? true {
+                series.insert(PricePoint(t: start, p: prior.p), at: 0)
+            }
+        } else {
+            series = sorted.filter { $0.t <= end }
+        }
+
+        if let current, (0...1).contains(current) {
+            if let last = series.last, last.t >= end {
+                series[series.count - 1] = PricePoint(t: last.t, p: current)
+            } else if !series.isEmpty {
+                series.append(PricePoint(t: end, p: current))
+            }
+        }
+        return series
     }
 }
 

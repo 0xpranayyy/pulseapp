@@ -10,7 +10,15 @@ final class MarketDetailViewModel {
 
     /// Live book for the currently selected outcome token.
     private(set) var book: OrderBook = .empty
-    private(set) var history: [PricePoint] = []
+    /// The history as fetched, for the range requested.
+    private var rawHistory: [PricePoint] = []
+
+    /// The chart's series: the range on screen, opened by the last earlier
+    /// price and ending at the current one, so the line follows the live
+    /// price between fetches.
+    var history: [PricePoint] {
+        PriceSeries.fitted(rawHistory, span: interval.span, now: Date(), current: displayedProbability)
+    }
     private(set) var holders: [Holder] = []
     private(set) var recentTrades: [MarketTrade] = []
     /// Other live events sharing a tag with this one.
@@ -132,7 +140,7 @@ final class MarketDetailViewModel {
         guard market.id != selectedMarket.id else { return }
         selectedMarket = market
         livePrice = nil
-        history = []
+        rawHistory = []
         book = .empty
         await loadBookAndHistory()
     }
@@ -158,7 +166,7 @@ final class MarketDetailViewModel {
         guard let tokenId = activeTokenId else { return }
         isLoadingHistory = true
         defer { isLoadingHistory = false }
-        history = (try? await clob.priceHistory(tokenId: tokenId, interval: interval)) ?? []
+        rawHistory = (try? await data.priceHistory(tokenId: tokenId, interval: interval)) ?? []
     }
 
     private func loadHolders() async {

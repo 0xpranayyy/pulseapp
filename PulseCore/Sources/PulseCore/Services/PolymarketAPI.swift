@@ -216,8 +216,8 @@ public actor GammaService {
 /// Prices, books and order management.
 ///
 /// Every request here is `.live`: a cached order book is a wrong order book,
-/// and a trade sized against one loses money. Only `prices-history`, which
-/// is immutable apart from its newest point, is allowed to come from cache.
+/// and a trade sized against one loses money. (Price history, which may
+/// come from cache, moved to the Data API: see `DataService.priceHistory`.)
 public actor ClobService {
     private let client: HTTPClient
     private let authenticator: ClobAuthenticator
@@ -278,24 +278,6 @@ public actor ClobService {
             query: ["token_id": tokenId],
             as: TickSizeResponse.self
         ).minimumTickSize
-    }
-
-    /// Historical prices for the chart.
-    public func priceHistory(
-        tokenId: String,
-        interval: PriceHistoryInterval
-    ) async throws -> [PricePoint] {
-        let response = try await client.get(
-            "/prices-history",
-            query: [
-                "market": tokenId,
-                "interval": interval.rawValue,
-                "fidelity": String(interval.fidelity)
-            ],
-            as: PriceHistoryResponse.self,
-            freshness: .list
-        )
-        return response.history.sorted { $0.t < $1.t }
     }
 
     // MARK: Authenticated
@@ -468,6 +450,38 @@ public actor DataService {
 
     public init(client: HTTPClient = HTTPClient(baseURL: PolymarketHost.data)) {
         self.client = client
+    }
+
+    /// An outcome token's price history for the chart, oldest first.
+    ///
+    /// The CLOB's `/prices-history` is retired (it answers 410); this is
+    /// its replacement. The range is widened for short intervals (see
+    /// `PriceHistoryInterval.requestInterval`); fit the result to the range
+    /// on screen with `PriceSeries.fitted`. Immutable apart from the newest
+    /// point, so it may come from cache briefly.
+    public func priceHistory(
+        tokenId: String,
+        interval: PriceHistoryInterval
+    ) async throws -> [PricePoint] {
+        let envelope = try await client.get(
+            "/v2/prices-history",
+            query: Self.priceHistoryQuery(tokenId: tokenId, interval: interval),
+            as: DataEnvelope<[PricePoint]>.self,
+            freshness: .list
+        )
+        return (envelope.data ?? []).sorted { $0.t < $1.t }
+    }
+
+    /// The query for `priceHistory`, apart so the parameters are testable.
+    static func priceHistoryQuery(
+        tokenId: String,
+        interval: PriceHistoryInterval
+    ) -> [String: String?] {
+        [
+            "token_id": tokenId,
+            "interval": interval.requestInterval.rawValue,
+            "bucket_seconds": String(interval.bucketSeconds)
+        ]
     }
 
     public func positions(

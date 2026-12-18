@@ -87,9 +87,10 @@ final class LiveSmokeTests: XCTestCase {
                       "unexpected tick size \(tick)")
     }
 
+    /// Every range the chart offers returns a usable series once fitted.
     func testPriceHistoryIsOrderedAndInRange() async throws {
         let gamma = GammaService()
-        let clob = ClobService(authenticator: ClobAuthenticator())
+        let data = DataService()
 
         let events = try await gamma.events(limit: 5, sort: .volume24hr)
         let market = try XCTUnwrap(
@@ -97,11 +98,17 @@ final class LiveSmokeTests: XCTestCase {
         )
         let tokenId = try XCTUnwrap(market.yesTokenId)
 
-        let history = try await clob.priceHistory(tokenId: tokenId, interval: .oneDay)
-        XCTAssertFalse(history.isEmpty)
-        XCTAssertEqual(history.map(\.t), history.map(\.t).sorted(), "history must be chronological")
-        for point in history {
-            XCTAssertTrue((0...1).contains(point.p), "price out of range: \(point.p)")
+        for interval in PriceHistoryInterval.allCases {
+            let history = try await data.priceHistory(tokenId: tokenId, interval: interval)
+            XCTAssertFalse(history.isEmpty, "\(interval) came back empty")
+            XCTAssertEqual(history.map(\.t), history.map(\.t).sorted(), "history must be chronological")
+            for point in history {
+                XCTAssertTrue((0...1).contains(point.p), "price out of range: \(point.p)")
+            }
+            let fitted = PriceSeries.fitted(
+                history, span: interval.span, now: Date(), current: market.yesProbability
+            )
+            XCTAssertGreaterThanOrEqual(fitted.count, 2, "\(interval) can't draw a line")
         }
     }
 
