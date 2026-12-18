@@ -19,7 +19,7 @@ screenshots as build artifacts (`Supporting/screenshots/capture.sh`; screens
 open through the Debug-only `-PulseScreen` launch argument in
 `Pulse/App/ScreenshotRoute.swift`). Every screen opens in the iOS 27.2
 Simulator on an iPhone 18 Pro (`docs/app-light.png`, `docs/app-dark.png`).
-Version 1.0 (build 4) is uploaded to TestFlight by the `ios-testflight` workflow.
+Version 1.0 (build 5) is in TestFlight, uploaded by the `ios-testflight` workflow.
 
 Also verified, by a Swift 6.2 toolchain on Linux:
 
@@ -173,9 +173,15 @@ app record by bundle ID, and picks the next build number after TestFlight's late
 Setup status (2026-12-18): **working.** Pulse is added to Codemagic; the workflow uses the
 team's App Store Connect key (`hoyakerii-asc`); `CERTIFICATE_PRIVATE_KEY` is a secure variable in
 the `appstore_credentials` group; the bundle ID `com.pulse.polymarket`, an Apple Distribution
-certificate and the App Store profiles exist; the app record exists (Apple ID 6849231860). Build 4
-uploaded with no errors. Every app in the bundle needs an icon, the watch app included
-(`PulseWatch/Assets.xcassets`), or App Store Connect rejects the upload.
+certificate and the App Store profiles exist; the app record exists (Apple ID 6849231860). Build 5
+is processed and in TestFlight for internal testers. External beta review is off
+(`submit_to_testflight: false`) until Test Information is filled in on App Store Connect.
+
+Apple rejects a build at upload or during processing (by email only) unless: every app in the
+bundle has an icon, the watch app included (`PulseWatch/Assets.xcassets`); `Info.plist` has a
+purpose string for every protected API the binary links, dependencies included (the camera, for
+Reown's QR scanner); and `Pulse/PrivacyInfo.xcprivacy` declares every required-reason API
+(UserDefaults, system boot time).
 
 Never put API keys or the certificate key in the repo or in a chat.
 
