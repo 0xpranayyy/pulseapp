@@ -195,8 +195,12 @@ final class ExploreViewModel {
             // Odds from the order book before the rows appear, so a price
             // never visibly jumps from Gamma's listing to the live one.
             // One batch, about 0.2s; on failure the listing price stands.
-            let prices = await clob.quotes(tokenIds: page.flatMap(\.displayedTokenIds))
-            let priced = page.map { $0.withLivePrices(prices) }
+            // Browsing shows what is still news: no finished games waiting
+            // to resolve, no "More Markets" side listings of a game. A
+            // search shows everything that matched.
+            let shown = isSearching ? page : page.filter { !$0.isSideListing && !$0.isSettled() }
+            let prices = await clob.quotes(tokenIds: shown.flatMap(\.displayedTokenIds))
+            let priced = shown.map { $0.withLivePrices(prices) }
             guard !Task.isCancelled else { return }
 
             if replacing {

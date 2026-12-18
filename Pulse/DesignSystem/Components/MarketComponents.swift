@@ -184,8 +184,13 @@ struct EventRow: View {
 
         let markets = event.markets ?? []
         self.totalLegs = markets.count
+        // The rows that say who wins: open markets only, and for a game
+        // its moneylines, never a spread priced at 99%.
+        let open = markets.filter { $0.closed != true }
+        let moneylines = open.filter { $0.sportsMarketType == "moneyline" }
+        let candidates = event.isGame && !moneylines.isEmpty ? moneylines : open
         self.topLegs = markets.count > 1
-            ? Array(markets.sorted { ($0.yesProbability ?? 0) > ($1.yesProbability ?? 0) }.prefix(3))
+            ? Array(candidates.sorted { ($0.yesProbability ?? 0) > ($1.yesProbability ?? 0) }.prefix(3))
             : []
     }
 
