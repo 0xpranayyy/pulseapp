@@ -183,7 +183,9 @@ passed against production hosts. Read-only: no credentials, no orders.
 
 ## Not done
 
-- [ ] **Run on a simulator or phone.** It compiles, but hasn't been launched.
+- [x] Runs in the iOS 27.2 Simulator (iPhone 18 Pro): every screen opens,
+      light and dark, captured by the `ios-screenshots` workflow
+- [ ] Run on a real phone (needs TestFlight signing, below)
 - [ ] TestFlight signing in Codemagic: the `Pulse ASC` App Store Connect
       key, `CERTIFICATE_PRIVATE_KEY` in `appstore_credentials`, and
       `APP_STORE_APPLE_ID`

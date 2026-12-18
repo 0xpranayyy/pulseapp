@@ -17,7 +17,9 @@ off, so it needs no Apple credentials. `ios-screenshots` launches the
 Debug build in the Simulator on every screen, light and dark, and keeps the
 screenshots as build artifacts (`Supporting/screenshots/capture.sh`; screens
 open through the Debug-only `-PulseScreen` launch argument in
-`Pulse/App/ScreenshotRoute.swift`). No TestFlight build has been uploaded.
+`Pulse/App/ScreenshotRoute.swift`). Every screen opens in the iOS 27.2
+Simulator on an iPhone 18 Pro (`docs/app-light.png`, `docs/app-dark.png`).
+No TestFlight build has been uploaded.
 
 Also verified, by a Swift 6.2 toolchain on Linux:
 
