@@ -6,9 +6,9 @@ import PrivySDK
 
 /// Wallet and identity, via Privy.
 ///
-/// Replaces the private-key import screen entirely. Nothing in the app ever
-/// sees key material now: Privy holds the embedded wallet and returns
-/// signatures, so the worst case for a lost device is a session, not a key.
+/// The only way into Pulse: email, Apple or Google. Nothing in the app ever
+/// sees the wallet's key: Privy holds it and returns signatures, so the
+/// worst case for a lost device is a session, not a key.
 ///
 /// The signing path is unchanged. `PulseCore` still builds the EIP-712
 /// digest — the Keccak, domain separator and order struct work that is
@@ -135,7 +135,13 @@ final class PrivyAuth {
             await adopt(user)
         } catch {
             Self.log.error("\(String(describing: error), privacy: .public)")
-            lastError = Self.message(for: error)
+            let message = Self.message(for: error)
+            // A provider that fails for an unrecognised reason is almost
+            // always one that isn't switched on yet: say which, and offer
+            // the way in that works.
+            lastError = message == Self.genericFailure
+                ? "Couldn't sign in with \(Self.name(of: provider)). Use email for now."
+                : message
             state = .signedOut
         }
     }
@@ -200,7 +206,17 @@ final class PrivyAuth {
             || text.contains("not allowed") || text.contains("disabled") {
             return "That sign-in method isn't enabled for this app yet. Use email instead."
         }
-        return "Couldn't sign in. Try again."
+        return genericFailure
+    }
+
+    private static let genericFailure = "Couldn't sign in. Try again."
+
+    private static func name(of provider: OAuthProvider) -> String {
+        switch provider {
+        case .apple: "Apple"
+        case .google: "Google"
+        default: "that account"
+        }
     }
 }
 

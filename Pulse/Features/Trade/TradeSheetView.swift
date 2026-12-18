@@ -702,9 +702,7 @@ struct TradeSheet: View {
                                 .font(Typography.callout)
                                 .foregroundStyle(Brand.inkSecondary)
                         }
-                        Text(environment.session.ordersNeedWalletApproval
-                             ? "You'll approve it in your wallet app, then Pulse sends it to Polymarket."
-                             : "Signed on this iPhone and sent to Polymarket.")
+                        Text("Signed on this iPhone and sent to Polymarket.")
                             .font(Typography.footnote)
                             .foregroundStyle(Brand.inkTertiary)
                             .multilineTextAlignment(.center)
@@ -734,7 +732,7 @@ struct TradeSheet: View {
                     if model.phase == .submitting {
                         ProgressView().tint(model.side == .buy ? Color.white : Brand.onAccent)
                     } else {
-                        Text(environment.session.ordersNeedWalletApproval ? "Approve in wallet" : "Sign & submit")
+                        Text("Sign & submit")
                     }
                 }
                 .buttonStyle(primaryStyle(model))

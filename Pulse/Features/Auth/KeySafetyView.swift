@@ -1,7 +1,7 @@
 import SwiftUI
 import PulseCore
 
-/// "Is my key safe?" — answered in plain words where people ask it.
+/// "How is my account protected?" — answered in plain words where people ask it.
 ///
 /// Every statement here is true of the code, and `SECURITY.md` names the
 /// file that makes it true. Keep the two in step: a reassuring sentence the
@@ -15,38 +15,35 @@ struct KeySafetyView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: Layout.Space.l) {
                     VStack(alignment: .leading, spacing: Layout.Space.s) {
-                        Text("Is my key safe?")
+                        Text("How your account is protected")
                             .font(Typography.title)
                             .foregroundStyle(Brand.ink)
-                        Text("Here is exactly what Pulse does with your keys, and what it never does.")
+                        Text("You sign in with email, Apple or Google. There's no password, key or recovery phrase to keep safe.")
                             .font(Typography.callout)
                             .foregroundStyle(Brand.inkSecondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
 
-                    card("text.badge.xmark", "Your recovery phrase",
-                         "Pulse never asks for it, and refuses it if you paste one. A recovery phrase controls every account and chain it created — no trading app needs it.")
+                    card("person.crop.circle.badge.checkmark", "Your wallet",
+                         "Privy holds your wallet's key in secure hardware. Pulse never sees it or stores it; it only asks the wallet to sign.")
 
-                    card("person.crop.circle.badge.checkmark", "Pulse wallet (email, Google, Apple)",
-                         "Pulse never sees or stores this key. Privy secures it, and Pulse only asks it to sign.")
+                    card("arrow.triangle.2.circlepath", "A new phone",
+                         "Sign in again with the same email, Apple or Google account and your wallet, funds and positions are back. Nothing to write down.")
 
-                    card("bolt.shield", "Your Polymarket account",
-                         "The key you paste is used once, on this iPhone, to create a trade-only key — then it isn't saved. The trade-only key can't withdraw your funds, expires after 180 days, and is locked by this iPhone's Secure Enclave.")
+                    card("bolt.shield", "Instant trading",
+                         "Your wallet approves a trade-only key once, so orders sign straight away. That key can't withdraw, stays locked by this iPhone's Secure Enclave, and renews itself before it expires.")
 
-                    card("faceid", "Older Polymarket accounts",
-                         "These can't use trade-only keys yet, so your key stays on this iPhone only: encrypted by the Secure Enclave and behind Face ID, which every order asks for. Signing out deletes it.")
-
-                    card("network.slash", "Never sent anywhere",
-                         "Your keys are never sent to Pulse's server, to Polymarket, or to anyone. Only signatures and addresses leave your phone. Keys are excluded from backups and can't be copied to another device.")
+                    card("faceid", "Withdrawals",
+                         "Money only leaves your account when your wallet signs it, after Face ID or your passcode.")
 
                     VStack(alignment: .leading, spacing: Layout.Space.s) {
                         Text("Good to know")
                             .font(Typography.title3)
                             .foregroundStyle(Brand.ink)
-                        limit("A hacked or jailbroken phone can't be fully trusted by any app.")
+                        limit("Anyone who can sign in to your email, Apple or Google account can sign in to Pulse. Keep those secure.")
                         limit("A trade-only key can still place trades. Turn on Confirm trades with Face ID in Profile for extra safety.")
-                        limit("Anyone who gets your exported key controls your account. Never paste it anywhere you don't trust, and never send it to anyone — Pulse will never ask.")
-                        limit("Pulse can't recover a lost key. Polymarket keeps your account; you can export the key from polymarket.com again.")
+                        limit("Signing out removes the trade-only key from this iPhone and switches it off.")
+                        limit("Pulse will never ask for a key or recovery phrase.")
                     }
                     .padding(Layout.Space.l)
                     .background(

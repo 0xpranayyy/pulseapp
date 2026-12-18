@@ -1,7 +1,7 @@
 import { createHmac } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { builderHeaders, builderSignature } from '../src/hmac';
-import { allow, isOwnerSignedBatch, isOwnerSignedRoute, routeMethod, validateSessionSigner, validateSubmit } from '../src/index';
+import worker, { allow, routeMethod, validateSessionSigner, validateSubmit } from '../src/index';
 
 // A made-up secret in the URL-safe base64 alphabet Polymarket issues.
 const secret = 'c2VjcmV0LWZvci10ZXN0cy1vbmx5LW5vdC1yZWFs_-A=';
@@ -98,24 +98,37 @@ describe('session signer routes', () => {
   });
 });
 
-describe('routes open to existing Polymarket accounts', () => {
-  it('opens only owner-signed session routes and their reads', () => {
-    expect(isOwnerSignedRoute('/v1/session-signers/authorizations')).toBe(true);
-    expect(isOwnerSignedRoute('/v1/session-signers/revocations')).toBe(true);
-    expect(isOwnerSignedRoute('/v1/account/transactions/params')).toBe(true);
-    expect(isOwnerSignedRoute('/v1/account/transactions/abc-123')).toBe(true);
-    expect(isOwnerSignedRoute('/submit')).toBe(false);
-    expect(isOwnerSignedRoute('/deployed')).toBe(false);
-    expect(isOwnerSignedRoute('/transaction')).toBe(false);
-  });
-});
+describe('authentication', () => {
+  const env = {
+    POLYMARKET_BUILDER_API_KEY: 'k',
+    POLYMARKET_BUILDER_SECRET: 'c2VjcmV0',
+    POLYMARKET_BUILDER_PASSPHRASE: 'p',
+    PRIVY_APP_ID: 'app',
+    RELAYER_URL: 'https://relayer.invalid',
+  } as Parameters<typeof worker.fetch>[1];
 
-describe('owner-signed batches', () => {
-  it('lets a signed WALLET batch through without a Pulse login, but not a deploy', () => {
-    expect(isOwnerSignedBatch('/submit', JSON.stringify({ type: 'WALLET', signature: '0xab' }))).toBe(true);
-    expect(isOwnerSignedBatch('/submit', JSON.stringify({ type: 'WALLET' }))).toBe(false);
-    expect(isOwnerSignedBatch('/submit', JSON.stringify({ type: 'WALLET-CREATE', signature: '0xab' }))).toBe(false);
-    expect(isOwnerSignedBatch('/deployed', JSON.stringify({ type: 'WALLET', signature: '0xab' }))).toBe(false);
-    expect(isOwnerSignedBatch('/submit', 'not json')).toBe(false);
+  it('refuses every relayer route without a Pulse login', async () => {
+    const routes: [string, string][] = [
+      ['GET', '/relayer/deployed?address=0x0&type=WALLET'],
+      ['GET', '/relayer/v1/account/transactions/params?address=0x0&type=WALLET'],
+      ['POST', '/relayer/submit'],
+      ['POST', '/relayer/v1/session-signers/authorizations'],
+      ['POST', '/relayer/v1/session-signers/revocations'],
+    ];
+    for (const [method, path] of routes) {
+      const response = await worker.fetch(
+        new Request(`https://relay.test${path}`, {
+          method,
+          body: method === 'POST' ? JSON.stringify({ type: 'WALLET', signature: '0xab' }) : undefined,
+        }),
+        env,
+      );
+      expect(response.status, `${method} ${path}`).toBe(401);
+    }
+  });
+
+  it('answers health without a login', async () => {
+    const response = await worker.fetch(new Request('https://relay.test/health'), env);
+    expect(response.status).toBe(200);
   });
 });

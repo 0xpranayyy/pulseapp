@@ -21,7 +21,6 @@ struct SignInView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var email = ""
-    @State private var showsImport = false
     @State private var showsKeySafety = false
     @State private var code = ""
     /// Where the code was sent. Kept while the code is being checked, so the
@@ -92,12 +91,7 @@ struct SignInView: View {
             default: codeDestination = nil
             }
         }
-        // An existing Polymarket account (wallet app or imported key) signs
-        // the user in too.
-        .onChange(of: environment.session.isExistingAccount) { _, connected in
-            if connected { dismiss() }
-        }
-        .sheet(isPresented: $showsImport) { ImportAccountView() }
+        .sheet(isPresented: $showsKeySafety) { KeySafetyView() }
     }
 
     // MARK: Scene
@@ -193,7 +187,9 @@ struct SignInView: View {
                 oauthButton("Continue with Google", icon: "g.circle", provider: .google)
             }
 
-            existingAccount
+            Button("How is my account protected?") { showsKeySafety = true }
+                .buttonStyle(.text(ink, font: Typography.captionMedium))
+                .padding(.top, Layout.Space.xs)
 
             if !auth.isConfigured {
                 notConfiguredNote
@@ -276,54 +272,6 @@ struct SignInView: View {
         }
         .buttonStyle(.clearGlass(ink: ink, font: Typography.headline))
         .disabled(auth.state == .working || !auth.isConfigured)
-    }
-
-    // MARK: Existing Polymarket account
-
-    /// For people who signed up on Polymarket with a wallet app: connect that
-    /// wallet and trade the same account, funds and positions included.
-    /// Trade an account that already exists on polymarket.com, with its
-    /// balance, positions and history.
-    private var existingAccount: some View {
-        VStack(spacing: Layout.Space.m) {
-            separator
-            Text("Already on Polymarket?")
-                .font(Typography.headline)
-                .foregroundStyle(ink)
-
-            Button { showsImport = true } label: {
-                HStack(spacing: Layout.Space.s) {
-                    Image(systemName: "envelope")
-                        .font(.system(size: 16, weight: .medium))
-                    Text("I signed up with email or Google")
-                }
-            }
-            .buttonStyle(.clearGlass(ink: ink, font: Typography.headline))
-
-            if environment.walletConnection.isAvailable {
-                Button {
-                    environment.walletConnection.connect()
-                } label: {
-                    HStack(spacing: Layout.Space.s) {
-                        Image(systemName: "link")
-                            .font(.system(size: 16, weight: .medium))
-                        Text("I signed up with a wallet app")
-                    }
-                }
-                .buttonStyle(.clearGlass(ink: ink, font: Typography.headline))
-                .disabled(environment.walletConnection.state == .connecting)
-            }
-
-            Text("Trade your existing account here: same balance, same positions.")
-                .font(Typography.caption)
-                .foregroundStyle(ink.opacity(0.7))
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-
-            Button("Is my key safe?") { showsKeySafety = true }
-                .buttonStyle(.text(ink, font: Typography.captionMedium))
-                .sheet(isPresented: $showsKeySafety) { KeySafetyView() }
-        }
     }
 
     // MARK: Apple
