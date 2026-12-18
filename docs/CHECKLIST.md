@@ -134,8 +134,13 @@ passed against production hosts. Read-only: no credentials, no orders.
 - [x] System tab bar, icons only: Home (the Pulse mark), Portfolio,
       Activity, Search, Profile; a glass pill marks the current tab;
       minimises on scroll; reselecting a tab scrolls to top
-- [x] Home: featured carousel, For you (from onboarding interests),
-      watchlist, trending, closing soon
+- [x] Home, a curated front page (rules in `PulseCore/HomeFeed`, tested):
+      jump chips; top stories from Polymarket's editorial picks with the top
+      three outcomes and today's move; live games with logos, score, clock
+      and win odds, refreshed every 30 s; trending (no side listings,
+      settled markets or live games); biggest movers (no games, thin or
+      near-certain markets); watchlist; for you; ending soon within the
+      week from busy markets only. Rows show the leading outcome.
 - [x] Search: field pinned at the top, 9 categories in an icon row, a sort
       sheet with 6 described orders, infinite scroll
 - [x] Market detail: header set in type on the page, ink Swift Charts price
