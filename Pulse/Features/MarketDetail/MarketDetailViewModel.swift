@@ -207,7 +207,7 @@ final class MarketDetailViewModel {
             Task { @MainActor in self?.socketState = state }
         }
         await socket.onEvents { [weak self] events in
-            Task { @MainActor in self?.apply(events) }
+            Task { @MainActor in self?.enqueue(events) }
         }
         await socket.subscribe(to: [tokenId])
     }
@@ -216,31 +216,61 @@ final class MarketDetailViewModel {
         await socket.stop()
     }
 
+    /// Socket messages waiting for the next frame's worth of updates.
+    @ObservationIgnored private var pendingEvents: [MarketEvent] = []
+    @ObservationIgnored private var flushScheduled = false
+
+    /// A busy market can send dozens of messages a second. They're applied
+    /// in batches at most ten times a second — faster than a price can be
+    /// read — so the screen redraws for what changed, not for every packet.
+    private func enqueue(_ events: [MarketEvent]) {
+        pendingEvents += events
+        guard !flushScheduled else { return }
+        flushScheduled = true
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(100))
+            guard let self else { return }
+            flushScheduled = false
+            let batch = pendingEvents
+            pendingEvents = []
+            apply(batch)
+        }
+    }
+
     private func apply(_ events: [MarketEvent]) {
         guard let tokenId = activeTokenId else { return }
+        // Work out the end state of the batch first, then write each
+        // observed property at most once, and only if it changed: an
+        // unchanged write would still redraw every view that reads it.
+        var nextBook: OrderBook?
+        var nextPrice: Double?
+        var needsMetadata = false
 
         for event in events where event.assetId == tokenId {
             switch event {
             case .book(_, let newBook):
-                book = newBook
-                if let mid = newBook.midpoint { livePrice = mid }
+                nextBook = newBook
+                if let mid = newBook.midpoint { nextPrice = mid }
             case .priceChange(_, _, let bid, let ask):
                 if let bid, let ask, bid > 0, ask > 0 {
-                    livePrice = (bid + ask) / 2
+                    nextPrice = (bid + ask) / 2
                 }
             case .bestBidAsk(_, let bid, let ask, _):
                 if let bid, let ask, bid > 0, ask > 0 {
-                    livePrice = (bid + ask) / 2
+                    nextPrice = (bid + ask) / 2
                 }
             case .lastTradePrice(_, let price, _, _):
-                livePrice = price
+                nextPrice = price
             case .tickSizeChange:
                 // The tick size changed under us; the cached market's value is
                 // now wrong and every later order would be rejected, so refetch.
-                Task { await self.refreshMarketMetadata() }
+                needsMetadata = true
             }
-            lastUpdate = Date()
         }
+        if let nextBook, nextBook != book { book = nextBook }
+        if let nextPrice, nextPrice != livePrice { livePrice = nextPrice }
+        if nextBook != nil || nextPrice != nil { lastUpdate = Date() }
+        if needsMetadata { Task { await self.refreshMarketMetadata() } }
     }
 
     private func refreshMarketMetadata() async {
