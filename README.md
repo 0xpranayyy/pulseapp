@@ -13,12 +13,21 @@ affiliated with or endorsed by Polymarket.
 container with no macOS, Xcode or iOS SDK, so `Pulse/` has had no compiler
 run over it. Expect to fix some errors on first build.
 
-What *has* been verified, by a Swift 6.2 toolchain in this environment:
+What *has* been verified, by a Swift 6.2 toolchain on Linux (last run
+2026-12-18):
 
-* `PulseCore` — all 25 source files — **compiles clean** under Swift 6 strict
-  concurrency.
-* **124 tests pass**, including decoding of unmodified production JSON and
-  cryptographic vectors from outside this codebase.
+* `PulseCore` — all 29 source files — **compiles clean**, with no warnings,
+  under Swift 6 strict concurrency.
+* **All 181 offline tests pass**, including decoding of unmodified production
+  JSON and cryptographic vectors from outside this codebase. Seven more live
+  tests call the real APIs and skip unless `PULSE_LIVE_TESTS=1` is set.
+* **6 of the 7 live tests pass.** The price-history one fails: Polymarket
+  has retired the CLOB's `/prices-history` endpoint (HTTP 410) in favour of
+  `data-api.polymarket.com/v2/prices-history`, so the market price chart
+  won't load until `ClobService` moves to it.
+* The relay worker's 11 tests pass.
+* `Supporting/check_sources.py` runs static checks over the app targets'
+  sources, since they can't be compiled here. It reports no issues.
 
 Verifying the core this way caught two real bugs that would otherwise have
 shipped: `Data` slices keep their parent's indices, so hashing anything from
@@ -30,7 +39,7 @@ shipped: `Data` slices keep their parent's indices, so hashing anything from
 ## Requirements
 
 * Xcode 16 or later
-* iOS 17.0+ deployment target
+* iOS 17.0+ deployment target (watchOS 10.0+ for the watch app)
 * Swift 6
 
 ## Running it
@@ -40,12 +49,19 @@ open Pulse.xcodeproj
 ```
 
 Select the **Pulse** scheme and an iPhone simulator, then run. Swift Package
-Manager resolves two dependencies on first build:
+Manager resolves four dependencies on first build. `PulseCore` uses two:
 
 * [`swift-secp256k1`](https://github.com/21-DOT-DEV/swift-secp256k1) — the
   audited libsecp256k1 wrapper, for order signing
 * [`swift-crypto`](https://github.com/apple/swift-crypto) — HMAC-SHA256 for
   CLOB request signing
+
+The app target adds two more:
+
+* [`privy-ios`](https://github.com/privy-io/privy-ios) (2.19 or later, below 3) — sign-in with
+  email, Google or Apple, and the embedded wallet that holds a Pulse wallet's key
+* [`reown-swift`](https://github.com/reown-com/reown-swift) (exactly 2.4.0) — WalletConnect, for
+  trading an existing Polymarket account from its wallet app
 
 No configuration is needed to browse markets. To place orders, see
 [docs/CONFIGURATION.md](docs/CONFIGURATION.md).
@@ -102,6 +118,25 @@ toolchain:
 
 ```bash
 cd PulseCore && swift test
+```
+
+The live tests make read-only calls to Polymarket's production APIs (no
+credentials, no orders) and only run when asked:
+
+```bash
+cd PulseCore && PULSE_LIVE_TESTS=1 swift test --filter LiveSmokeTests
+```
+
+The relay worker has its own tests (Node 18+):
+
+```bash
+cd server/pulse-relay && npm install && npm test
+```
+
+Static checks for the app targets, which can't be compiled off a Mac:
+
+```bash
+python3 Supporting/check_sources.py
 ```
 
 ## Making a distributable build
@@ -168,26 +203,39 @@ problem.
 ## Architecture
 
 ```
+Pulse/                    SwiftUI app — views and view models only
+  App/                    entry point, DI container (AppEnvironment), session,
+                          watchlist and settings stores, hot reload hook
+  DesignSystem/           type scale, chunky components, states, Pip and
+                          the meadow
+  Features/               Onboarding, Auth, Home, Explore, MarketDetail,
+                          Trade, Portfolio, Activity, Profile (with Withdraw)
+PulseWidgets/             Live Activity / Dynamic Island
+PulseWatch/               standalone watchOS app: browse markets and books,
+                          no trading
+
+PulseCore/                platform-independent, fully tested
+  Models/                 Gamma, CLOB and Data API v2 types, categories
+  Networking/             HTTPClient, errors, retry, response cache
+  Services/               GammaService, ClobService, DataService
+                          (PolymarketAPI.swift); RelayerClient
+  Realtime/               MarketSocket
+  Auth/                   Keccak-256, EIP-712, typed data, signer, CLOB auth,
+                          Keychain, sealed key envelopes
+  Trading/                quotes, fees, validation, order building, wallet
+                          address derivation, session keys, portfolio
+  Activity/               Live Activity attributes, shared with the widget
+  Design/                 brand colours and palette, shared with the watch
+  Util/                   lenient decoding, formatting
+
+server/pulse-relay/       Cloudflare Worker that holds the Builder API
+                          credentials and forwards wallet setup to the relayer
+
 Supporting/               Info.plists (outside the synced folders — see below)
   generate_project.py     regenerates Pulse.xcodeproj; refuses to write a
                           file with a dangling object id
-Pulse/                    SwiftUI app — views and view models only
-  Features/Onboarding/    four colour-field pages, one interactive
-PulseWidgets/             Live Activity / Dynamic Island
-PulseWatch/               standalone watchOS app
-  App/                    entry point, DI container, session/settings stores
-  DesignSystem/           palette, type scale, layout, components
-  Features/               Home, Explore, MarketDetail, Trade, Portfolio,
-                          Activity, Profile
-
-PulseCore/                platform-independent, fully tested
-  Models/                 Gamma, CLOB and Data API v2 types
-  Networking/             HTTPClient, errors, retry
-  Services/               GammaService, ClobService, DataService
-  Realtime/               MarketSocket
-  Auth/                   Keccak-256, EIP-712, signer, Keychain
-  Trading/                quotes, fees, validation, order building, portfolio
-  Util/                   lenient decoding, formatting
+  check_sources.py        static checks for the app targets (no compiler here)
+  render/                 Node scripts that render design images and the icon
 ```
 
 `Pulse/` is a **synchronized file group** (Xcode 16), so files added to that
@@ -274,8 +322,16 @@ Configuration, all in `Config.xcconfig`, all public values:
   instead of presenting frozen numbers as live.
 * **Open markets never show certainty.** A 99.85% market renders as `>99%`,
   because `100%` is a resolution value.
-* **Keys stay on device.** The private key lives only in the Keychain,
-  device-only and excluded from backups. Only signatures leave.
+* **Keys never leave the device that holds them.** A Pulse wallet's key is
+  held by Privy, which signs on request. Any key Pulse stores itself (a
+  trade-only session key, or a legacy owner key) is sealed to the Secure
+  Enclave inside a device-only Keychain item, excluded from backups. Only
+  addresses and signatures leave the phone. Details in
+  [SECURITY.md](SECURITY.md).
+* **Withdrawals always ask for Face ID** (or the passcode), whatever the
+  trade setting, and are offered only where Pulse can get the owner's
+  signature: a Pulse wallet or a connected wallet app. A session key can't
+  move funds out.
 
 ---
 
