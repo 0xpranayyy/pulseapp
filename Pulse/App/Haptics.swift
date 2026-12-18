@@ -28,6 +28,7 @@ import CoreHaptics
 /// | `celebrate` | a first win, once | the first call in onboarding |
 /// | `reject` | "no", in time with a shake | a wrong sign-in code |
 /// | `arrive` | the end of a journey | finishing onboarding |
+/// | `open` | the app opening, once per launch | the opening animation |
 ///
 /// Never on scroll, on loading, or on a price ticking past: passive
 /// changes are seen, not felt.
@@ -131,6 +132,13 @@ enum Haptics {
         HapticDriver.shared.play(.reject)
     }
 
+    /// The opening: a crisp tick as the mark's split lands on its price,
+    /// then a soft breath as the halves part and the app comes through.
+    static func open(enabled: Bool) {
+        guard enabled else { return }
+        HapticDriver.shared.play(.open)
+    }
+
     /// A rising swell that lands on one crisp tap: you're in.
     static func arrive(enabled: Bool) {
         guard enabled else { return }
@@ -176,7 +184,7 @@ private final class HapticDriver {
     enum Note { case success, warning, error }
 
     enum Signature {
-        case heartbeat, celebrate, reject, arrive
+        case heartbeat, celebrate, reject, arrive, open
     }
 
     #if canImport(UIKit)
@@ -261,6 +269,12 @@ private final class HapticDriver {
             }
         case .celebrate, .arrive:
             notify(.success)
+        case .open:
+            impact(.rigid, intensity: 0.7)
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(380))
+                self.impact(.soft, intensity: 0.4)
+            }
         case .reject:
             notify(.error)
         }
@@ -379,6 +393,16 @@ private final class HapticDriver {
                 tap(at: 0.21, intensity: 0.38, sharpness: 0.65),
                 tap(at: 0.27, intensity: 0.22, sharpness: 0.6)
             ], parameters: [])
+
+        case .open:
+            // The tick of a price landing, then a breath that rises and
+            // falls as the halves part: felt, but quieter than any action.
+            return try CHHapticPattern(events: [
+                tap(at: 0, intensity: 0.75, sharpness: 0.7),
+                swell(at: 0.36, duration: 0.34, intensity: 0.32, sharpness: 0.12)
+            ], parameterCurves: [
+                curve(.hapticIntensityControl, at: 0.36, [(0, 0.1), (0.14, 1), (0.34, 0)])
+            ])
 
         case .arrive:
             // A swell rising in strength and brightness, landing on one

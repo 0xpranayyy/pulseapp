@@ -73,9 +73,24 @@ sleep 20
 # Onboarding is always light.
 for n in 1 2 3 4 5; do shoot light "onboarding-$n" 7; done
 for mode in light dark; do
+  shoot "$mode" splash 4
   for screen in home search portfolio activity profile signin keysafety legal; do shoot "$mode" "$screen" 9; done
   shoot "$mode" market 14
   shoot "$mode" trade 18
+done
+
+# The opening animation, recorded from a cold launch in each appearance.
+for mode in light dark; do
+  xcrun simctl ui "$UDID" appearance "$mode"
+  xcrun simctl terminate "$UDID" "$BUNDLE" > /dev/null 2>&1
+  sleep 2
+  xcrun simctl io "$UDID" recordVideo --codec=h264 --force "$OUT/opening-$mode.mp4" > /dev/null 2>&1 &
+  REC=$!
+  sleep 2
+  xcrun simctl launch "$UDID" "$BUNDLE" -PulseScreen opening > /dev/null
+  sleep 5
+  kill -INT "$REC"; wait "$REC" 2>/dev/null
+  echo "ok      $mode opening video"
 done
 
 # The app's own log, for anything that crashed.

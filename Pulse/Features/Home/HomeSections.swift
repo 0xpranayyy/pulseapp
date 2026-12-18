@@ -144,12 +144,8 @@ struct LiveGameCard: View {
 
     private func teamLine(_ team: Team, score: String?, leading: Bool) -> some View {
         HStack(spacing: 10) {
-            AsyncImage(url: team.logoURL) { phase in
-                if case .success(let image) = phase {
-                    image.resizable().aspectRatio(contentMode: .fit)
-                } else {
-                    Circle().fill(Brand.hairline.opacity(0.5))
-                }
+            RemoteImage(url: team.logoURL, size: CGSize(width: 24, height: 24), contentMode: .fit) {
+                Circle().fill(Brand.hairline.opacity(0.5))
             }
             .frame(width: 24, height: 24)
             .accessibilityHidden(true)

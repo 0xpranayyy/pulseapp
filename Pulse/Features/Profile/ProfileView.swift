@@ -151,9 +151,9 @@ struct ProfileView: View {
                     VStack(alignment: .leading, spacing: Layout.Space.l) {
                         // Whose wallet, and whether it can trade.
                         HStack(alignment: .center, spacing: Layout.Space.m) {
-                            PulseMark(size: 22, ink: Brand.onAccent)
-                                .frame(width: 40, height: 40)
-                                .background(Circle().fill(Brand.ink))
+                            // The mark is already a circle: it stands in for
+                            // an avatar without a second circle around it.
+                            PulseMark(size: 40)
                                 .accessibilityHidden(true)
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(EthereumAddress.short(EthereumAddress.checksummed(address)))

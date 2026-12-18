@@ -7,7 +7,9 @@ import Foundation
 /// Debug builds only: in Release `current` is always nil, so none of the
 /// hooks that read it can fire on a real user's phone.
 ///
-/// Screens: `onboarding-1` … `onboarding-5`, `home`, `search`, `portfolio`,
+/// Screens: `splash` (the opening, held on its settled frame), `opening`
+/// (the opening, played over Home),
+/// `onboarding-1` … `onboarding-5`, `home`, `search`, `portfolio`,
 /// `activity`, `profile`, `signin`, `keysafety`, `legal`, `market`, `trade`.
 enum ScreenshotRoute {
     static var current: String? {

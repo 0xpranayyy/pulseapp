@@ -3,80 +3,75 @@ import PulseCore
 
 // MARK: - The mark
 
-/// The Pulse mark: a pebble with a small smile.
+/// The Pulse mark: one market, split at its odds.
 ///
-/// One shape, everywhere: the Home tab, the app icon, the welcome screen
-/// and sign-in. Soft and slightly heavier at the bottom, like something
-/// that has settled — calm, a little friendly, never a cartoon. The smile
-/// is a cut-out rather than white paint, so the mark works on any ground.
+/// A solid circle cut by a vertical line into two unequal sides — the Yes
+/// and No of every market, made solid. At rest it sits at 62/38, ink on the
+/// left and lilac on the right. Because it *is* a price, it can move: the
+/// split ticks when the mark beats, settles into place at launch, and
+/// slides towards one side or the other to show how something went.
 ///
-/// Drawn on a 24-unit grid that matches `Supporting/AppIcon/pebble.svg`
-/// and the tab bar's `PulseMark` image; change all three together.
-struct PebbleShape: Shape {
-    func path(in rect: CGRect) -> Path {
-        let s = min(rect.width, rect.height) / 24
-        let o = CGPoint(x: rect.midX - 12 * s, y: rect.midY - 12 * s)
-        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: o.x + x * s, y: o.y + y * s) }
-        var path = Path()
-        path.move(to: p(12, 3.6))
-        path.addCurve(to: p(20.9, 13.2), control1: p(17, 3.6), control2: p(20.9, 8.3))
-        path.addCurve(to: p(12, 20.6), control1: p(20.9, 17.9), control2: p(17.1, 20.6))
-        path.addCurve(to: p(3.1, 13.2), control1: p(6.9, 20.6), control2: p(3.1, 17.9))
-        path.addCurve(to: p(12, 3.6), control1: p(3.1, 8.3), control2: p(7, 3.6))
-        path.closeSubpath()
-        return path
-    }
-}
+/// Geometry matches `Supporting/render/odds.js`, which draws the app icon,
+/// the launch screen and the tab bar image; change them together.
+struct OddsSide: Shape {
+    enum Side { case leading, trailing }
 
-/// The smile, as a centre line; stroke it at 1.7 units.
-struct PebbleSmile: Shape {
-    /// 0 is a straight line, 1 the resting smile; above 1 grins.
-    var curve: CGFloat = 1
+    /// Share of the diameter on the leading side, 0–1.
+    var split: CGFloat
+    var side: Side
+    /// The cut between the sides, as a share of the diameter.
+    var gap: CGFloat = PulseMark.gap
 
     var animatableData: CGFloat {
-        get { curve }
-        set { curve = newValue }
+        get { split }
+        set { split = newValue }
     }
 
     func path(in rect: CGRect) -> Path {
-        let s = min(rect.width, rect.height) / 24
-        let o = CGPoint(x: rect.midX - 12 * s, y: rect.midY - 12 * s)
-        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: o.x + x * s, y: o.y + y * s) }
-        var path = Path()
-        path.move(to: p(9.4, 15.1))
-        path.addQuadCurve(to: p(14.6, 15.1), control: p(12, 15.1 + 2.2 * curve))
-        return path
+        let d = min(rect.width, rect.height)
+        let circle = CGRect(x: rect.midX - d / 2, y: rect.midY - d / 2, width: d, height: d)
+        let cut = circle.minX + d * min(max(split, 0), 1)
+        let half = d * gap / 2
+        let clip: CGRect
+        switch side {
+        case .leading:
+            clip = CGRect(x: circle.minX, y: circle.minY, width: max(0, cut - half - circle.minX), height: d)
+        case .trailing:
+            clip = CGRect(x: cut + half, y: circle.minY, width: max(0, circle.maxX - cut - half), height: d)
+        }
+        return Path(ellipseIn: circle).intersection(Path(clip))
     }
 }
 
-/// The mark at any size, in any ink. It beats when `beat` changes: a quick
-/// swell and settle, with the smile widening for a moment. `smile` sets its
-/// resting expression — 1 is the mark, higher grins, 0 is flat, below 0
-/// frowns — and changes to it animate, so the mark can react.
+/// The mark at any size. `split` sets where it rests; changes to it
+/// animate with a spring, like a price settling. Changing `beat` ticks the
+/// split up and back — the mark's heartbeat.
 struct PulseMark: View {
+    /// Where the mark rests: 62 on the ink side, 38 on the lilac.
+    static let restingSplit: CGFloat = 0.62
+    static let gap: CGFloat = 0.042
+
     var size: CGFloat = 56
     var ink: Color = Brand.ink
+    var accent: Color = Brand.markLilac
     var beat: Int = 0
-    var smile: CGFloat = 1
+    var split: CGFloat = PulseMark.restingSplit
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var swell = false
+    @State private var tick: CGFloat = 0
 
     var body: some View {
+        let position = split + tick
         ZStack {
-            PebbleShape().fill(ink)
-            PebbleSmile(curve: swell ? max(smile, 1) + 0.35 : smile)
-                .stroke(style: StrokeStyle(lineWidth: size / 24 * 1.7, lineCap: .round))
-                .blendMode(.destinationOut)
+            OddsSide(split: position, side: .leading).fill(ink)
+            OddsSide(split: position, side: .trailing).fill(accent)
         }
-        .compositingGroup()
         .frame(width: size, height: size)
-        .scaleEffect(x: swell ? 1.06 : 1, y: swell ? 0.95 : 1, anchor: .bottom)
-        .animation(Motion.standard, value: smile)
+        .animation(.spring(response: 0.55, dampingFraction: 0.62), value: split)
         .onChange(of: beat) { _, _ in
             guard !reduceMotion else { return }
-            withAnimation(Motion.press) { swell = true }
-            withAnimation(Motion.release.delay(0.14)) { swell = false }
+            withAnimation(.spring(response: 0.22, dampingFraction: 0.7)) { tick = 0.07 }
+            withAnimation(.spring(response: 0.5, dampingFraction: 0.5).delay(0.16)) { tick = 0 }
         }
         .accessibilityHidden(true)
     }
@@ -86,10 +81,10 @@ struct PulseMark: View {
 
 /// The mark and the name in Allo Display.
 ///
-/// It beats: once shortly after it appears, then every few seconds. Pass
-/// `onBeat` to put something in time with it (onboarding plays the
-/// heartbeat haptic on the first). Under Reduce Motion it holds still and
-/// never beats.
+/// It beats: once shortly after it appears, then every few seconds, the
+/// split ticking like a live price. Pass `onBeat` to put something in time
+/// with it (onboarding plays the heartbeat haptic on the first). Under
+/// Reduce Motion it holds still and never beats.
 struct PulseWordmark: View {
     enum Arrangement { case inline, stacked }
 
@@ -100,19 +95,22 @@ struct PulseWordmark: View {
     var onBeat: ((Int) -> Void)? = nil
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.isOpening) private var isOpening
     @State private var beat = 0
 
     var body: some View {
         Group {
             switch arrangement {
             case .inline:
-                HStack(spacing: size * 0.22) { mark; name(size * 0.72) }
+                HStack(spacing: size * 0.24) { mark; name(size * 0.78) }
             case .stacked:
-                VStack(spacing: size * 0.18) { mark; name(size * 0.46) }
+                VStack(spacing: size * 0.2) { mark; name(size * 0.5) }
             }
         }
-        .task {
-            guard !reduceMotion else { return }
+        // Waits for the app's opening to clear, so its first beat (and the
+        // heartbeat haptic onboarding plays with it) isn't lost under it.
+        .task(id: isOpening) {
+            guard !reduceMotion, !isOpening else { return }
             // The first beat lands once the screen has settled; then one
             // every few seconds: alive, not busy.
             try? await Task.sleep(for: .milliseconds(650))
@@ -136,4 +134,9 @@ struct PulseWordmark: View {
             .tracking(points * -0.035)
             .foregroundStyle(ink)
     }
+}
+
+extension EnvironmentValues {
+    /// True while the opening animation plays over the app (`SplashView`).
+    @Entry var isOpening = false
 }

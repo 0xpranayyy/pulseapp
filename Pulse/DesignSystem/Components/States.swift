@@ -66,12 +66,13 @@ struct EventRowSkeleton: View {
 
 /// How an outcome feels, said by the Pulse mark itself.
 ///
-/// The pebble has one feature — its smile — and that is enough: it grins
-/// when an order goes through, frowns when something fails, lies flat and
-/// breathes slowly when there is nothing happening, and tilts, unsure, when
-/// nothing matched. The same character greets you in onboarding and sits in
-/// the tab bar, so a state screen is never a stranger's icon. Each mood has
-/// one meaning and one movement, and holds still under Reduce Motion.
+/// The mark is a market split at its odds, so it answers the way a market
+/// would: the split swings towards the ink side when an order goes through,
+/// drops back and shakes when something fails, sits level at 50/50 and
+/// breathes when nothing is happening, and leans, unsure, when nothing
+/// matched. The same mark sits on the Home tab and opens the app, so a
+/// state screen is never a stranger's icon. Each mood has one meaning and
+/// one movement, and holds still under Reduce Motion.
 enum Mood {
     /// Nothing matched.
     case hmm
@@ -84,14 +85,15 @@ enum Mood {
     /// Welcome; signed out.
     case hello
 
-    /// The mouth: 1 is the mark at rest, higher grins, below 0 frowns.
-    var smile: CGFloat {
+    /// Where the split settles: the resting mark is 0.62; higher is a
+    /// win, lower a loss, 0.5 undecided.
+    var split: CGFloat {
         switch self {
-        case .yay: 1.6
-        case .hello: 1.15
-        case .hmm: 0.3
-        case .zzz: 0
-        case .oops: -0.7
+        case .yay: 0.84
+        case .hello: PulseMark.restingSplit
+        case .hmm: 0.5
+        case .zzz: 0.5
+        case .oops: 0.3
         }
     }
 }
@@ -108,7 +110,8 @@ struct MoodGlyph: View {
     var body: some View {
         // Read once, outside the animator's Sendable closures.
         let amplitude: Double = mood == .oops && !reduceMotion ? 1 : 0
-        return PulseMark(size: size * 0.78, ink: Brand.ink, beat: beat, smile: appeared ? mood.smile : 1)
+        return PulseMark(size: size * 0.78, ink: Brand.ink, beat: beat,
+                         split: appeared ? mood.split : PulseMark.restingSplit)
             .rotationEffect(.degrees(mood == .hmm && appeared && !reduceMotion ? -9 : 0), anchor: .bottom)
             .scaleEffect(x: 1, y: breathe ? 1.045 : 1, anchor: .bottom)
             // A failure shakes its head once, like a wrong password field.
