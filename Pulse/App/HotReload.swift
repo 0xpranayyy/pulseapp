@@ -71,7 +71,8 @@ final class HotReloadCounter: ObservableObject {
 struct HotReloadObserver: DynamicProperty {
     @ObservedObject private var counter = HotReloadCounter.shared
     init() {}
-    var wrappedValue: Int { counter.count }
+    /// Read from `body`, which is on the main actor, like the counter.
+    @MainActor var wrappedValue: Int { counter.count }
 }
 
 #else
