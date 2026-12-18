@@ -45,7 +45,9 @@ shoot() { # appearance screen seconds
   xcrun simctl terminate "$UDID" "$BUNDLE" > /dev/null 2>&1
   xcrun simctl launch "$UDID" "$BUNDLE" -PulseScreen "$2" > /dev/null
   sleep "$3"
-  if xcrun simctl spawn "$UDID" launchctl list | grep -q "$BUNDLE"; then
+  # Read the whole list before matching: grep -q would close the pipe early.
+  RUNNING=$(xcrun simctl spawn "$UDID" launchctl list 2>/dev/null)
+  if grep -q "$BUNDLE" <<< "$RUNNING"; then
     xcrun simctl io "$UDID" screenshot --type=png "$OUT/$1-$2.png" > /dev/null
     echo "ok      $1 $2"
   else
@@ -53,8 +55,13 @@ shoot() { # appearance screen seconds
   fi
 }
 
+# A first launch is slow (caches, fonts, network); warm up so the first
+# screenshot isn't taken mid-launch.
+xcrun simctl launch "$UDID" "$BUNDLE" -PulseScreen home > /dev/null
+sleep 20
+
 # Onboarding is always light.
-for n in 1 2 3 4 5; do shoot light "onboarding-$n" 5; done
+for n in 1 2 3 4 5; do shoot light "onboarding-$n" 7; done
 for mode in light dark; do
   for screen in home search portfolio activity profile signin keysafety; do shoot "$mode" "$screen" 9; done
   shoot "$mode" market 14
