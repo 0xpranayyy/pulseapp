@@ -167,41 +167,25 @@ use it plus `.PulseWidgets` and `.watchkitapp`.
 `codemagic.yaml` builds Pulse on a Codemagic Mac and uploads it to TestFlight, so you can
 ship from any computer (Windows included). It runs on every push to `main` or the
 `claude/practical-cannon-2s7m77` branch, or when you press **Start new build** in Codemagic.
-It creates the distribution certificate and the three provisioning profiles itself on the
-first run, and picks the next build number from TestFlight.
+It creates the distribution certificate and the provisioning profiles itself, and picks the
+next build number from TestFlight once `APP_STORE_APPLE_ID` is set.
 
-One-time setup, all in the Apple and Codemagic websites. Never put these keys in the repo
-or in a chat.
+Setup status (2026-12-18). Done: Pulse is added to Codemagic; the workflow uses the team's
+App Store Connect key (`hoyakerii-asc`); `CERTIFICATE_PRIVATE_KEY` is a secure variable in the
+`appstore_credentials` group; the first run registered the bundle ID `com.pulse.polymarket`,
+created an Apple Distribution certificate and the App Store profiles, and built and signed
+`Pulse.ipa`. **One step remains,** because Apple's API can't create app records:
 
-1. **API key.** App Store Connect → Users and Access → Integrations → App Store Connect API →
-   **+**. Role **App Manager**. Download the `.p8` file (Apple lets you download it once) and
-   note the Issuer ID and Key ID.
-2. **Give it to Codemagic.** Codemagic → Team settings → Integrations → Developer Portal →
-   Connect. Name it exactly **`Pulse ASC`** (the YAML looks it up by that name), then add the
-   Issuer ID, Key ID and `.p8` file.
-3. **Bundle IDs.** Apple Developer → Certificates, Identifiers & Profiles → Identifiers → **+** →
-   App IDs. Register `com.pulse.polymarket`, `com.pulse.polymarket.PulseWidgets` and
-   `com.pulse.polymarket.watchkitapp`. No extra capabilities are needed.
-4. **App record.** App Store Connect → Apps → **+** → New App, iOS, bundle ID
-   `com.pulse.polymarket`. Then open App Information and copy the numeric **Apple ID** into
-   `APP_STORE_APPLE_ID` in `codemagic.yaml` (it is not a secret). Until it is set, build numbers
-   come from Codemagic's own counter.
-5. **Certificate key.** On any computer (Git Bash on Windows works):
+1. **App record.** App Store Connect → Apps → **+** → New App: platform iOS, name Pulse (or any
+   name not taken on the App Store), bundle ID `com.pulse.polymarket`, any SKU. Then start the
+   `ios-testflight` workflow again; the upload finds the record by bundle ID. Optionally copy
+   the app's numeric **Apple ID** (App Information) into `APP_STORE_APPLE_ID` in
+   `codemagic.yaml` so build numbers follow TestFlight; until then they come from Codemagic's
+   own counter, which only goes up.
 
-   ```bash
-   ssh-keygen -t rsa -b 2048 -m PEM -f pulse_cert_key -q -N ""
-   ```
+Never put API keys or the certificate key in the repo or in a chat.
 
-   In Codemagic → the Pulse app → Environment variables, add `CERTIFICATE_PRIVATE_KEY` with the
-   full contents of `pulse_cert_key` (not the `.pub`), group `appstore_credentials`, **Secure**
-   ticked. Keep the file somewhere safe: later builds reuse the same certificate.
-6. **Team.** If your Apple team ID (Apple Developer → Membership) isn't `49BZ7S974W`, change
-   `DEVELOPMENT_TEAM` in `Config.xcconfig`.
-7. **Connect the repo.** Codemagic → Add application → GitHub → this repo → **codemagic.yaml**.
-   Press **Start new build**, pick the branch and the `ios-testflight` workflow.
-   (Pulse is already added to Codemagic, where `ios-compile-check` passes; only the
-   signing steps above remain.)
-8. **Install.** After upload, App Store Connect processes the build (about 10–20 minutes). Add
+2. **Install.** After upload, App Store Connect processes the build (about 10–20 minutes). Add
    yourself under TestFlight → Internal Testing, install the TestFlight app on the iPhone and
    open Pulse from there.
 
