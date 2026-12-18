@@ -9,16 +9,23 @@ OUT=${OUT:-shots}
 BUNDLE=${BUNDLE:-com.pulse.polymarket}
 mkdir -p "$OUT" build_logs
 
-# The newest iOS runtime, and the newest iPhone "Pro" (not Max) it supports.
+# The newest iOS runtime, and the newest standard iPhone Pro it supports:
+# no Max, Plus, mini, SE, Air or foldable, so screenshots are one display at
+# the usual 6.3-inch size.
 read -r RUNTIME TYPE < <(xcrun simctl list runtimes -j | python3 -c '
 import json, re, sys
 runtimes = [r for r in json.load(sys.stdin)["runtimes"]
             if r["platform"] == "iOS" and r["isAvailable"]]
 runtime = max(runtimes, key=lambda r: [int(p) for p in r["version"].split(".")])
-def number(t):
-    m = re.fullmatch(r"iPhone (\d+) Pro", t["name"])
-    return int(m.group(1)) if m else -1
-best = max(runtime["supportedDeviceTypes"], key=number)
+types = runtime["supportedDeviceTypes"]
+print("Supported:", ", ".join(t["name"] for t in types), file=sys.stderr)
+def rank(t):
+    name = t["name"]
+    if not name.startswith("iPhone") or re.search(r"Max|Plus|mini|SE|Air|Duo|Fold|Flip", name):
+        return (-1, -1)
+    number = re.search(r"\d+", name)
+    return (1 if "Pro" in name else 0, int(number.group()) if number else 0)
+best = max(types, key=rank)
 print(runtime["identifier"], best["identifier"])')
 echo "Runtime: $RUNTIME"
 echo "Device type: $TYPE"
@@ -48,8 +55,11 @@ shoot() { # appearance screen seconds
   # Read the whole list before matching: grep -q would close the pipe early.
   RUNNING=$(xcrun simctl spawn "$UDID" launchctl list 2>/dev/null)
   if grep -q "$BUNDLE" <<< "$RUNNING"; then
-    xcrun simctl io "$UDID" screenshot --type=png "$OUT/$1-$2.png" > /dev/null
-    echo "ok      $1 $2"
+    if xcrun simctl io "$UDID" screenshot --type=png "$OUT/$1-$2.png" > /dev/null 2>&1; then
+      echo "ok      $1 $2"
+    else
+      echo "NO SHOT $1 $2"
+    fi
   else
     echo "CRASHED $1 $2"
   fi
