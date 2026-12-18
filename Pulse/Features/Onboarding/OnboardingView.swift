@@ -300,7 +300,7 @@ private struct PageHeading: View {
                 .accessibilityAddTraits(.isHeader)
                 .reveal(shown, delay: 0.06)
             Text(message)
-                .font(BrandFont.ui(.regular, size: 17, relativeTo: .body))
+                .font(Typography.body)
                 .foregroundStyle(Ground.inkSecondary)
                 .lineSpacing(3)
                 .fixedSize(horizontal: false, vertical: true)
@@ -413,7 +413,7 @@ private struct LiveMarkets: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Layout.Space.m) {
-            HStack(spacing: 7) {
+            HStack(spacing: Layout.Space.s) {
                 // Live in ink: green is kept for Yes.
                 Circle()
                     .fill(Brand.accent)
@@ -472,7 +472,7 @@ private struct MarketChip: View {
 
     var body: some View {
         let market = event.primaryMarket
-        HStack(spacing: 8) {
+        HStack(spacing: Layout.Space.s) {
             Circle()
                 .fill(Ground.inkSecondary)
                 .frame(width: 6, height: 6)
@@ -498,7 +498,7 @@ private struct MarketChip: View {
                 .font(Typography.probabilitySmall)
                 .foregroundStyle(Ground.ink)
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, Layout.Space.m)
         .frame(height: 38)
         .background(Capsule().fill(Ground.panel))
         .fixedSize()
@@ -612,7 +612,7 @@ private struct InterestTile: View {
         Button(action: action) {
             HStack(spacing: Layout.Space.m) {
                 Image(systemName: category.icon)
-                    .font(.system(size: 20, weight: .semibold))
+                    .font(.system(size: 20, weight: .medium))
                     .foregroundStyle(isSelected ? .white : Ground.ink)
                     .symbolEffect(.bounce, value: isSelected)
                     .frame(width: 28)
@@ -623,7 +623,7 @@ private struct InterestTile: View {
                     .minimumScaleFactor(0.8)
                 Spacer(minLength: 0)
                 Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 18, weight: .semibold))
+                    .font(.system(size: 18, weight: .medium))
                     .foregroundStyle(isSelected ? .white : Ground.ink.opacity(0.25))
                     .contentTransition(.symbolEffect(.replace))
             }
@@ -700,7 +700,7 @@ private struct PricePage: View {
     }
 
     private func figure(_ label: String, _ value: String, tint: Color = Ground.ink) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: Layout.Space.xxs) {
             Text(label)
                 .overlineStyle()
                 .foregroundStyle(Ground.inkSecondary)
@@ -738,7 +738,7 @@ private struct PriceDial: View {
 
                 ZStack(alignment: .leading) {
                     // Yes on the left, No on the right, split at the price.
-                    HStack(spacing: 3) {
+                    HStack(spacing: Layout.Space.xxs) {
                         Capsule().fill(Brand.yes).frame(width: max(0, x - 1.5))
                         Capsule().fill(Brand.no)
                     }
@@ -881,10 +881,10 @@ private struct FirstCallPage: View {
                 Haptics.toggle(true, enabled: haptics)
             }
         } label: {
-            HStack(spacing: 6) {
+            HStack(spacing: Layout.Space.s) {
                 if chosen {
                     Image(systemName: "checkmark")
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.system(size: 14, weight: .medium))
                         .transition(.scale.combined(with: .opacity))
                 }
                 Text(isYes ? "Yes" : "No")
@@ -914,7 +914,7 @@ private struct FirstCallPage: View {
         return VStack(alignment: .leading, spacing: Layout.Space.m) {
             HStack(spacing: Layout.Space.s) {
                 Image(systemName: "checkmark.seal.fill")
-                    .font(.system(size: 20, weight: .semibold))
+                    .font(.system(size: 20, weight: .medium))
                     .foregroundStyle(tint)
                     .symbolEffect(.bounce, value: burst)
                 Text("You'd back \(isYes ? "Yes" : "No").")
@@ -978,8 +978,8 @@ private struct FirstCallPage: View {
                 Text(detail)
                     .font(Typography.subheadlineMedium.monospacedDigit())
                     .foregroundStyle(ink)
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 2)
+                    .padding(.horizontal, Layout.Space.s)
+                    .padding(.vertical, Layout.Space.xxs)
                     .background(Capsule().fill(wash.opacity(0.12)))
                     .contentTransition(.numericText())
             }
@@ -1080,7 +1080,7 @@ private struct HonestPage: View {
                     ForEach(Array(points.enumerated()), id: \.offset) { index, point in
                         if index > 0 {
                             DottedRule()
-                                .padding(.leading, 44)
+                                .padding(.leading, 28 + Layout.Space.l)
                         }
                         row(point.icon, point.title, point.detail)
                             .reveal(shown, delay: 0.16 + Double(index) * 0.06)
@@ -1096,10 +1096,10 @@ private struct HonestPage: View {
     private func row(_ icon: String, _ title: String, _ detail: String) -> some View {
         HStack(alignment: .top, spacing: Layout.Space.m) {
             Image(systemName: icon)
-                .font(.system(size: 17, weight: .semibold))
+                .font(.system(size: 17, weight: .medium))
                 .foregroundStyle(Brand.accent)
                 .frame(width: 28, height: 22)
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: Layout.Space.xxs) {
                 Text(title)
                     .font(Typography.headline)
                     .foregroundStyle(Ground.ink)

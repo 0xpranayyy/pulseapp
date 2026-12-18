@@ -253,11 +253,11 @@ struct ExploreView: View {
         } else if let error = model.errorMessage, model.events.isEmpty {
             ScrollView {
                 StateView.error(error) { Task { await model.reload() } }
-                    .padding(.top, 60)
+                    .padding(.top, Layout.Space.xxxl)
             }
         } else if model.events.isEmpty && model.isSearching {
             ScrollView {
-                StateView.noResults(query: model.query).padding(.top, 60)
+                StateView.noResults(query: model.query).padding(.top, Layout.Space.xxxl)
             }
         } else if model.events.isEmpty {
             ScrollView {
@@ -266,7 +266,7 @@ struct ExploreView: View {
                     title: "Nothing here yet",
                     message: "No open markets in this category right now."
                 )
-                .padding(.top, 60)
+                .padding(.top, Layout.Space.xxxl)
             }
         } else {
             list(model)
@@ -378,7 +378,7 @@ private struct SortSheet: View {
                 .font(.system(size: 17, weight: .medium))
                 .foregroundStyle(isSelected ? Brand.accent : Brand.inkSecondary)
                 .frame(width: 28)
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: Layout.Space.xxs) {
                 Text(option.sort.displayName)
                     .font(Typography.bodyMedium)
                     .foregroundStyle(Brand.ink)
@@ -388,11 +388,11 @@ private struct SortSheet: View {
             }
             Spacer()
             Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                .font(.system(size: 20))
+                .font(.system(size: 20, weight: .medium))
                 .foregroundStyle(isSelected ? Brand.accent : Brand.hairline)
                 .contentTransition(.symbolEffect(.replace))
         }
-        .padding(.vertical, 14)
+        .padding(.vertical, Layout.Space.m)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(isSelected ? [.isSelected, .isButton] : [.isButton])

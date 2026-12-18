@@ -14,19 +14,27 @@ mkdir -p "$OUT" build_logs
 # the usual 6.3-inch size.
 read -r RUNTIME TYPE < <(xcrun simctl list runtimes -j | python3 -c '
 import json, re, sys
-runtimes = [r for r in json.load(sys.stdin)["runtimes"]
-            if r["platform"] == "iOS" and r["isAvailable"]]
-runtime = max(runtimes, key=lambda r: [int(p) for p in r["version"].split(".")])
-types = runtime["supportedDeviceTypes"]
-print("Supported:", ", ".join(t["name"] for t in types), file=sys.stderr)
 def rank(t):
     name = t["name"]
     if not name.startswith("iPhone") or re.search(r"Max|Plus|mini|SE|Air|Duo|Fold|Flip", name):
-        return (-1, -1)
+        return None
     number = re.search(r"\d+", name)
     return (1 if "Pro" in name else 0, int(number.group()) if number else 0)
-best = max(types, key=rank)
-print(runtime["identifier"], best["identifier"])')
+# The newest runtime that runs a standard iPhone: some machines also carry
+# device-specific runtimes (a foldable only), which sort newest.
+best = None
+for r in json.load(sys.stdin)["runtimes"]:
+    if r["platform"] != "iOS" or not r["isAvailable"]:
+        continue
+    for t in r["supportedDeviceTypes"]:
+        k = rank(t)
+        if k is None:
+            continue
+        key = ([int(p) for p in r["version"].split(".")], k)
+        if best is None or key > best[0]:
+            best = (key, r["identifier"], t["identifier"], t["name"])
+print("Chose:", best[3], file=sys.stderr)
+print(best[1], best[2])')
 echo "Runtime: $RUNTIME"
 echo "Device type: $TYPE"
 UDID=$(xcrun simctl create PulseShots "$TYPE" "$RUNTIME") || exit 1

@@ -76,7 +76,7 @@ struct ProfileView: View {
             // Line icons in ink, no coloured tiles: the page adds no colour.
             if let icon {
                 Image(systemName: icon)
-                    .font(.system(size: 16, weight: .regular))
+                    .font(.system(size: 16, weight: .medium))
                     .symbolVariant(.none)
                     .foregroundStyle(ink)
                     .frame(width: 28, height: 28)
@@ -120,7 +120,7 @@ struct ProfileView: View {
                         Text("No wallet connected")
                             .font(Typography.title3)
                             .foregroundStyle(ink)
-                        Text("Browse markets freely. Sign in to place orders — a wallet is created for you.")
+                        Text("Sign in to trade")
                             .font(Typography.footnote)
                             .foregroundStyle(Brand.inkSecondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -141,7 +141,7 @@ struct ProfileView: View {
                     // relayer: no gas, no prompts.
                     VStack(alignment: .leading, spacing: Layout.Space.xs) {
                         progressRow(step.label).padding(.bottom, -Layout.Space.s)
-                        Text("One-time setup. It's free and takes under a minute.")
+                        Text("Free · under a minute")
                             .font(Typography.caption)
                             .foregroundStyle(Brand.inkSecondary)
                             .padding([.horizontal, .bottom], Layout.Space.l)
@@ -155,7 +155,7 @@ struct ProfileView: View {
                             // an avatar without a second circle around it.
                             PulseMark(size: 40)
                                 .accessibilityHidden(true)
-                            VStack(alignment: .leading, spacing: 1) {
+                            VStack(alignment: .leading, spacing: Layout.Space.xxs) {
                                 Text(EthereumAddress.short(EthereumAddress.checksummed(address)))
                                     .font(Typography.currency)
                                     .foregroundStyle(ink)
@@ -169,7 +169,7 @@ struct ProfileView: View {
 
                         // The balance is the headline.
                         if let balance = environment.session.availableBalance {
-                            VStack(alignment: .leading, spacing: 2) {
+                            VStack(alignment: .leading, spacing: Layout.Space.xxs) {
                                 Text(Format.currency(balance))
                                     .font(Typography.display.monospacedDigit())
                                     .foregroundStyle(ink)
@@ -207,7 +207,7 @@ struct ProfileView: View {
                         instantTrading
 
                         // Funds go to the trading wallet itself.
-                        Text("To add funds, send pUSD on Polygon to this address.")
+                        Text("Deposit pUSD on Polygon")
                             .font(Typography.caption)
                             .foregroundStyle(Brand.inkSecondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -280,11 +280,11 @@ struct ProfileView: View {
         if session.hasInstantTrading {
             HStack(alignment: .top, spacing: Layout.Space.s) {
                 Image(systemName: "bolt").foregroundStyle(ink)
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: Layout.Space.xxs) {
                     Text("Instant trading is on")
                         .font(Typography.subheadlineMedium)
                         .foregroundStyle(ink)
-                    Text("Trade-only access on this iPhone. It can't withdraw, and renews itself.")
+                    Text("Trade only · can't withdraw")
                         .font(Typography.caption)
                         .foregroundStyle(Brand.inkSecondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -307,7 +307,7 @@ struct ProfileView: View {
     /// A dot and a word, not a badge: green only when it can trade.
     private var statusChip: some View {
         let ready = environment.session.canTrade
-        return HStack(spacing: 6) {
+        return HStack(spacing: Layout.Space.s) {
             Circle()
                 .fill(ready ? Brand.yes : Palette.caution)
                 .frame(width: 7, height: 7)
@@ -469,7 +469,7 @@ struct ProfileView: View {
                 Button { showsKeySafety = true } label: {
                     row("How your account is protected", icon: "lock.shield") {
                         Image(systemName: "chevron.right")
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(.system(size: 13, weight: .medium))
                             .foregroundStyle(Brand.inkTertiary)
                     }
                 }
@@ -478,7 +478,7 @@ struct ProfileView: View {
                 Button { showsLegal = true } label: {
                     row("Legal and risks", icon: "doc.text") {
                         Image(systemName: "chevron.right")
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(.system(size: 13, weight: .medium))
                             .foregroundStyle(Brand.inkTertiary)
                     }
                 }
@@ -514,20 +514,20 @@ private struct AppearanceSwatch: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             Brand.canvas
-            VStack(alignment: .leading, spacing: 5) {
+            VStack(alignment: .leading, spacing: Layout.Space.xs) {
                 Capsule().fill(Brand.ink).frame(width: 34, height: 5)
-                VStack(alignment: .leading, spacing: 5) {
+                VStack(alignment: .leading, spacing: Layout.Space.xs) {
                     Capsule().fill(Brand.inkTertiary).frame(width: 40, height: 4)
-                    HStack(spacing: 2) {
+                    HStack(spacing: Layout.Space.xxs) {
                         Capsule().fill(Brand.yes)
                         Capsule().fill(Brand.no).frame(width: 18)
                     }
                     .frame(height: 5)
                 }
-                .padding(7)
+                .padding(Layout.Space.s)
                 .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Brand.card))
             }
-            .padding(9)
+            .padding(Layout.Space.s)
         }
     }
 }

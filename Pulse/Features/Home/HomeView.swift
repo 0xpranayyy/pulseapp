@@ -255,7 +255,7 @@ struct HomeView: View {
                 StateView.error(message, ink: theme.onField) {
                     Task { await reload(force: true) }
                 }
-                .padding(.top, 60)
+                .padding(.top, Layout.Space.xxxl)
             }
             .refreshable { await reload(force: true) }
 
@@ -311,7 +311,7 @@ struct HomeView: View {
                 }
 
                 if !model.live.isEmpty {
-                    section("Live now", subtitle: "Scores and odds update every 30 seconds", id: Anchor.live) {
+                    section("Live now", subtitle: "Updates every 30s", id: Anchor.live) {
                         ScrollView(.horizontal, showsIndicators: false) {
                             LazyHStack(spacing: Layout.Space.m) {
                                 ForEach(model.live) { event in
@@ -332,7 +332,7 @@ struct HomeView: View {
                 }
 
                 if !model.trending.isEmpty {
-                    section("Trending", subtitle: "Most traded in the last 24 hours", id: Anchor.trending) {
+                    section("Trending", subtitle: "By 24h volume", id: Anchor.trending) {
                         RowGroup(items: model.trending) { index, event in
                             rowButton(event) { CompactEventRow(event: event, rank: index + 1) }
                         }
@@ -341,7 +341,7 @@ struct HomeView: View {
                 }
 
                 if !model.movers.isEmpty {
-                    section("Biggest movers", subtitle: "Largest swings in 24 hours", id: Anchor.movers) {
+                    section("Biggest movers", subtitle: "24h change", id: Anchor.movers) {
                         ScrollView(.horizontal, showsIndicators: false) {
                             LazyHStack(spacing: Layout.Space.m) {
                                 ForEach(model.movers) { mover in
@@ -364,7 +364,7 @@ struct HomeView: View {
                 }
 
                 if !model.endingSoon.isEmpty {
-                    section("Ending soon", subtitle: "Settling within the week", id: Anchor.ending) {
+                    section("Ending soon", subtitle: "This week", id: Anchor.ending) {
                         RowGroup(items: model.endingSoon) { _, event in
                             rowButton(event) { CompactEventRow(event: event, detail: .closing) }
                         }

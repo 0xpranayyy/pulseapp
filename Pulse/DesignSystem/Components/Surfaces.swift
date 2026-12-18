@@ -192,7 +192,7 @@ struct FilterChip: View {
         HStack(spacing: Layout.Space.xs) {
             if let systemImage {
                 Image(systemName: systemImage)
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.system(size: 12, weight: .medium))
             }
             // One font in both states: switching weight on selection
             // changed the chip's width and reflowed the whole row.
@@ -200,13 +200,13 @@ struct FilterChip: View {
                 .font(Typography.subheadlineMedium)
         }
         .foregroundStyle(isSelected ? onTint : Brand.inkSecondary)
-        .padding(.horizontal, 14)
-        .padding(.vertical, 7)
+        .padding(.horizontal, Layout.Space.m)
+        .padding(.vertical, Layout.Space.s)
         .frame(minHeight: 36)
         // The fill is part of the label so it presses with the text.
         .background(Capsule().fill(isSelected ? tint : Color.clear))
         // A 36pt chip with a 44pt target.
-        .padding(.vertical, 4)
+        .padding(.vertical, Layout.Space.xs)
         .contentShape(Capsule())
         .animation(Motion.quick, value: isSelected)
     }
@@ -257,7 +257,7 @@ struct CategoryTabs<Item: Identifiable & Hashable>: View {
             withAnimation(Motion.standard) { selection = item }
             onChange?(item)
         } label: {
-            VStack(spacing: 6) {
+            VStack(spacing: Layout.Space.s) {
                 Image(systemName: icon(item))
                     .font(.system(size: 20, weight: isSelected ? .semibold : .regular))
                     .symbolEffect(.bounce, value: isSelected)

@@ -176,7 +176,7 @@ struct StateView: View {
                     .padding(.bottom, Layout.Space.xs)
             } else {
                 Image(systemName: icon)
-                    .font(.system(size: 34, weight: .regular))
+                    .font(.system(size: 34, weight: .medium))
                     .foregroundStyle(Brand.inkTertiary)
                     .padding(.bottom, Layout.Space.xs)
             }
@@ -303,7 +303,7 @@ struct StatTile: View {
     var alignment: HorizontalAlignment = .leading
 
     var body: some View {
-        VStack(alignment: alignment, spacing: 2) {
+        VStack(alignment: alignment, spacing: Layout.Space.xxs) {
             Text(label)
                 .font(Typography.footnote)
                 .foregroundStyle(Brand.inkTertiary)
@@ -338,7 +338,7 @@ struct SectionHeader<Trailing: View>: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .leading, spacing: Layout.Space.xxs) {
                 Text(title)
                     .font(Typography.title3)
                     .foregroundStyle(ink)

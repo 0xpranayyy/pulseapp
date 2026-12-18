@@ -96,7 +96,7 @@ struct WithdrawView: View {
                 Text("Amount")
                     .overlineStyle()
                     .foregroundStyle(Brand.inkTertiary)
-                HStack(alignment: .firstTextBaseline, spacing: 2) {
+                HStack(alignment: .firstTextBaseline, spacing: Layout.Space.xxs) {
                     Text("$")
                         .font(Typography.currencyLarge)
                         .foregroundStyle(amount > 0 ? Brand.ink : Brand.inkTertiary)
@@ -119,7 +119,7 @@ struct WithdrawView: View {
                         }
                         .font(Typography.footnote.weight(.semibold))
                         .foregroundStyle(Brand.ink)
-                        .padding(.horizontal, 10)
+                        .padding(.horizontal, Layout.Space.m)
                         .frame(height: 26)
                         .background(Capsule().fill(Brand.card))
                         .frame(minHeight: Layout.Size.minimumTapTarget)
@@ -158,7 +158,7 @@ struct WithdrawView: View {
                     Image(systemName: "exclamationmark.triangle")
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(Palette.caution)
-                        .padding(.top, 1)
+                        .padding(.top, Layout.Space.xxs)
                         .accessibilityHidden(true)
                     Text("Only send to a Polygon address that accepts pUSD. Sending to another network, or to an exchange that doesn't support pUSD on Polygon, loses the funds.")
                         .font(Typography.caption)

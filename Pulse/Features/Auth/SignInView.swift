@@ -132,7 +132,7 @@ struct SignInView: View {
                 }
             } label: {
                 Image(systemName: isAwaitingCode ? "chevron.left" : "xmark")
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.system(size: 16, weight: .medium))
                     .foregroundStyle(ink)
                     .frame(width: Layout.Size.iconButton, height: Layout.Size.iconButton)
                     .contentTransition(.symbolEffect(.replace))
@@ -218,7 +218,7 @@ struct SignInView: View {
     private var emailField: some View {
         HStack(spacing: Layout.Space.s) {
             Image(systemName: "envelope")
-                .font(.system(size: 15, weight: .regular))
+                .font(.system(size: 15, weight: .medium))
                 .foregroundStyle(Brand.inkTertiary)
                 .accessibilityHidden(true)
             TextField("", text: $email, prompt: Text("you@example.com")
@@ -234,7 +234,7 @@ struct SignInView: View {
                 .submitLabel(.continue)
                 .onSubmit { Task { await auth.sendCode(to: email) } }
         }
-        .padding(.horizontal, 18)
+        .padding(.horizontal, Layout.Space.l)
         .frame(minHeight: 56)
         // Fields are solid grey, the same in every form in the app; glass is
         // kept for controls that float over content. Focus draws an ink rim.
@@ -441,7 +441,7 @@ struct CodeField: View {
             .overlay {
                 if filled {
                     Text(String(characters[index]))
-                        .font(BrandFont.display(.semibold, size: 28, relativeTo: .title2))
+                        .font(Typography.title2)
                         .monospacedDigit()
                         .foregroundStyle(ink)
                         .transition(.scale(scale: 0.6).combined(with: .opacity))

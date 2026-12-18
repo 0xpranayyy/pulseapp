@@ -215,7 +215,7 @@ struct LiveBadge: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: Layout.Space.s) {
             Image(systemName: "circle.fill")
                 .font(.system(size: 7))
                 .foregroundStyle(Brand.accent)
@@ -223,7 +223,7 @@ struct LiveBadge: View {
             Text("Live")
                 .overlineStyle()
         }
-        .padding(.horizontal, 10)
+        .padding(.horizontal, Layout.Space.m)
         .frame(minHeight: 26)
         .glassEffect(.regular, in: .capsule)
         .accessibilityElement(children: .ignore)
@@ -249,8 +249,8 @@ struct PriceTick: View {
             .font(font)
             .foregroundStyle(ink)
             .contentTransition(.numericText(value: probability))
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
+            .padding(.horizontal, Layout.Space.s)
+            .padding(.vertical, Layout.Space.xxs)
             .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(flash ?? .clear))
             .animation(Motion.value, value: probability)
             .onChange(of: probability) { old, new in

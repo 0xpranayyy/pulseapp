@@ -23,17 +23,16 @@ import UIKit
 ///
 /// Every style goes through `relativeTo:` so Dynamic Type still scales.
 public enum BrandFont {
+    // No Bold: SemiBold is the heaviest weight Pulse uses.
     public enum Display: String {
         case medium = "AlloDisplay-Medium"
         case semibold = "AlloDisplay-SemiBold"
-        case bold = "AlloDisplay-Bold"
     }
 
     public enum UI: String {
         case regular = "AlloText-Regular"
         case medium = "AlloText-Medium"
         case semibold = "AlloText-SemiBold"
-        case bold = "AlloText-Bold"
     }
 
     public static func display(
@@ -64,66 +63,93 @@ public enum BrandFont {
     }
 }
 
-/// The type scale.
+/// The type scale: seven sizes, one family.
 ///
-/// Built like an editorial grid: few sizes, far apart. Display sizes jump
-/// (76 / 68 / 56 / 44 / 34 / 28 / 22) so a screen has one unmistakable
-/// headline; text sizes step by one or two points so dense screens stay
-/// calm. Quiet sets display at SemiBold, never Bold: large type at full
-/// weight shouts, and on a white page it doesn't need to.
+/// | Size | Cut | For |
+/// |---|---|---|
+/// | 64 | Display | the one figure a screen is about: a probability, an amount |
+/// | 34 | Display | screen and page headlines |
+/// | 22 | Display | the question on a market, card titles |
+/// | 20 | Text | the probability in a row |
+/// | 16 | Text | titles, rows, buttons, body |
+/// | 14 | Text | secondary lines, metadata, labels |
+/// | 12 | Text | captions, chips, the smallest print |
+///
+/// Weight tops out at SemiBold, and only titles, buttons and figures use
+/// it; everything else is Medium or Regular. Hierarchy comes from size and
+/// from colour — ink, secondary, tertiary — not from heavier type. The
+/// token names below are roles; several share a size on purpose, so a
+/// screen can say what a line *is* while the scale stays this small.
+/// Every style goes through `relativeTo:`, so Dynamic Type scales all of it.
 public enum Typography {
+
+    // MARK: Sizes
+
+    public enum Size {
+        public static let figure: CGFloat = 64
+        public static let headline: CGFloat = 34
+        public static let heading: CGFloat = 22
+        public static let lead: CGFloat = 20
+        public static let body: CGFloat = 16
+        public static let secondary: CGFloat = 14
+        public static let caption: CGFloat = 12
+    }
 
     // MARK: Display — Allo Display
 
-    public static let hero = BrandFont.display(.semibold, size: 44, relativeTo: .largeTitle)
+    /// Onboarding and sign-in headlines.
+    public static let hero = BrandFont.display(.semibold, size: Size.headline, relativeTo: .largeTitle)
     /// Screen titles.
-    public static let display = BrandFont.display(.semibold, size: 34, relativeTo: .largeTitle)
-    public static let title = BrandFont.display(.semibold, size: 28, relativeTo: .title)
-    public static let title2 = BrandFont.display(.semibold, size: 22, relativeTo: .title2)
+    public static let display = BrandFont.display(.semibold, size: Size.headline, relativeTo: .largeTitle)
+    /// The question on a market, a sheet's title.
+    public static let title = BrandFont.display(.semibold, size: Size.heading, relativeTo: .title)
+    /// Card titles.
+    public static let title2 = BrandFont.display(.semibold, size: Size.heading, relativeTo: .title2)
 
     // MARK: Text — Allo Text
 
     /// Row and card titles.
-    public static let title3 = BrandFont.ui(.semibold, size: 17, relativeTo: .title3)
-    public static let headline = BrandFont.ui(.semibold, size: 16, relativeTo: .headline)
-    public static let body = BrandFont.ui(.regular, size: 16, relativeTo: .body)
-    public static let bodyMedium = BrandFont.ui(.medium, size: 16, relativeTo: .body)
-    public static let callout = BrandFont.ui(.regular, size: 15, relativeTo: .callout)
-    public static let subheadline = BrandFont.ui(.regular, size: 14, relativeTo: .subheadline)
-    public static let subheadlineMedium = BrandFont.ui(.medium, size: 14, relativeTo: .subheadline)
-    public static let footnote = BrandFont.ui(.regular, size: 13, relativeTo: .footnote)
+    public static let title3 = BrandFont.ui(.semibold, size: Size.body, relativeTo: .title3)
+    public static let headline = BrandFont.ui(.semibold, size: Size.body, relativeTo: .headline)
+    /// Long reading: descriptions, rules, legal text.
+    public static let body = BrandFont.ui(.regular, size: Size.body, relativeTo: .body)
+    /// The default for interface text.
+    public static let bodyMedium = BrandFont.ui(.medium, size: Size.body, relativeTo: .body)
+    public static let callout = BrandFont.ui(.regular, size: Size.secondary, relativeTo: .callout)
+    public static let subheadline = BrandFont.ui(.regular, size: Size.secondary, relativeTo: .subheadline)
+    public static let subheadlineMedium = BrandFont.ui(.medium, size: Size.secondary, relativeTo: .subheadline)
+    public static let footnote = BrandFont.ui(.regular, size: Size.secondary, relativeTo: .footnote)
     /// Small text needs a little weight to hold up on glass.
-    public static let caption = BrandFont.ui(.medium, size: 12, relativeTo: .caption)
-    public static let captionMedium = BrandFont.ui(.semibold, size: 12, relativeTo: .caption)
+    public static let caption = BrandFont.ui(.medium, size: Size.caption, relativeTo: .caption)
+    public static let captionMedium = BrandFont.ui(.semibold, size: Size.caption, relativeTo: .caption)
 
-    /// Field and section labels. Quiet labels are sentence case at
-    /// footnote size: no shouting caps, no letter-spacing. Use
+    /// Field and section labels: sentence case, never spaced capitals. Use
     /// `.overlineStyle()` so every label reads as one voice.
-    public static let overline = BrandFont.ui(.medium, size: 13, relativeTo: .footnote)
+    public static let overline = BrandFont.ui(.medium, size: Size.secondary, relativeTo: .footnote)
     /// Kept at zero: sentence-case labels need no extra spacing.
     public static let overlineTracking: CGFloat = 0
 
-    public static let button = BrandFont.ui(.semibold, size: 17, relativeTo: .headline)
-    public static let buttonSmall = BrandFont.ui(.semibold, size: 15, relativeTo: .subheadline)
+    public static let button = BrandFont.ui(.semibold, size: Size.body, relativeTo: .headline)
+    public static let buttonSmall = BrandFont.ui(.semibold, size: Size.secondary, relativeTo: .subheadline)
 
     // MARK: Numerals — tabular, so nothing jitters
 
     /// The probability on a market screen.
-    public static let probabilityHero = BrandFont.display(.semibold, size: 68, relativeTo: .largeTitle).monospacedDigit()
-    public static let probabilityLarge = BrandFont.display(.semibold, size: 40, relativeTo: .largeTitle).monospacedDigit()
+    public static let probabilityHero = BrandFont.display(.semibold, size: Size.figure, relativeTo: .largeTitle).monospacedDigit()
+    public static let probabilityLarge = BrandFont.display(.semibold, size: Size.headline, relativeTo: .largeTitle).monospacedDigit()
     /// Probability in a feed row.
-    public static let probability = BrandFont.ui(.semibold, size: 20, relativeTo: .title3).monospacedDigit()
-    public static let probabilitySmall = BrandFont.ui(.semibold, size: 15, relativeTo: .subheadline).monospacedDigit()
+    public static let probability = BrandFont.ui(.semibold, size: Size.lead, relativeTo: .title3).monospacedDigit()
+    public static let probabilitySmall = BrandFont.ui(.semibold, size: Size.secondary, relativeTo: .subheadline).monospacedDigit()
 
-    public static let currencyLarge = BrandFont.display(.semibold, size: 56, relativeTo: .largeTitle).monospacedDigit()
+    public static let currencyLarge = BrandFont.display(.semibold, size: Size.figure, relativeTo: .largeTitle).monospacedDigit()
     /// The amount being traded: the one figure a trade sheet is about.
-    public static let amountHero = BrandFont.display(.semibold, size: 76, relativeTo: .largeTitle).monospacedDigit()
-    public static let currency = BrandFont.ui(.semibold, size: 17, relativeTo: .headline).monospacedDigit()
-    public static let currencySmall = BrandFont.ui(.medium, size: 13, relativeTo: .footnote).monospacedDigit()
+    public static let amountHero = BrandFont.display(.semibold, size: Size.figure, relativeTo: .largeTitle).monospacedDigit()
+    public static let currency = BrandFont.ui(.semibold, size: Size.body, relativeTo: .headline).monospacedDigit()
+    public static let currencySmall = BrandFont.ui(.medium, size: Size.secondary, relativeTo: .footnote).monospacedDigit()
 
     /// Order-book rows and other dense columns.
-    public static let tabular = BrandFont.ui(.regular, size: 13, relativeTo: .footnote).monospacedDigit()
-    public static let tabularMedium = BrandFont.ui(.medium, size: 13, relativeTo: .footnote).monospacedDigit()
+    public static let tabular = BrandFont.ui(.regular, size: Size.secondary, relativeTo: .footnote).monospacedDigit()
+    public static let tabularMedium = BrandFont.ui(.medium, size: Size.secondary, relativeTo: .footnote).monospacedDigit()
 
     /// Tracking for display sizes. Large type set at its default spacing
     /// looks loose; pulling it in is what makes a headline feel designed.
@@ -135,13 +161,18 @@ public enum Typography {
 
 public enum Layout {
 
+    /// Every gap and inset in the app comes from here. `xxs` is only for
+    /// lines of text stacked in one block; `xxxl` only for the space above
+    /// an empty or error state.
     public enum Space {
+        public static let xxs: CGFloat = 2
         public static let xs: CGFloat = 4
         public static let s: CGFloat = 8
         public static let m: CGFloat = 12
         public static let l: CGFloat = 16
         public static let xl: CGFloat = 24
         public static let xxl: CGFloat = 32
+        public static let xxxl: CGFloat = 64
     }
 
     /// Radii follow iOS 26's rounder geometry, and nest: an inner radius is
