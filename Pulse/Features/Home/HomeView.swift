@@ -48,11 +48,12 @@ final class HomeViewModel {
         state = trending.isEmpty ? .loading : state
 
         let task = Task {
-            let busiestTask = Task { try? await gamma.events(limit: 100, sort: .volume24hr) }
+            let busiestTask = Task { try await gamma.events(limit: 100, sort: .volume24hr) }
             let featuredTask = Task { try? await gamma.events(limit: 12, sort: .volume24hr, featured: true) }
             let liveTask = Task { try? await gamma.events(limit: 40, sort: .volume24hr, live: true) }
 
-            let busiest = await busiestTask.value
+            let busiestResult = await busiestTask.result
+            let busiest = try? busiestResult.get()
             let featured = await featuredTask.value
             let games = await liveTask.value
 
@@ -73,7 +74,11 @@ final class HomeViewModel {
             refreshFailed = busiest == nil && featured == nil && !trending.isEmpty
             if busiest != nil || featured != nil { lastUpdated = Date() }
             if trending.isEmpty && topStories.isEmpty {
-                state = .failed("Couldn't load markets. Pull to refresh.")
+                var offline = false
+                if case .failure(let error) = busiestResult, case .offline? = error as? APIError {
+                    offline = true
+                }
+                state = .failed(offline ? "You're offline." : "Couldn't load markets. Pull to refresh.")
             } else {
                 state = .loaded
             }

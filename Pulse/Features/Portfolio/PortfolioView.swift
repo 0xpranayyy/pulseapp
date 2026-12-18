@@ -126,8 +126,8 @@ struct PortfolioView: View {
         VStack {
             StateView(
                 icon: "briefcase",
-                title: "No wallet connected",
-                message: "Browse markets without one. Connect a wallet to track positions and P&L.",
+                title: "Not signed in",
+                message: "Sign in from Profile to see your positions.",
                 ink: theme.onField
             )
             .padding(.top, Layout.Space.xxl)
