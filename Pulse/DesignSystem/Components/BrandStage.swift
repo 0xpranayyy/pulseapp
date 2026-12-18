@@ -64,8 +64,15 @@ struct BrandStage: View {
 }
 
 /// The wordmark: a pulse line in a glass tile, and the name in Allo Display.
+///
+/// It beats: once shortly after it appears, then every few seconds. Pass
+/// `onBeat` to put something in time with it (onboarding plays the
+/// heartbeat haptic on the first). Under Reduce Motion it holds still and
+/// never beats.
 struct PulseWordmark: View {
     var size: CGFloat = 56
+    /// Called on each beat, with its number from 1.
+    var onBeat: ((Int) -> Void)? = nil
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var beat = 0
@@ -78,6 +85,7 @@ struct PulseWordmark: View {
                 .symbolEffect(.bounce, value: beat)
                 .frame(width: size, height: size)
                 .glassEffect(.regular.tint(Brand.accent), in: .rect(cornerRadius: size * 0.3))
+                .scaleEffect(beat > 0 && !reduceMotion ? 1 : 0.96)
             Text("Pulse")
                 .font(BrandFont.display(.bold, size: size * 0.72, relativeTo: .largeTitle))
                 .tracking(Typography.heroTracking)
@@ -85,10 +93,13 @@ struct PulseWordmark: View {
         }
         .task {
             guard !reduceMotion else { return }
-            // One heartbeat every few seconds: alive, not busy.
+            // The first beat lands once the screen has settled; then one
+            // every few seconds: alive, not busy.
+            try? await Task.sleep(for: .milliseconds(650))
             while !Task.isCancelled {
+                withAnimation(Motion.expressive) { beat += 1 }
+                onBeat?(beat)
                 try? await Task.sleep(for: .seconds(3.2))
-                beat += 1
             }
         }
         .accessibilityElement(children: .ignore)

@@ -270,14 +270,14 @@ look:
 | One ownable colour, used sparingly | Spotify | **Ultraviolet** (`Brand.accent`) is the only brand colour. It marks "go" and the current selection, and nothing else. |
 | Art sets the mood of the page | Spotify, Aesop | Market detail blurs the market's own artwork into its category colour; featured cards fade the picture into that shade. |
 | Motion that follows physics | Apple | Springs throughout (`Motion`), SF Symbol effects, interactive glass that responds to touch. Everything stills under Reduce Motion. |
-| One idea per screen, early reward | Duolingo | Onboarding is five short steps: interests, a draggable price, a first call with instant feedback, then the risks. |
+| One idea per screen, early reward | Duolingo | Onboarding is five short steps with a progress bar: live markets, interests, a price you drag, a first call that shows in dollars what it would mean, then the risks. Skip goes to the risks, never past them. |
 | Hairlines, density, restraint | Linear | 1px hairlines replace shadows; rows share one surface; segmented controls slide a thumb. |
 | Type does the work | Pentagram | Allo Display at tight tracking for titles and figures; Allo Text for UI; tabular numbers on anything that ticks. |
 | Nothing extra | Muji | No mascot, no decoration on content. Colour appears only when it means something. |
 | Search first, filters in one sheet | Airbnb | Explore is the system search tab. Categories sit in an icon row; sort is a sheet with plain descriptions. |
 | A dashboard is a page of properties | Notion | Portfolio leads with one large figure, then a quiet grid of labelled values. Profile settings are rows with small icon tiles. |
 | One promise, one action | Stripe | Sign-in and onboarding: a headline, one field or button, quieter alternatives below. |
-| Small responses to every touch | Framer | Press springs, selection haptics, numeric transitions, a shake on a wrong code. |
+| Small responses to every touch | Framer | Press springs, a haptic vocabulary (below), numeric transitions, a shake on a wrong code. |
 
 * **Liquid Glass, per Apple's guidelines.** Glass is the layer of controls
   floating above content, never the content itself. Buttons, the tab bar,
@@ -300,6 +300,19 @@ look:
   list.
 * **Light and dark.** Every token in `Brand` has both forms, each checked
   for 4.5:1 text contrast. Profile → Appearance picks System, Light or Dark.
+* **Haptics** (`Pulse/App/Haptics.swift`) are a small vocabulary, each feeling
+  with one meaning, following Apple's guidance (consistent, complementary,
+  sparing): `selection` for moving between choices, `toggle` for on/off,
+  `detent` for dragging past a mark (the price dial, the chart, which also
+  marks crossing the range's opening price), `step`/`back` through a flow,
+  `impact` to commit, and `success`/`warning`/`error` for outcomes. Four
+  Core Haptics signatures are used once each: `heartbeat` with the
+  wordmark's first beat, `celebrate` for the first call in onboarding,
+  `reject` in time with the wrong-code shake, and `arrive` at the end of
+  onboarding. Nothing is felt on scroll, loading or a ticking price, and the
+  Profile switch silences all of it.
+
+![Onboarding, every step](docs/onboarding.png)
 
 Type is **Allo** by Josh Puckett (OFL-1.1, bundled with its licence).
 `Supporting/fonts/build_fonts.sh` cuts static Text and Display instances from
