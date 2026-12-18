@@ -10,9 +10,16 @@ final class HomeViewModel {
     }
 
     private(set) var state: LoadState = .idle
+    /// Editorial picks, then the busiest markets: the carousel at the top.
+    private(set) var topStories: [Event] = []
+    /// Games in progress.
+    private(set) var live: [Event] = []
+    /// Most traded in 24 hours, ranked.
     private(set) var trending: [Event] = []
-    private(set) var featured: [Event] = []
-    private(set) var closingSoon: [Event] = []
+    /// Biggest meaningful 24-hour swings.
+    private(set) var movers: [HomeFeed.Mover] = []
+    /// Busy markets settling within the week.
+    private(set) var endingSoon: [Event] = []
     private(set) var watchlistEvents: [Event] = []
     /// Markets in the categories picked in onboarding, interleaved so no one
     /// interest crowds out the others.
@@ -21,6 +28,8 @@ final class HomeViewModel {
     private(set) var refreshFailed = false
     private(set) var lastUpdated: Date?
 
+    /// Everything fetched, for the watchlist to reuse.
+    private var pool: [Event] = []
     private let gamma: GammaService
     private var loadTask: Task<Void, Never>?
 
@@ -28,8 +37,10 @@ final class HomeViewModel {
         self.gamma = gamma
     }
 
-    /// Loads the four feed sections concurrently. A section that fails leaves
-    /// the others intact — one slow category should not blank the home screen.
+    /// Three fetches in flight at once: the busiest 100 markets (trending,
+    /// movers and ending soon are all drawn from these), Polymarket's
+    /// editorial picks, and games in progress. A fetch that fails leaves the
+    /// sections it feeds as they were.
     func load(watchlistIds: Set<String>, interests: [String] = [], force: Bool = false) async {
         if case .loaded = state, !force { return }
         loadTask?.cancel()
@@ -37,32 +48,31 @@ final class HomeViewModel {
         state = trending.isEmpty ? .loading : state
 
         let task = Task {
-            // Three independent fetches in flight at once. Child tasks rather
-            // than `async let` so each result is read explicitly and a single
-            // slow section cannot hold the others back.
-            let trendingTask = Task { try? await gamma.events(limit: 20, sort: .volume24hr) }
-            let featuredTask = Task { try? await gamma.events(limit: 8, sort: .liquidity) }
-            let closingTask = Task { try? await gamma.events(limit: 10, sort: .endDate) }
+            let busiestTask = Task { try? await gamma.events(limit: 100, sort: .volume24hr) }
+            let featuredTask = Task { try? await gamma.events(limit: 12, sort: .volume24hr, featured: true) }
+            let liveTask = Task { try? await gamma.events(limit: 40, sort: .volume24hr, live: true) }
 
-            let t = await trendingTask.value
-            let f = await featuredTask.value
-            let c = await closingTask.value
+            let busiest = await busiestTask.value
+            let featured = await featuredTask.value
+            let games = await liveTask.value
 
             guard !Task.isCancelled else { return }
 
-            if let t { trending = t }
-            if let f { featured = f }
-            if let c {
-                // Ending soon is only interesting while it is still open.
-                closingSoon = c.filter { event in
-                    guard let end = event.resolvedEndDate else { return false }
-                    return end > Date()
-                }
+            if let busiest {
+                let stories = HomeFeed.topStories(featured: featured ?? [], fallback: busiest)
+                topStories = stories
+                trending = HomeFeed.trending(busiest, excluding: Set(stories.map(\.id)))
+                movers = HomeFeed.movers(busiest + (featured ?? []))
+                endingSoon = HomeFeed.endingSoon(busiest + (featured ?? []))
+                pool = busiest + (featured ?? [])
+            } else if let featured {
+                topStories = HomeFeed.topStories(featured: featured, fallback: [])
             }
+            if let games { live = HomeFeed.live(games) }
 
-            refreshFailed = t == nil && f == nil && c == nil && !trending.isEmpty
-            if t != nil || f != nil || c != nil { lastUpdated = Date() }
-            if trending.isEmpty && featured.isEmpty {
+            refreshFailed = busiest == nil && featured == nil && !trending.isEmpty
+            if busiest != nil || featured != nil { lastUpdated = Date() }
+            if trending.isEmpty && topStories.isEmpty {
                 state = .failed("Couldn't load markets. Pull to refresh.")
             } else {
                 state = .loaded
@@ -73,6 +83,12 @@ final class HomeViewModel {
         }
         loadTask = task
         await task.value
+    }
+
+    /// Scores and odds move by the minute; this refreshes only the games.
+    func refreshLive() async {
+        guard let games = try? await gamma.events(limit: 40, sort: .volume24hr, live: true) else { return }
+        withAnimation(Motion.standard) { live = HomeFeed.live(games) }
     }
 
     /// Up to three interests, six markets each, fetched together. A failed
@@ -89,7 +105,8 @@ final class HomeViewModel {
         await withTaskGroup(of: (Int, [Event]).self) { group in
             for (index, slug) in slugs.enumerated() {
                 group.addTask { [gamma] in
-                    (index, (try? await gamma.events(limit: 6, sort: .volume24hr, tagSlug: slug)) ?? [])
+                    let events = (try? await gamma.events(limit: 10, sort: .volume24hr, tagSlug: slug)) ?? []
+                    return (index, events.filter { !$0.isSideListing && !$0.isSettled() })
                 }
             }
             for await (index, events) in group { lists[index] = events }
@@ -112,7 +129,7 @@ final class HomeViewModel {
             return
         }
         // Prefer events already in hand to avoid refetching.
-        let cached = (trending + featured + closingSoon).filter { ids.contains($0.id) }
+        let cached = (pool + live).filter { ids.contains($0.id) }
         var byId = Dictionary(cached.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
 
         let missing = ids.subtracting(byId.keys)
@@ -132,12 +149,14 @@ final class HomeViewModel {
 
 // MARK: - View
 
-/// Home: what is moving, led by what you said you're into.
+/// Home: the front page of the markets.
 ///
-/// Read top to bottom like a front page: a featured carousel that pages
-/// picture by picture, then ranked lists of rows on the page, a dotted rule
-/// between each. Colour comes only from the markets' own pictures and from
-/// Yes and No — never from the room.
+/// Ordered by what someone opening the app wants first: the stories that
+/// matter today, what is happening right now, what everyone is trading,
+/// what just moved, then what is theirs. Chips at the top jump to each
+/// section. Cards are soft panels for the lead and the live games; ranked
+/// lists sit on the page between dotted rules. Colour only means Yes, No
+/// or live.
 struct HomeView: View {
     @HotReloadObserver private var hotReload
     @Environment(AppEnvironment.self) private var environment
@@ -146,6 +165,15 @@ struct HomeView: View {
     @State private var route: MarketRoute?
 
     private var theme: Palette.Theme { Palette.Tabs.fallback }
+
+    private enum Anchor {
+        static let top = "home.top"
+        static let live = "home.live"
+        static let trending = "home.trending"
+        static let movers = "home.movers"
+        static let ending = "home.ending"
+        static let forYou = "home.foryou"
+    }
 
     var body: some View {
         NavigationStack {
@@ -170,12 +198,21 @@ struct HomeView: View {
             await reload(force: false)
             // Screenshot runs open the lead market, or its trade sheet.
             if ScreenshotRoute.is("market") || ScreenshotRoute.is("trade"),
-               let event = model?.featured.first ?? model?.trending.first {
+               let event = model?.topStories.first ?? model?.trending.first {
                 route = MarketRoute(
                     event: event,
                     market: event.primaryMarket,
                     autoOpenOutcome: ScreenshotRoute.is("trade") ? true : nil
                 )
+            }
+        }
+        .task(id: model == nil) {
+            // Live scores every 30 seconds while Home is on screen; the
+            // task ends when the view goes away.
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(30))
+                guard !Task.isCancelled, route == nil else { continue }
+                await model?.refreshLive()
             }
         }
         .onChange(of: environment.settings.interests) { _, interests in
@@ -196,13 +233,13 @@ struct HomeView: View {
         switch model.state {
         case .loading where model.trending.isEmpty:
             FieldScroll {
-                // The featured card's own shape: a 16:9 picture over its
-                // caption, then rows. Nothing shifts when the data lands.
-                VStack(alignment: .leading, spacing: Layout.Space.m) {
-                    SkeletonBlock(height: nil, cornerRadius: 22)
-                        .aspectRatio(16 / 9, contentMode: .fit)
-                    SkeletonBlock(height: 18)
-                    SkeletonBlock(width: 160, height: 12)
+                // The lead card's own shape, then rows: nothing shifts when
+                // the data lands.
+                VStack(alignment: .leading, spacing: Layout.Space.l) {
+                    HStack(spacing: Layout.Space.s) {
+                        ForEach(0..<4, id: \.self) { _ in SkeletonBlock(width: 84, height: 36, cornerRadius: 18) }
+                    }
+                    SkeletonBlock(height: 300, cornerRadius: Layout.Radius.card)
                 }
                 .padding(.bottom, Layout.Space.l)
                 VStack(spacing: 0) {
@@ -227,11 +264,23 @@ struct HomeView: View {
         }
     }
 
+    private func jumpItems(_ model: HomeViewModel) -> [SectionJumpBar.Item] {
+        var items: [SectionJumpBar.Item] = []
+        if !model.live.isEmpty {
+            items.append(.init(id: Anchor.live, title: "Live", count: model.live.count, isLive: true))
+        }
+        if !model.trending.isEmpty { items.append(.init(id: Anchor.trending, title: "Trending")) }
+        if !model.movers.isEmpty { items.append(.init(id: Anchor.movers, title: "Movers")) }
+        if !model.endingSoon.isEmpty { items.append(.init(id: Anchor.ending, title: "Ending soon")) }
+        if !model.forYou.isEmpty { items.append(.init(id: Anchor.forYou, title: "For you")) }
+        return items
+    }
+
     private func feed(_ model: HomeViewModel) -> some View {
         ScrollViewReader { proxy in
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: Layout.Space.xxl) {
-                Color.clear.frame(height: 0).id(Self.topID)
+            LazyVStack(alignment: .leading, spacing: Layout.Space.xxl + 4) {
+                Color.clear.frame(height: 0).id(Anchor.top)
 
                 if model.refreshFailed {
                     InlineNotice(
@@ -245,56 +294,93 @@ struct HomeView: View {
                     .padding(.horizontal, Layout.gutter)
                 }
 
-                if !model.featured.isEmpty {
-                    featured(model.featured)
+                let jumps = jumpItems(model)
+                if jumps.count > 1 {
+                    SectionJumpBar(items: jumps) { item in
+                        Haptics.selection(enabled: environment.settings.hapticsEnabled)
+                        withAnimation(Motion.standard) { proxy.scrollTo(item.id, anchor: .top) }
+                    }
+                    .padding(.bottom, -Layout.Space.m)
                 }
 
-                if !model.forYou.isEmpty {
-                    section("For you", subtitle: interestSummary) {
-                        RowGroup(items: model.forYou) { _, event in
-                            rowButton(event) { CompactEventRow(event: event) }
+                if !model.topStories.isEmpty {
+                    carousel(model.topStories) { event in
+                        Button { open(event) } label: { TopStoryCard(event: event) }
+                            .buttonStyle(PressableStyle())
+                    }
+                }
+
+                if !model.live.isEmpty {
+                    section("Live now", subtitle: "Scores and odds update every 30 seconds", id: Anchor.live) {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            LazyHStack(spacing: Layout.Space.m) {
+                                ForEach(model.live) { event in
+                                    Button { open(event) } label: { LiveGameCard(event: event) }
+                                        .buttonStyle(PressableStyle())
+                                }
+                            }
                         }
+                        .contentMargins(.horizontal, Layout.gutter, for: .scrollContent)
+                        .scrollClipDisabled()
                     }
                 }
 
                 if !model.watchlistEvents.isEmpty {
                     section("Watchlist", subtitle: nil) {
-                        RowGroup(items: model.watchlistEvents) { _, event in
-                            rowButton(event) { CompactEventRow(event: event) }
-                        }
+                        rows(model.watchlistEvents)
                     }
                 }
 
                 if !model.trending.isEmpty {
-                    section("Trending", subtitle: "Most traded in 24 hours") {
-                        RowGroup(items: Array(model.trending.prefix(10))) { index, event in
+                    section("Trending", subtitle: "Most traded in the last 24 hours", id: Anchor.trending) {
+                        RowGroup(items: model.trending) { index, event in
                             rowButton(event) { CompactEventRow(event: event, rank: index + 1) }
                         }
+                        .padding(.horizontal, Layout.gutter)
                     }
                 }
 
-                if !model.closingSoon.isEmpty {
-                    section("Closing soon", subtitle: nil) {
-                        RowGroup(items: model.closingSoon) { _, event in
+                if !model.movers.isEmpty {
+                    section("Biggest movers", subtitle: "Largest swings in 24 hours", id: Anchor.movers) {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            LazyHStack(spacing: Layout.Space.m) {
+                                ForEach(model.movers) { mover in
+                                    Button {
+                                        route = MarketRoute(event: mover.event, market: mover.market)
+                                    } label: { MoverCard(mover: mover) }
+                                        .buttonStyle(PressableStyle())
+                                }
+                            }
+                        }
+                        .contentMargins(.horizontal, Layout.gutter, for: .scrollContent)
+                        .scrollClipDisabled()
+                    }
+                }
+
+                if !model.forYou.isEmpty {
+                    section("For you", subtitle: interestSummary, id: Anchor.forYou) {
+                        rows(model.forYou)
+                    }
+                }
+
+                if !model.endingSoon.isEmpty {
+                    section("Ending soon", subtitle: "Settling within the week", id: Anchor.ending) {
+                        RowGroup(items: model.endingSoon) { _, event in
                             rowButton(event) { CompactEventRow(event: event, detail: .closing) }
                         }
+                        .padding(.horizontal, Layout.gutter)
                     }
                 }
-
-                RiskNotice(compact: true, ink: theme.onField)
-                    .padding(.horizontal, Layout.gutter)
             }
-            .padding(.top, Layout.Space.s)
-            .padding(.bottom, Layout.Size.tabBarClearance)
+            .padding(.top, Layout.Space.xs)
+            .padding(.bottom, Layout.Size.tabBarClearance + Layout.Space.l)
         }
         .refreshable { await reload(force: true) }
         .onChange(of: chrome?.reselections[.home]) { _, _ in
-            withAnimation(Motion.standard) { proxy.scrollTo(Self.topID, anchor: .top) }
+            withAnimation(Motion.standard) { proxy.scrollTo(Anchor.top, anchor: .top) }
         }
         }
     }
-
-    private static let topID = "home.top"
 
     /// "Politics, Crypto and Tech".
     private var interestSummary: String? {
@@ -305,22 +391,16 @@ struct HomeView: View {
         return names.formatted(.list(type: .and))
     }
 
-    /// Cards that page one at a time, the neighbours peeking in at the
-    /// edges and settling back as they leave the centre.
-    private func featured(_ events: [Event]) -> some View {
+    /// Cards that page one at a time, the next one peeking in at the edge.
+    private func carousel<Card: View>(_ events: [Event], @ViewBuilder card: @escaping (Event) -> Card) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
             LazyHStack(alignment: .top, spacing: Layout.Space.m) {
                 ForEach(events) { event in
-                    Button { open(event) } label: {
-                        FeaturedEventCard(event: event, width: nil)
-                    }
-                    .buttonStyle(PressableStyle())
-                    .containerRelativeFrame(.horizontal) { width, _ in width - Layout.gutter * 2 - 24 }
-                    .scrollTransition(.interactive, axis: .horizontal) { content, phase in
-                        content
-                            .scaleEffect(phase.isIdentity ? 1 : 0.94)
-                            .opacity(phase.isIdentity ? 1 : 0.75)
-                    }
+                    card(event)
+                        .containerRelativeFrame(.horizontal) { width, _ in width - Layout.gutter * 2 - 20 }
+                        .scrollTransition(.interactive, axis: .horizontal) { content, phase in
+                            content.scaleEffect(phase.isIdentity ? 1 : 0.96)
+                        }
                 }
             }
             .scrollTargetLayout()
@@ -330,18 +410,28 @@ struct HomeView: View {
         .scrollClipDisabled()
     }
 
+    private func rows(_ events: [Event]) -> some View {
+        RowGroup(items: events) { _, event in
+            rowButton(event) { CompactEventRow(event: event) }
+        }
+        .padding(.horizontal, Layout.gutter)
+    }
+
+    /// A heading and its content. Content handles its own horizontal
+    /// margins, so horizontal rails can run to the screen edge.
     @ViewBuilder
     private func section<Content: View>(
         _ title: String,
         subtitle: String?,
+        id: String? = nil,
         @ViewBuilder content: () -> Content
     ) -> some View {
         VStack(alignment: .leading, spacing: Layout.Space.m) {
             SectionHeader(title: title, subtitle: subtitle, ink: theme.onField)
                 .padding(.horizontal, Layout.gutter)
             content()
-                .padding(.horizontal, Layout.gutter)
         }
+        .id(id ?? title)
     }
 
     private func rowButton<RowLabel: View>(_ event: Event, @ViewBuilder label: () -> RowLabel) -> some View {

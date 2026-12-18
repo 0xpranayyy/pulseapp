@@ -126,7 +126,9 @@ public actor GammaService {
         tagSlug: String? = nil,
         closed: Bool? = false,
         active: Bool? = true,
-        minVolume: Double? = nil
+        minVolume: Double? = nil,
+        featured: Bool? = nil,
+        live: Bool? = nil
     ) async throws -> [Event] {
         var query: [String: String?] = [
             "limit": String(limit),
@@ -139,6 +141,9 @@ public actor GammaService {
         if let active { query["active"] = active ? "true" : "false" }
         if let tagSlug, !tagSlug.isEmpty { query["tag_slug"] = tagSlug }
         if let minVolume { query["volume_num_min"] = String(minVolume) }
+        // Polymarket's editorial picks, and games in progress.
+        if let featured { query["featured"] = featured ? "true" : "false" }
+        if let live { query["live"] = live ? "true" : "false" }
         // Ending-soon must exclude already-expired events.
         if sort == .endDate {
             query["end_date_min"] = ISO8601DateFormatter().string(from: Date())
