@@ -103,6 +103,7 @@ passed against production hosts. Read-only: no credentials, no orders.
 - [x] Cloudflare Worker (`server/pulse-relay`) holding the Builder API credentials
 - [x] Checks the caller's Privy access token
 - [x] Allows six relayer routes only; Deposit Wallet batches must go to the factory
+- [x] Every route needs a signed-in Pulse user (Privy access token)
 - [x] Adds builder signature headers and forwards to the relayer
 - [ ] Deployed: `PULSE_RELAY_URL` in `Config.xcconfig` is still empty
 
@@ -112,12 +113,16 @@ passed against production hosts. Read-only: no credentials, no orders.
 
 - [x] Sign-in with email code, Google or Apple (Privy), with an embedded wallet
 - [x] Gas-free Deposit Wallet setup through the relay on first sign-in
-- [x] Connect an existing Polymarket account from its wallet app (WalletConnect)
-- [x] Import an existing account by pasting its key; recovery phrases refused
-- [x] Wallet type found from the address (Deposit Wallet, Safe or Proxy)
-- [x] Instant trading: a trade-only session key, revocable on-chain
+- [x] Social login only: key import, WalletConnect and recovery-phrase
+      handling removed
+- [x] Instant trading: the Privy owner authorizes a trade-only session key
+      during setup and renews it; owner signs orders if that fails
+- [x] Session key revoked on-chain at sign-out
 - [x] Keys sealed to the Secure Enclave; optional Face ID before every trade
-- [x] Key safety page explaining what is stored and where
+- [x] "How your account is protected" page
+- [x] Sign in with Apple entitlement; TestFlight workflow enables the
+      capability on the App ID
+- [ ] Apple and Google switched on in the Privy dashboard (only email is on)
 
 ### Screens
 
@@ -194,7 +199,6 @@ passed against production hosts. Read-only: no credentials, no orders.
       before external testers
 - [ ] Deposits other than sending pUSD on Polygon to the wallet address:
       no in-app bridging or buying
-- [ ] Withdrawals for imported-key accounts (done on polymarket.com)
 - [ ] Push notifications (no server to send them)
 - [ ] User WebSocket channel for order/trade push (the URL is defined, not used)
 - [ ] iPad-optimised layouts (builds universal, laid out for iPhone)

@@ -45,6 +45,21 @@ rotate it in the Privy dashboard.
 redirect URI configured in the Privy dashboard and the `callbackScheme`
 passed to `PrivyAuth`.
 
+### Login methods
+
+Pulse offers email, Apple and Google, and nothing else. Each must be switched
+on in the Privy dashboard → Login methods:
+
+- **Email**: on.
+- **Google** (Socials): on.
+- **Apple** (Socials): on, with the **bundle ID `com.pulse.polymarket` as the
+  Client ID** (not a Service ID). The app carries the Sign in with Apple
+  entitlement (`Supporting/Pulse.entitlements`), and the TestFlight workflow
+  enables the capability on the App ID.
+
+A method that is off fails when tapped, and the app says which one and
+suggests email.
+
 Browsing, search, charts, order books and market data need **no credentials at
 all**. Only order placement and portfolio reads need a wallet.
 
