@@ -203,7 +203,7 @@ struct ActivityView: View {
             .padding(.horizontal, Layout.gutter)
             .padding(.bottom, Layout.Space.s)
         }
-        .sensoryFeedback(.selection, trigger: model.scope)
+        .haptic(Haptics.selection(enabled:), on: model.scope)
     }
 
     @ViewBuilder

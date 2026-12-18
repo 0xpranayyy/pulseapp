@@ -1,6 +1,7 @@
 # Design render
 
-> **Current:** `redesign.js` (the screens in `docs/redesign.png`) and
+> **Current:** `redesign.js` (the screens in `docs/redesign.png` and every
+> onboarding step in `docs/onboarding.png`) and
 > `make_icon.js` (the app icon). The other scripts reproduce earlier designs
 > and are kept for reference only; they may not run against today's tokens
 > and fonts.

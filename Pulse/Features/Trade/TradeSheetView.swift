@@ -633,7 +633,11 @@ struct TradeSheet: View {
             .buttonStyle(primaryStyle(model))
             .disabled(!model.isReady || model.phase == .submitting)
             .buttonLoading(model.phase == .submitting)
-            .sensoryFeedback(.selection, trigger: model.isReady) { _, ready in ready }
+            // A light tick the moment the order becomes valid: the button
+            // has just woken up.
+            .haptic({ enabled in
+                if model.isReady { Haptics.selection(enabled: enabled) }
+            }, on: model.isReady)
         }
         .padding(.horizontal, Layout.gutter)
         .padding(.top, Layout.Space.s)

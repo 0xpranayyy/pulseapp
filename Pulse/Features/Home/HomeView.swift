@@ -330,7 +330,8 @@ struct HomeView: View {
             .contextMenu {
                 Button {
                     environment.watchlist.toggle(event.id)
-                    Haptics.selection(enabled: environment.settings.hapticsEnabled)
+                    Haptics.toggle(environment.watchlist.contains(event.id),
+                                   enabled: environment.settings.hapticsEnabled)
                 } label: {
                     Label(
                         environment.watchlist.contains(event.id)

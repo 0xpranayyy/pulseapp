@@ -390,6 +390,11 @@ struct ProfileView: View {
                     Toggle("Haptic feedback", isOn: $settings.hapticsEnabled)
                         .labelsHidden()
                         .tint(Brand.accent)
+                        // Switched on, it answers straight away, so you
+                        // know what you turned on.
+                        .onChange(of: settings.hapticsEnabled) { _, isOn in
+                            if isOn { Haptics.toggle(true, enabled: true) }
+                        }
                 }
                 divider
                 // Extra protection if someone gets hold of an unlocked phone.
@@ -437,7 +442,7 @@ struct ProfileView: View {
                     }
                 }
             }
-            .sensoryFeedback(.selection, trigger: settings.appearance)
+            .haptic(Haptics.selection(enabled:), on: settings.appearance)
         }
     }
 

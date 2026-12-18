@@ -123,7 +123,8 @@ struct MarketDetailView: View {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Button {
                     environment.watchlist.toggle(event.id)
-                    Haptics.selection(enabled: environment.settings.hapticsEnabled)
+                    Haptics.toggle(environment.watchlist.contains(event.id),
+                                   enabled: environment.settings.hapticsEnabled)
                 } label: {
                     Image(systemName: environment.watchlist.contains(event.id) ? "star.fill" : "star")
                         .contentTransition(.symbolEffect(.replace))
@@ -808,10 +809,24 @@ struct PriceChart: View {
             }
         }
         .chartXSelection(value: $selectedDate)
-        // A light tick each time the scrubbed point moves to another sample.
+        // Felt under the finger: a tick on touching down, a light detent at
+        // each sample, and a firm one crossing the range's opening price, so
+        // "up or down since then" can be felt without looking.
         .onChange(of: selected?.date) { old, new in
-            guard old != nil, new != nil, old != new else { return }
-            Haptics.selection(enabled: environment?.settings.hapticsEnabled ?? true)
+            guard let new, old != new else { return }
+            let enabled = environment?.settings.hapticsEnabled ?? true
+            guard let old else {
+                Haptics.selection(enabled: enabled)
+                return
+            }
+            if let open = points.first?.p,
+               let before = points.first(where: { $0.date == old })?.p,
+               let after = points.first(where: { $0.date == new })?.p,
+               (before - open) * (after - open) < 0 {
+                Haptics.detent(.major, enabled: enabled)
+            } else {
+                Haptics.detent(.minor, enabled: enabled)
+            }
         }
         .accessibilityElement()
         .accessibilityLabel(accessibilitySummary)

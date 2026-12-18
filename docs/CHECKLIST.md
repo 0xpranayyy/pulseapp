@@ -118,8 +118,10 @@ passed against production hosts. Read-only: no credentials, no orders.
 
 ### Screens
 
-- [x] Onboarding in five steps: welcome, interests (saved, used by Home),
-      a draggable price explainer, a first call with feedback, the risks
+- [x] Onboarding in five steps with a progress bar: welcome with markets
+      live on Polymarket, interests (saved, used by Home), a draggable price
+      explainer with detents, a first call showing the dollar outcome both
+      ways, the risks (Skip leads to them, never past them)
 - [x] System tab bar: Home, Portfolio, Activity, Profile, with Explore as
       the search tab; minimises on scroll; reselecting a tab scrolls to top
 - [x] Home: featured carousel, For you (from onboarding interests),
@@ -153,14 +155,18 @@ passed against production hosts. Read-only: no credentials, no orders.
 - [x] Design system: hairline surfaces, tug bar, category colours, mood
       glyphs, skeletons, empty and error states for every screen
 - [x] Light and dark themes, every text colour at 4.5:1 or better in both
+- [x] Haptic vocabulary (`Haptics.swift`): prepared UIKit generators plus
+      Core Haptics signatures (heartbeat, celebrate, reject, arrive), all
+      behind the Profile switch
 - [x] Dynamic Type throughout, VoiceOver labels, 44pt touch targets, Reduce
       Motion respected
-- [x] Browser render of the key screens (`Supporting/render/redesign.js`)
+- [x] Browser render of the key screens and the onboarding flow
+      (`Supporting/render/redesign.js` → `docs/redesign.png`, `docs/onboarding.png`)
 
 ### Tooling
 
 - [x] Hot reload in the Simulator (InjectionNext, Debug Simulator builds only)
-- [x] `Supporting/check_sources.py` static checks pass (30 app files, 29 core files)
+- [x] `Supporting/check_sources.py` static checks pass (31 app files, 29 core files)
 - [x] Codemagic workflow that builds and uploads to TestFlight
 
 ## Not done

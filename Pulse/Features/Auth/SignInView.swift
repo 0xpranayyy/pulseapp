@@ -76,13 +76,16 @@ struct SignInView: View {
         .preferredColorScheme(.dark)
         .animation(reduceMotion ? nil : Motion.expressive, value: auth.state)
         .onChange(of: auth.state) { old, new in
-            if case .signedIn = new { dismiss() }
+            if case .signedIn = new {
+                Haptics.success(enabled: environment.settings.hapticsEnabled)
+                dismiss()
+            }
             if case .awaitingCode(let destination) = new {
                 // Back from checking a code to waiting for one: it was wrong.
                 if old == .working, codeDestination == destination, code.count == 6 {
                     codeRejections += 1
                     code = ""
-                    Haptics.error(enabled: environment.settings.hapticsEnabled)
+                    Haptics.reject(enabled: environment.settings.hapticsEnabled)
                 }
                 codeDestination = destination
                 focus = .code
