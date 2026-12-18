@@ -79,18 +79,21 @@ for mode in light dark; do
   shoot "$mode" trade 18
 done
 
-# The opening animation, recorded from a cold launch in each appearance.
+# The opening animation, as a burst of screenshots from a cold launch in
+# each appearance (simctl's video only writes frames when the screen
+# changes, so its timing can't be trusted). Each file name carries the
+# milliseconds since launch.
 for mode in light dark; do
   xcrun simctl ui "$UDID" appearance "$mode"
   xcrun simctl terminate "$UDID" "$BUNDLE" > /dev/null 2>&1
   sleep 2
-  xcrun simctl io "$UDID" recordVideo --codec=h264 --force "$OUT/opening-$mode.mp4" > /dev/null 2>&1 &
-  REC=$!
-  sleep 2
+  START=$(python3 -c 'import time; print(int(time.time()*1000))')
   xcrun simctl launch "$UDID" "$BUNDLE" -PulseScreen opening > /dev/null
-  sleep 5
-  kill -INT "$REC"; wait "$REC" 2>/dev/null
-  echo "ok      $mode opening video"
+  for i in $(seq 1 28); do
+    NOW=$(python3 -c 'import time; print(int(time.time()*1000))')
+    xcrun simctl io "$UDID" screenshot --type=png "$OUT/opening-$mode-$(printf %05d $((NOW - START))).png" > /dev/null 2>&1
+  done
+  echo "ok      $mode opening burst"
 done
 
 # The app's own log, for anything that crashed.
