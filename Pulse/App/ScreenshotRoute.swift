@@ -8,7 +8,7 @@ import Foundation
 /// hooks that read it can fire on a real user's phone.
 ///
 /// Screens: `onboarding-1` … `onboarding-5`, `home`, `search`, `portfolio`,
-/// `activity`, `profile`, `signin`, `keysafety`, `market`, `trade`.
+/// `activity`, `profile`, `signin`, `keysafety`, `legal`, `market`, `trade`.
 enum ScreenshotRoute {
     static var current: String? {
         #if DEBUG
@@ -34,7 +34,7 @@ enum ScreenshotRoute {
         case "search": .explore
         case "portfolio": .portfolio
         case "activity": .activity
-        case "profile", "signin", "keysafety": .profile
+        case "profile", "signin", "keysafety", "legal": .profile
         default: nil
         }
     }

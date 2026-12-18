@@ -149,7 +149,7 @@ passed against production hosts. Read-only: no credentials, no orders.
 - [x] Activity: history with paging, open orders, cancel
 - [x] Profile: trading wallet and balance, deposit address, lifetime stats,
       instant trading, settings, appearance (System, Light, Dark), key
-      safety, legal, sign out
+      safety, legal and risks on their own page, sign out
 - [x] Withdraw pUSD to a Polygon address (Pulse wallets and wallet-app
       accounts; always asks for Face ID)
 - [x] Live Activity and Dynamic Island for a market
