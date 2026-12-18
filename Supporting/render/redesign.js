@@ -39,8 +39,8 @@ const hexes = (marker) => {
   const block = blockAfter(marker);
   return Object.fromEntries(CATS.map(c => [c, '#' + block.match(new RegExp(`case \\.${c}: "(\\w{6})"`))[1]]));
 };
-const FILL = hexes('fillHex');
-const PANEL = hexes('panelHex');
+const FILL = hexes('var fillHex');
+const PANEL = hexes('var panelHex');
 const TITLE = Object.fromEntries(CATS.map(c => [c, catSrc.match(new RegExp(`case \\.${c}: "([^"]+)"`))[1]]));
 const KEYWORDS = {};
 for (const m of catSrc.matchAll(/\.(\w+): \[([^\]]+)\]/g)) {
@@ -158,55 +158,50 @@ const rowGroup = (rows, t) => `<div class="card" style="background:${t.card};bor
 
 // ---------- Screens ----------
 
-// Onboarding: the five steps of OnboardingView, on the brand stage.
+// Onboarding: the five steps of OnboardingView, each on its solid pastel
+// (parsed from PulseCore/Design/Pastel.swift).
+const pastelSrc = read('PulseCore/Sources/PulseCore/Design/Pastel.swift');
+const PASTEL = [...pastelSrc.match(/hex: \[String\] = \[([^\]]+)\]/)[1].matchAll(/"(\w{6})"/g)].map(m => '#' + m[1]);
+const PINK = '#' + pastelSrc.match(/inkHex = "(\w{6})"/)[1];
+const PSEC = `color-mix(in srgb, ${PINK} ${Math.round(parseFloat(pastelSrc.match(/secondaryOpacity = ([\d.]+)/)[1]) * 100)}%, transparent)`;
+const PFAINT = `color-mix(in srgb, ${PINK} 8%, transparent)`;
+const UV = T.light.accent;
 const ob = {
-  stage() {
-    const s = spectrum;
-    return `<div class="mesh" style="background:
-      radial-gradient(60% 45% at 18% 22%, ${s[3]}cc, transparent 70%),
-      radial-gradient(55% 40% at 85% 30%, ${s[5]}aa, transparent 70%),
-      radial-gradient(70% 50% at 55% 55%, ${s[4]}bb, transparent 70%),
-      radial-gradient(80% 60% at 30% 70%, ${s[1]}cc, transparent 75%),
-      linear-gradient(180deg, ${s[0]}, ${s[2]} 60%, ${s[6]})"></div>
-    <div class="shade"></div>${status('#fff')}`;
-  },
   top(step) {
-    const p = step / 4;
     if (step === 0) return '';
     return `<div style="position:absolute;top:58px;left:20px;right:20px;display:flex;align-items:center;gap:12px;z-index:3">
-      <div class="glass dark circ" style="color:#fff">${icon('back', 18)}</div>
-      <div style="flex:1;height:8px;border-radius:4px;background:rgba(255,255,255,.16);position:relative">
-        <div style="position:absolute;left:0;top:0;bottom:0;width:${Math.max(4, p * 100)}%;border-radius:4px;
-          background:linear-gradient(90deg,#fff,#C9BEFF);box-shadow:0 0 12px #8A76FFcc"></div></div>
-      <div style="color:rgba(255,255,255,.8);font-weight:500;font-size:14px;width:40px;text-align:right;${step === 4 ? 'opacity:0' : ''}">Skip</div>
+      <div class="glass circ" style="color:${PINK}">${icon('back', 18)}</div>
+      <div style="flex:1;height:8px;border-radius:4px;background:${PFAINT};position:relative">
+        <div style="position:absolute;left:0;top:0;bottom:0;width:${Math.max(4, step / 4 * 100)}%;border-radius:4px;background:${UV}"></div></div>
+      <div style="color:${PSEC};font-weight:500;font-size:14px;width:40px;text-align:right;${step === 4 ? 'opacity:0' : ''}">Skip</div>
     </div>`;
   },
-  bottom(title, note, disabled = false) {
+  bottom(title, note) {
     return `<div style="position:absolute;left:20px;right:20px;bottom:40px;z-index:3">
-      <div class="glass btn" style="background:rgba(255,255,255,${disabled ? '.35' : '.94'});color:#120A2E">${title}</div>
-      <div style="text-align:center;margin-top:12px;min-height:16px;font-size:12px;font-weight:500;color:rgba(255,255,255,.7)">${note}</div>
-    </div><div class="homebar" style="background:#fff"></div>`;
+      <div class="glass tinted btn" style="--tint:${UV};color:#fff">${title}</div>
+      <div style="text-align:center;margin-top:12px;min-height:16px;font-size:12px;font-weight:500;color:${PSEC}">${note}</div>
+    </div><div class="homebar" style="background:${PINK}"></div>`;
   },
   heading(eyebrow, title, message) {
-    return `${eyebrow ? `<div class="over" style="color:#C9BEFF">${eyebrow.toUpperCase()}</div>` : ''}
-      <div class="display" style="font-size:44px;line-height:1.02;letter-spacing:-1.6px;color:#fff;margin-top:${eyebrow ? 12 : 0}px">${title}</div>
-      <div style="margin-top:12px;font-size:17px;line-height:1.42;color:rgba(255,255,255,.78)">${message}</div>`;
+    return `${eyebrow ? `<div class="over" style="color:${UV}">${eyebrow.toUpperCase()}</div>` : ''}
+      <div class="display" style="font-size:44px;line-height:1.02;letter-spacing:-1.6px;color:${PINK};margin-top:${eyebrow ? 12 : 0}px">${title}</div>
+      <div style="margin-top:12px;font-size:17px;line-height:1.42;color:${PSEC}">${message}</div>`;
   },
   page(step, inner, bottom) {
-    return `<div class="phone" style="background:${spectrum[6]}">${ob.stage()}${ob.top(step)}
+    return `<div class="phone" style="background:${PASTEL[step]};color:${PINK}">${status(PINK)}${ob.top(step)}
       <div style="position:absolute;left:20px;right:20px;top:${step ? 126 : 0}px;bottom:130px;${step ? '' : 'display:flex;flex-direction:column'}">${inner}</div>
       ${bottom}</div>`;
   },
-  lesson: (inner, extra = '') => `<div class="glass dark" style="border-radius:30px;padding:16px;color:#fff;${extra}">${inner}</div>`,
+  card: (inner, extra = '') => `<div style="background:#fff;border:1px solid ${T.light.hairline};border-radius:30px;padding:16px;${extra}">${inner}</div>`,
 
   welcome() {
     const live = events.filter(e => { const m = lead(e); return m && yesOf(m) >= 0.03 && yesOf(m) <= 0.97; }).slice(0, 12);
     const chip = (e) => {
       const m = lead(e), multi = open(e).length > 1, c = categoryOf(e);
       return `<div style="flex:none;height:38px;padding:0 14px;border-radius:19px;display:flex;align-items:center;gap:8px;
-        background:rgba(255,255,255,.09);box-shadow:inset 0 0 0 1px rgba(255,255,255,.14);color:#fff;font-size:14px;white-space:nowrap">
+        background:#fff;box-shadow:inset 0 0 0 1px ${PFAINT};font-size:14px;white-space:nowrap">
         <i class="dot" style="background:${FILL[c]}"></i>
-        ${multi ? `<b style="font-weight:500">${esc(m.groupItemTitle)}</b><span style="opacity:.6;max-width:150px;overflow:hidden;text-overflow:ellipsis">${esc(titleOf(e))}</span>`
+        ${multi ? `<b style="font-weight:500">${esc(m.groupItemTitle)}</b><span style="color:${PSEC};max-width:150px;overflow:hidden;text-overflow:ellipsis">${esc(titleOf(e))}</span>`
                 : `<b style="font-weight:500;max-width:210px;overflow:hidden;text-overflow:ellipsis">${esc(titleOf(e))}</b>`}
         <span class="num" style="font-weight:600;font-size:15px">${pct(yesOf(m))}</span></div>`;
     };
@@ -214,11 +209,11 @@ const ob = {
     return ob.page(0, `
       <div style="flex:1"></div>
       <div style="display:flex;align-items:center;gap:14px">
-        <div class="glass tinted" style="--tint:${T.light.accent};width:56px;height:56px;border-radius:17px;display:grid;place-items:center;color:#fff">${icon('pulse', 28)}</div>
-        <div class="display" style="font-size:40px;color:#fff;letter-spacing:-1.6px">Pulse</div></div>
+        <div class="glass tinted" style="--tint:${UV};width:52px;height:52px;border-radius:16px;display:grid;place-items:center;color:#fff">${icon('pulse', 26)}</div>
+        <div class="display" style="font-size:37px;letter-spacing:-1.6px">Pulse</div></div>
       <div style="flex:1;min-height:24px"></div>
-      <div style="display:flex;align-items:center;gap:7px" class="over"><i class="dot" style="width:7px;height:7px;border-radius:4px;background:#4ADE80;box-shadow:0 0 0 4px #4ADE8040"></i>
-        <span style="color:rgba(255,255,255,.75)">LIVE ON POLYMARKET</span></div>
+      <div style="display:flex;align-items:center;gap:7px" class="over"><i class="dot" style="width:7px;height:7px;border-radius:4px;background:${UV};box-shadow:0 0 0 4px ${UV}33"></i>
+        <span style="color:${PSEC}">LIVE ON POLYMARKET</span></div>
       <div style="margin:12px -20px 0;overflow:hidden;display:flex;flex-direction:column;gap:8px;
         -webkit-mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent)">
         ${row(live.filter((_, i) => i % 2 === 0), -40)}${row(live.filter((_, i) => i % 2), -130)}</div>
@@ -238,11 +233,12 @@ const ob = {
     const on = new Set(['politics', 'crypto', 'economy']);
     const tile = ([id, title, c, d]) => {
       const sel = on.has(id);
-      return `<div class="glass ${sel ? 'tinted' : 'dark'}" style="--tint:${FILL[c]};height:64px;border-radius:20px;display:flex;align-items:center;gap:12px;padding:0 16px;color:#fff">
-        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>
+      return `<div style="height:64px;border-radius:20px;display:flex;align-items:center;gap:12px;padding:0 16px;
+        background:${sel ? PANEL[c] : '#fff'};${sel ? '' : `box-shadow:inset 0 0 0 1px ${PFAINT};`}color:${sel ? '#fff' : PINK}">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="${sel ? '#fff' : FILL[c]}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>
         <span style="flex:1;font-weight:600;font-size:16px">${title}</span>
-        ${sel ? `<span style="width:20px;height:20px;border-radius:10px;background:#fff;color:${FILL[c]};display:grid;place-items:center">${icon('check', 14)}</span>`
-              : `<span style="width:18px;height:18px;border-radius:9px;box-shadow:inset 0 0 0 2px rgba(255,255,255,.35)"></span>`}</div>`;
+        ${sel ? `<span style="width:20px;height:20px;border-radius:10px;background:#fff;color:${PANEL[c]};display:grid;place-items:center">${icon('check', 14)}</span>`
+              : `<span style="width:18px;height:18px;border-radius:9px;box-shadow:inset 0 0 0 2px color-mix(in srgb, ${PINK} 25%, transparent)"></span>`}</div>`;
     };
     return ob.page(1, `${ob.heading('Step 1 of 4', 'What are you into?', 'Pick as many as you like. Home will lead with them.')}
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:24px">${cats.map(tile).join('')}</div>`,
@@ -250,61 +246,61 @@ const ob = {
   },
 
   priceDial(p) {
-    const ticks = [1, 2, 3, 4, 5, 6, 7, 8, 9].map(m => `<i style="position:absolute;left:calc(${m * 10}% - 1px);top:33px;width:2px;height:${m === 5 ? 10 : 6}px;border-radius:1px;background:rgba(255,255,255,${m === 5 ? .55 : .28})"></i>`).join('');
+    const ticks = [1, 2, 3, 4, 5, 6, 7, 8, 9].map(m => `<i style="position:absolute;left:calc(${m * 10}% - 1px);top:33px;width:2px;height:${m === 5 ? 10 : 6}px;border-radius:1px;background:color-mix(in srgb, ${PINK} ${m === 5 ? 35 : 16}%, transparent)"></i>`).join('');
     return `<div style="position:relative;height:48px">
       <div style="position:absolute;left:0;right:0;top:18px;height:12px;display:flex;gap:3px">
-        <div style="flex:${p};border-radius:6px;background:${T.dark.yes}"></div><div style="flex:${1 - p};border-radius:6px;background:${T.dark.no}"></div></div>
+        <div style="flex:${p};border-radius:6px;background:${T.light.yes}"></div><div style="flex:${1 - p};border-radius:6px;background:${T.light.no}"></div></div>
       ${ticks}
-      <div style="position:absolute;top:10px;left:calc(${p * 100}% - 14px);width:28px;height:28px;border-radius:14px;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.35)"></div></div>
+      <div style="position:absolute;top:10px;left:calc(${p * 100}% - 14px);width:28px;height:28px;border-radius:14px;background:#fff;box-shadow:0 0 0 1px ${PINK}1f, 0 2px 6px ${PINK}38"></div></div>
       <div class="num" style="display:flex;justify-content:space-between;font-size:14px;font-weight:500;margin-top:6px">
-        <span style="color:${T.dark.yesInk}">Yes ${cents(p)}</span><span style="color:${T.dark.noInk}">No ${cents(1 - p)}</span></div>`;
+        <span style="color:${T.light.yesInk}">Yes ${cents(p)}</span><span style="color:${T.light.noInk}">No ${cents(1 - p)}</span></div>`;
   },
 
   price() {
     const p = 0.35;
-    const fig = (l, v, c = '#fff') => `<div style="flex:1"><div class="over" style="color:rgba(255,255,255,.6);font-size:10px">${l.toUpperCase()}</div>
+    const fig = (l, v, c = PINK) => `<div style="flex:1"><div class="over" style="color:${PSEC};font-size:10px">${l.toUpperCase()}</div>
       <div class="num" style="font-weight:600;font-size:17px;margin-top:3px;color:${c}">${v}</div></div>`;
-    return ob.page(2, `${ob.heading('Step 2 of 4', 'Price is probability.', `A Yes share at 35¢ means traders put the chance at about 35%. Drag the bar to try another price.`)}
+    return ob.page(2, `${ob.heading('Step 2 of 4', 'Price is probability.', 'A Yes share at 35¢ means traders put the chance at about 35%. Drag the bar to try another price.')}
       <div style="height:24px"></div>
-      ${ob.lesson(`<div style="display:flex;justify-content:space-between;align-items:baseline"><b style="font-size:16px;font-weight:600">Will it rain tomorrow?</b>
-          <span class="over" style="color:rgba(255,255,255,.55)">EXAMPLE</span></div>
+      ${ob.card(`<div style="display:flex;justify-content:space-between;align-items:baseline"><b style="font-size:16px;font-weight:600">Will it rain tomorrow?</b>
+          <span class="over" style="color:${PSEC}">EXAMPLE</span></div>
         <div style="display:flex;align-items:baseline;gap:8px;margin:10px 0 6px"><span class="display num" style="font-size:64px;letter-spacing:-1.6px;line-height:1">35%</span>
-          <span style="font-size:14px;font-weight:500;color:rgba(255,255,255,.7)">chance of rain</span></div>
+          <span style="font-size:14px;font-weight:500;color:${PSEC}">chance of rain</span></div>
         ${ob.priceDial(p)}
-        <div style="height:1px;background:rgba(255,255,255,.12);margin:16px 0"></div>
-        <div style="display:flex;gap:12px">${fig('A Yes share', '35¢')}${fig('Pays if it rains', '$1.00')}${fig('Profit a share', '65¢', T.dark.yesInk)}</div>`)}
-      <div style="display:flex;gap:8px;margin-top:20px;font-size:13px;line-height:1.4;color:rgba(255,255,255,.65)"><span>ⓘ</span>
+        <div style="height:1px;background:${PFAINT};margin:16px 0"></div>
+        <div style="display:flex;gap:12px">${fig('A Yes share', '35¢')}${fig('Pays if it rains', '$1.00')}${fig('Profit a share', '65¢', T.light.yesInk)}</div>`)}
+      <div style="display:flex;gap:8px;margin-top:20px;font-size:13px;line-height:1.4;color:${PSEC}"><span>ⓘ</span>
         <span>Yes and No add up to about $1, since one of them pays out. Fees aren't shown here.</span></div>`,
       ob.bottom('Next', ''));
   },
 
   firstCall() {
     const p = 0.35, stake = 10, shares = stake / p;
-    const line = (l, v, d, c) => `<div style="display:flex;align-items:baseline;gap:8px;font-size:14px;margin-top:8px">
-      <span style="opacity:.8">${l}</span><span style="flex:1"></span><span class="num" style="font-weight:500">${v}</span>
-      ${d ? `<span class="num" style="font-weight:500;color:${c};background:rgba(0,0,0,.22);padding:2px 7px;border-radius:99px">${d}</span>` : ''}</div>`;
+    const line = (l, v, d, c, w) => `<div style="display:flex;align-items:baseline;gap:8px;font-size:14px;margin-top:8px">
+      <span style="color:${PSEC}">${l}</span><span style="flex:1"></span><span class="num" style="font-weight:500">${v}</span>
+      ${d ? `<span class="num" style="font-weight:500;color:${c};background:color-mix(in srgb, ${w} 12%, transparent);padding:2px 7px;border-radius:99px">${d}</span>` : ''}</div>`;
     const confetti = Array.from({ length: 22 }, (_, i) => {
-      const x = 8 + (i * 37) % 84, y = 6 + (i * 53) % 40, r = (i * 47) % 180, cs = [T.dark.yes, '#fff', '#C9BEFF', T.dark.accent];
+      const x = 8 + (i * 37) % 84, y = 6 + (i * 53) % 40, r = (i * 47) % 180, cs = [T.light.yes, UV, '#B7A8FF', '#FFB98A'];
       return `<i style="position:absolute;left:${x}%;top:${y}px;width:${i % 3 ? 4 : 6}px;height:${i % 3 ? 10 : 6}px;border-radius:1.5px;background:${cs[i % 4]};transform:rotate(${r}deg);opacity:${0.5 + (i % 5) / 10}"></i>`;
     }).join('');
     return ob.page(3, `${ob.heading('Step 3 of 4', 'Make your first call.', 'Same question, at 35¢. Back the side you believe.')}
       <div style="height:20px"></div>
-      ${ob.lesson(`<b style="font-size:17px;font-weight:600">Will it rain tomorrow?</b>
-        <div style="margin:14px 0">${tug(p, T.dark, 8)}</div>
+      ${ob.card(`<b style="font-size:17px;font-weight:600">Will it rain tomorrow?</b>
+        <div style="margin:14px 0">${tug(p, T.light, 8)}</div>
         <div style="display:flex;gap:8px">
-          <div class="glass tinted btn" style="--tint:${T.dark.yes};flex:1;height:52px;color:#fff">${icon('check', 16)} Yes <span class="num" style="opacity:.85">35¢</span></div>
-          <div class="glass dark btn" style="flex:1;height:52px;color:#fff;background:rgba(255,255,255,.08)">No <span class="num" style="opacity:.85">65¢</span></div></div>`)}
+          <div class="glass tinted btn" style="--tint:${T.light.yes};flex:1;height:52px;color:#fff">${icon('check', 16)} Yes <span class="num" style="opacity:.85">35¢</span></div>
+          <div class="glass btn" style="flex:1;height:52px;color:${PINK};background:rgba(255,255,255,.6)">No <span class="num" style="opacity:.85">65¢</span></div></div>`)}
       <div style="position:relative;margin-top:20px">
         <div style="position:absolute;left:0;right:0;top:-40px;height:60px;pointer-events:none">${confetti}</div>
-        ${ob.lesson(`<div style="display:flex;align-items:center;gap:8px"><span style="width:22px;height:22px;border-radius:11px;background:#fff;color:${T.dark.yes};display:grid;place-items:center">${icon('check', 14)}</span>
+        ${ob.card(`<div style="display:flex;align-items:center;gap:8px"><span style="color:${T.light.yes};display:grid;place-items:center">${icon('check', 20)}</span>
             <span class="display" style="font-size:22px;letter-spacing:-.6px">You'd back Yes.</span></div>
           <div style="display:flex;gap:8px;margin:14px 0 6px">${[5, 10, 25, 50].map(a => `<div class="num" style="flex:1;height:36px;border-radius:18px;display:grid;place-items:center;font-size:14px;font-weight:500;
-            ${a === stake ? 'background:#fff;color:#120A2E' : 'background:rgba(255,255,255,.14)'}">$${a}</div>`).join('')}</div>
+            ${a === stake ? `background:${PINK};color:#fff` : `background:${PFAINT}`}">$${a}</div>`).join('')}</div>
           ${line('$10.00 buys', `${shares.toFixed(1)} shares at 35¢`)}
-          ${line('If it rains', `you'd get $${shares.toFixed(2)}`, `+$${(shares - stake).toFixed(2)}`, T.dark.yesInk)}
-          ${line('If it stays dry', "you'd get nothing", '−$10.00', T.dark.noInk)}
-          <div style="font-size:12px;font-weight:500;opacity:.7;margin-top:12px">Before fees. Real prices move as people trade.</div>`,
-          `background:color-mix(in srgb, ${T.dark.yes} 38%, rgba(40,40,48,.5))`)}</div>`,
+          ${line('If it rains', `you'd get $${shares.toFixed(2)}`, `+$${(shares - stake).toFixed(2)}`, T.light.yesInk, T.light.yes)}
+          ${line('If it stays dry', "you'd get nothing", '−$10.00', T.light.noInk, T.light.no)}
+          <div style="font-size:12px;font-weight:500;color:${PSEC};margin-top:12px">Before fees. Real prices move as people trade.</div>`,
+          `border:1.5px solid color-mix(in srgb, ${T.light.yes} 50%, transparent)`)}</div>`,
       ob.bottom('Continue', 'Practice only. Nothing is bought.'));
   },
 
@@ -315,10 +311,10 @@ const ob = {
       ['Pulse is independent.', "It isn't Polymarket, and nothing in it is financial advice.", 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v6M12 7.5v.5']];
     return ob.page(4, `${ob.heading('Step 4 of 4', 'Before you trade.', 'This is real money. Four things worth knowing.')}
       <div style="height:24px"></div>
-      ${ob.lesson(pts.map(([t, d, path], i) => `${i ? '<div style="height:1px;background:rgba(255,255,255,.12);margin-left:40px"></div>' : ''}
+      ${ob.card(pts.map(([t, d, path], i) => `${i ? `<div style="height:1px;background:${PFAINT};margin-left:40px"></div>` : ''}
         <div style="display:flex;gap:12px;padding:15px 0">
-          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#C9BEFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex:none;margin-top:1px"><path d="${path}"/></svg>
-          <div><div style="font-weight:600;font-size:16px">${t}</div><div style="font-size:14px;line-height:1.4;color:rgba(255,255,255,.72);margin-top:3px">${d}</div></div></div>`).join(''),
+          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="${UV}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex:none;margin-top:1px"><path d="${path}"/></svg>
+          <div><div style="font-weight:600;font-size:16px">${t}</div><div style="font-size:14px;line-height:1.4;color:${PSEC};margin-top:3px">${d}</div></div></div>`).join(''),
         'padding:2px 16px')}`,
       ob.bottom('I understand', 'Browsing every market needs no account.'));
   },
@@ -660,7 +656,7 @@ fs.writeFileSync(path.join(htmlPath, 'index.html'), html);
   const steps = [ob.welcome(), ob.interests(), ob.price(), ob.firstCall(), ob.honest()];
   await page.setContent('');
   fs.writeFileSync(path.join(htmlPath, 'index.html'), `<!doctype html><html><head><meta charset="utf-8"><style>${css}</style></head><body>
-    <div class="caption"><b>Pulse — onboarding</b>Welcome · Interests · Price is probability · First call · Before you trade · live markets on the welcome</div>
+    <div class="caption"><b>Pulse — onboarding</b>Welcome · Interests · Price is probability · First call · Before you trade · a solid pastel per step, live markets on the welcome</div>
     ${steps.join('')}</body></html>`);
   await page.goto('file://' + path.join(htmlPath, 'index.html'));
   await page.evaluate(() => document.fonts.ready);

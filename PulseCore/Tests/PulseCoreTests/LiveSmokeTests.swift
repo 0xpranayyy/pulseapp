@@ -34,6 +34,17 @@ final class LiveSmokeTests: XCTestCase {
         XCTAssertNil(nobody)
     }
 
+    /// Pulse's builder code is registered and enabled on Polymarket, and its
+    /// fee rates are within Polymarket's limits (taker ≤ 100 bps, maker ≤ 50).
+    func testPulseBuilderCodeIsEnabled() async throws {
+        let schedule = await ClobService(authenticator: ClobAuthenticator())
+            .feeSchedule(conditionId: nil, builderCode: PulseConfiguration.pulseBuilderCode)
+        XCTAssertGreaterThan(schedule.builderTakerBps + schedule.builderMakerBps, 0,
+                             "the builder-fees endpoint should know Pulse's code")
+        XCTAssertLessThanOrEqual(schedule.builderTakerBps, 100)
+        XCTAssertLessThanOrEqual(schedule.builderMakerBps, 50)
+    }
+
     func testGammaReturnsTradableEvents() async throws {
         let gamma = GammaService()
         let events = try await gamma.events(limit: 5, sort: .volume24hr)

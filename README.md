@@ -16,13 +16,13 @@ run over it. Expect to fix some errors on first build.
 What *has* been verified, by a Swift 6.2 toolchain on Linux (last run
 2026-12-18):
 
-* `PulseCore` — all 29 source files — **compiles clean**, with no warnings,
+* `PulseCore` — all 30 source files — **compiles clean**, with no warnings,
   under Swift 6 strict concurrency.
-* **All 194 offline tests pass**, including decoding of unmodified production
-  JSON and cryptographic vectors from outside this codebase. Seven more live
+* **All 201 offline tests pass**, including decoding of unmodified production
+  JSON and cryptographic vectors from outside this codebase. Eight more live
   tests call the real APIs and skip unless `PULSE_LIVE_TESTS=1` is set.
-* **All 7 live tests pass** against production, including price history
-  for every chart range. (Polymarket retired the CLOB's `/prices-history`;
+* **All 8 live tests pass** against production, including price history
+  for every chart range and Pulse's builder code being enabled. (Polymarket retired the CLOB's `/prices-history`;
   the chart now reads the Data API's `/v2/prices-history`.)
 * The relay worker's 11 tests pass.
 * `Supporting/check_sources.py` runs static checks over the app targets'
@@ -294,8 +294,13 @@ look:
 * **Category colour.** A market's Gamma tags pick its category in
   `MarketCategory`. Each has a bright *fill* for dots and icons and a deeper
   *panel* shade under white text, for headers and featured cards.
+* **Onboarding sits on solid pastels** (`Pastel`): lavender, peach, sky,
+  butter and oat, one per step, easing from one to the next as you move.
+  Content is white cards with a hairline, the type is a violet-black ink,
+  and the one ultraviolet thing on each page is the button. No pastel is
+  green or red, and a test holds every text colour at 4.5:1 on all five.
 * **The brand stage** (`BrandStage`) is a slow ultraviolet mesh gradient,
-  shown only in onboarding and sign-in and never behind data. `Mood` glyphs
+  shown only behind sign-in and never behind data. `Mood` glyphs
   (animated SF Symbols) mark outcomes such as an order placed or an empty
   list.
 * **Light and dark.** Every token in `Brand` has both forms, each checked
@@ -340,7 +345,11 @@ Polymarket trades from smart account wallets, not from bare keys. Pulse supports
   wallet app, and Pulse checks it recovers to the connected account before using it. Accounts created with
   email or Google on polymarket.com can't be connected, because Polymarket holds their keys.
 
-Every order from either kind carries Pulse's builder code.
+Every order from either kind carries Pulse's builder code
+(`0xbf6c…9377`), signed into the order's `builder` field. The code is
+compiled into `PulseCore` as well as set in `Config.xcconfig`, so a build
+with a missing or mistyped setting still attributes every trade, and
+`TradingService` refuses to sign an order without a valid code.
 
 **Keys and recovery phrases:** see [SECURITY.md](SECURITY.md) for exactly what is stored, where, how it is locked
 (Secure Enclave sealing, Face ID), and what never leaves the phone.

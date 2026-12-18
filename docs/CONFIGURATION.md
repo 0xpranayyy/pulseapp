@@ -57,15 +57,27 @@ construction — shipping it in the app bundle is correct.
 
 ```
 // Config.xcconfig
-POLYMARKET_BUILDER_CODE = 0x<64 hex characters>
-POLYMARKET_BUILDER_FEE_BPS = 0
+POLYMARKET_BUILDER_CODE = 0xbf6c25151535c7ab13e362497953bb4dbd848abe07222e53bb075c936c179377
 ```
 
-Fee limits: taker 0–100 bps, maker 0–50 bps. Leave blank to charge nothing.
+Pulse's code is also compiled into `PulseCore`
+(`PulseConfiguration.pulseBuilderCode`). The app uses the Info.plist value
+when it is a valid `bytes32` and Pulse's own code otherwise, so an unset or
+mistyped build setting can't silently drop attribution. `TradingService`
+checks again before signing and refuses any order without a valid code.
 
-Without a code the app still works; orders simply carry the zero value and
-earn no attribution. A malformed code is ignored rather than producing an
-order the exchange would reject.
+Fee rates are not set here: they are read live from
+`GET /fees/builder-fees/{code}` (set them on the builder profile; limits
+taker 0–100 bps, maker 0–50 bps) and shown in the trade sheet as
+"Pulse fee (est.)". To confirm attribution after a trade matches:
+
+```
+curl "https://clob.polymarket.com/builder/trades?builder_code=0xbf6c25151535c7ab13e362497953bb4dbd848abe07222e53bb075c936c179377"
+```
+
+The relayer (gasless wallet setup, approvals, redemption) is attributed
+separately, through the Builder API key, secret and passphrase that only
+the relay server holds (`wrangler secret put`), never the app.
 
 ## Signing
 

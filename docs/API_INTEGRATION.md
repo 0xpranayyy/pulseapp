@@ -202,8 +202,11 @@ signed order and indexed on-chain from the `OrderFilled` event. Builder fees
 are flat (`notional × bps / 10000`) and additive to the platform fee
 (`C × feeRate × p × (1-p)`, taker only). Both are modelled in `FeeEstimator`.
 
-A malformed builder code falls back to the zero value rather than producing an
-order the exchange would reject — see `PulseConfiguration.builderField`.
+Pulse attaches its code to every order: `PulseConfiguration` falls back to the
+compiled-in `pulseBuilderCode` when the bundle's value is missing or malformed,
+and `TradingService.submit` refuses to sign an order whose `builder` would be
+zero. Matched trades can be checked with
+`GET https://clob.polymarket.com/builder/trades?builder_code=…`.
 
 ---
 

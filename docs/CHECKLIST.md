@@ -4,7 +4,7 @@ Status as of 2026-12-18. "Verified" means covered by a test that runs, or
 exercised against the live API during development.
 
 Test counts, from a run on 2026-12-18 with Swift 6.2 on Linux: `PulseCore` builds
-with no warnings, and 194 of its 201 tests pass. The other 7 are the live tests
+with no warnings, and 201 of its 209 tests pass. The other 8 are the live tests
 below, which skip unless switched on. The relay worker's 11 tests pass
 (`cd server/pulse-relay && npm test`).
 
@@ -58,6 +58,9 @@ below, which skip unless switched on. The relay worker's 11 tests pass
 - [x] Tick conformance and snapping — *verified, test*
 - [x] Order validation (balance, size, tick, slippage, auth) — *verified, test*
 - [x] Fee estimation, platform + builder — *verified, test*
+- [x] Builder code on every order: compiled-in fallback, validated, and
+      submission refused without it — *test; live check that the code is
+      enabled*
 - [x] Order preparation: quote, worst-price signing, fees, rejections — *verified, test*
 - [x] Portfolio aggregation, allocations sorted by value — *verified, test*
 
@@ -147,7 +150,8 @@ passed against production hosts. Read-only: no credentials, no orders.
 ### Design and accessibility
 
 - [x] Rebrand: Allo type (Display and Text), Ultraviolet accent, new app
-      icon, brand mesh stage for onboarding and sign-in
+      icon, solid pastel grounds for onboarding (one per step), brand mesh
+      stage for sign-in
 - [x] Liquid Glass (iOS 26) for controls only: glass buttons, toolbars,
       trade bar, fields and code boxes, system tab bar and sheets; tint only
       for Yes, No and the primary action; GlassEffectContainer for adjacent
@@ -166,7 +170,7 @@ passed against production hosts. Read-only: no credentials, no orders.
 ### Tooling
 
 - [x] Hot reload in the Simulator (InjectionNext, Debug Simulator builds only)
-- [x] `Supporting/check_sources.py` static checks pass (31 app files, 29 core files)
+- [x] `Supporting/check_sources.py` static checks pass (31 app files, 30 core files)
 - [x] Codemagic workflow that builds and uploads to TestFlight
 
 ## Not done

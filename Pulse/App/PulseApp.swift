@@ -24,8 +24,11 @@ struct PulseApp: App {
             RootView()
                 .environment(environment)
                 // System, Light or Dark, from Profile. Every colour in
-                // `Brand` resolves for both.
-                .preferredColorScheme(environment.settings.appearance.colorScheme)
+                // `Brand` resolves for both. Onboarding is always light
+                // (it sits on pastels), status bar included.
+                .preferredColorScheme(environment.settings.hasOnboarded
+                                      ? environment.settings.appearance.colorScheme
+                                      : .light)
                 .tint(Brand.accent)
                 .task { await environment.session.restore() }
                 // Wallet apps return to Pulse through the `pulse://` scheme
