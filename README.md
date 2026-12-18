@@ -338,6 +338,16 @@ screen beside the design it replaced.
 * **Light and dark.** Every token in `Brand` has both forms, each checked
   for 4.5:1 text contrast. Profile → Appearance picks System, Light or Dark.
   Onboarding is always light.
+* **Results** (`Pulse/DesignSystem/Components/Outcomes.swift`) say exactly
+  what the exchange did: Bought, Sold, Order placed (resting on the book),
+  Order received (a live game's matching delay), Not filled, or Order not
+  placed. Each has one movement: rings and confetti for a buy, a rolling
+  figure, a beacon while an order waits, a head-shake for a failure.
+  Cancelling an order and collecting a win confirm with a toast.
+* **Live odds.** Every price is the order book's, by Polymarket's display
+  rule (midpoint, or the last trade past a 10¢ spread): batched CLOB quotes
+  on every load and every 10 seconds, and the market socket for the market
+  in view, its chart lines and the rows on screen.
 * **Haptics** (`Pulse/App/Haptics.swift`) are a small vocabulary, each feeling
   with one meaning, following Apple's guidance (consistent, complementary,
   sparing): `selection` for moving between choices, `toggle` for on/off,
@@ -346,6 +356,7 @@ screen beside the design it replaced.
   `impact` to commit, and `success`/`warning`/`error` for outcomes. Five
   Core Haptics signatures are used once each: `open` with the opening
   animation, `heartbeat` with the mark's first beat, `celebrate` for the first call in onboarding,
+  a filled buy and a collected win,
   `reject` in time with the wrong-code shake, and `arrive` at the end of
   onboarding. Nothing is felt on scroll, loading or a ticking price, and the
   Profile switch silences all of it.
