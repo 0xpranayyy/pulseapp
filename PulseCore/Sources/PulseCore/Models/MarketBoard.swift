@@ -79,6 +79,15 @@ public enum MarketBoard {
     /// and "Draw" rather than "Draw (Arsenal vs. Chelsea)".
     public static func rowTitle(_ market: Market, in event: Event) -> String {
         let eventTitle = event.title ?? ""
+        // A spread says whose it is: Gamma's "Spread -1.5" leaves the team
+        // out, its question ("1H Spread: Timberwolves (-1.5)") doesn't.
+        if market.sportsMarketType?.hasSuffix("spreads") == true,
+           let question = market.question,
+           let match = question.firstMatch(of: /^(.*?)Spread: (.+) \(([-+]?[\d.]+)\)$/) {
+            let period = String(match.1).trimmingCharacters(in: .whitespaces)
+            let line = "\(match.2) \(match.3)"
+            return period.isEmpty ? line : "\(period) \(line)"
+        }
         if var title = market.groupItemTitle?.trimmingCharacters(in: .whitespaces), !title.isEmpty {
             let suffix = " (\(eventTitle))"
             if !eventTitle.isEmpty, title.hasSuffix(suffix) {

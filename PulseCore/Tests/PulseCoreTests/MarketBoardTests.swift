@@ -157,6 +157,19 @@ final class MarketBoardTests: XCTestCase {
         XCTAssertEqual(MarketBoard.rowTitle(game.markets![1], in: game), "Overtime?")
     }
 
+    func testSpreadRowsNameTheTeam() throws {
+        let game = try event("""
+            {"id": "g", "title": "Lakers vs. Timberwolves", "markets": [
+              \(market(id: "s", question: "Spread: Timberwolves (-1.5)", title: "Spread -1.5", yes: 0.5,
+                       type: "spreads", outcomes: teams)),
+              \(market(id: "h", question: "1H Spread: Lakers (-0.5)", title: "1H Spread -0.5", yes: 0.5,
+                       type: "first_half_spreads", outcomes: teams))
+            ]}
+            """)
+        XCTAssertEqual(MarketBoard.rowTitle(game.markets![0], in: game), "Timberwolves -1.5")
+        XCTAssertEqual(MarketBoard.rowTitle(game.markets![1], in: game), "1H Lakers -0.5")
+    }
+
     func testSingleMarketEventHasNoSections() throws {
         let single = try event(#"{"id": "s", "title": "Rain?", "markets": [\#(market(id: "r", yes: 0.4))]}"#)
         XCTAssertTrue(MarketBoard.groups(for: single).isEmpty)
