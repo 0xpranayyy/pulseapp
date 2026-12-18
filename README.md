@@ -351,7 +351,7 @@ with a missing or mistyped setting still attributes every trade, and
 (Secure Enclave sealing, Face ID), and what never leaves the phone.
 
 Configuration, all in `Config.xcconfig`, all public values: `PRIVY_APP_ID`, `PRIVY_CLIENT_ID`
-and `PULSE_RELAY_URL` (the deployed worker). Apple and Google sign-in must also be switched on in
+and `PULSE_RELAY_URL` (the deployed worker, `https://pulse-relay.pulse-markets.workers.dev`). Apple and Google sign-in must also be switched on in
 the Privy dashboard (Login methods → Socials; Apple's Client ID is the bundle ID).
 
 ### Safety properties worth knowing
