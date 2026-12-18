@@ -57,6 +57,20 @@ public enum Brand {
     /// Never used for text, so it carries no contrast duty.
     public static let markLilac = Color.adaptive(light: "B9A9FF", dark: "A797FF")
 
+    // MARK: Odds chart
+
+    /// The lines of an odds chart with several outcomes, the leader first.
+    /// Ink, then a violet, a blue and an amber: told apart by hue and by
+    /// lightness, so they still separate for red–green colour blindness,
+    /// and never green or red, which mean Yes and No. Each clears 3:1
+    /// against the canvas in both modes, as a chart line must.
+    public static let series: [Color] = [
+        ink,
+        Color.adaptive(light: "6D4AFF", dark: "A797FF"),
+        Color.adaptive(light: "1D6FE0", dark: "5AA2FF"),
+        Color.adaptive(light: "B26A00", dark: "F2B23E"),
+    ]
+
     // MARK: Yes and No — the only meanings green and red ever carry
 
     /// Yes as a fill, under white text.

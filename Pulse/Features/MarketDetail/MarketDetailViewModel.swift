@@ -10,15 +10,31 @@ final class MarketDetailViewModel {
 
     /// Live book for the currently selected outcome token.
     private(set) var book: OrderBook = .empty
-    /// The history as fetched, for the range requested.
-    private var rawHistory: [PricePoint] = []
+    /// The chart's lines as fetched, for the range requested, leader first.
+    private var rawLines: [RawLine] = []
+    /// Bumped by every chart load, so a slow, older load can't overwrite a
+    /// newer one (switching range twice quickly).
+    @ObservationIgnored private var chartGeneration = 0
 
-    /// The chart's series: the range on screen, opened by the last earlier
-    /// price and ending at the current one, so the line follows the live
-    /// price between fetches.
-    var history: [PricePoint] {
-        PriceSeries.fitted(rawHistory, span: interval.span, now: Date(), current: displayedProbability)
+    /// The odds chart: one line per outcome being compared, each fitted to
+    /// the range on screen, opened by its last earlier price and ending at
+    /// its current one, so the lines follow live prices between fetches.
+    var lines: [OddsLine] {
+        let now = Date()
+        return rawLines.enumerated().map { index, line in
+            let points = line.invert ? line.raw.map { PricePoint(t: $0.t, p: 1 - $0.p) } : line.raw
+            return OddsLine(
+                id: line.id,
+                marketId: line.marketId,
+                label: line.label,
+                colorIndex: index,
+                points: PriceSeries.fitted(points, span: interval.span, now: now, current: current(of: line))
+            )
+        }
     }
+
+    /// The single line, for a plain Yes/No market.
+    var history: [PricePoint] { lines.first?.points ?? [] }
     private(set) var holders: [Holder] = []
     private(set) var recentTrades: [MarketTrade] = []
     /// Other live events sharing a tag with this one.
@@ -106,6 +122,35 @@ final class MarketDetailViewModel {
 
     var canTrade: Bool { selectedMarket.isTradable && activeTokenId != nil }
 
+    /// The selected market's Yes probability (its first side's), whichever
+    /// side is in view.
+    var selectedYes: Double? {
+        isViewingYes ? displayedProbability : displayedProbability.map { 1 - $0 }
+    }
+
+    private func market(id: String) -> Market? {
+        id == selectedMarket.id ? selectedMarket : event.markets?.first { $0.id == id }
+    }
+
+    /// A line's price now: live for the market on screen, Gamma's for the rest.
+    private func current(of line: RawLine) -> Double? {
+        let yes: Double?
+        if line.tracksActive {
+            return displayedProbability
+        } else if line.marketId == selectedMarket.id {
+            yes = selectedYes
+        } else {
+            yes = market(id: line.marketId)?.yesProbability
+        }
+        return line.invert ? yes.map { 1 - $0 } : yes
+    }
+
+    /// The colour slot of a market's line on the chart, if it has one.
+    func lineIndex(of market: Market) -> Int? {
+        guard rawLines.count > 1 else { return nil }
+        return rawLines.firstIndex { $0.marketId == market.id && !$0.invert }
+    }
+
     // MARK: Loading
 
     func load() async {
@@ -138,9 +183,13 @@ final class MarketDetailViewModel {
 
     func select(market: Market) async {
         guard market.id != selectedMarket.id else { return }
+        let previous = Set(MarketBoard.chartMarkets(for: event, selected: selectedMarket).map(\.id))
+        let next = Set(MarketBoard.chartMarkets(for: event, selected: market).map(\.id))
         selectedMarket = market
         livePrice = nil
-        rawHistory = []
+        // The same lines stay up while they reload; a different chart
+        // starts from its skeleton rather than showing the old one.
+        if previous != next || rawLines.count < 2 { rawLines = [] }
         book = .empty
         await loadBookAndHistory()
     }
@@ -162,11 +211,71 @@ final class MarketDetailViewModel {
         }
     }
 
+    /// Loads the chart. Competing outcomes are fetched together, in
+    /// parallel; a two-sided line (Lakers / Timberwolves, Over / Under) is
+    /// one fetch drawn as both of its sides; anything else is the side in view.
     private func loadHistory() async {
-        guard let tokenId = activeTokenId else { return }
+        chartGeneration += 1
+        let generation = chartGeneration
+        let interval = interval
+        let chart = MarketBoard.chartMarkets(for: event, selected: selectedMarket)
+
+        var plan: [RawLine] = []
+        var tokens: [String] = []
+        if chart.count > 1 {
+            for market in chart {
+                guard let token = market.yesTokenId else { continue }
+                tokens.append(token)
+                plan.append(RawLine(marketId: market.id, label: MarketBoard.rowTitle(market, in: event),
+                                    invert: false, tracksActive: false))
+            }
+        } else if selectedMarket.isTwoSided, let token = selectedMarket.yesTokenId {
+            let labels = selectedMarket.outcomeLabels
+            tokens = [token, token]
+            plan = [
+                RawLine(marketId: selectedMarket.id, label: labels[0], invert: false, tracksActive: false),
+                RawLine(marketId: selectedMarket.id, label: labels[1], invert: true, tracksActive: false),
+            ]
+        } else if let token = activeTokenId {
+            tokens = [token]
+            plan = [RawLine(marketId: selectedMarket.id, label: outcomeLabel, invert: false, tracksActive: true)]
+        }
+        guard !plan.isEmpty else { return }
+
         isLoadingHistory = true
-        defer { isLoadingHistory = false }
-        rawHistory = (try? await data.priceHistory(tokenId: tokenId, interval: interval)) ?? []
+        defer { if generation == chartGeneration { isLoadingHistory = false } }
+
+        // One request per distinct token: a two-sided line's sides share one.
+        let unique = Array(Set(tokens))
+        let data = data
+        let fetched = await withTaskGroup(of: (String, [PricePoint]).self) { group in
+            for token in unique {
+                group.addTask {
+                    (token, (try? await data.priceHistory(tokenId: token, interval: interval)) ?? [])
+                }
+            }
+            var byToken: [String: [PricePoint]] = [:]
+            for await (token, points) in group { byToken[token] = points }
+            return byToken
+        }
+        guard generation == chartGeneration else { return }
+
+        for index in plan.indices { plan[index].raw = fetched[tokens[index]] ?? [] }
+        // A two-sided line keeps its sides in order, so each side keeps its
+        // colour as the odds swing. Competing outcomes go leader first, so
+        // the leader takes the first colour, ink.
+        guard chart.count > 1 else {
+            rawLines = plan
+            return
+        }
+        rawLines = plan.enumerated()
+            .sorted { a, b in
+                let pa = current(of: a.element) ?? 0
+                let pb = current(of: b.element) ?? 0
+                return pa != pb ? pa > pb : a.offset < b.offset
+            }
+            .map(\.element)
+            .filter { !$0.raw.isEmpty }
     }
 
     private func loadHolders() async {
@@ -277,4 +386,31 @@ final class MarketDetailViewModel {
         guard let updated = try? await gamma.market(id: selectedMarket.id) else { return }
         selectedMarket = updated
     }
+}
+
+/// One line on the odds chart.
+struct OddsLine: Identifiable, Equatable {
+    let id: String
+    let marketId: String
+    /// The outcome's name: "Chelsea", "Over", "Yes".
+    let label: String
+    /// Which of `Brand.series` draws it: 0 is the leader, in ink.
+    let colorIndex: Int
+    let points: [PricePoint]
+
+    var current: Double? { points.last?.p }
+}
+
+/// A chart line as fetched, before it is fitted to the range on screen.
+private struct RawLine {
+    let marketId: String
+    let label: String
+    /// The No side of a two-sided line, drawn from its Yes history.
+    let invert: Bool
+    /// Follows the side in view of the selected market (a plain Yes/No
+    /// market looked at from either side).
+    let tracksActive: Bool
+    var raw: [PricePoint] = []
+
+    var id: String { "\(marketId)-\(invert ? 1 : 0)" }
 }

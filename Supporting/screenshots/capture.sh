@@ -92,6 +92,7 @@ for mode in light dark; do
   shoot "$mode" splash 4
   for screen in home search portfolio activity profile signin keysafety legal; do shoot "$mode" "$screen" 9; done
   shoot "$mode" market 14
+  shoot "$mode" game 16
   shoot "$mode" trade 18
 done
 

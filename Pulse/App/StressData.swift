@@ -88,7 +88,7 @@ enum StressFixtures {
         case ("clob.polymarket.com", "/book"):
             return ok(book)
         case ("data-api.polymarket.com", "/v2/prices-history"):
-            return ok(["data": history])
+            return ok(["data": history(seed: query["tokenId"] ?? query["market"] ?? "")])
         case (_, let path) where path.hasPrefix("/v1/") || path.contains("positions") || path.contains("activity"):
             return ok([] as [Any])
         default:
@@ -243,13 +243,16 @@ enum StressFixtures {
     ]
 
     /// A line that swings from 1% to 99% and back, every hour for a month.
-    nonisolated(unsafe) static let history: [[String: Any]] = {
+    /// A month of hourly prices swinging 1–99%, out of phase per token,
+    /// so a chart of several outcomes draws lines that cross everywhere.
+    static func history(seed: String) -> [[String: Any]] {
         let now = Int(Date().timeIntervalSince1970)
+        let phase = Double(seed.unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) & 0xFFFF } % 360) / 57.3
         return (0..<720).map { i in
             let t = now - (720 - i) * 3_600
-            let p = 0.5 + 0.49 * sin(Double(i) / 9) * (i % 97 == 0 ? -1 : 1)
+            let p = 0.5 + 0.49 * sin(Double(i) / 9 + phase) * (i % 97 == 0 ? -1 : 1)
             return ["t": t, "p": (p * 1000).rounded() / 1000]
         }
-    }()
+    }
 }
 #endif

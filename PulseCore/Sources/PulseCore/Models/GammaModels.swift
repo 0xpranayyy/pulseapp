@@ -446,14 +446,18 @@ public extension Event {
     /// rather than a single Yes/No market.
     var isMultiOutcome: Bool { (markets ?? []).count > 1 }
 
-    /// For a single-market event, the one market.
+    /// The market that stands for the event: the one market, or for a
+    /// game who wins (its moneyline), or else the likeliest open outcome.
     var primaryMarket: Market? {
         guard let markets, !markets.isEmpty else { return nil }
         if markets.count == 1 { return markets[0] }
-        // Highest-probability open leg reads best as the headline; a leg
-        // that already resolved at 100% would otherwise always win.
+        // A leg that already resolved at 100% would otherwise always win.
         let open = markets.filter { $0.closed != true }
-        return (open.isEmpty ? markets : open)
+        let pool = open.isEmpty ? markets : open
+        // A game's likeliest leg is some line priced near 99% (O/U 195.5),
+        // which says nothing about the game. Who wins does.
+        let moneylines = pool.filter { $0.sportsMarketType == "moneyline" }
+        return (moneylines.isEmpty ? pool : moneylines)
             .max { ($0.yesProbability ?? 0) < ($1.yesProbability ?? 0) }
     }
 
