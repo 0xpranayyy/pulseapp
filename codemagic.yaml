@@ -57,7 +57,6 @@ workflows:
         script: OUT=shots Supporting/screenshots/capture.sh
     artifacts:
       - shots/*.png
-      - shots/*.mp4
       - build_logs/*.log
 
   ios-testflight:
