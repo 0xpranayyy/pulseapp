@@ -25,7 +25,7 @@ extension Color {
     ///
     /// Defined in code rather than an asset catalog so the whole palette is
     /// readable in one file and reviewable in a diff.
-    static func adaptive(light: String, dark: String) -> Color {
+    public static func adaptive(light: String, dark: String) -> Color {
         #if canImport(UIKit)
         return Color(uiColor: UIColor { traits in
             UIColor(Color(hex: traits.userInterfaceStyle == .dark ? dark : light))
@@ -38,12 +38,9 @@ extension Color {
 
 // MARK: - Palette
 
-/// The semantic layer the screens were written against, now pointing at the
-/// bright brand (`Brand`).
+/// The semantic layer the screens are written against, pointing at `Brand`.
 ///
-/// Screens that predate `Brand` still speak these names; new code reaches for
-/// `Brand` directly. Tokens that nothing references are deleted rather than
-/// kept as aliases.
+/// Tokens that nothing references are deleted rather than kept as aliases.
 public enum Palette {
 
     // MARK: Neutrals
@@ -56,9 +53,9 @@ public enum Palette {
 
     // MARK: Yes and No
 
-    public static let yes = Brand.yes
+    public static let yes = Brand.yesInk
     public static let yesSurface = Brand.yesTint
-    public static let no = Brand.no
+    public static let no = Brand.noInk
     public static let noSurface = Brand.noTint
 
     /// Price movement follows Yes and No, so a rising market and a Yes
@@ -67,9 +64,9 @@ public enum Palette {
     public static let down = no
 
     /// Destructive actions only.
-    public static let danger = Color(hex: "C9342B")
+    public static let danger = Color.adaptive(light: "C42B2B", dark: "FF6B6B")
     /// Caution: stale data, partial fills, warnings.
-    public static let caution = Color(hex: "B07A12")
+    public static let caution = Color.adaptive(light: "A3650A", dark: "F5B544")
 
     // MARK: Tab bar
 
@@ -101,20 +98,21 @@ public enum Palette {
         }
     }
 
-    /// The house theme: navy ink on cream. Every screen that belongs to no
-    /// single market.
+    /// The house theme: ink on the canvas, ultraviolet for the one primary
+    /// control. Every screen that belongs to no single market.
     public static let brand = Theme(
         id: "brand",
         screen: Brand.canvas,
         field: Brand.card,
         onField: Brand.ink,
-        control: Brand.ink,
+        control: Brand.accent,
         onControl: .white
     )
 
     /// A market's theme: its category's panel colour with white on it. Used
-    /// for the market header, never for a whole screen — a full-bleed
-    /// category colour behind a chart and an order book competes with them.
+    /// for the glow at the top of a market screen, never for a whole screen —
+    /// a full-bleed category colour behind a chart and an order book
+    /// competes with them.
     public static func theme(for category: MarketCategory) -> Theme {
         let panel = Brand.panel(category)
         return Theme(

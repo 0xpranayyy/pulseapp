@@ -49,7 +49,7 @@ struct KeySafetyView: View {
                         limit("Pulse can't recover a lost key. Polymarket keeps your account; you can export the key from polymarket.com again.")
                     }
                     .padding(Layout.Space.l)
-                    .chunkyCard(fill: Brand.cardSunken, shadow: Brand.hairline)
+                    .surfaceCard(fill: Brand.cardSunken)
                 }
                 .padding(Layout.gutter)
             }
@@ -69,7 +69,7 @@ struct KeySafetyView: View {
                 .font(.system(size: 18, weight: .bold))
                 .foregroundStyle(.white)
                 .frame(width: 40, height: 40)
-                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Brand.ink))
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Brand.accent))
             VStack(alignment: .leading, spacing: 4) {
                 Text(title)
                     .font(Typography.headline)
@@ -82,7 +82,7 @@ struct KeySafetyView: View {
             Spacer(minLength: 0)
         }
         .padding(Layout.Space.l)
-        .chunkyCard()
+        .surfaceCard()
     }
 
     private func limit(_ text: String) -> some View {

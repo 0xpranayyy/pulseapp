@@ -112,7 +112,7 @@ struct WithdrawView: View {
                 }
             }
             .padding(Layout.Space.l)
-            .chunkyCard()
+            .surfaceCard()
 
             VStack(alignment: .leading, spacing: Layout.Space.s) {
                 Text("TO (POLYGON ADDRESS)")
@@ -140,7 +140,7 @@ struct WithdrawView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             .padding(Layout.Space.l)
-            .chunkyCard()
+            .surfaceCard()
 
             if let problem = inputProblem {
                 Text(problem)
@@ -149,7 +149,7 @@ struct WithdrawView: View {
             }
 
             Button("Review") { error = nil; reviewing = true }
-                .buttonStyle(.chunkyInk)
+                .buttonStyle(.primary)
                 .disabled(!canReview)
         }
     }
@@ -179,7 +179,7 @@ struct WithdrawView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             .padding(Layout.Space.l)
-            .chunkyCard()
+            .surfaceCard()
 
             Button {
                 Task { await send() }
@@ -190,9 +190,9 @@ struct WithdrawView: View {
                     Label("Withdraw \(Format.currency(amount))", systemImage: "faceid")
                 }
             }
-            .buttonStyle(.chunkyInk)
+            .buttonStyle(.primary)
             .disabled(isWorking)
-            .chunkyLoading(isWorking)
+            .buttonLoading(isWorking)
 
             Button("Edit") { reviewing = false }
                 .buttonStyle(.text(Brand.inkSecondary))
@@ -203,7 +203,7 @@ struct WithdrawView: View {
 
     private var doneView: some View {
         VStack(spacing: Layout.Space.l) {
-            Pip(pose: .yay, size: 150, shadow: Brand.cardShadow)
+            MoodGlyph(mood: .yay, size: 112)
             Text("Sent \(Format.currency(amount))")
                 .font(Typography.title)
                 .foregroundStyle(Brand.ink)
@@ -212,7 +212,7 @@ struct WithdrawView: View {
                 .foregroundStyle(Brand.inkSecondary)
                 .multilineTextAlignment(.center)
             Button("Done") { dismiss() }
-                .buttonStyle(.chunkyInk)
+                .buttonStyle(.primary)
                 .padding(.top, Layout.Space.l)
         }
         .frame(maxWidth: .infinity)

@@ -129,14 +129,7 @@ struct ActivityView: View {
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 0) {
-                FieldHeader(
-                    title: "Activity",
-                    subtitle: environment.session.address == nil
-                        ? nil : "Trades, orders and transfers",
-                    ink: theme.onField
-                )
-
+            Group {
                 if environment.session.address == nil {
                     VStack {
                         StateView(
@@ -157,8 +150,7 @@ struct ActivityView: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
-            .background(ColourField())
-            .toolbar(.hidden, for: .navigationBar)
+            .tabScreen("Activity")
         }
         // Keyed on the account, so connecting or switching accounts reloads
         // at once instead of showing the signed-out result until a refresh.
@@ -178,26 +170,7 @@ struct ActivityView: View {
     private func content(_ model: ActivityViewModel) -> some View {
         @Bindable var model = model
 
-        VStack(spacing: 0) {
-            // Chips rather than a system segmented control, which renders in
-            // system grey against the cream.
-            HStack(spacing: Layout.Space.s) {
-                ForEach(ActivityViewModel.Scope.allCases) { scope in
-                    FilterChip(
-                        title: scope.rawValue,
-                        isSelected: model.scope == scope,
-                        tint: Brand.ink,
-                        onTint: .white
-                    ) {
-                        model.scope = scope
-                        Haptics.selection(enabled: environment.settings.hapticsEnabled)
-                    }
-                }
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, Layout.gutter)
-            .padding(.bottom, Layout.Space.m)
-
+        Group {
             if model.isLoading && !model.hasContent {
                 FieldScroll {
                     ForEach(0..<6, id: \.self) { _ in
@@ -217,6 +190,20 @@ struct ActivityView: View {
                 }
             }
         }
+        // The system's own segmented control: in glass, under the title,
+        // the content scrolling beneath it.
+        .safeAreaBar(edge: .top) {
+            Picker("Show", selection: $model.scope) {
+                ForEach(ActivityViewModel.Scope.allCases) { scope in
+                    Text(scope.rawValue).tag(scope)
+                }
+            }
+            .pickerStyle(.segmented)
+            .controlSize(.large)
+            .padding(.horizontal, Layout.gutter)
+            .padding(.bottom, Layout.Space.s)
+        }
+        .sensoryFeedback(.selection, trigger: model.scope)
     }
 
     @ViewBuilder
@@ -227,28 +214,41 @@ struct ActivityView: View {
                     icon: "tray",
                     title: "No activity yet",
                     message: "Trades, merges and redemptions will appear here.",
-                    pip: .zzz
+                    mood: .zzz
                 )
                 .padding(.top, 60)
             }
             .refreshable { await model.load(force: true) }
         } else {
             ScrollView {
-                LazyVStack(spacing: Layout.Space.m) {
+                VStack(spacing: Layout.Space.m) {
                     if let error = model.errorMessage {
                         InlineNotice(message: error, actionTitle: "Retry") {
                             Task { await model.load(force: true) }
                         }
                     }
-                    ForEach(model.items) { item in
-                        ActivityRow(item: item, theme: theme)
-                            .task { await model.loadMoreIfNeeded(currentItem: item) }
+                    // One surface, hairlines between: a log reads as a list,
+                    // not a stack of cards. Lazy, so paging still triggers
+                    // only as rows come into view.
+                    LazyVStack(spacing: 0) {
+                        ForEach(model.items) { item in
+                            ActivityRow(item: item, theme: theme)
+                                .task { await model.loadMoreIfNeeded(currentItem: item) }
+                            if item.id != model.items.last?.id {
+                                Rectangle()
+                                    .fill(Brand.hairline)
+                                    .frame(height: 1)
+                                    .padding(.leading, 62)
+                            }
+                        }
                     }
+                    .surfaceCard(radius: Layout.Radius.large, clips: true)
                     if model.isLoadingMore {
                         ProgressView().padding(.vertical, Layout.Space.l)
                     }
                 }
                 .padding(.horizontal, Layout.gutter)
+                .padding(.top, Layout.Space.s)
                 .padding(.bottom, Layout.Size.tabBarClearance)
             }
             .refreshable { await model.load(force: true) }
@@ -263,7 +263,7 @@ struct ActivityView: View {
                     icon: "list.bullet.rectangle",
                     title: "No open orders",
                     message: "Limit orders resting on the book will appear here.",
-                    pip: .zzz
+                    mood: .zzz
                 )
                 .padding(.top, 60)
             }
@@ -291,6 +291,7 @@ struct ActivityView: View {
                 }
                 .animation(Motion.standard, value: model.cancelError)
                 .padding(.horizontal, Layout.gutter)
+                .padding(.top, Layout.Space.s)
                 .padding(.bottom, Layout.Size.tabBarClearance)
             }
             .refreshable { await model.load(force: true) }
@@ -371,8 +372,8 @@ struct ActivityRow: View {
             }
             .fixedSize()
         }
-        .padding(Layout.Space.m)
-        .chunkyCard(radius: Layout.Radius.medium)
+        .padding(.horizontal, Layout.Space.m)
+        .padding(.vertical, Layout.Space.m)
         .accessibilityElement(children: .combine)
     }
 }
@@ -448,7 +449,7 @@ struct OpenOrderRow: View {
             }
         }
         .padding(Layout.Space.l)
-        .chunkyCard(radius: Layout.Radius.large)
+        .surfaceCard(radius: Layout.Radius.large)
         .confirmationDialog(
             "Cancel this order?",
             isPresented: $confirmingCancel,

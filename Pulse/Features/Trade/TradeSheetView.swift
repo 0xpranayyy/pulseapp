@@ -3,9 +3,10 @@ import PulseCore
 
 /// The order entry sheet.
 ///
-/// A white sheet rising over the market, with Pip peeking over its top edge.
-/// Green and red appear only where they mean Yes and No; the controls are
-/// navy.
+/// The system sheet — Liquid Glass at its edges, the market dimmed behind —
+/// with content on solid surfaces and every control in glass. Green and red
+/// appear only where they mean Yes and No; everything else is ink, with the
+/// ultraviolet kept for the one action that sends money.
 ///
 /// The ordering is deliberate: choose the outcome, choose the side, then the
 /// amount, and only then see what it costs. The quote sits directly under
@@ -21,6 +22,7 @@ struct TradeSheet: View {
     @State private var model: TradeViewModel?
     @FocusState private var focus: Field?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Namespace private var segments
 
     private enum Field: Hashable { case amount, limitPrice, limitShares }
 
@@ -29,7 +31,6 @@ struct TradeSheet: View {
     private var isYes: Bool { request.isYes }
     /// The outcome's own colour: green for Yes, red for No.
     private var outcomeTint: Color { isYes ? Brand.yes : Brand.no }
-    private var outcomeShadow: Color { isYes ? Brand.yesDeep : Brand.noDeep }
     /// The other side of this market, for "If No, you lose…".
     private var otherLabel: String {
         let labels = request.market.outcomeLabels
@@ -48,22 +49,7 @@ struct TradeSheet: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .background(
-            UnevenRoundedRectangle(topLeadingRadius: 34, topTrailingRadius: 34, style: .continuous)
-                .fill(Brand.card)
-                .ignoresSafeArea(edges: .bottom)
-        )
-        // Pip peeks over the sheet's top edge while you build the order; the
-        // result screens show their own Pip, so this one steps away.
-        .overlay(alignment: .top) {
-            if showsPeek {
-                Pip(pose: .peek, size: 96, shadow: nil)
-                    .offset(y: -67)
-                    .allowsHitTesting(false)
-                    .transition(.opacity)
-            }
-        }
-        .padding(.top, 64)
+        .background(Brand.canvas.ignoresSafeArea())
         .task {
             if model == nil {
                 model = TradeViewModel(
@@ -101,14 +87,6 @@ struct TradeSheet: View {
             insertion: .opacity.combined(with: .offset(x: 28)),
             removal: .opacity.combined(with: .offset(x: -28))
         )
-    }
-
-    private var showsPeek: Bool {
-        guard let model else { return true }
-        switch model.phase {
-        case .succeeded, .failed: return false
-        default: return true
-        }
     }
 
     @ViewBuilder
@@ -175,32 +153,33 @@ struct TradeSheet: View {
                 .padding(.bottom, Layout.Space.xl)
             }
             .scrollDismissesKeyboard(.interactively)
-
-            actionBar(model)
+            .scrollEdgeEffectStyle(.soft, for: .bottom)
+            .safeAreaBar(edge: .bottom) { actionBar(model) }
         }
     }
 
+    /// A glass close button and the sheet's title, the way system sheets
+    /// lay out their own bar.
     private var handle: some View {
-        HStack {
-            Button("Cancel") { dismiss() }
-                .font(Typography.subheadlineMedium)
-                .foregroundStyle(Brand.inkSecondary)
-                .frame(minHeight: Layout.Size.minimumTapTarget)
-                .contentShape(Rectangle())
-            Spacer()
-            Capsule()
-                .fill(Brand.hairline)
-                .frame(width: 44, height: 5)
-            Spacer()
-            // Balances the cancel button so the grabber stays centred.
-            Text("Cancel")
-                .font(Typography.subheadlineMedium)
-                .opacity(0)
-                .accessibilityHidden(true)
+        ZStack {
+            Text(sheetTitle)
+                .font(Typography.headline)
+                .tracking(Typography.displayTracking / 2)
+                .foregroundStyle(ink)
+            HStack {
+                CircleIconButton(systemName: "xmark", accessibilityLabel: "Cancel") { dismiss() }
+                Spacer()
+            }
         }
         .padding(.horizontal, Layout.gutter)
         .padding(.top, Layout.Space.m)
         .padding(.bottom, Layout.Space.s)
+    }
+
+    private var sheetTitle: String {
+        guard let model else { return "Trade" }
+        if model.isReviewing || model.phase == .confirming { return "Review" }
+        return model.side == .buy ? "Buy \(request.outcomeLabel)" : "Sell \(request.outcomeLabel)"
     }
 
     private var identity: some View {
@@ -247,35 +226,45 @@ struct TradeSheet: View {
     private func sideSelector(_ model: TradeViewModel) -> some View {
         @Bindable var model = model
 
-        return VStack(spacing: Layout.Space.m) {
-            HStack(spacing: Layout.Space.s) {
+        return HStack(spacing: Layout.Space.s) {
+            HStack(spacing: 0) {
                 sidePill("Buy", side: .buy, model: model)
                 sidePill("Sell", side: .sell, model: model)
             }
+            .padding(3)
+            .background(Capsule().fill(Brand.cardSunken))
 
-            HStack(spacing: Layout.Space.s) {
+            HStack(spacing: 0) {
                 ForEach(TradeViewModel.Mode.allCases) { mode in
+                    let selected = model.mode == mode
                     Button {
-                        model.mode = mode
-                        model.recalculate()
+                        withAnimation(Motion.quick) {
+                            model.mode = mode
+                            model.recalculate()
+                        }
                         Haptics.selection(enabled: environment.settings.hapticsEnabled)
                     } label: {
                         Text(mode.rawValue)
                             .font(Typography.subheadlineMedium)
-                            .foregroundStyle(model.mode == mode ? theme.onControl : ink)
+                            .foregroundStyle(selected ? ink : Brand.inkSecondary)
                             .frame(maxWidth: .infinity)
-                            .frame(minHeight: Layout.Size.minimumTapTarget)
-                            .background(
-                                Capsule().fill(
-                                    model.mode == mode ? theme.control : Brand.cardSunken
-                                )
-                            )
+                            .frame(height: 40)
+                            .background {
+                                if selected {
+                                    Capsule()
+                                        .fill(Brand.card)
+                                        .overlay(Capsule().strokeBorder(Brand.hairline, lineWidth: 1))
+                                        .matchedGeometryEffect(id: "mode", in: segments)
+                                }
+                            }
                             .contentShape(Capsule())
                     }
-                    .buttonStyle(PressableStyle())
-                    .accessibilityAddTraits(model.mode == mode ? [.isSelected] : [])
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(selected ? [.isSelected] : [])
                 }
             }
+            .padding(3)
+            .background(Capsule().fill(Brand.cardSunken))
         }
     }
 
@@ -283,23 +272,30 @@ struct TradeSheet: View {
         _ title: String, side: OrderSide, model: TradeViewModel
     ) -> some View {
         let selected = model.side == side
-        // Navy, not green and red: buy and sell are not Yes and No.
-        let tint = Brand.ink
 
+        // Ink, not green and red: buy and sell are not Yes and No.
         return Button {
-            model.side = side
-            model.recalculate()
+            withAnimation(Motion.quick) {
+                model.side = side
+                model.recalculate()
+            }
             Haptics.selection(enabled: environment.settings.hapticsEnabled)
         } label: {
             Text(title)
-                .font(Typography.headline)
-                .foregroundStyle(selected ? .white : ink)
+                .font(Typography.subheadlineMedium)
+                .foregroundStyle(selected ? Brand.canvas : Brand.inkSecondary)
                 .frame(maxWidth: .infinity)
-                .frame(height: 48)
-                .background(Capsule().fill(selected ? tint : Brand.cardSunken))
+                .frame(height: 40)
+                .background {
+                    if selected {
+                        Capsule()
+                            .fill(Brand.ink)
+                            .matchedGeometryEffect(id: "side", in: segments)
+                    }
+                }
                 .contentShape(Capsule())
         }
-        .buttonStyle(PressableStyle())
+        .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? [.isSelected] : [])
     }
 
@@ -367,11 +363,6 @@ struct TradeSheet: View {
             }
         }
         .padding(Layout.Space.l)
-        // A white card on a white sheet needs an edge as well as its shadow.
-        .overlay(
-            RoundedRectangle(cornerRadius: Layout.Radius.large, style: .continuous)
-                .strokeBorder(Brand.hairline, lineWidth: 2)
-        )
         .fieldPanel(theme, radius: Layout.Radius.large)
     }
 
@@ -465,7 +456,7 @@ struct TradeSheet: View {
                     )
                 }
 
-                Rectangle().fill(Brand.hairline).frame(height: 2)
+                Rectangle().fill(Brand.hairline).frame(height: 1)
 
                 VStack(spacing: 8) {
                     quoteRow(
@@ -518,7 +509,7 @@ struct TradeSheet: View {
                     quoteFigure("If \(request.outcomeLabel), you get", "—", caption: nil,
                                 tint: Brand.inkTertiary)
                 }
-                Rectangle().fill(Brand.hairline).frame(height: 2)
+                Rectangle().fill(Brand.hairline).frame(height: 1)
                 VStack(spacing: 8) {
                     quoteRow(model.side == .buy ? "Total cost" : "Proceeds", "—",
                              tint: Brand.inkTertiary, emphasised: true)
@@ -590,7 +581,7 @@ struct TradeSheet: View {
         .padding(Layout.Space.m)
         .background(
             RoundedRectangle(cornerRadius: Layout.Radius.medium, style: .continuous)
-                .fill(Palette.caution.opacity(0.22))
+                .fill(Palette.caution.opacity(0.14))
         )
         .transition(.opacity)
     }
@@ -641,22 +632,18 @@ struct TradeSheet: View {
             }
             .buttonStyle(primaryStyle(model))
             .disabled(!model.isReady || model.phase == .submitting)
-            .chunkyLoading(model.phase == .submitting)
+            .buttonLoading(model.phase == .submitting)
+            .sensoryFeedback(.selection, trigger: model.isReady) { _, ready in ready }
         }
         .padding(.horizontal, Layout.gutter)
-        .padding(.top, Layout.Space.m)
-        .padding(.bottom, Layout.Space.l)
-        .background(
-            LinearGradient(colors: [Brand.card.opacity(0), Brand.card, Brand.card],
-                           startPoint: .top, endPoint: .bottom)
-                .ignoresSafeArea()
-        )
+        .padding(.top, Layout.Space.s)
+        .padding(.bottom, Layout.Space.m)
     }
 
-    private func primaryStyle(_ model: TradeViewModel) -> ChunkyButtonStyle {
-        model.side == .buy
-            ? .chunky(outcomeTint, ink: .white, shadow: outcomeShadow)
-            : .chunkyInk
+    /// Buying is tinted in the outcome's own colour, so the button you press
+    /// says which side you are on; selling is the plain ultraviolet "go".
+    private func primaryStyle(_ model: TradeViewModel) -> PulseButtonStyle {
+        model.side == .buy ? .prominent(outcomeTint) : .primary
     }
 
     private func reviewTitle(_ model: TradeViewModel) -> String {
@@ -713,10 +700,10 @@ struct TradeSheet: View {
                 }
                 .buttonStyle(primaryStyle(model))
                 .disabled(model.phase == .submitting)
-                .chunkyLoading(model.phase == .submitting)
+                .buttonLoading(model.phase == .submitting)
 
                 Button("Back") { model.cancelConfirmation() }
-                    .buttonStyle(.pill(.quiet, tint: ink, fullWidth: true))
+                    .buttonStyle(.clearGlass(ink: ink, height: 48))
                     .disabled(model.phase == .submitting)
             }
             .padding(.horizontal, Layout.gutter)
@@ -818,7 +805,7 @@ struct OrderSummaryCard: View {
     }
 
     private var divider: some View {
-        Rectangle().fill(Brand.hairline).frame(height: 2)
+        Rectangle().fill(Brand.hairline).frame(height: 1)
     }
 
     private var orderTypeDescription: String {
@@ -880,9 +867,6 @@ struct OrderResultView: View {
     var theme: Palette.Theme
     let onDismiss: () -> Void
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var appeared = false
-
     private var ink: Color { theme.onField }
     private var isSuccess: Bool {
         if case .success = outcome { return true }
@@ -893,15 +877,8 @@ struct OrderResultView: View {
         VStack(spacing: Layout.Space.l) {
             Spacer()
 
-            // Pip reacts to what happened — the order, not the market.
-            Pip(
-                pose: isSuccess ? .yay : .oops,
-                size: 170,
-                shadow: Brand.cardShadow
-            )
-            .scaleEffect(appeared || reduceMotion ? 1 : 0.7)
-            .opacity(appeared || reduceMotion ? 1 : 0)
-            .animation(reduceMotion ? nil : Motion.expressive, value: appeared)
+            // The glyph reacts to what happened — the order, not the market.
+            MoodGlyph(mood: isSuccess ? .yay : .oops, size: 112)
 
             VStack(spacing: Layout.Space.xs) {
                 Text(isSuccess ? "Order submitted" : "Order not placed")
@@ -936,11 +913,10 @@ struct OrderResultView: View {
             Spacer()
 
             Button(isSuccess ? "Done" : "Try again", action: onDismiss)
-                .buttonStyle(.chunkyInk)
+                .buttonStyle(.primary)
         }
         .padding(.horizontal, Layout.gutter)
         .padding(.bottom, Layout.Space.l)
-        .onAppear { appeared = true }
     }
 
     private var message: String {

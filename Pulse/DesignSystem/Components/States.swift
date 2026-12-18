@@ -62,7 +62,84 @@ struct EventRowSkeleton: View {
             }
         }
         .padding(Layout.Space.l)
-        .chunkyCard()
+        .surfaceCard()
+    }
+}
+
+// MARK: - Mood glyph
+
+/// How an outcome feels, as one symbol in a soft disc.
+///
+/// The mascot this replaces carried the feeling of a state so the words
+/// could stay plain; a symbol with the right motion does the same job
+/// without asking a dense trading app to host a character. Each mood has
+/// one meaning and one movement, and holds still under Reduce Motion.
+enum Mood {
+    /// Nothing matched.
+    case hmm
+    /// Something failed.
+    case oops
+    /// Closed, or nothing happening.
+    case zzz
+    /// It worked.
+    case yay
+    /// Welcome; signed out.
+    case hello
+
+    var symbol: String {
+        switch self {
+        case .hmm: "magnifyingglass"
+        case .oops: "exclamationmark.triangle.fill"
+        case .zzz: "moon.zzz.fill"
+        case .yay: "checkmark.seal.fill"
+        case .hello: "hand.wave.fill"
+        }
+    }
+
+    var tint: Color {
+        switch self {
+        case .hmm, .hello: Brand.accent
+        case .oops: Palette.caution
+        case .zzz: Brand.inkTertiary
+        case .yay: Brand.yesInk
+        }
+    }
+}
+
+struct MoodGlyph: View {
+    let mood: Mood
+    var size: CGFloat = 88
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var appeared = false
+
+    var body: some View {
+        Image(systemName: mood.symbol)
+            .font(.system(size: size * 0.38, weight: .semibold))
+            .foregroundStyle(mood.tint)
+            .symbolRenderingMode(.hierarchical)
+            .modifier(MoodMotion(mood: mood, active: appeared && !reduceMotion))
+            .frame(width: size, height: size)
+            .background(Circle().fill(mood.tint.opacity(0.12)))
+            .overlay(Circle().strokeBorder(mood.tint.opacity(0.18), lineWidth: 1))
+            .scaleEffect(appeared || reduceMotion ? 1 : 0.6)
+            .opacity(appeared || reduceMotion ? 1 : 0)
+            .onAppear { withAnimation(Motion.expressive) { appeared = true } }
+            .accessibilityHidden(true)
+    }
+}
+
+private struct MoodMotion: ViewModifier {
+    let mood: Mood
+    let active: Bool
+
+    func body(content: Content) -> some View {
+        switch mood {
+        case .oops: content.symbolEffect(.wiggle, value: active)
+        case .zzz: content.symbolEffect(.breathe, options: .repeating, isActive: active)
+        case .hello: content.symbolEffect(.wiggle.byLayer, value: active)
+        case .yay, .hmm: content.symbolEffect(.bounce, value: active)
+        }
     }
 }
 
@@ -70,10 +147,9 @@ struct EventRowSkeleton: View {
 
 /// A state view for "nothing here", "that failed" and "nothing matched".
 ///
-/// Pip carries the feeling so the words can stay plain: `.hmm` when nothing
-/// matched, `.oops` when something failed, `.zzz` when a market is closed.
-/// Every state offers an action or a reason. A dead end with no way forward
-/// is a bug, not a design.
+/// The mood carries the feeling so the words can stay plain. Every state
+/// offers an action or a reason. A dead end with no way forward is a bug,
+/// not a design.
 struct StateView: View {
     let icon: String
     let title: String
@@ -81,23 +157,25 @@ struct StateView: View {
     var ink: Color = Brand.ink
     var actionTitle: String?
     var action: (() -> Void)?
-    /// Pip's reaction. Nil shows the SF Symbol instead, for states that are
-    /// informational rather than an outcome (e.g. "sign in to see this").
-    var pip: Pip.Pose? = nil
+    /// The outcome's feeling. Nil shows `icon` quietly instead, for states
+    /// that are informational rather than an outcome ("sign in to see this").
+    var mood: Mood? = nil
 
     var body: some View {
         VStack(spacing: Layout.Space.m) {
-            if let pip {
-                Pip(pose: pip, size: 128, shadow: Brand.cardShadow)
+            if let mood {
+                MoodGlyph(mood: mood)
+                    .padding(.bottom, Layout.Space.xs)
             } else {
                 Image(systemName: icon)
-                    .font(.system(size: 36, weight: .semibold))
+                    .font(.system(size: 34, weight: .regular))
                     .foregroundStyle(Brand.inkTertiary)
                     .padding(.bottom, Layout.Space.xs)
             }
 
             Text(title)
                 .font(Typography.title2)
+                .tracking(Typography.displayTracking)
                 .foregroundStyle(ink)
                 .multilineTextAlignment(.center)
 
@@ -109,8 +187,8 @@ struct StateView: View {
 
             if let actionTitle, let action {
                 Button(actionTitle, action: action)
-                    .buttonStyle(.chunky(Brand.ink, ink: .white, shadow: Brand.inkDeep,
-                                         height: 50, fullWidth: false, font: Typography.buttonSmall))
+                    .buttonStyle(.prominent(Brand.accent, height: 48, fullWidth: false,
+                                            font: Typography.buttonSmall))
                     .padding(.top, Layout.Space.s)
             }
         }
@@ -133,7 +211,7 @@ extension StateView {
             ink: ink,
             actionTitle: "Try again",
             action: retry,
-            pip: .oops
+            mood: .oops
         )
     }
 
@@ -143,7 +221,7 @@ extension StateView {
             title: "No markets found",
             message: "Nothing matched \"\(query)\". Try a shorter or more general search.",
             ink: ink,
-            pip: .hmm
+            mood: .hmm
         )
     }
 }
@@ -161,8 +239,6 @@ struct InlineNotice: View {
     var kind: Kind = .caution
     var actionTitle: String?
     var action: (() -> Void)?
-    /// The hard shadow under the card; the meadow uses its own green.
-    var shadow: Color = Brand.cardShadow
 
     private var icon: String {
         switch kind {
@@ -192,16 +268,13 @@ struct InlineNotice: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             if let actionTitle, let action {
                 Button(actionTitle, action: action)
-                    .font(Typography.buttonSmall)
-                    .foregroundStyle(Brand.ink)
-                    .frame(minHeight: Layout.Size.minimumTapTarget)
-                    .contentShape(Rectangle())
+                    .buttonStyle(.text(Brand.accent))
             }
         }
         .padding(.horizontal, Layout.Space.m)
         .padding(.vertical, Layout.Space.xs)
         .frame(minHeight: Layout.Size.minimumTapTarget)
-        .chunkyCard(shadow: shadow, radius: Layout.Radius.medium)
+        .surfaceCard(radius: Layout.Radius.medium)
         .accessibilityElement(children: .combine)
     }
 }
@@ -256,11 +329,12 @@ struct SectionHeader<Trailing: View>: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(title)
                     .font(Typography.title2)
+                    .tracking(Typography.displayTracking)
                     .foregroundStyle(ink)
                 if let subtitle {
                     Text(subtitle)
                         .font(Typography.caption)
-                        .foregroundStyle(Brand.inkSecondary)
+                        .foregroundStyle(Brand.inkTertiary)
                 }
             }
             Spacer()
@@ -299,8 +373,8 @@ struct RiskNotice: View {
         }
         .padding(Layout.Space.m)
         .background(
-            RoundedRectangle(cornerRadius: Layout.Radius.small, style: .continuous)
-                .fill(ink.opacity(0.06))
+            RoundedRectangle(cornerRadius: Layout.Radius.medium, style: .continuous)
+                .fill(Brand.cardSunken)
         )
     }
 

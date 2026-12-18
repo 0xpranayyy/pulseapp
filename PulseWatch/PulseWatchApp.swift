@@ -114,25 +114,25 @@ struct WatchMarketRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Label(event.category.title.uppercased(), systemImage: event.category.symbol)
-                .font(.system(size: 10, weight: .heavy, design: .rounded))
+                .font(.system(size: 10, weight: .semibold))
                 .foregroundStyle(theme.onField)
                 .lineLimit(1)
 
             Text(event.displayTitle)
-                .font(.system(size: 14, weight: .bold, design: .rounded))
+                .font(.system(size: 14, weight: .bold))
                 .foregroundStyle(theme.onField)
                 .lineLimit(3)
                 .multilineTextAlignment(.leading)
 
             HStack(alignment: .firstTextBaseline, spacing: 5) {
                 Text(Format.probability(market?.yesProbability))
-                    .font(.system(size: 24, weight: .black, design: .rounded))
+                    .font(.system(size: 24, weight: .bold))
                     .monospacedDigit()
                     .foregroundStyle(theme.onField)
 
                 if let change = market?.dayChange, abs(change) > 0.0001 {
                     Text(Format.probabilityChange(change))
-                        .font(.system(size: 12, weight: .heavy, design: .rounded))
+                        .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(theme.onField)
                 }
 
@@ -164,12 +164,12 @@ struct WatchMarketDetail: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
                 Text(Format.probability(market?.yesProbability))
-                    .font(.system(size: 44, weight: .black, design: .rounded))
+                    .font(.system(size: 44, weight: .bold))
                     .monospacedDigit()
                     .foregroundStyle(theme.onField)
 
                 Text(event.displayTitle)
-                    .font(.system(size: 13, weight: .bold, design: .rounded))
+                    .font(.system(size: 13, weight: .bold))
                     .foregroundStyle(theme.onField)
                     .fixedSize(horizontal: false, vertical: true)
 
@@ -240,7 +240,7 @@ struct WatchMarketDetail: View {
     private func statLabel(_ label: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(label.uppercased())
-                .font(.system(size: 9, weight: .heavy, design: .rounded))
+                .font(.system(size: 9, weight: .semibold))
                 .foregroundStyle(theme.onField.opacity(0.85))
             Text(value)
                 .font(.system(size: 13, weight: .semibold))
@@ -259,7 +259,7 @@ struct WatchMarketDetail: View {
 
 // MARK: - Shared
 
-/// The tug, as on the phone: green Yes on the left, red No, the lime knot
+/// The tug, as on the phone: green Yes on the left, red No, a white knot
 /// at the Yes price.
 struct WatchTug: View {
     let probability: Double
@@ -279,7 +279,7 @@ struct WatchTug: View {
                 .overlay(Capsule().strokeBorder(.white.opacity(0.4), lineWidth: 1).padding(-1))
 
                 Circle()
-                    .fill(Brand.lime)
+                    .fill(Color.white)
                     .overlay(Circle().strokeBorder(Brand.ink, lineWidth: 2))
                     .frame(width: knot, height: knot)
                     .offset(x: min(max(0, split - knot / 2), geometry.size.width - knot))

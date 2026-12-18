@@ -1,79 +1,70 @@
 // Renders the shipping app icon to PNG at 1024, the only size the asset
 // catalog needs — iOS derives the rest.
 //
-// The mark is Pip peeking up over the meadow under a blue sky, with the sun
-// in the corner: the brand sheet's icon tile, drawn as vector here so it is
-// crisp at 1024 and matches the in-app Pip exactly (same palette, same eye
-// and antenna geometry). It replaces the "pulse." wordmark, which was set in
-// Allo — no longer bundled — and said less than the mascot does.
+// The mark is the wordmark's tile at icon scale: one white pulse line, with
+// a dot where it lands, on the brand's ultraviolet light. Four segments and
+// no more, so it still reads at 60px on a home screen; the light is the
+// same spectrum the onboarding stage drifts through, so the icon and the
+// first screen are visibly one thing. A soft highlight across the top gives
+// it the lit-from-above edge of Liquid Glass without drawing glass that iOS
+// would then put glass on top of.
 //
+// Colours are parsed from Brand.swift, so the icon follows the palette.
 // Pure SVG, no fonts, so there is no fallback-face failure mode to guard.
 //
 // The tile is square and unmasked: iOS applies its own squircle, and a
 // pre-rounded PNG shows pale corners inside it.
 //
 //   node make_icon.js [out.png]
+const fs = require('fs');
+const path = require('path');
 const { chromium } = require('playwright');
 
-const SKY_TOP = '#46B7F0';
-const SKY_BOTTOM = '#C6EDFF';
-const SUN = '#FFD23F';
-const SUN_CORE = '#FFE369';
-const HILL_FAR = '#9BDB6C';
-const MEADOW = '#4DAE2C';
-const MEADOW_SHADE = '#3A9A22';
-const PIP_BODY = '#FFB3C7';
-const PIP_LIGHT = '#FFD3DE';
-const PIP_FOOT = '#F598B2';
-const PIP_LINE = '#E2789A';
-const BLUSH = '#FF8FAE';
-const INK = '#1F2557';
-const LIME = '#D9F930';
+const brand = fs.readFileSync(
+  path.join(__dirname, '../../PulseCore/Sources/PulseCore/Design/Brand.swift'), 'utf8');
+const spectrum = [...brand.match(/spectrum: \[Color\] = \[([\s\S]*?)\]/)[1].matchAll(/"(\w{6})"/g)]
+  .map(m => '#' + m[1]);
+// 0 night violet, 1 deep ultraviolet, 2 near-black violet, 3 electric blue,
+// 4 ultraviolet, 5 magenta, 6 ink.
+const [NIGHT, DEEP, , BLUE, UV, MAGENTA] = spectrum;
 
-const rays = [0, 72, 144, 216, 288]
-  .map(a => `<rect x="-3" y="-28" width="6" height="9" rx="3" fill="${SUN}" transform="rotate(${a})"/>`)
-  .join('');
+// The pulse: a run-up, a dip, the spike, a settle, and the dot.
+const LINE = 'M34,122 L74,122 L90,92 L112,156 L136,62 L154,112 L186,112';
+const DOT = { x: 186, y: 112 };
 
 const svg = (px) => `
 <svg xmlns="http://www.w3.org/2000/svg" width="${px}" height="${px}" viewBox="0 0 220 220">
   <defs>
-    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="${SKY_TOP}"/><stop offset="1" stop-color="${SKY_BOTTOM}"/>
+    <radialGradient id="blue" cx="18%" cy="16%" r="70%">
+      <stop offset="0" stop-color="${BLUE}" stop-opacity=".95"/><stop offset="1" stop-color="${BLUE}" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="magenta" cx="92%" cy="88%" r="75%">
+      <stop offset="0" stop-color="${MAGENTA}" stop-opacity=".9"/><stop offset="1" stop-color="${MAGENTA}" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="uv" cx="55%" cy="48%" r="60%">
+      <stop offset="0" stop-color="${UV}" stop-opacity=".85"/><stop offset="1" stop-color="${UV}" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="base" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="${DEEP}"/><stop offset="1" stop-color="${NIGHT}"/>
     </linearGradient>
-    <radialGradient id="body" cx="38%" cy="22%" r="80%">
-      <stop offset="0" stop-color="${PIP_LIGHT}"/>
-      <stop offset="0.55" stop-color="${PIP_BODY}"/>
-      <stop offset="1" stop-color="${PIP_FOOT}"/>
-    </radialGradient>
-    <radialGradient id="orb" cx="35%" cy="30%" r="70%">
-      <stop offset="0" stop-color="#F6FFB2"/><stop offset="1" stop-color="#C2E21C"/>
-    </radialGradient>
+    <linearGradient id="sheen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity=".22"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="7"/>
+    </filter>
   </defs>
-  <rect x="0" y="0" width="220" height="220" fill="url(#sky)"/>
-  <g transform="translate(172 44)">
-    <circle r="24" fill="#FFF4B8" opacity="0.7"/>
-    ${rays}
-    <circle r="15" fill="${SUN}"/><circle r="11" fill="${SUN_CORE}"/>
+  <rect width="220" height="220" fill="url(#base)"/>
+  <rect width="220" height="220" fill="url(#blue)"/>
+  <rect width="220" height="220" fill="url(#magenta)"/>
+  <rect width="220" height="220" fill="url(#uv)"/>
+  <ellipse cx="110" cy="-30" rx="170" ry="110" fill="url(#sheen)"/>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="${LINE}" stroke="#FFFFFF" stroke-opacity=".55" stroke-width="18" filter="url(#glow)"/>
+    <path d="${LINE}" stroke="#FFFFFF" stroke-width="15"/>
   </g>
-  <path d="M0 150 C60 130 130 134 220 146 L220 220 L0 220 Z" fill="${HILL_FAR}"/>
-  <g>
-    <path d="M108 104 C104 88 108 76 120 70" fill="none" stroke="${PIP_LINE}" stroke-width="5" stroke-linecap="round"/>
-    <circle cx="122" cy="68" r="15" fill="${LIME}" opacity="0.35"/>
-    <circle cx="122" cy="68" r="10" fill="url(#orb)" stroke="${INK}" stroke-width="3"/>
-    <circle cx="119" cy="65" r="2.6" fill="#FFFFFF"/>
-    <circle cx="110" cy="196" r="88" fill="url(#body)" stroke="${PIP_LINE}" stroke-width="4"/>
-    <ellipse cx="72" cy="140" rx="22" ry="9" transform="rotate(-25 72 140)" fill="#FFFFFF" opacity="0.6"/>
-    <ellipse cx="84" cy="168" rx="18" ry="21" fill="#FFFFFF" stroke="${PIP_LINE}" stroke-width="2.5"/>
-    <ellipse cx="136" cy="168" rx="18" ry="21" fill="#FFFFFF" stroke="${PIP_LINE}" stroke-width="2.5"/>
-    <ellipse cx="88" cy="172" rx="12" ry="14" fill="${INK}"/>
-    <ellipse cx="140" cy="172" rx="12" ry="14" fill="${INK}"/>
-    <circle cx="92" cy="165" r="4.5" fill="#FFFFFF"/>
-    <circle cx="144" cy="165" r="4.5" fill="#FFFFFF"/>
-    <ellipse cx="56" cy="188" rx="11" ry="7" fill="${BLUSH}" opacity="0.8"/>
-    <ellipse cx="164" cy="188" rx="11" ry="7" fill="${BLUSH}" opacity="0.8"/>
-  </g>
-  <path d="M0 204 C70 192 150 194 220 200 L220 220 L0 220 Z" fill="${MEADOW}"/>
-  <path d="M0 214 C80 206 150 208 220 212 L220 220 L0 220 Z" fill="${MEADOW_SHADE}"/>
+  <circle cx="${DOT.x}" cy="${DOT.y}" r="16" fill="#FFFFFF" opacity=".35" filter="url(#glow)"/>
+  <circle cx="${DOT.x}" cy="${DOT.y}" r="12.5" fill="#FFFFFF"/>
 </svg>`;
 
 (async () => {
@@ -83,5 +74,5 @@ const svg = (px) => `
   await p.setContent(`<!doctype html><html><body style="margin:0">${svg(1024)}</body></html>`);
   await p.screenshot({ path: out, omitBackground: false });
   await b.close();
-  console.log('wrote ' + out + ' (Pip peek, 1024)');
+  console.log('wrote ' + out + ' (pulse on ultraviolet, 1024)');
 })();

@@ -60,12 +60,13 @@
 	<string>$(DEVELOPMENT_TEAM).$(PRODUCT_BUNDLE_IDENTIFIER)</string>
 	<key>UIAppFonts</key>
 	<array>
-		<string>Fredoka-Medium.ttf</string>
-		<string>Fredoka-SemiBold.ttf</string>
-		<string>Fredoka-Bold.ttf</string>
-		<string>Nunito-Bold.ttf</string>
-		<string>Nunito-ExtraBold.ttf</string>
-		<string>Nunito-Black.ttf</string>
+		<string>AlloText-Regular.ttf</string>
+		<string>AlloText-Medium.ttf</string>
+		<string>AlloText-SemiBold.ttf</string>
+		<string>AlloText-Bold.ttf</string>
+		<string>AlloDisplay-Medium.ttf</string>
+		<string>AlloDisplay-SemiBold.ttf</string>
+		<string>AlloDisplay-Bold.ttf</string>
 	</array>
 	<key>UILaunchScreen</key>
 	<dict>
