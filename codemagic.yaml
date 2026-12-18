@@ -96,6 +96,25 @@ workflows:
       - name: Set up keychain
         script: keychain initialize
 
+      # The app's entitlements include Sign in with Apple, so its App ID needs
+      # that capability. Enabling it once leaves older profiles without the
+      # entitlement; delete them so the next step makes fresh ones.
+      - name: Enable Sign in with Apple
+        script: |
+          set -e
+          BID=$(app-store-connect bundle-ids list --bundle-id-identifier "$BUNDLE_ID" \
+            --strict-match-identifier --platform IOS --json \
+            | python3 -c 'import sys,json; print(json.load(sys.stdin)[0]["id"])')
+          if app-store-connect bundle-ids capabilities "$BID" --json | grep -q APPLE_ID_AUTH; then
+            echo "Sign in with Apple is already on for $BUNDLE_ID"
+          else
+            app-store-connect bundle-ids enable-capabilities "$BID" --capability "Sign In with Apple"
+            for p in $(app-store-connect bundle-ids profiles --bundle-ids "$BID" --type IOS_APP_STORE --json \
+                | python3 -c 'import sys,json; [print(x["id"]) for x in json.load(sys.stdin)]'); do
+              app-store-connect profiles delete "$p" --ignore-not-found
+            done
+          fi
+
       - name: Fetch signing files (app, widgets, watch)
         script: |
           set -e

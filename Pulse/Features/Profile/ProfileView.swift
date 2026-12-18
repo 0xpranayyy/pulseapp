@@ -149,8 +149,6 @@ struct ProfileView: View {
 
                 case .walletOnly(let address), .ready(let address):
                     VStack(alignment: .leading, spacing: Layout.Space.l) {
-                        if environment.session.isExistingAccount { polymarketIdentity }
-
                         // Whose wallet, and whether it can trade.
                         HStack(alignment: .center, spacing: Layout.Space.m) {
                             PulseMark(size: 22, ink: Brand.onAccent)
@@ -207,13 +205,6 @@ struct ProfileView: View {
                         }
 
                         instantTrading
-
-                        if !environment.session.canWithdraw, environment.session.isExistingAccount {
-                            Text("To withdraw, use polymarket.com: Pulse's trade-only access can't move funds out.")
-                                .font(Typography.caption)
-                                .foregroundStyle(Brand.inkSecondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
 
                         // Funds go to the trading wallet itself.
                         Text("To add funds, send pUSD on Polygon to this address.")
@@ -281,35 +272,8 @@ struct ProfileView: View {
         }
     }
 
-    /// Whose Polymarket account this is, as polymarket.com shows it.
-    private var polymarketIdentity: some View {
-        let profile = environment.session.profile
-        return HStack(spacing: Layout.Space.m) {
-            AsyncImage(url: profile?.imageURL) { phase in
-                if case .success(let image) = phase {
-                    image.resizable().aspectRatio(contentMode: .fill)
-                } else {
-                    Image(systemName: "person.crop.circle.fill")
-                        .font(.system(size: 48))
-                        .foregroundStyle(Brand.inkTertiary)
-                }
-            }
-            .frame(width: 48, height: 48)
-            .clipShape(Circle())
-            VStack(alignment: .leading, spacing: 2) {
-                Text(profile?.displayName ?? "Your Polymarket account")
-                    .font(Typography.title3)
-                    .foregroundStyle(ink)
-                Text("Connected from polymarket.com")
-                    .font(Typography.caption)
-                    .foregroundStyle(Brand.inkSecondary)
-            }
-            Spacer(minLength: 0)
-        }
-    }
-
-    /// Instant trading: a trade-only session key, so orders don't need the
-    /// wallet app (or Face ID) each time.
+    /// Instant trading: a trade-only session key signs orders on this
+    /// iPhone, so they don't wait on the wallet for each one.
     @ViewBuilder
     private var instantTrading: some View {
         let session = environment.session
@@ -320,33 +284,11 @@ struct ProfileView: View {
                     Text("Instant trading is on")
                         .font(Typography.subheadlineMedium)
                         .foregroundStyle(ink)
-                    if let expiry = session.instantTradingExpiry {
-                        Text("Trade-only access, can't withdraw. Renews by \(expiry.formatted(date: .abbreviated, time: .omitted)).")
-                            .font(Typography.caption)
-                            .foregroundStyle(Brand.inkSecondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    if session.isWalletApp {
-                        Button("Turn off") { Task { await session.revokeInstantTrading() } }
-                            .font(Typography.captionMedium)
-                            .foregroundStyle(Palette.danger)
-                            .frame(minHeight: Layout.Size.minimumTapTarget)
-                            .contentShape(Rectangle())
-                    }
+                    Text("Trade-only access on this iPhone. It can't withdraw, and renews itself.")
+                        .font(Typography.caption)
+                        .foregroundStyle(Brand.inkSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-            }
-        } else if session.canEnableInstantTrading {
-            VStack(alignment: .leading, spacing: Layout.Space.s) {
-                Text("Approve once, then trade without opening your wallet app each time. Pulse gets trade-only access that can't withdraw and expires in 180 days.")
-                    .font(Typography.footnote)
-                    .foregroundStyle(Brand.inkSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                Button {
-                    Task { await session.enableInstantTrading() }
-                } label: {
-                    Label("Enable instant trading", systemImage: "bolt")
-                }
-                .buttonStyle(.prominent(Brand.accent, ink: Brand.onAccent, height: 44, fullWidth: false, font: Typography.buttonSmall))
             }
         }
     }
@@ -525,7 +467,7 @@ struct ProfileView: View {
             sectionLabel("About")
             panel {
                 Button { showsKeySafety = true } label: {
-                    row("How Pulse protects your keys", icon: "lock.shield") {
+                    row("How your account is protected", icon: "lock.shield") {
                         Image(systemName: "chevron.right")
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(Brand.inkTertiary)

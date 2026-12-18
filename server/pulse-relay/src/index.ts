@@ -59,21 +59,12 @@ export default {
       return json({ error: 'relay is not configured' }, 503);
     }
 
-    // Existing Polymarket users connecting their own account are not Privy
-    // users, so session-key routes accept them unauthenticated: the relayer
-    // only acts on a valid signature from the wallet's owner, and the body is
-    // limited to the CLOB scope and the documented lifetime. Everything else
-    // needs a signed-in Pulse user.
-    //
-    // The same holds for a `WALLET` batch (withdrawals, redemptions): it runs
-    // only with the owner's signature over it. Deploying a wallet
-    // (`WALLET-CREATE`) carries no owner signature, so it stays Pulse-only.
+    // Pulse is social login only: every route needs a signed-in Pulse user
+    // (a valid Privy access token for this app), so the builder key only
+    // ever pays for Pulse's own users.
     const body = method === 'POST' ? await request.text() : undefined;
-    const privyUser = await authenticate(request, env);
-    if (!privyUser && !isOwnerSignedRoute(relayerPath) && !isOwnerSignedBatch(relayerPath, body)) {
-      return json({ error: 'unauthorized' }, 401);
-    }
-    const user = privyUser ?? `ip:${request.headers.get('CF-Connecting-IP') ?? 'unknown'}`;
+    const user = await authenticate(request, env);
+    if (!user) return json({ error: 'unauthorized' }, 401);
 
     if (body !== undefined) {
       const problem = relayerPath === '/submit' ? validateSubmit(body) : validateSessionSigner(relayerPath, body);
@@ -111,25 +102,6 @@ export default {
 };
 
 // MARK: Auth
-
-/** A `/submit` of a `WALLET` batch, which runs only with the owner's signature. */
-export function isOwnerSignedBatch(path: string, body: string | undefined): boolean {
-  if (path !== '/submit' || body === undefined) return false;
-  try {
-    const parsed = JSON.parse(body) as Record<string, unknown>;
-    return parsed.type === 'WALLET' && typeof parsed.signature === 'string';
-  } catch {
-    return false;
-  }
-}
-
-/** Routes whose effect depends on the wallet owner's own signature. */
-export function isOwnerSignedRoute(path: string): boolean {
-  return path === '/v1/session-signers/authorizations'
-    || path === '/v1/session-signers/revocations'
-    || path === '/v1/account/transactions/params'
-    || (path.startsWith('/v1/account/transactions/') && TRANSACTION_STATUS.test(path));
-}
 
 let jwks: ReturnType<typeof createRemoteJWKSet> | undefined;
 
