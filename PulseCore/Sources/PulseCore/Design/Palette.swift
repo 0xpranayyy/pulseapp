@@ -26,7 +26,10 @@ extension Color {
     /// Defined in code rather than an asset catalog so the whole palette is
     /// readable in one file and reviewable in a diff.
     public static func adaptive(light: String, dark: String) -> Color {
-        #if canImport(UIKit)
+        #if os(watchOS)
+        // The watch is always dark, and watchOS has no trait-based colours.
+        return Color(hex: dark)
+        #elseif canImport(UIKit)
         return Color(uiColor: UIColor { traits in
             UIColor(Color(hex: traits.userInterfaceStyle == .dark ? dark : light))
         })
