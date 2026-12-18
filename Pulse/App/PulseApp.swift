@@ -104,6 +104,9 @@ struct RootView: View {
         tabs
             .environment(\.isOpening, showsSplash)
             .scaleEffect(settled ? 1 : 0.965)
+            // While the app settles in, its edges must show the canvas,
+            // not the window's black.
+            .background(Brand.canvas.ignoresSafeArea())
             .overlay {
                 if showsSplash {
                     SplashView(
