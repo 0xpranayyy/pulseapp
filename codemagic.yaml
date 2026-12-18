@@ -146,4 +146,7 @@ workflows:
     publishing:
       app_store_connect:
         auth: integration
-        submit_to_testflight: true
+        # Builds go to internal testers as soon as Apple processes them. Submitting to external
+        # beta review needs Test Information filled in on App Store Connect first (feedback email,
+        # review contact), so it stays off until that is done.
+        submit_to_testflight: false

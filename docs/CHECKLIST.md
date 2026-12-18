@@ -189,7 +189,9 @@ passed against production hosts. Read-only: no credentials, no orders.
 - [x] TestFlight signing in Codemagic: App Store Connect key, certificate
       key, bundle ID, distribution certificate and profiles; signed IPA builds
 - [x] App Store Connect app record for `com.pulse.polymarket`; version 1.0
-      (build 4) uploaded to TestFlight
+      (build 5) processed and in TestFlight for internal testers
+- [ ] TestFlight Test Information (feedback email, review contact), needed
+      before external testers
 - [ ] Deposits other than sending pUSD on Polygon to the wallet address:
       no in-app bridging or buying
 - [ ] Withdrawals for imported-key accounts (done on polymarket.com)
