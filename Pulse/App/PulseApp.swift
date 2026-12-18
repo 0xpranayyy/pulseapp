@@ -7,9 +7,14 @@ import UIKit
 @main
 @MainActor
 struct PulseApp: App {
-    @State private var environment = AppEnvironment()
+    @State private var environment: AppEnvironment
 
     init() {
+        // Debug builds only: the stress and offline modes put a stub in
+        // front of the network, which has to happen before any service
+        // creates its session.
+        StressData.install()
+        _environment = State(initialValue: AppEnvironment())
         // Artwork goes through `ImagePipeline` on `NetworkCache.session`;
         // anything else that reaches for URLSession.shared gets the same
         // properly sized cache.

@@ -47,21 +47,27 @@ APP=$(find build/dd/Build/Products -maxdepth 2 -name "Pulse.app" -path "*iphones
 [ -n "$APP" ] || { echo "No Pulse.app built"; exit 1; }
 xcrun simctl install "$UDID" "$APP"
 
+# DATA (stress, offline) and PREFIX are set by the stress runs below.
 shoot() { # appearance screen seconds
+  local name="${PREFIX:-}$1-$2"
   xcrun simctl ui "$UDID" appearance "$1"
   xcrun simctl terminate "$UDID" "$BUNDLE" > /dev/null 2>&1
-  xcrun simctl launch "$UDID" "$BUNDLE" -PulseScreen "$2" > /dev/null
+  if [ -n "${DATA:-}" ]; then
+    xcrun simctl launch "$UDID" "$BUNDLE" -PulseScreen "$2" -PulseData "$DATA" > /dev/null
+  else
+    xcrun simctl launch "$UDID" "$BUNDLE" -PulseScreen "$2" > /dev/null
+  fi
   sleep "$3"
   # Read the whole list before matching: grep -q would close the pipe early.
   RUNNING=$(xcrun simctl spawn "$UDID" launchctl list 2>/dev/null)
   if grep -q "$BUNDLE" <<< "$RUNNING"; then
-    if xcrun simctl io "$UDID" screenshot --type=png "$OUT/$1-$2.png" > /dev/null 2>&1; then
-      echo "ok      $1 $2"
+    if xcrun simctl io "$UDID" screenshot --type=png "$OUT/$name.png" > /dev/null 2>&1; then
+      echo "ok      $name"
     else
-      echo "NO SHOT $1 $2"
+      echo "NO SHOT $name"
     fi
   else
-    echo "CRASHED $1 $2"
+    echo "CRASHED $name"
   fi
 }
 
@@ -70,6 +76,8 @@ shoot() { # appearance screen seconds
 xcrun simctl launch "$UDID" "$BUNDLE" -PulseScreen home > /dev/null
 sleep 20
 
+# ONLY=stress skips straight to the stress runs.
+if [ "${ONLY:-}" != stress ]; then
 # Onboarding is always light.
 for n in 1 2 3 4 5; do shoot light "onboarding-$n" 7; done
 for mode in light dark; do
@@ -95,6 +103,20 @@ for mode in light dark; do
   done
   echo "ok      $mode opening burst"
 done
+fi
+
+# Try to break it: worst-case content (Pulse/App/StressData.swift) at the
+# default text size and at the largest accessibility size, then offline.
+for size in large accessibility-extra-extra-extra-large; do
+  xcrun simctl ui "$UDID" content_size "$size"
+  DATA=stress PREFIX="stress-$size-"
+  for screen in home search market trade; do shoot light "$screen" 8; done
+  shoot dark home 8
+done
+xcrun simctl ui "$UDID" content_size large
+DATA=offline PREFIX="offline-"
+for screen in home search market portfolio activity; do shoot light "$screen" 8; done
+unset DATA PREFIX
 
 # The app's own log, for anything that crashed.
 xcrun simctl spawn "$UDID" log show --last 15m --style compact \

@@ -26,9 +26,17 @@ public enum NetworkCache {
         )
     }()
 
-    /// The session every service and `AsyncImage` should use.
+    /// URL protocols put in front of the network, for debug tooling (the
+    /// app's stress and offline modes). Set before `session` is first used;
+    /// empty in every shipping build.
+    nonisolated(unsafe) public static var interceptors: [AnyClass] = []
+
+    /// The session every service and the image pipeline use.
     public static let session: URLSession = {
         let configuration = URLSessionConfiguration.default
+        if !interceptors.isEmpty {
+            configuration.protocolClasses = interceptors + (configuration.protocolClasses ?? [])
+        }
         configuration.urlCache = shared
         configuration.requestCachePolicy = .useProtocolCachePolicy
         // A market list is worth waiting a few seconds for; a stuck request
