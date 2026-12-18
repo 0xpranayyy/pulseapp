@@ -69,13 +69,13 @@ struct KeySafetyView: View {
     private func card(_ symbol: String, _ title: String, _ body: String) -> some View {
         HStack(alignment: .top, spacing: Layout.Space.m) {
             Image(systemName: symbol)
-                .font(.system(size: 18, weight: .regular))
+                .font(.system(size: 18, weight: .medium))
                 .symbolVariant(.none)
                 .foregroundStyle(Brand.ink)
                 .frame(width: 40, height: 40)
                 .background(Circle().fill(Brand.card))
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: Layout.Space.xs) {
                 Text(title)
                     .font(Typography.headline)
                     .foregroundStyle(Brand.ink)
@@ -95,7 +95,7 @@ struct KeySafetyView: View {
             Circle()
                 .fill(Brand.inkTertiary)
                 .frame(width: 4, height: 4)
-                .padding(.top, 7)
+                .padding(.top, Layout.Space.s)
                 .accessibilityHidden(true)
             Text(text)
                 .font(Typography.footnote)

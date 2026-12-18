@@ -217,7 +217,7 @@ struct MarketDetailView: View {
     /// below starts right where the number ends.
     private func header(_ model: MarketDetailViewModel) -> some View {
         VStack(alignment: .leading, spacing: Layout.Space.m) {
-            HStack(spacing: 10) {
+            HStack(spacing: Layout.Space.m) {
                 MarketArt(url: event.imageURL, category: category, fallbackText: event.displayTitle,
                           size: 34, cornerRadius: 9)
                 Group {
@@ -245,7 +245,7 @@ struct MarketDetailView: View {
                 .animation(Motion.quick, value: model.socketState)
             }
 
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: Layout.Space.xs) {
                 Text(event.displayTitle)
                     .font(Typography.title)
                     .tracking(Typography.displayTracking)
@@ -260,7 +260,7 @@ struct MarketDetailView: View {
                 }
             }
 
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: Layout.Space.m) {
                 // Tabular figures, so the number keeps its width as it
                 // ticks and the change beside it stays put.
                 Text(Format.probability(model.displayedProbability))
@@ -269,7 +269,7 @@ struct MarketDetailView: View {
                     .foregroundStyle(Brand.ink)
                     .numericValue(model.displayedProbability)
                     .fixedSize()
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: Layout.Space.xxs) {
                     Text("chance of \(model.outcomeLabel)")
                         .font(Typography.subheadline)
                         .foregroundStyle(Brand.inkSecondary)
@@ -311,7 +311,7 @@ struct MarketDetailView: View {
                     } label: {
                         HStack(spacing: Layout.Space.m) {
                             Image(systemName: market.id == model.selectedMarket.id ? "largecircle.fill.circle" : "circle")
-                                .font(.system(size: 17))
+                                .font(.system(size: 17, weight: .medium))
                                 .foregroundStyle(market.id == model.selectedMarket.id ? Brand.ink : Brand.hairline)
                                 .contentTransition(.symbolEffect(.replace))
                             Text(market.displayTitle)
@@ -323,7 +323,7 @@ struct MarketDetailView: View {
                                 .font(Typography.bodyMedium.monospacedDigit())
                                 .foregroundStyle(theme.onField)
                         }
-                        .padding(.vertical, 13)
+                        .padding(.vertical, Layout.Space.m)
                         .contentShape(Rectangle())
                         .animation(Motion.quick, value: model.selectedMarket.id)
                     }
@@ -409,7 +409,7 @@ struct MarketDetailView: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
         }
-        .padding(.vertical, 13)
+        .padding(.vertical, Layout.Space.m)
         .accessibilityElement(children: .combine)
     }
 
@@ -461,7 +461,7 @@ struct MarketDetailView: View {
                             .foregroundStyle(Brand.inkTertiary)
                             .frame(width: 58, alignment: .trailing)
                     }
-                    .padding(.vertical, 11)
+                    .padding(.vertical, Layout.Space.m)
                     .accessibilityElement(children: .combine)
                 }
             }
@@ -515,7 +515,7 @@ struct MarketDetailView: View {
                             .font(Typography.callout.monospacedDigit())
                             .foregroundStyle(Brand.inkSecondary)
                     }
-                    .padding(.vertical, 12)
+                    .padding(.vertical, Layout.Space.m)
                     .accessibilityElement(children: .combine)
                 }
             }
@@ -636,7 +636,7 @@ struct MarketDetailView: View {
         Button {
             openTrade(model, isYes: isYes)
         } label: {
-            HStack(spacing: 6) {
+            HStack(spacing: Layout.Space.s) {
                 Text("Buy \(label)")
                 Text(Format.cents(price))
                     .monospacedDigit()
@@ -733,8 +733,8 @@ struct PriceChart: View {
                 )
                 .foregroundStyle(lineColor)
                 .symbolSize(90)
-                .annotation(position: .top, spacing: 6) {
-                    VStack(spacing: 1) {
+                .annotation(position: .top, spacing: Layout.Space.s) {
+                    VStack(spacing: Layout.Space.xxs) {
                         Text(Format.probability(selected.p))
                             .font(Typography.captionMedium)
                             .foregroundStyle(theme.onField)

@@ -50,7 +50,7 @@ struct PulseLiveActivity: Widget {
                                 )
                         }
                         Text(Format.probability(context.state.probability))
-                            .font(.system(size: 22, weight: .bold))
+                            .font(.system(size: 22, weight: .semibold))
                             .monospacedDigit()
                             .foregroundStyle(.white)
                     }
@@ -60,10 +60,10 @@ struct PulseLiveActivity: Widget {
                 DynamicIslandExpandedRegion(.center) {
                     HStack(spacing: 6) {
                         Image(systemName: category.symbol)
-                            .font(.system(size: 11, weight: .bold))
+                            .font(.system(size: 11, weight: .semibold))
                             .foregroundStyle(.white.opacity(0.7))
                         Text(ActivityFormat.shortQuestion(context.attributes.question, limit: 54))
-                            .font(.system(size: 13, weight: .bold))
+                            .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(.white)
                             .lineLimit(2)
                             .multilineTextAlignment(.leading)
@@ -90,7 +90,7 @@ struct PulseLiveActivity: Widget {
                 HStack(spacing: 4) {
                     LiveDot(isLive: !stale, size: 6)
                     Text(ActivityFormat.compactProbability(context.state.probability))
-                        .font(.system(size: 14, weight: .bold))
+                        .font(.system(size: 14, weight: .semibold))
                         .monospacedDigit()
                         .foregroundStyle(.white)
                 }
@@ -122,7 +122,7 @@ private struct LockScreenView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 5) {
                         Image(systemName: category.symbol)
-                            .font(.system(size: 10, weight: .bold))
+                            .font(.system(size: 10, weight: .semibold))
                         Text("\(category.title.uppercased()) · \(context.attributes.outcomeLabel.uppercased())")
                             .font(.system(size: 10, weight: .semibold))
                             .tracking(0.6)
@@ -131,7 +131,7 @@ private struct LockScreenView: View {
                     .foregroundStyle(.white)
 
                     Text(ActivityFormat.shortQuestion(context.attributes.question, limit: 64))
-                        .font(.system(size: 15, weight: .bold))
+                        .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(.white)
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
@@ -141,7 +141,7 @@ private struct LockScreenView: View {
 
                 VStack(alignment: .trailing, spacing: 3) {
                     Text(Format.probability(context.state.probability))
-                        .font(.system(size: 32, weight: .bold))
+                        .font(.system(size: 32, weight: .semibold))
                         .monospacedDigit()
                         .foregroundStyle(.white)
 
@@ -173,7 +173,7 @@ private struct LockScreenView: View {
                     Text(Format.timeRemaining(until: end))
                 }
             }
-            .font(.system(size: 11, weight: .bold))
+            .font(.system(size: 11, weight: .semibold))
             .foregroundStyle(.white)
         }
         .padding(14)

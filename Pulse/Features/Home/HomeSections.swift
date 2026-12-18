@@ -23,7 +23,7 @@ struct SectionJumpBar: View {
             HStack(spacing: Layout.Space.s) {
                 ForEach(items) { item in
                     Button { onSelect(item) } label: {
-                        HStack(spacing: 6) {
+                        HStack(spacing: Layout.Space.s) {
                             if item.isLive { LiveDot() }
                             Text(item.title)
                                 .font(Typography.subheadlineMedium)
@@ -34,7 +34,7 @@ struct SectionJumpBar: View {
                             }
                         }
                         .foregroundStyle(Brand.ink)
-                        .padding(.horizontal, 14)
+                        .padding(.horizontal, Layout.Space.m)
                         .frame(height: 36)
                         .background(Capsule().fill(Brand.card))
                     }
@@ -78,7 +78,7 @@ struct LiveGameCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Layout.Space.m) {
-            HStack(spacing: 6) {
+            HStack(spacing: Layout.Space.s) {
                 LiveDot()
                 Text("Live")
                     .font(Typography.captionMedium)
@@ -92,7 +92,7 @@ struct LiveGameCard: View {
             }
 
             if teams.count == 2 {
-                VStack(spacing: 10) {
+                VStack(spacing: Layout.Space.m) {
                     ForEach(Array(teams.enumerated()), id: \.offset) { index, team in
                         teamLine(team, score: scores?[index], leading: isLeading(index))
                     }
@@ -108,7 +108,7 @@ struct LiveGameCard: View {
             DottedRule()
 
             if let favourite = event.favourite {
-                HStack(spacing: 6) {
+                HStack(spacing: Layout.Space.s) {
                     Text("\(shortName(favourite.label)) to win")
                         .lineLimit(1)
                         .foregroundStyle(Brand.inkSecondary)
@@ -143,7 +143,7 @@ struct LiveGameCard: View {
     }
 
     private func teamLine(_ team: Team, score: String?, leading: Bool) -> some View {
-        HStack(spacing: 10) {
+        HStack(spacing: Layout.Space.m) {
             RemoteImage(url: team.logoURL, size: CGSize(width: 24, height: 24), contentMode: .fit) {
                 Circle().fill(Brand.hairline.opacity(0.5))
             }
@@ -180,7 +180,7 @@ struct TopStoryCard: View {
             HStack(spacing: Layout.Space.m) {
                 MarketArt(url: event.imageURL, category: event.category, fallbackText: event.displayTitle,
                           size: 40, cornerRadius: 11)
-                VStack(alignment: .leading, spacing: 1) {
+                VStack(alignment: .leading, spacing: Layout.Space.xxs) {
                     Text(event.category.title)
                         .font(Typography.subheadlineMedium)
                         .foregroundStyle(Brand.inkSecondary)
@@ -219,7 +219,7 @@ struct TopStoryCard: View {
     }
 
     private func outcomeLine(_ quote: OutcomeQuote) -> some View {
-        VStack(spacing: 6) {
+        VStack(spacing: Layout.Space.s) {
             HStack(alignment: .firstTextBaseline, spacing: Layout.Space.s) {
                 Text(isBinary ? "Yes" : quote.label)
                     .font(Typography.bodyMedium)
@@ -274,7 +274,7 @@ struct MoverCard: View {
                 Spacer(minLength: 0)
                 ChangeChip(change: mover.change, filled: true)
             }
-            .padding(.bottom, 2)
+            .padding(.bottom, Layout.Space.xxs)
 
             Text(mover.label)
                 .font(Typography.headline)
@@ -291,7 +291,7 @@ struct MoverCard: View {
 
             Spacer(minLength: 0)
 
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: Layout.Space.xs) {
                 Text(Format.probability(mover.probability))
                     .font(Typography.title2.monospacedDigit())
                     .foregroundStyle(Brand.ink)

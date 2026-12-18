@@ -176,7 +176,7 @@ struct ActivityView: View {
                     // The shape of a row, so the list doesn't jump when it lands.
                     VStack(spacing: 0) {
                         ForEach(0..<7, id: \.self) { index in
-                            if index > 0 { DottedRule().padding(.leading, 50) }
+                            if index > 0 { DottedRule().padding(.leading, 38 + Layout.Space.m) }
                             ActivityRowSkeleton()
                         }
                     }
@@ -184,7 +184,7 @@ struct ActivityView: View {
             } else if let error = model.errorMessage, !model.hasContent {
                 ScrollView {
                     StateView.error(error) { Task { await model.load(force: true) } }
-                        .padding(.top, 60)
+                        .padding(.top, Layout.Space.xxxl)
                 }
                 .refreshable { await model.load(force: true) }
             } else {
@@ -220,7 +220,7 @@ struct ActivityView: View {
                     message: "Trades, merges and redemptions will appear here.",
                     mood: .zzz
                 )
-                .padding(.top, 60)
+                .padding(.top, Layout.Space.xxxl)
             }
             .refreshable { await model.load(force: true) }
         } else {
@@ -240,7 +240,7 @@ struct ActivityView: View {
                                 .task { await model.loadMoreIfNeeded(currentItem: item) }
                             if item.id != model.items.last?.id {
                                 DottedRule()
-                                    .padding(.leading, 50)
+                                    .padding(.leading, 38 + Layout.Space.m)
                             }
                         }
                     }
@@ -266,7 +266,7 @@ struct ActivityView: View {
                     message: "Limit orders resting on the book will appear here.",
                     mood: .zzz
                 )
-                .padding(.top, 60)
+                .padding(.top, Layout.Space.xxxl)
             }
             .refreshable { await model.load(force: true) }
         } else {
@@ -356,14 +356,14 @@ struct ActivityRow: View {
                 .background(Circle().fill(Brand.card))
                 .accessibilityHidden(true)
 
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: Layout.Space.xxs) {
                 Text(item.title ?? "Market")
                     .font(Typography.subheadlineMedium)
                     .foregroundStyle(Brand.ink)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
 
-                HStack(spacing: 4) {
+                HStack(spacing: Layout.Space.xs) {
                     Text(verb).foregroundStyle(Brand.inkSecondary)
                     if item.type == .trade, item.hasOutcome, let outcome = item.outcome {
                         Text(outcome).foregroundStyle(outcomeTint)
@@ -379,7 +379,7 @@ struct ActivityRow: View {
 
             Spacer(minLength: Layout.Space.s)
 
-            VStack(alignment: .trailing, spacing: 3) {
+            VStack(alignment: .trailing, spacing: Layout.Space.xxs) {
                 Text((isIncoming ? "+" : "") + Format.currency(item.usdcSize))
                     .font(Typography.currency)
                     .foregroundStyle(isIncoming ? Brand.yesInk : Brand.ink)
@@ -389,7 +389,7 @@ struct ActivityRow: View {
             }
             .fixedSize()
         }
-        .padding(.vertical, 14)
+        .padding(.vertical, Layout.Space.m)
         .accessibilityElement(children: .combine)
     }
 }
@@ -409,7 +409,7 @@ struct ActivityRowSkeleton: View {
                 SkeletonBlock(width: 34, height: 10)
             }
         }
-        .padding(.vertical, 14)
+        .padding(.vertical, Layout.Space.m)
         .accessibilityHidden(true)
     }
 }
@@ -433,7 +433,7 @@ struct OpenOrderRow: View {
         VStack(alignment: .leading, spacing: Layout.Space.m) {
             HStack(spacing: Layout.Space.s) {
                 // "Buy Yes at 42¢": the order as a sentence.
-                HStack(spacing: 5) {
+                HStack(spacing: Layout.Space.xs) {
                     Text(order.side == .buy ? "Buy" : "Sell")
                         .foregroundStyle(Brand.ink)
                     if let outcome = order.outcome {
@@ -452,7 +452,7 @@ struct OpenOrderRow: View {
                 // small word that sits next to the numbers.
                 Button { confirmingCancel = true } label: {
                     Image(systemName: "xmark")
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(Brand.ink)
                         .frame(width: 32, height: 32)
                         .background(Circle().fill(Brand.card))
@@ -472,7 +472,7 @@ struct OpenOrderRow: View {
             }
 
             if order.fillFraction > 0 {
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: Layout.Space.xs) {
                     GeometryReader { geometry in
                         ZStack(alignment: .leading) {
                             Capsule().fill(Brand.cardSunken)
@@ -505,7 +505,7 @@ struct OpenOrderRow: View {
     }
 
     private func detail(_ label: String, _ value: String) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
+        VStack(alignment: .leading, spacing: Layout.Space.xxs) {
             Text(label)
                 .overlineStyle()
                 .foregroundStyle(Brand.inkTertiary)

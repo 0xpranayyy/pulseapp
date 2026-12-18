@@ -130,7 +130,7 @@ struct PulseWordmark: View {
 
     private func name(_ points: CGFloat) -> some View {
         Text("Pulse")
-            .font(BrandFont.display(.bold, size: points, relativeTo: .largeTitle))
+            .font(BrandFont.display(.semibold, size: points, relativeTo: .largeTitle))
             .tracking(points * -0.035)
             .foregroundStyle(ink)
     }

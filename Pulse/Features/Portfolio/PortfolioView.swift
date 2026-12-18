@@ -263,7 +263,7 @@ struct PortfolioView: View {
 
                 if let totalReturn = portfolio.totalReturn {
                     let up = portfolio.totalPnl >= 0
-                    HStack(spacing: 5) {
+                    HStack(spacing: Layout.Space.xs) {
                         Text(Format.currency(portfolio.totalPnl, showSign: true))
                         Text("·").foregroundStyle(Brand.inkTertiary)
                         Text("\(Format.percentChange(totalReturn)) all time")
@@ -304,7 +304,7 @@ struct PortfolioView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             // Between two dotted rules rather than in a box.
-            .padding(.vertical, 14)
+            .padding(.vertical, Layout.Space.m)
             .overlay(alignment: .top) { DottedRule() }
             .overlay(alignment: .bottom) { DottedRule() }
 
@@ -348,7 +348,7 @@ struct PortfolioView: View {
             }
 
             GeometryReader { geometry in
-                HStack(spacing: 3) {
+                HStack(spacing: Layout.Space.xxs) {
                     ForEach(Array(allocations.enumerated()), id: \.element.position.id) { index, entry in
                         Self.allocationColour(index)
                             .frame(width: max(4, geometry.size.width * entry.share - 3))
@@ -358,7 +358,7 @@ struct PortfolioView: View {
             }
             .frame(height: 8)
 
-            VStack(spacing: 6) {
+            VStack(spacing: Layout.Space.s) {
                 ForEach(Array(allocations.prefix(3).enumerated()), id: \.element.position.id) { index, entry in
                     HStack(spacing: Layout.Space.s) {
                         Circle().fill(Self.allocationColour(index)).frame(width: 9, height: 9)
@@ -400,7 +400,7 @@ struct PortfolioView: View {
                     }
                 }
             }
-            .padding(.vertical, 2)
+            .padding(.vertical, Layout.Space.xxs)
         }
         .scrollClipDisabled()
     }
@@ -436,7 +436,7 @@ struct PositionRow: View {
                     cornerRadius: 11
                 )
 
-                VStack(alignment: .leading, spacing: 3) {
+                VStack(alignment: .leading, spacing: Layout.Space.xxs) {
                     Text(position.eventTitle ?? position.title ?? "Position")
                         .font(Typography.body)
                         .foregroundStyle(Brand.ink)
@@ -445,7 +445,7 @@ struct PositionRow: View {
                         .fixedSize(horizontal: false, vertical: true)
 
                     // The side in its own colour, then the leg, in one line.
-                    HStack(spacing: 5) {
+                    HStack(spacing: Layout.Space.xs) {
                         if let outcome = position.outcome, !outcome.isEmpty {
                             Text(outcome)
                                 .font(Typography.footnote.weight(.medium))
@@ -462,7 +462,7 @@ struct PositionRow: View {
 
                 Spacer(minLength: Layout.Space.s)
 
-                VStack(alignment: .trailing, spacing: 2) {
+                VStack(alignment: .trailing, spacing: Layout.Space.xxs) {
                     Text(Format.currency(position.currentValue))
                         .font(Typography.bodyMedium.monospacedDigit())
                         .foregroundStyle(Brand.ink)
@@ -477,7 +477,7 @@ struct PositionRow: View {
             // Entry versus now, drawn as one thin line: the fill is the
             // current price and the pin marks what was paid, so a
             // position's direction reads without comparing two numbers.
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: Layout.Space.s) {
                 priceTrack
                 Text("\(Format.shares(position.currentSize)) shares · paid \(Format.cents(position.avgPrice)) · now \(Format.cents(position.currentPrice)) · pays \(Format.currency(position.payoutIfWon)) if right")
                     .font(Typography.footnote.monospacedDigit())
@@ -485,7 +485,7 @@ struct PositionRow: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
             }
-            .padding(.leading, 52)
+            .padding(.leading, 40 + Layout.Space.m)
 
             redeemRow
 
@@ -536,7 +536,7 @@ struct PositionRow: View {
                 .disabled(isRedeeming)
                 .buttonLoading(isRedeeming)
             } else {
-                Text("Polymarket redeems winning positions automatically.")
+                Text("Redeemed automatically")
                     .font(Typography.caption)
                     .foregroundStyle(Brand.inkSecondary)
             }

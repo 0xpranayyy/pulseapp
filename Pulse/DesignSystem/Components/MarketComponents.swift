@@ -22,7 +22,7 @@ struct ProbabilityView: View {
     }
 
     var body: some View {
-        VStack(alignment: .trailing, spacing: 2) {
+        VStack(alignment: .trailing, spacing: Layout.Space.xxs) {
             if size == .regular || size == .small, let probability {
                 PriceTick(probability: probability, font: font, ink: ink)
             } else {
@@ -79,7 +79,7 @@ struct OutcomePills: View {
 
     private func pill(label: String, price: Double?, isYes: Bool) -> some View {
         Button { onSelect(isYes) } label: {
-            HStack(spacing: 5) {
+            HStack(spacing: Layout.Space.xs) {
                 Text(label)
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
@@ -200,7 +200,7 @@ struct EventRow: View {
                     cornerRadius: Layout.Radius.art
                 )
 
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: Layout.Space.xs) {
                     Text(event.displayTitle)
                         .font(Typography.body)
                         .foregroundStyle(Brand.ink)
@@ -229,7 +229,7 @@ struct EventRow: View {
     }
 
     private var metadata: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: Layout.Space.s) {
             Text(category.title)
             if let volume = event.volume24h ?? event.volumeTotal {
                 Text("·")
@@ -249,7 +249,7 @@ struct EventRow: View {
         if event.isMultiOutcome {
             VStack(spacing: Layout.Space.m) {
                 ForEach(topLegs, id: \.id) { market in
-                    VStack(spacing: 6) {
+                    VStack(spacing: Layout.Space.s) {
                         HStack(spacing: Layout.Space.s) {
                             Text(market.displayTitle)
                                 .font(Typography.subheadlineMedium)
@@ -278,7 +278,7 @@ struct EventRow: View {
                 }
 
                 if totalLegs > 3 {
-                    HStack(spacing: 4) {
+                    HStack(spacing: Layout.Space.xs) {
                         Text("\(totalLegs - 3) more outcomes")
                         Image(systemName: "arrow.right")
                         Spacer()
@@ -327,7 +327,7 @@ struct CompactEventRow: View {
             MarketArt(url: event.imageURL, category: category, fallbackText: event.displayTitle,
                       size: 44, cornerRadius: 12)
 
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: Layout.Space.xxs) {
                 Text(event.displayTitle)
                     .font(Typography.body)
                     .foregroundStyle(Brand.ink)
@@ -343,7 +343,7 @@ struct CompactEventRow: View {
 
             trailing
         }
-        .padding(.vertical, 14)
+        .padding(.vertical, Layout.Space.m)
         .contentShape(Rectangle())
     }
 
@@ -364,7 +364,7 @@ struct CompactEventRow: View {
 
     @ViewBuilder private var trailing: some View {
         if !event.isMultiOutcome, let market = event.primaryMarket, let p = market.yesProbability {
-            VStack(alignment: .trailing, spacing: 1) {
+            VStack(alignment: .trailing, spacing: Layout.Space.xxs) {
                 PriceTick(probability: p, font: Typography.probabilitySmall)
                 if let change = market.dayChange, abs(change) >= 0.005 {
                     ChangeChip(change: change)
@@ -374,7 +374,7 @@ struct CompactEventRow: View {
         } else if let favourite = event.favourite {
             // The leader and its odds: "Jon Ossoff 23%" says more than
             // "30 outcomes".
-            VStack(alignment: .trailing, spacing: 1) {
+            VStack(alignment: .trailing, spacing: Layout.Space.xxs) {
                 PriceTick(probability: favourite.probability, font: Typography.probabilitySmall)
                 Text(favourite.label)
                     .font(Typography.caption)
@@ -444,7 +444,7 @@ struct FeaturedEventCard: View {
                     ZStack {
                         Brand.card
                         Image(systemName: category.symbol)
-                            .font(.system(size: 34, weight: .regular))
+                            .font(.system(size: 34, weight: .medium))
                             .foregroundStyle(Brand.inkTertiary)
                     }
                 }
@@ -458,7 +458,7 @@ struct FeaturedEventCard: View {
     }
 
     private var caption: some View {
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: Layout.Space.xxs) {
             HStack(alignment: .firstTextBaseline, spacing: Layout.Space.m) {
                 Text(event.displayTitle)
                     .font(Typography.title3)
@@ -475,7 +475,7 @@ struct FeaturedEventCard: View {
                         .fixedSize()
                 }
             }
-            HStack(spacing: 6) {
+            HStack(spacing: Layout.Space.s) {
                 if let market = event.primaryMarket {
                     Text(event.isMultiOutcome ? market.displayTitle : "Yes")
                         .lineLimit(1)

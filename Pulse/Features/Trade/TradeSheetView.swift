@@ -188,7 +188,7 @@ struct TradeSheet: View {
     /// What is being traded, in one quiet line: the sheet's title already
     /// says which side.
     private var identity: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: Layout.Space.m) {
             MarketArt(
                 url: request.event.imageURL,
                 category: request.event.category,
@@ -231,7 +231,7 @@ struct TradeSheet: View {
                 sidePill("Buy", side: .buy, model: model)
                 sidePill("Sell", side: .sell, model: model)
             }
-            .padding(3)
+            .padding(Layout.Space.xxs)
             .background(Capsule().fill(Brand.card))
             .frame(maxWidth: 190)
 
@@ -247,7 +247,7 @@ struct TradeSheet: View {
                         }
                         Haptics.selection(enabled: environment.settings.hapticsEnabled)
                     } label: {
-                        VStack(spacing: 5) {
+                        VStack(spacing: Layout.Space.xs) {
                             Text(mode.rawValue)
                                 .font(Typography.subheadlineMedium)
                                 .foregroundStyle(selected ? ink : Brand.inkTertiary)
@@ -317,7 +317,7 @@ struct TradeSheet: View {
                     .font(Typography.footnote)
                     .foregroundStyle(Brand.inkTertiary)
 
-                HStack(alignment: .firstTextBaseline, spacing: 2) {
+                HStack(alignment: .firstTextBaseline, spacing: Layout.Space.xxs) {
                     if isBuy {
                         Text("$")
                             .font(Typography.amountHero)
@@ -363,10 +363,10 @@ struct TradeSheet: View {
                             Text(isBuy ? "$\(Int(preset))" : "\(Int(preset))%")
                                 .font(Typography.subheadlineMedium.monospacedDigit())
                                 .foregroundStyle(selected ? Brand.onAccent : ink)
-                                .padding(.horizontal, 14)
+                                .padding(.horizontal, Layout.Space.m)
                                 .frame(height: 36)
                                 .background(Capsule().fill(selected ? Brand.ink : Brand.card))
-                                .padding(.vertical, 4)
+                                .padding(.vertical, Layout.Space.xs)
                                 .contentShape(Capsule())
                                 .animation(Motion.quick, value: selected)
                         }
@@ -429,11 +429,11 @@ struct TradeSheet: View {
     private func labelledField<Field: View>(
         _ label: String, suffix: String?, @ViewBuilder field: () -> Field
     ) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: Layout.Space.s) {
             Text(label)
                 .font(Typography.footnote)
                 .foregroundStyle(Brand.inkTertiary)
-            HStack(spacing: 3) {
+            HStack(spacing: Layout.Space.xxs) {
                 field()
                     .font(Typography.currency)
                     .foregroundStyle(ink)
@@ -495,7 +495,7 @@ struct TradeSheet: View {
                 }
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
-                .padding(.vertical, 13)
+                .padding(.vertical, Layout.Space.m)
                 .accessibilityElement(children: .combine)
             }
         }
@@ -690,7 +690,7 @@ struct TradeSheet: View {
             ScrollView {
                 VStack(spacing: Layout.Space.l) {
                     // The money first: what leaves, and for what.
-                    VStack(spacing: 6) {
+                    VStack(spacing: Layout.Space.s) {
                         if let prepared = model.prepared {
                             Text(Format.currency(prepared.side == .buy ? prepared.totalCost : prepared.netProceeds))
                                 .font(Typography.currencyLarge)
@@ -880,7 +880,7 @@ struct OrderSummaryCard: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
         }
-        .padding(.vertical, 8)
+        .padding(.vertical, Layout.Space.s)
         .accessibilityElement(children: .combine)
     }
 }
@@ -941,7 +941,7 @@ struct OrderResultView: View {
                     Text("Pays \(Format.currency(summary.payoutIfWon)) if \(outcomeLabel) wins")
                         .font(Typography.footnote)
                         .foregroundStyle(Brand.yesInk)
-                        .padding(.top, 2)
+                        .padding(.top, Layout.Space.xxs)
                 }
                 .padding(Layout.Space.l)
                 .frame(maxWidth: .infinity)

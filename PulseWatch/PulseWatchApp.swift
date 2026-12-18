@@ -119,14 +119,14 @@ struct WatchMarketRow: View {
                 .lineLimit(1)
 
             Text(event.displayTitle)
-                .font(.system(size: 14, weight: .bold))
+                .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(theme.onField)
                 .lineLimit(3)
                 .multilineTextAlignment(.leading)
 
             HStack(alignment: .firstTextBaseline, spacing: 5) {
                 Text(Format.probability(market?.yesProbability))
-                    .font(.system(size: 24, weight: .bold))
+                    .font(.system(size: 24, weight: .semibold))
                     .monospacedDigit()
                     .foregroundStyle(theme.onField)
 
@@ -164,12 +164,12 @@ struct WatchMarketDetail: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
                 Text(Format.probability(market?.yesProbability))
-                    .font(.system(size: 44, weight: .bold))
+                    .font(.system(size: 44, weight: .semibold))
                     .monospacedDigit()
                     .foregroundStyle(theme.onField)
 
                 Text(event.displayTitle)
-                    .font(.system(size: 13, weight: .bold))
+                    .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(theme.onField)
                     .fixedSize(horizontal: false, vertical: true)
 
@@ -207,7 +207,7 @@ struct WatchMarketDetail: View {
                         .lineLimit(1)
                     Spacer(minLength: 4)
                     Text(Format.probability(leg.yesProbability))
-                        .font(.system(size: 13, weight: .bold))
+                        .font(.system(size: 13, weight: .semibold))
                         .monospacedDigit()
                 }
                 .foregroundStyle(theme.onField)
