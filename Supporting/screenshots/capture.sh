@@ -9,19 +9,21 @@ OUT=${OUT:-shots}
 BUNDLE=${BUNDLE:-com.pulse.polymarket}
 mkdir -p "$OUT" build_logs
 
-# The newest iPhone "Pro" (not Max) this Xcode offers, in a fresh simulator.
-TYPE=$(xcrun simctl list devicetypes -j | python3 -c '
-import json, sys, re
-types = json.load(sys.stdin)["devicetypes"]
-pros = [t for t in types if re.fullmatch(r"iPhone \d+ Pro", t["name"])]
-print((pros or [t for t in types if t["name"].startswith("iPhone")])[-1]["identifier"])')
-RUNTIME=$(xcrun simctl list runtimes -j | python3 -c '
-import json, sys
-rs = [r for r in json.load(sys.stdin)["runtimes"] if r["platform"] == "iOS" and r["isAvailable"]]
-print(rs[-1]["identifier"])')
-echo "Device type: $TYPE"
+# The newest iOS runtime, and the newest iPhone "Pro" (not Max) it supports.
+read -r RUNTIME TYPE < <(xcrun simctl list runtimes -j | python3 -c '
+import json, re, sys
+runtimes = [r for r in json.load(sys.stdin)["runtimes"]
+            if r["platform"] == "iOS" and r["isAvailable"]]
+runtime = max(runtimes, key=lambda r: [int(p) for p in r["version"].split(".")])
+def number(t):
+    m = re.fullmatch(r"iPhone (\d+) Pro", t["name"])
+    return int(m.group(1)) if m else -1
+best = max(runtime["supportedDeviceTypes"], key=number)
+print(runtime["identifier"], best["identifier"])')
 echo "Runtime: $RUNTIME"
-UDID=$(xcrun simctl create PulseShots "$TYPE" "$RUNTIME")
+echo "Device type: $TYPE"
+UDID=$(xcrun simctl create PulseShots "$TYPE" "$RUNTIME") || exit 1
+echo "Simulator: $UDID"
 xcrun simctl boot "$UDID"
 xcrun simctl bootstatus "$UDID" -b > /dev/null
 # The 9:41, full-battery status bar of Apple's own screenshots.
