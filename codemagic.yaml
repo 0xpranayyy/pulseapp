@@ -33,6 +33,8 @@ workflows:
           include: true
         - pattern: claude/practical-cannon-2s7m77
           include: true
+        - pattern: claude/pensive-babbage-08ji23
+          include: true
       cancel_previous_builds: true
 
     scripts:
