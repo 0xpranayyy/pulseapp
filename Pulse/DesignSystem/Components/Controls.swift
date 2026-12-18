@@ -26,10 +26,13 @@ struct PulseButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.pulseButtonIsLoading) private var isLoading
 
+    /// Busy is not unavailable: a button showing its spinner keeps its glass.
+    private var isActive: Bool { isEnabled || isLoading }
+
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
+        let label = configuration.label
             .font(font)
-            .foregroundStyle(ink)
+            .foregroundStyle(isActive ? ink : Brand.inkTertiary)
             .lineLimit(1)
             .minimumScaleFactor(0.8)
             .padding(.horizontal, fullWidth ? Layout.Space.l : 20)
@@ -39,11 +42,17 @@ struct PulseButtonStyle: ButtonStyle {
             // grow the button instead of clipping its label.
             .frame(minHeight: height)
             .contentShape(Capsule())
-            .glassEffect(glass, in: .capsule)
-            // Busy is not unavailable: a button showing its spinner stays
-            // at full strength rather than fading like a disabled one.
-            .opacity(isEnabled || isLoading ? 1 : 0.4)
-            .animation(Motion.quick, value: isEnabled)
+
+        return Group {
+            if isActive {
+                label.glassEffect(glass, in: .capsule)
+            } else {
+                // Unavailable is a solid grey pill with a readable label.
+                // Faded glass let whatever scrolled beneath show through it.
+                label.background(Capsule().fill(Brand.cardSunken))
+            }
+        }
+        .animation(Motion.quick, value: isActive)
     }
 
     private var glass: Glass {

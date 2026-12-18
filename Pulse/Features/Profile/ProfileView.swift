@@ -416,13 +416,13 @@ struct ProfileView: View {
                 row("Confirm before trading", icon: "checkmark.shield") {
                     Toggle("Confirm before trading", isOn: $settings.confirmBeforeTrading)
                         .labelsHidden()
-                        .tint(Brand.accent)
+                        .tint(Brand.switchOn)
                 }
                 divider
                 row("Haptic feedback", icon: "iphone.radiowaves.left.and.right") {
                     Toggle("Haptic feedback", isOn: $settings.hapticsEnabled)
                         .labelsHidden()
-                        .tint(Brand.accent)
+                        .tint(Brand.switchOn)
                         // Switched on, it answers straight away, so you
                         // know what you turned on.
                         .onChange(of: settings.hapticsEnabled) { _, isOn in
@@ -434,7 +434,7 @@ struct ProfileView: View {
                 row("Confirm trades with Face ID", icon: "faceid") {
                     Toggle("Confirm trades with Face ID", isOn: $settings.confirmTradesWithFaceID)
                         .labelsHidden()
-                        .tint(Brand.accent)
+                        .tint(Brand.switchOn)
                 }
                 divider
                 VStack(alignment: .leading, spacing: Layout.Space.xs) {

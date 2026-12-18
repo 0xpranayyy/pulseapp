@@ -20,6 +20,7 @@ struct TradeSheet: View {
     @Environment(AppEnvironment.self) private var environment
     @Environment(\.dismiss) private var dismiss
     @State private var model: TradeViewModel?
+    @State private var showsSignIn = false
     @FocusState private var focus: Field?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Namespace private var segments
@@ -145,7 +146,9 @@ struct TradeSheet: View {
                         issueBanner(issue)
                     }
 
-                    if !model.canTrade { connectPrompt }
+                    // Signed out, the action bar itself offers sign-in; this
+                    // panel is for a wallet that exists but isn't ready.
+                    if !model.canTrade, !isSignedOut { connectPrompt }
 
                     RiskNotice(compact: true, ink: ink)
                 }
@@ -610,7 +613,34 @@ struct TradeSheet: View {
         .fieldPanel(theme, radius: Layout.Radius.large)
     }
 
+    /// No account at all, as opposed to one still being set up.
+    private var isSignedOut: Bool {
+        environment.session.account == nil && !environment.session.isSettingUp
+    }
+
+    @ViewBuilder
     private func actionBar(_ model: TradeViewModel) -> some View {
+        if isSignedOut {
+            // The one thing standing between this person and the order,
+            // offered as the button itself rather than a disabled "Review".
+            VStack(spacing: Layout.Space.s) {
+                Button("Sign in to trade") { showsSignIn = true }
+                    .buttonStyle(.primary)
+                Text("Browsing needs no account. A wallet is created for you.")
+                    .font(Typography.caption)
+                    .foregroundStyle(Brand.inkSecondary)
+                    .multilineTextAlignment(.center)
+            }
+            .padding(.horizontal, Layout.gutter)
+            .padding(.top, Layout.Space.s)
+            .padding(.bottom, Layout.Space.m)
+            .sheet(isPresented: $showsSignIn) { SignInView() }
+        } else {
+            reviewBar(model)
+        }
+    }
+
+    private func reviewBar(_ model: TradeViewModel) -> some View {
         VStack(spacing: Layout.Space.s) {
             Button {
                 focus = nil
