@@ -48,8 +48,8 @@ struct OddsSide: Shape {
 /// split up and back — the mark's heartbeat.
 struct PulseMark: View {
     /// Where the mark rests: 62 on the ink side, 38 on the lilac.
-    static let restingSplit: CGFloat = 0.62
-    static let gap: CGFloat = 0.042
+    nonisolated static let restingSplit: CGFloat = 0.62
+    nonisolated static let gap: CGFloat = 0.042
 
     var size: CGFloat = 56
     var ink: Color = Brand.ink
