@@ -236,12 +236,13 @@ struct HomeView: View {
                     }
                 }
             }
-            if ScreenshotRoute.is("market") || ScreenshotRoute.is("trade"),
+            let opensTrade = ScreenshotRoute.is("trade") || ScreenshotRoute.result != nil
+            if ScreenshotRoute.is("market") || opensTrade,
                let event = model?.topStories.first ?? model?.trending.first {
                 route = MarketRoute(
                     event: event,
                     market: event.primaryMarket,
-                    autoOpenOutcome: ScreenshotRoute.is("trade") ? true : nil
+                    autoOpenOutcome: opensTrade ? true : nil
                 )
             }
         }

@@ -12,7 +12,8 @@ import Foundation
 /// `onboarding-1` … `onboarding-5`, `home`, `search`, `portfolio`,
 /// `activity`, `profile`, `signin`, `keysafety`, `legal`, `market`, `game`
 /// (the busiest game), `game-lines` (the same, scrolled to its markets),
-/// `trade`.
+/// `trade`, `result-bought`, `result-sold`, `result-placed`, `result-failed`
+/// (the trade sheet showing that result, from a made-up order).
 enum ScreenshotRoute {
     static var current: String? {
         #if DEBUG
@@ -31,10 +32,17 @@ enum ScreenshotRoute {
         return number - 1
     }
 
+    /// The trade result to show, for `result-…`.
+    static var result: String? {
+        guard let current, current.hasPrefix("result-") else { return nil }
+        return String(current.dropFirst("result-".count))
+    }
+
     /// The tab a screen lives on.
     static var tab: AppTab? {
         switch current {
         case "home", "market", "game", "game-lines", "trade": .home
+        case let screen? where screen.hasPrefix("result-"): .home
         case "search": .explore
         case "portfolio": .portfolio
         case "activity": .activity
