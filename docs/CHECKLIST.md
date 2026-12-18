@@ -125,14 +125,16 @@ passed against production hosts. Read-only: no credentials, no orders.
       live on Polymarket, interests (saved, used by Home), a draggable price
       explainer with detents, a first call showing the dollar outcome both
       ways, the risks (Skip leads to them, never past them)
-- [x] System tab bar: Home, Portfolio, Activity, Profile, with Explore as
-      the search tab; minimises on scroll; reselecting a tab scrolls to top
+- [x] System tab bar, icons only: Home (the Pulse mark), Portfolio,
+      Activity, Search, Profile; a glass pill marks the current tab;
+      minimises on scroll; reselecting a tab scrolls to top
 - [x] Home: featured carousel, For you (from onboarding interests),
       watchlist, trending, closing soon
-- [x] Explore: system search, 9 categories in an icon row, a sort sheet with
-      6 described orders, infinite scroll
-- [x] Market detail: category-coloured header, Swift Charts price chart with
-      scrubbing, 6 ranges that end at the live price, stats, depth-visualised order book, recent trades,
+- [x] Search: field pinned at the top, 9 categories in an icon row, a sort
+      sheet with 6 described orders, infinite scroll
+- [x] Market detail: header set in type on the page, ink Swift Charts price
+      line with the opening price dotted and scrubbing, 6 ranges that end at
+      the live price, stats, depth-visualised order book, recent trades,
       top holders, related markets, rules sheet, live price follows the scroll
 - [x] Multi-outcome event handling
 - [x] Trade sheet: market + limit, buy + sell, live quote, fees, payout,
@@ -149,14 +151,14 @@ passed against production hosts. Read-only: no credentials, no orders.
 
 ### Design and accessibility
 
-- [x] Rebrand: Allo type (Display and Text), Ultraviolet accent, new app
-      icon, solid pastel grounds for onboarding (one per step), brand mesh
-      stage for sign-in
+- [x] Quiet: black on white, colour only for Yes, No and market pictures;
+      the pebble mark (Home tab, app icon in light, dark and tinted,
+      onboarding, sign-in); rows on the page with dotted rules; Allo type
 - [x] Liquid Glass (iOS 26) for controls only: glass buttons, toolbars,
       trade bar, fields and code boxes, system tab bar and sheets; tint only
-      for Yes, No and the primary action; GlassEffectContainer for adjacent
+      for Yes, No and the ink primary action; GlassEffectContainer for adjacent
       glass; soft scroll-edge effects
-- [x] Design system: hairline surfaces, tug bar, category colours, mood
+- [x] Design system: borderless grey panels, dotted rules, tug bar, mood
       glyphs, skeletons, empty and error states for every screen
 - [x] Light and dark themes, every text colour at 4.5:1 or better in both
 - [x] Haptic vocabulary (`Haptics.swift`): prepared UIKit generators plus
@@ -164,13 +166,13 @@ passed against production hosts. Read-only: no credentials, no orders.
       behind the Profile switch
 - [x] Dynamic Type throughout, VoiceOver labels, 44pt touch targets, Reduce
       Motion respected
-- [x] Browser render of the key screens and the onboarding flow
-      (`Supporting/render/redesign.js` → `docs/redesign.png`, `docs/onboarding.png`)
+- [x] Browser mockups of the key screens, before and after
+      (`Supporting/render/compare.js` → `docs/quiet.png`, `docs/compare.png`)
 
 ### Tooling
 
 - [x] Hot reload in the Simulator (InjectionNext, Debug Simulator builds only)
-- [x] `Supporting/check_sources.py` static checks pass (31 app files, 30 core files)
+- [x] `Supporting/check_sources.py` static checks pass (31 app files, 29 core files)
 - [x] Codemagic workflow that builds and uploads to TestFlight
 
 ## Not done

@@ -119,8 +119,9 @@ struct PressableStyle: ButtonStyle {
 
 // MARK: - Artwork
 
-/// Market artwork. While loading, or when a market has no image, its
-/// category tile stands in, so a row is never a grey hole.
+/// Market artwork. While loading, or when a market has no image, the
+/// category's symbol stands in on a grey tone, so a row is never a hole
+/// and the page gains no colour the market didn't bring.
 struct MarketArt: View {
     let url: URL?
     var theme: Palette.Theme = Palette.brand
@@ -149,21 +150,21 @@ struct MarketArt: View {
 
     private var placeholder: some View {
         ZStack {
-            Brand.panel(category).gradient
+            Brand.card
             Image(systemName: category.symbol)
-                .font(.system(size: size * 0.4, weight: .semibold))
-                .foregroundStyle(.white)
+                .font(.system(size: size * 0.38, weight: .regular))
+                .foregroundStyle(Brand.inkTertiary)
         }
     }
 }
 
 // MARK: - Feed row
 
-/// One event in a list: a solid card with a hairline, artwork leading, the
-/// live probability trailing, and the tug underneath so the odds read at a
-/// glance before the number does. Precise rather than loud: one weight of
-/// title, quiet metadata, and colour only where it means Yes, No or a
-/// category.
+/// One event in a feed: artwork leading, the live probability trailing,
+/// and a thin tug underneath so the odds read at a glance before the
+/// number does. Not boxed — it sits on the page, and the list puts a
+/// `DottedRule` between rows. One weight of title, quiet metadata, and
+/// colour only where it means Yes or No.
 struct EventRow: View {
     let event: Event
     var showsActions: Bool = true
@@ -206,7 +207,7 @@ struct EventRow: View {
 
                 VStack(alignment: .leading, spacing: 4) {
                     Text(event.displayTitle)
-                        .font(Typography.title3)
+                        .font(Typography.body)
                         .foregroundStyle(Brand.ink)
                         .lineLimit(3)
                         .multilineTextAlignment(.leading)
@@ -223,20 +224,18 @@ struct EventRow: View {
             }
 
             if !event.isMultiOutcome, let market = event.primaryMarket, let p = market.yesProbability {
-                TugBar(probability: p, size: showsActions ? .card : .row)
+                TugBar(probability: p, size: .row)
             }
 
             if showsActions { actions }
         }
-        .padding(Layout.Space.l)
-        .surfaceCard()
+        .padding(.vertical, Layout.Space.l)
+        .contentShape(Rectangle())
     }
 
     private var metadata: some View {
         HStack(spacing: 6) {
-            Circle().fill(Brand.fill(category)).frame(width: 6, height: 6)
             Text(category.title)
-                .foregroundStyle(Brand.inkSecondary)
             if let volume = event.volume24h ?? event.volumeTotal {
                 Text("·")
                 Text(Format.compactCurrency(volume))
@@ -335,25 +334,21 @@ struct CompactEventRow: View {
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(event.displayTitle)
-                    .font(Typography.bodyMedium)
+                    .font(Typography.body)
                     .foregroundStyle(Brand.ink)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: 5) {
-                    Circle().fill(Brand.fill(category)).frame(width: 6, height: 6)
-                    Text(metadata)
-                        .lineLimit(1)
-                }
-                .font(Typography.caption)
-                .foregroundStyle(Brand.inkTertiary)
+                Text(metadata)
+                    .lineLimit(1)
+                    .font(Typography.footnote)
+                    .foregroundStyle(Brand.inkTertiary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
             trailing
         }
-        .padding(.horizontal, Layout.Space.l)
-        .padding(.vertical, Layout.Space.m)
+        .padding(.vertical, 14)
         .contentShape(Rectangle())
     }
 
@@ -390,12 +385,12 @@ struct CompactEventRow: View {
     }
 }
 
-/// Rows sharing one surface, separated by hairlines inset past the
-/// artwork — the grouped-list form, so a section reads as one object.
+/// Rows on the page, a dotted rule between each — the Quiet list: no box
+/// around the group, so the rows line up with the headings above them.
 struct RowGroup<Item: Identifiable, Row: View>: View {
     let items: [Item]
-    /// Where the separators start, measured from the leading edge.
-    var separatorInset: CGFloat = 76
+    /// Where the rules start, measured from the leading edge.
+    var separatorInset: CGFloat = 0
     @ViewBuilder let row: (Int, Item) -> Row
 
     var body: some View {
@@ -403,146 +398,100 @@ struct RowGroup<Item: Identifiable, Row: View>: View {
             ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                 row(index, item)
                 if index < items.count - 1 {
-                    Rectangle()
-                        .fill(Brand.hairline)
-                        .frame(height: 1)
+                    DottedRule()
                         .padding(.leading, separatorInset)
                 }
             }
         }
-        .surfaceCard(radius: Layout.Radius.large, clips: true)
     }
 }
 
 // MARK: - Featured card
 
-/// A large card led by the market's own artwork, bleeding into its category
-/// colour.
+/// The market of the moment: its own picture, large, and the facts set
+/// underneath in type.
 ///
-/// The way a music app lets an album's art set the colour of its page: the
-/// picture comes first, and the colour beneath is drawn from what the
-/// market is about, so a carousel of them is varied without the interface
-/// adding colour of its own. Only a handful are on screen and they scroll
-/// sideways; the same treatment on every row would be noise.
+/// The picture is the only colour; the words sit on the page, not over the
+/// image, so they never need a scrim and the photo is never darkened to
+/// make them legible. The title and its number share a line — the question
+/// on the left, where it stands on the right — and one line of metadata
+/// says how much is trading.
 struct FeaturedEventCard: View {
     let event: Event
     /// Nil fills whatever width the container offers.
     var width: CGFloat? = 300
-    var onTapOutcome: ((Market, Bool) -> Void)? = nil
 
     private var category: MarketCategory { event.category }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            header
-            footer
+        VStack(alignment: .leading, spacing: Layout.Space.m) {
+            picture
+            caption
         }
-        // Grows to the height its row offers, so cards in a carousel line
-        // up; the coloured panel takes the extra space.
         .frame(width: width)
         .frame(maxWidth: width == nil ? .infinity : nil, maxHeight: .infinity, alignment: .top)
-        .surfaceCard(clips: true)
+        .contentShape(Rectangle())
     }
 
-    private var header: some View {
-        VStack(alignment: .leading, spacing: Layout.Space.s) {
-            HStack(spacing: 6) {
-                Image(systemName: category.symbol)
-                    .font(.system(size: 12, weight: .semibold))
-                Text(category.title.uppercased())
-                    .overlineStyle()
-                Spacer(minLength: 0)
-                if let volume = event.volume24h ?? event.volumeTotal {
-                    Text(Format.compactCurrency(volume))
-                        .font(Typography.captionMedium.monospacedDigit())
-                }
-            }
-            .opacity(0.9)
-
-            Spacer(minLength: Layout.Space.xl)
-
-            Text(event.displayTitle)
-                .font(Typography.title2)
-                .tracking(Typography.displayTracking)
-                .lineLimit(3)
-                .multilineTextAlignment(.leading)
-                .fixedSize(horizontal: false, vertical: true)
-
-            // The headline number. A multi-outcome event leads with its
-            // front-runner, named, so the card still says where it stands.
-            if let market = event.primaryMarket {
-                HStack(alignment: .firstTextBaseline, spacing: Layout.Space.s) {
-                    Text(Format.probability(market.yesProbability))
-                        .font(Typography.probabilityLarge)
-                        .tracking(Typography.displayTracking)
-                        .numericValue(market.yesProbability)
-                    if event.isMultiOutcome {
-                        Text(market.displayTitle)
-                            .font(Typography.subheadlineMedium)
-                            .lineLimit(1)
-                            .opacity(0.85)
-                    } else if let change = market.dayChange, abs(change) >= 0.005 {
-                        ChangeChip(change: change, suffix: "today", filled: true)
+    private var picture: some View {
+        Color.clear
+            .aspectRatio(16 / 9, contentMode: .fit)
+            .overlay {
+                AsyncImage(url: event.imageURL, transaction: Transaction(animation: .easeOut(duration: 0.25))) { phase in
+                    if case .success(let image) = phase {
+                        image.resizable().aspectRatio(contentMode: .fill)
+                    } else {
+                        ZStack {
+                            Brand.card
+                            Image(systemName: category.symbol)
+                                .font(.system(size: 34, weight: .regular))
+                                .foregroundStyle(Brand.inkTertiary)
+                        }
                     }
                 }
             }
-        }
-        .foregroundStyle(.white)
-        .padding(Layout.Space.l)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .frame(minHeight: 200)
-        .background { artwork }
+            .clipShape(RoundedRectangle(cornerRadius: Layout.Radius.medium + 2, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: Layout.Radius.medium + 2, style: .continuous)
+                    .strokeBorder(Brand.hairline.opacity(0.6), lineWidth: 1)
+            }
+            .accessibilityHidden(true)
     }
 
-    /// The market's image, fading into its category's deep shade so white
-    /// type always has a dark ground, whatever the picture is.
-    private var artwork: some View {
-        ZStack {
-            Brand.panel(category)
-            AsyncImage(url: event.imageURL, transaction: Transaction(animation: .easeOut(duration: 0.25))) { phase in
-                if case .success(let image) = phase {
-                    image.resizable().aspectRatio(contentMode: .fill)
-                        .opacity(0.75)
+    private var caption: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(alignment: .firstTextBaseline, spacing: Layout.Space.m) {
+                Text(event.displayTitle)
+                    .font(Typography.title3)
+                    .foregroundStyle(Brand.ink)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if let market = event.primaryMarket {
+                    Text(Format.probability(market.yesProbability))
+                        .font(Typography.title3.monospacedDigit())
+                        .foregroundStyle(Brand.ink)
+                        .numericValue(market.yesProbability)
+                        .fixedSize()
                 }
             }
-            LinearGradient(
-                stops: [
-                    .init(color: Brand.panel(category).opacity(0.15), location: 0),
-                    .init(color: Brand.panel(category).opacity(0.7), location: 0.45),
-                    .init(color: Brand.panel(category), location: 0.85)
-                ],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-        }
-        .clipped()
-        .accessibilityHidden(true)
-    }
-
-    @ViewBuilder private var footer: some View {
-        if let market = event.primaryMarket, !event.isMultiOutcome {
-            VStack(spacing: Layout.Space.m) {
-                TugBar(probability: market.yesProbability ?? 0.5)
-                if market.isTradable, let onTapOutcome {
-                    OutcomePills(
-                        yesLabel: market.outcomeLabels.first ?? "Yes",
-                        noLabel: market.outcomeLabels.count > 1 ? market.outcomeLabels[1] : "No",
-                        yesProbability: market.yesProbability
-                    ) { isYes in onTapOutcome(market, isYes) }
+            HStack(spacing: 6) {
+                if let market = event.primaryMarket {
+                    Text(event.isMultiOutcome ? market.displayTitle : "Yes")
+                        .lineLimit(1)
+                    if !event.isMultiOutcome, let change = market.dayChange, abs(change) >= 0.005 {
+                        ChangeChip(change: change)
+                    }
+                }
+                if let volume = event.volume24h ?? event.volumeTotal {
+                    Text("·")
+                    Text("\(Format.compactCurrency(volume)) today")
+                        .monospacedDigit()
                 }
             }
-            .padding(Layout.Space.l)
-        } else {
-            HStack {
-                Text("\(event.markets?.count ?? 0) outcomes")
-                    .font(Typography.subheadlineMedium)
-                    .foregroundStyle(Brand.inkSecondary)
-                Spacer()
-                Image(systemName: "arrow.right")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(Brand.accent)
-            }
-            .padding(Layout.Space.l)
+            .font(Typography.subheadline)
+            .foregroundStyle(Brand.inkTertiary)
         }
     }
 }

@@ -1,78 +1,73 @@
-// Renders the shipping app icon to PNG at 1024, the only size the asset
-// catalog needs — iOS derives the rest.
+// Renders the app icon and the tab bar's mark from one geometry
+// (pebble.js), so the Home tab, the icon and the welcome screen are always
+// the same shape.
 //
-// The mark is the wordmark's tile at icon scale: one white pulse line, with
-// a dot where it lands, on the brand's ultraviolet light. Four segments and
-// no more, so it still reads at 60px on a home screen; the light is the
-// same spectrum the onboarding stage drifts through, so the icon and the
-// first screen are visibly one thing. A soft highlight across the top gives
-// it the lit-from-above edge of Liquid Glass without drawing glass that iOS
-// would then put glass on top of.
+// The icon is Quiet: the pebble in ink on a white ground, a little below
+// centre so it sits rather than floats. Three appearances, as iOS 18+
+// asks for: light (ink on white), dark (white on near-black) and tinted
+// (white on black, which iOS recolours). Square and unmasked — iOS applies
+// its own squircle, and a pre-rounded PNG shows pale corners inside it.
 //
-// Colours are parsed from Brand.swift, so the icon follows the palette.
-// Pure SVG, no fonts, so there is no fallback-face failure mode to guard.
+// Also writes Pulse/Assets.xcassets/PulseMark.imageset: the mark as a
+// vector template image, for the Home tab.
 //
-// The tile is square and unmasked: iOS applies its own squircle, and a
-// pre-rounded PNG shows pale corners inside it.
-//
-//   node make_icon.js [out.png]
+//   node make_icon.js
 const fs = require('fs');
 const path = require('path');
 const { chromium } = require('playwright');
+const { MARK } = require('./pebble');
 
-const brand = fs.readFileSync(
-  path.join(__dirname, '../../PulseCore/Sources/PulseCore/Design/Brand.swift'), 'utf8');
-const spectrum = [...brand.match(/spectrum: \[Color\] = \[([\s\S]*?)\]/)[1].matchAll(/"(\w{6})"/g)]
-  .map(m => '#' + m[1]);
-// 0 night violet, 1 deep ultraviolet, 2 near-black violet, 3 electric blue,
-// 4 ultraviolet, 5 magenta, 6 ink.
-const [NIGHT, DEEP, , BLUE, UV, MAGENTA] = spectrum;
+const ROOT = path.resolve(__dirname, '../..');
+const ICONSET = path.join(ROOT, 'Pulse/Assets.xcassets/AppIcon.appiconset');
+const MARKSET = path.join(ROOT, 'Pulse/Assets.xcassets/PulseMark.imageset');
 
-// The pulse: a run-up, a dip, the spike, a settle, and the dot.
-const LINE = 'M34,122 L74,122 L90,92 L112,156 L136,62 L154,112 L186,112';
-const DOT = { x: 186, y: 112 };
-
-const svg = (px) => `
-<svg xmlns="http://www.w3.org/2000/svg" width="${px}" height="${px}" viewBox="0 0 220 220">
-  <defs>
-    <radialGradient id="blue" cx="18%" cy="16%" r="70%">
-      <stop offset="0" stop-color="${BLUE}" stop-opacity=".95"/><stop offset="1" stop-color="${BLUE}" stop-opacity="0"/>
-    </radialGradient>
-    <radialGradient id="magenta" cx="92%" cy="88%" r="75%">
-      <stop offset="0" stop-color="${MAGENTA}" stop-opacity=".9"/><stop offset="1" stop-color="${MAGENTA}" stop-opacity="0"/>
-    </radialGradient>
-    <radialGradient id="uv" cx="55%" cy="48%" r="60%">
-      <stop offset="0" stop-color="${UV}" stop-opacity=".85"/><stop offset="1" stop-color="${UV}" stop-opacity="0"/>
-    </radialGradient>
-    <linearGradient id="base" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="${DEEP}"/><stop offset="1" stop-color="${NIGHT}"/>
-    </linearGradient>
-    <linearGradient id="sheen" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#FFFFFF" stop-opacity=".22"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
-    </linearGradient>
-    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
-      <feGaussianBlur stdDeviation="7"/>
-    </filter>
-  </defs>
-  <rect width="220" height="220" fill="url(#base)"/>
-  <rect width="220" height="220" fill="url(#blue)"/>
-  <rect width="220" height="220" fill="url(#magenta)"/>
-  <rect width="220" height="220" fill="url(#uv)"/>
-  <ellipse cx="110" cy="-30" rx="170" ry="110" fill="url(#sheen)"/>
-  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
-    <path d="${LINE}" stroke="#FFFFFF" stroke-opacity=".55" stroke-width="18" filter="url(#glow)"/>
-    <path d="${LINE}" stroke="#FFFFFF" stroke-width="15"/>
-  </g>
-  <circle cx="${DOT.x}" cy="${DOT.y}" r="16" fill="#FFFFFF" opacity=".35" filter="url(#glow)"/>
-  <circle cx="${DOT.x}" cy="${DOT.y}" r="12.5" fill="#FFFFFF"/>
+// The mark spans 17.8 of its 24 units; at 0.62 of the tile it reads at 60px
+// on a home screen and still leaves the corners empty.
+const icon = (ground, ink, px = 1024) => {
+  const unit = (px * 0.62) / 17.8;
+  const x = px / 2 - 12 * unit, y = px * 0.52 - 12.1 * unit;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${px}" height="${px}" viewBox="0 0 ${px} ${px}">
+  <rect width="${px}" height="${px}" fill="${ground}"/>
+  <path transform="translate(${x} ${y}) scale(${unit})" d="${MARK}" fill="${ink}" fill-rule="evenodd"/>
 </svg>`;
+};
+
+const markSVG = `<svg xmlns="http://www.w3.org/2000/svg" width="26" height="26" viewBox="0 0 24 24">
+  <path d="${MARK}" fill="#000000" fill-rule="evenodd"/>
+</svg>
+`;
 
 (async () => {
-  const out = process.argv[2] || 'AppIcon.png';
   const b = await chromium.launch();
   const p = await b.newPage({ viewport: { width: 1024, height: 1024 }, deviceScaleFactor: 1 });
-  await p.setContent(`<!doctype html><html><body style="margin:0">${svg(1024)}</body></html>`);
-  await p.screenshot({ path: out, omitBackground: false });
+  const variants = [
+    ['AppIcon.png', '#FFFFFF', '#111113'],
+    ['AppIcon-Dark.png', '#0B0B0D', '#F4F4F6'],
+    ['AppIcon-Tinted.png', '#000000', '#FFFFFF'],
+  ];
+  for (const [name, ground, ink] of variants) {
+    await p.setContent(`<!doctype html><html><body style="margin:0">${icon(ground, ink)}</body></html>`);
+    await p.screenshot({ path: path.join(ICONSET, name) });
+  }
   await b.close();
-  console.log('wrote ' + out + ' (pulse on ultraviolet, 1024)');
+
+  fs.writeFileSync(path.join(ICONSET, 'Contents.json'), JSON.stringify({
+    images: [
+      { filename: 'AppIcon.png', idiom: 'universal', platform: 'ios', size: '1024x1024' },
+      { appearances: [{ appearance: 'luminosity', value: 'dark' }],
+        filename: 'AppIcon-Dark.png', idiom: 'universal', platform: 'ios', size: '1024x1024' },
+      { appearances: [{ appearance: 'luminosity', value: 'tinted' }],
+        filename: 'AppIcon-Tinted.png', idiom: 'universal', platform: 'ios', size: '1024x1024' },
+    ],
+    info: { author: 'xcode', version: 1 },
+  }, null, 2) + '\n');
+
+  fs.mkdirSync(MARKSET, { recursive: true });
+  fs.writeFileSync(path.join(MARKSET, 'PulseMark.svg'), markSVG);
+  fs.writeFileSync(path.join(MARKSET, 'Contents.json'), JSON.stringify({
+    images: [{ filename: 'PulseMark.svg', idiom: 'universal' }],
+    info: { author: 'xcode', version: 1 },
+    properties: { 'preserves-vector-representation': true, 'template-rendering-intent': 'template' },
+  }, null, 2) + '\n');
+  console.log('wrote AppIcon (light, dark, tinted) and PulseMark.imageset');
 })();

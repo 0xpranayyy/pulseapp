@@ -49,17 +49,6 @@ final class MarketCategoryTests: XCTestCase {
     }
 
     /// Panels carry white text, so each must clear WCAG AA (4.5:1) against white.
-    /// Ultraviolet is Pulse's signature: the primary action and the live
-    /// dot. A category in the same hue would read as a button.
-    func testNoCategoryLooksLikeTheSignature() {
-        for category in MarketCategory.allCases {
-            for hex in [category.fillHex, category.panelHex] {
-                let hue = Self.hue(hex)
-                XCTAssertFalse((238...272).contains(hue), "\(category) \(hex) reads as Pulse ultraviolet")
-            }
-        }
-    }
-
     func testPanelsAreReadableUnderWhiteText() {
         for category in MarketCategory.allCases {
             let ratio = 1.05 / (Self.luminance(category.panelHex) + 0.05)

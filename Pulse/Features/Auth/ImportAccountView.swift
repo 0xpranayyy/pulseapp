@@ -99,7 +99,7 @@ struct ImportAccountView: View {
         HStack(alignment: .top, spacing: Layout.Space.m) {
             Text("\(number)")
                 .font(Typography.buttonSmall)
-                .foregroundStyle(.white)
+                .foregroundStyle(Brand.onAccent)
                 .frame(width: 28, height: 28)
                 .background(Circle().fill(Brand.accent))
             Text(text)
@@ -129,7 +129,7 @@ struct ImportAccountView: View {
             Button {
                 Task { await findAccount() }
             } label: {
-                if isWorking { ProgressView().tint(.white) } else { Text("Find my account") }
+                if isWorking { ProgressView().tint(Brand.onAccent) } else { Text("Find my account") }
             }
             .buttonStyle(.primary)
             .disabled(key.trimmingCharacters(in: .whitespacesAndNewlines).count < 64 || isWorking)

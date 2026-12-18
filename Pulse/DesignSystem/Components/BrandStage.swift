@@ -1,79 +1,97 @@
 import SwiftUI
 import PulseCore
 
-/// The brand's stage: a mesh of ultraviolet light that drifts.
+// MARK: - The mark
+
+/// The Pulse mark: a pebble with a small smile.
 ///
-/// For sign-in, a moment that is about Pulse rather than about a market,
-/// and never behind data. (Onboarding sits on solid pastels instead; see
-/// `Pastel`.) A slow mesh rather than
-/// an illustration: it says "lit, alive, precise" without a character or a
-/// scene to date the brand, and it is exactly what Liquid Glass is made to
-/// sit on, since glass is most legible over soft colour.
+/// One shape, everywhere: the Home tab, the app icon, the welcome screen
+/// and sign-in. Soft and slightly heavier at the bottom, like something
+/// that has settled — calm, a little friendly, never a cartoon. The smile
+/// is a cut-out rather than white paint, so the mark works on any ground.
 ///
-/// The points wander on incommensurate periods (no two share a rhythm), so
-/// the light never visibly loops. Thirty frames a second is plenty for
-/// motion this slow. Under Reduce Motion it holds one composed frame.
-struct BrandStage: View {
-    /// Darkens the lower part, where copy and buttons sit.
-    var shadeBottom: Bool = true
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduceMotion)) { timeline in
-            let t = reduceMotion ? 12 : timeline.date.timeIntervalSinceReferenceDate
-            MeshGradient(
-                width: 3,
-                height: 3,
-                points: Self.points(at: t),
-                colors: Brand.spectrum,
-                smoothsColors: true
-            )
-        }
-        .overlay {
-            if shadeBottom {
-                LinearGradient(
-                    stops: [
-                        .init(color: .clear, location: 0.35),
-                        .init(color: Color(hex: "0B0B0D").opacity(0.55), location: 0.75),
-                        .init(color: Color(hex: "0B0B0D").opacity(0.85), location: 1)
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-            }
-        }
-        .ignoresSafeArea()
-        .accessibilityHidden(true)
-    }
-
-    private static func points(at t: Double) -> [SIMD2<Float>] {
-        func drift(_ base: Float, _ period: Double, _ phase: Double, _ reach: Float) -> Float {
-            base + reach * Float(sin(t * 2 * .pi / period + phase))
-        }
-        let top = SIMD2<Float>(drift(0.5, 17, 0, 0.18), 0)
-        let left = SIMD2<Float>(0, drift(0.45, 23, 1.3, 0.14))
-        let centre = SIMD2<Float>(drift(0.55, 13, 2.1, 0.16), drift(0.42, 19, 0.7, 0.14))
-        let right = SIMD2<Float>(1, drift(0.55, 29, 3.4, 0.14))
-        let bottom = SIMD2<Float>(drift(0.5, 21, 4.2, 0.18), 1)
-        return [
-            SIMD2<Float>(0, 0), top, SIMD2<Float>(1, 0),
-            left, centre, right,
-            SIMD2<Float>(0, 1), bottom, SIMD2<Float>(1, 1)
-        ]
+/// Drawn on a 24-unit grid that matches `Supporting/AppIcon/pebble.svg`
+/// and the tab bar's `PulseMark` image; change all three together.
+struct PebbleShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        let s = min(rect.width, rect.height) / 24
+        let o = CGPoint(x: rect.midX - 12 * s, y: rect.midY - 12 * s)
+        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: o.x + x * s, y: o.y + y * s) }
+        var path = Path()
+        path.move(to: p(12, 3.6))
+        path.addCurve(to: p(20.9, 13.2), control1: p(17, 3.6), control2: p(20.9, 8.3))
+        path.addCurve(to: p(12, 20.6), control1: p(20.9, 17.9), control2: p(17.1, 20.6))
+        path.addCurve(to: p(3.1, 13.2), control1: p(6.9, 20.6), control2: p(3.1, 17.9))
+        path.addCurve(to: p(12, 3.6), control1: p(3.1, 8.3), control2: p(7, 3.6))
+        path.closeSubpath()
+        return path
     }
 }
 
-/// The wordmark: a pulse line in a glass tile, and the name in Allo Display.
+/// The smile, as a centre line; stroke it at 1.7 units.
+struct PebbleSmile: Shape {
+    /// 0 is a straight line, 1 the resting smile; above 1 grins.
+    var curve: CGFloat = 1
+
+    var animatableData: CGFloat {
+        get { curve }
+        set { curve = newValue }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        let s = min(rect.width, rect.height) / 24
+        let o = CGPoint(x: rect.midX - 12 * s, y: rect.midY - 12 * s)
+        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: o.x + x * s, y: o.y + y * s) }
+        var path = Path()
+        path.move(to: p(9.4, 15.1))
+        path.addQuadCurve(to: p(14.6, 15.1), control: p(12, 15.1 + 2.2 * curve))
+        return path
+    }
+}
+
+/// The mark at any size, in any ink. It beats when `beat` changes: a quick
+/// swell and settle, with the smile widening for a moment.
+struct PulseMark: View {
+    var size: CGFloat = 56
+    var ink: Color = Brand.ink
+    var beat: Int = 0
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var swell = false
+
+    var body: some View {
+        ZStack {
+            PebbleShape().fill(ink)
+            PebbleSmile(curve: swell ? 1.35 : 1)
+                .stroke(style: StrokeStyle(lineWidth: size / 24 * 1.7, lineCap: .round))
+                .blendMode(.destinationOut)
+        }
+        .compositingGroup()
+        .frame(width: size, height: size)
+        .scaleEffect(x: swell ? 1.06 : 1, y: swell ? 0.95 : 1, anchor: .bottom)
+        .onChange(of: beat) { _, _ in
+            guard !reduceMotion else { return }
+            withAnimation(Motion.press) { swell = true }
+            withAnimation(Motion.release.delay(0.14)) { swell = false }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+// MARK: - Wordmark
+
+/// The mark and the name in Allo Display.
 ///
 /// It beats: once shortly after it appears, then every few seconds. Pass
 /// `onBeat` to put something in time with it (onboarding plays the
 /// heartbeat haptic on the first). Under Reduce Motion it holds still and
 /// never beats.
 struct PulseWordmark: View {
+    enum Arrangement { case inline, stacked }
+
     var size: CGFloat = 56
-    /// The name's colour: white on the dark stage, ink on a pastel.
-    var ink: Color = .white
+    var ink: Color = Brand.ink
+    var arrangement: Arrangement = .inline
     /// Called on each beat, with its number from 1.
     var onBeat: ((Int) -> Void)? = nil
 
@@ -81,18 +99,13 @@ struct PulseWordmark: View {
     @State private var beat = 0
 
     var body: some View {
-        HStack(spacing: size * 0.28) {
-            Image(systemName: "waveform.path.ecg")
-                .font(.system(size: size * 0.46, weight: .semibold))
-                .foregroundStyle(.white)
-                .symbolEffect(.bounce, value: beat)
-                .frame(width: size, height: size)
-                .glassEffect(.regular.tint(Brand.accent), in: .rect(cornerRadius: size * 0.3))
-                .scaleEffect(beat > 0 && !reduceMotion ? 1 : 0.96)
-            Text("Pulse")
-                .font(BrandFont.display(.bold, size: size * 0.72, relativeTo: .largeTitle))
-                .tracking(Typography.heroTracking)
-                .foregroundStyle(ink)
+        Group {
+            switch arrangement {
+            case .inline:
+                HStack(spacing: size * 0.22) { mark; name(size * 0.72) }
+            case .stacked:
+                VStack(spacing: size * 0.18) { mark; name(size * 0.46) }
+            }
         }
         .task {
             guard !reduceMotion else { return }
@@ -100,12 +113,23 @@ struct PulseWordmark: View {
             // every few seconds: alive, not busy.
             try? await Task.sleep(for: .milliseconds(650))
             while !Task.isCancelled {
-                withAnimation(Motion.expressive) { beat += 1 }
+                beat += 1
                 onBeat?(beat)
                 try? await Task.sleep(for: .seconds(3.2))
             }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Pulse")
+    }
+
+    private var mark: some View {
+        PulseMark(size: size, ink: ink, beat: beat)
+    }
+
+    private func name(_ points: CGFloat) -> some View {
+        Text("Pulse")
+            .font(BrandFont.display(.bold, size: points, relativeTo: .largeTitle))
+            .tracking(points * -0.035)
+            .foregroundStyle(ink)
     }
 }

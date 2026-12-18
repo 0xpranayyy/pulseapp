@@ -98,15 +98,15 @@ public enum Palette {
         }
     }
 
-    /// The house theme: ink on the canvas, ultraviolet for the one primary
-    /// control. Every screen that belongs to no single market.
+    /// The house theme: ink on the page, ink for the one primary control.
+    /// Every screen uses it.
     public static let brand = Theme(
         id: "brand",
         screen: Brand.canvas,
         field: Brand.card,
         onField: Brand.ink,
         control: Brand.accent,
-        onControl: .white
+        onControl: Brand.onAccent
     )
 
     /// A market's theme: its category's panel colour with white on it. Used

@@ -1,10 +1,11 @@
 # Design render
 
-> **Current:** `redesign.js` (the screens in `docs/redesign.png` and every
-> onboarding step in `docs/onboarding.png`) and
-> `make_icon.js` (the app icon). The other scripts reproduce earlier designs
-> and are kept for reference only; they may not run against today's tokens
-> and fonts.
+> **Current:** `compare.js` (the Quiet screens in `docs/quiet.png` and
+> `docs/quiet/`, and the before-and-after board in `docs/compare.png`) and
+> `make_icon.js` (the app icon and the Home tab's mark, both drawn from
+> `pebble.js`). The other scripts reproduce earlier designs and are kept
+> for reference only; `redesign.js` drew the design before Quiet and no
+> longer runs against today's tokens.
 
 A browser reproduction of Pulse's screens, used to review the design without
 a Mac. **It is not the app** — it is HTML built from the same inputs the app
@@ -12,20 +13,17 @@ uses, so colour, type and proportion are faithful while behaviour is not.
 
 It reads:
 
-* colour tokens parsed straight out of `PulseCore/.../Design/Brand.swift`
-  and `Models/MarketCategory.swift`,
+* Quiet's colours (ink, white, the dotted rule's grey, Yes green, No red),
+  matching `PulseCore/.../Design/Brand.swift`,
 * the bundled Allo faces (woff2 of the same instances the app ships as TTF),
 * sizes and spacing copied from `Typography.swift`,
 * live markets from the Gamma API and price history from the Data API.
 
-Because the palette is parsed rather than retyped, the render cannot drift
-from the app's colours without the parse failing.
-
 ## Running it
 
 ```sh
-cd Supporting/render && SCALE=2 node redesign.js
-node make_icon.js ../../Pulse/Assets.xcassets/AppIcon.appiconset/AppIcon.png
+cd Supporting/render && SCALE=2 node compare.js
+node make_icon.js
 ```
 
 ## What it cannot show

@@ -210,25 +210,30 @@ struct MarketDetailView: View {
         .safeAreaBar(edge: .bottom) { tradeBar(model) }
     }
 
-    /// The market's own stage: its artwork, washed into its category's
-    /// colour and then into the canvas, the way a music app lets an album
-    /// set the colour of its page. The question, the odds as a number and
-    /// as a tug sit on the colour; everything below sits on the calm canvas
-    /// so the chart and the book do not compete with it.
+    /// The market, set in type on the page: a small picture and what is
+    /// trading, the question, then the one number that matters, large.
+    /// No stage behind it — the picture is the only colour, and the chart
+    /// below starts right where the number ends.
     private func header(_ model: MarketDetailViewModel) -> some View {
-        VStack(alignment: .leading, spacing: Layout.Space.l) {
-            HStack(alignment: .bottom, spacing: Layout.Space.m) {
+        VStack(alignment: .leading, spacing: Layout.Space.m) {
+            HStack(spacing: 10) {
                 MarketArt(url: event.imageURL, category: category, fallbackText: event.displayTitle,
-                          size: 72, cornerRadius: 18)
-                    .shadow(color: .black.opacity(0.3), radius: 16, y: 8)
+                          size: 34, cornerRadius: 9)
+                Group {
+                    if let volume = model.selectedMarket.volumeTotal {
+                        Text("\(Format.compactCurrency(volume)) traded")
+                    } else {
+                        Text(category.title)
+                    }
+                }
+                .font(Typography.footnote.monospacedDigit())
+                .foregroundStyle(Brand.inkTertiary)
                 Spacer(minLength: 0)
                 Group {
                     if model.isPriceStale {
                         Label("Delayed", systemImage: "clock.arrow.circlepath")
                             .font(Typography.captionMedium)
-                            .padding(.horizontal, 10)
-                            .frame(minHeight: 26)
-                            .glassEffect(.regular.tint(Palette.caution.opacity(0.5)), in: .capsule)
+                            .foregroundStyle(Palette.caution)
                             .accessibilityLabel("Prices may be out of date")
                             .transition(.opacity)
                     } else if model.socketState.isLive {
@@ -239,71 +244,49 @@ struct MarketDetailView: View {
                 .animation(Motion.quick, value: model.socketState)
             }
 
-            VStack(alignment: .leading, spacing: Layout.Space.s) {
-                HStack(spacing: 6) {
-                    Image(systemName: category.symbol)
-                        .font(.system(size: 11, weight: .semibold))
-                    Text(category.title.uppercased())
-                    if let volume = model.selectedMarket.volumeTotal {
-                        Text("·")
-                        Text("\(Format.compactCurrency(volume)) vol")
-                    }
-                }
-                .overlineStyle()
-                .opacity(0.8)
-
+            VStack(alignment: .leading, spacing: 4) {
                 Text(event.displayTitle)
                     .font(Typography.title)
                     .tracking(Typography.displayTracking)
+                    .foregroundStyle(Brand.ink)
                     .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
 
                 if event.isMultiOutcome {
                     Text(model.selectedMarket.displayTitle)
-                        .font(Typography.subheadlineMedium)
-                        .opacity(0.85)
+                        .font(Typography.callout)
+                        .foregroundStyle(Brand.inkSecondary)
                 }
             }
 
-            HStack(alignment: .firstTextBaseline, spacing: Layout.Space.m) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
                 // Tabular figures, so the number keeps its width as it
-                // ticks and "chance of Yes" beside it stays put.
+                // ticks and the change beside it stays put.
                 Text(Format.probability(model.displayedProbability))
                     .font(Typography.probabilityHero)
                     .tracking(Typography.heroTracking)
+                    .foregroundStyle(Brand.ink)
                     .numericValue(model.displayedProbability)
                     .fixedSize()
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 2) {
                     Text("chance of \(model.outcomeLabel)")
-                        .font(Typography.headline)
+                        .font(Typography.subheadline)
+                        .foregroundStyle(Brand.inkSecondary)
                     if let change = model.selectedMarket.dayChange, abs(change) >= 0.005 {
-                        ChangeChip(change: change, suffix: "today", filled: true)
+                        ChangeChip(change: change, suffix: "today")
                     }
                 }
             }
-
-            if let p = model.displayedProbability {
-                VStack(spacing: 6) {
-                    HStack {
-                        Text("\(model.selectedMarket.outcomeLabels.first ?? "Yes") \(Format.cents(p))")
-                        Spacer()
-                        Text("\(model.selectedMarket.outcomeLabels.count > 1 ? model.selectedMarket.outcomeLabels[1] : "No") \(Format.cents(1 - p))")
-                    }
-                    .font(Typography.subheadlineMedium.monospacedDigit())
-                    TugBar(probability: p, size: .header)
-                }
-            }
+            .padding(.top, Layout.Space.xs)
         }
-        .foregroundStyle(.white)
         .padding(.horizontal, Layout.gutter)
-        .padding(.top, 116)
-        .padding(.bottom, Layout.Space.xxl)
+        .padding(.top, 108)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background { headerStage }
         // Watches where the header's bottom edge is; once the big number
         // has gone up under the navigation bar, the bar shows the price.
         .background {
             GeometryReader { geometry in
-                let collapsed = geometry.frame(in: .named(Self.scrollSpace)).maxY < 190
+                let collapsed = geometry.frame(in: .named(Self.scrollSpace)).maxY < 150
                 Color.clear.onChange(of: collapsed, initial: true) { _, value in
                     guard value != headerCollapsed else { return }
                     withAnimation(Motion.quick) { headerCollapsed = value }
@@ -312,72 +295,33 @@ struct MarketDetailView: View {
         }
     }
 
-    /// The artwork, blurred huge behind the header, over the category's
-    /// deep shade, with the bottom edge dissolving into the canvas. White
-    /// type always has a dark ground, whatever the picture is.
-    private var headerStage: some View {
-        let panel = Brand.panel(category)
-        return ZStack {
-            panel
-            AsyncImage(url: event.imageURL) { phase in
-                if case .success(let image) = phase {
-                    image.resizable().aspectRatio(contentMode: .fill)
-                        .blur(radius: 40)
-                        .opacity(0.55)
-                }
-            }
-            LinearGradient(
-                stops: [
-                    .init(color: panel.opacity(0.2), location: 0),
-                    .init(color: panel.opacity(0.85), location: 0.7),
-                    .init(color: panel, location: 1)
-                ],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-        }
-        .overlay(alignment: .bottom) {
-            LinearGradient(colors: [panel.opacity(0), Brand.canvas], startPoint: .top, endPoint: .bottom)
-                .frame(height: 28)
-                .offset(y: 27)
-        }
-        .clipped()
-        .accessibilityHidden(true)
-    }
-
     private func outcomePicker(_ model: MarketDetailViewModel) -> some View {
         VStack(alignment: .leading, spacing: Layout.Space.m) {
             SectionHeader(title: "Outcomes")
                 .padding(.horizontal, Layout.gutter)
 
-            VStack(spacing: Layout.Space.s) {
+            VStack(spacing: 0) {
                 ForEach(sortedOutcomes, id: \.id) { market in
+                    if market.id != sortedOutcomes.first?.id { DottedRule() }
                     Button {
                         Task { await model.select(market: market) }
                     } label: {
                         HStack(spacing: Layout.Space.m) {
+                            Image(systemName: market.id == model.selectedMarket.id ? "largecircle.fill.circle" : "circle")
+                                .font(.system(size: 17))
+                                .foregroundStyle(market.id == model.selectedMarket.id ? Brand.ink : Brand.hairline)
+                                .contentTransition(.symbolEffect(.replace))
                             Text(market.displayTitle)
-                                .font(Typography.subheadlineMedium)
+                                .font(market.id == model.selectedMarket.id ? Typography.bodyMedium : Typography.body)
                                 .foregroundStyle(theme.onField)
                                 .lineLimit(1)
                             Spacer()
                             Text(Format.probability(market.yesProbability))
-                                .font(Typography.subheadlineMedium.monospacedDigit())
+                                .font(Typography.bodyMedium.monospacedDigit())
                                 .foregroundStyle(theme.onField)
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(theme.onField.opacity(0.5))
                         }
-                        .padding(Layout.Space.m)
-                        .background(
-                            RoundedRectangle(cornerRadius: Layout.Radius.medium, style: .continuous)
-                                .fill(market.id == model.selectedMarket.id ? Brand.accentTint : Brand.card)
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: Layout.Radius.medium, style: .continuous)
-                                .strokeBorder(market.id == model.selectedMarket.id ? Brand.accent : Brand.hairline,
-                                              lineWidth: market.id == model.selectedMarket.id ? 1.5 : 1)
-                        )
+                        .padding(.vertical, 13)
+                        .contentShape(Rectangle())
                         .animation(Motion.quick, value: model.selectedMarket.id)
                     }
                     .buttonStyle(PressableStyle())
@@ -389,22 +333,10 @@ struct MarketDetailView: View {
 
     // MARK: Chart
 
+    /// The line straight on the page, under the number it explains, and
+    /// the ranges below it, spread evenly the way a thumb expects them.
     private func chartSection(_ model: MarketDetailViewModel) -> some View {
-        VStack(alignment: .leading, spacing: Layout.Space.m) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: Layout.Space.s) {
-                    ForEach(PriceHistoryInterval.allCases, id: \.self) { interval in
-                        FilterChip(
-                            title: interval.displayName,
-                            isSelected: model.interval == interval
-                        ) {
-                            model.interval = interval
-                            Haptics.selection(enabled: environment.settings.hapticsEnabled)
-                        }
-                    }
-                }
-            }
-
+        VStack(alignment: .leading, spacing: Layout.Space.l) {
             Group {
                 if model.isLoadingHistory && model.history.isEmpty {
                     SkeletonBlock(height: 180, cornerRadius: Layout.Radius.medium)
@@ -414,13 +346,24 @@ struct MarketDetailView: View {
                         .foregroundStyle(Brand.inkTertiary)
                         .frame(maxWidth: .infinity, minHeight: 180)
                 } else {
-                    PriceChart(points: model.history, theme: theme, accent: Brand.panel(category))
+                    PriceChart(points: model.history, theme: theme)
                         .frame(height: 180)
                 }
             }
+
+            HStack(spacing: 0) {
+                ForEach(PriceHistoryInterval.allCases, id: \.self) { interval in
+                    FilterChip(
+                        title: interval.displayName,
+                        isSelected: model.interval == interval
+                    ) {
+                        model.interval = interval
+                        Haptics.selection(enabled: environment.settings.hapticsEnabled)
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+            }
         }
-        .padding(Layout.Space.l)
-        .surfaceCard()
         .padding(.horizontal, Layout.gutter)
     }
 
@@ -438,7 +381,7 @@ struct MarketDetailView: View {
                     StatTile(label: "24h volume", value: Format.compactCurrency(market.volume24hr?.value))
                     StatTile(label: "Liquidity", value: Format.compactCurrency(market.liquidityTotal))
                 }
-                Divider().background(theme.onField.opacity(0.18))
+                DottedRule()
                 HStack(spacing: Layout.Space.l) {
                     StatTile(
                         label: "Spread",
@@ -701,8 +644,8 @@ struct MarketDetailView: View {
 struct PriceChart: View {
     let points: [PricePoint]
     let theme: Palette.Theme
-    /// The market's category colour. The line is deliberately not green or
-    /// red: those mean Yes and No, and a falling Yes price is not "No".
+    /// Ink. The line is deliberately not green or red: those mean Yes and
+    /// No, and a falling Yes price is not "No".
     var accent: Color = Brand.ink
 
     @Environment(AppEnvironment.self) private var environment: AppEnvironment?
@@ -725,6 +668,13 @@ struct PriceChart: View {
 
     var body: some View {
         Chart {
+            // Where the range opened, dotted: above it is up, below is down.
+            if let first = points.first {
+                RuleMark(y: .value("Opening", first.p))
+                    .foregroundStyle(Brand.hairline)
+                    .lineStyle(StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [0.01, 4]))
+            }
+
             ForEach(points) { point in
                 LineMark(
                     x: .value("Time", point.date),
@@ -732,7 +682,7 @@ struct PriceChart: View {
                 )
                 .interpolationMethod(.monotone)
                 .foregroundStyle(lineColor)
-                .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
+                .lineStyle(StrokeStyle(lineWidth: 1.8, lineCap: .round, lineJoin: .round))
 
                 AreaMark(
                     x: .value("Time", point.date),
@@ -742,7 +692,7 @@ struct PriceChart: View {
                 .interpolationMethod(.monotone)
                 .foregroundStyle(
                     LinearGradient(
-                        colors: [lineColor.opacity(0.22), lineColor.opacity(0.01)],
+                        colors: [lineColor.opacity(0.06), lineColor.opacity(0)],
                         startPoint: .top,
                         endPoint: .bottom
                     )
@@ -753,11 +703,10 @@ struct PriceChart: View {
             if selected == nil, let last = points.last {
                 PointMark(x: .value("Time", last.date), y: .value("Probability", last.p))
                     .symbol {
-                        Circle()
-                            .fill(lineColor)
-                            .overlay(Circle().strokeBorder(Brand.card, lineWidth: 2.5))
-                            .frame(width: 12, height: 12)
-                            .shadow(color: lineColor.opacity(0.6), radius: 6)
+                        ZStack {
+                            Circle().fill(lineColor.opacity(0.12)).frame(width: 18, height: 18)
+                            Circle().fill(lineColor).frame(width: 8, height: 8)
+                        }
                     }
             }
 
@@ -790,7 +739,6 @@ struct PriceChart: View {
         .chartYScale(domain: range)
         .chartYAxis {
             AxisMarks(position: .trailing, values: .automatic(desiredCount: 4)) { value in
-                AxisGridLine().foregroundStyle(theme.onField.opacity(0.18))
                 AxisValueLabel {
                     if let probability = value.as(Double.self) {
                         Text(Format.probability(probability))
@@ -802,7 +750,6 @@ struct PriceChart: View {
         }
         .chartXAxis {
             AxisMarks(values: .automatic(desiredCount: 4)) { _ in
-                AxisGridLine().foregroundStyle(theme.onField.opacity(0.18).opacity(0.5))
                 AxisValueLabel()
                     .font(Typography.caption)
                     .foregroundStyle(theme.onField.opacity(0.5))

@@ -1,54 +1,54 @@
 #if canImport(SwiftUI)
 import SwiftUI
 
-/// Pulse's colour system.
+/// Pulse's colour system: **Quiet**.
 ///
-/// One signature colour on a quiet canvas. Ultraviolet is Pulse's own: the
-/// primary action, the live dot, the brand moments, and nothing else. Every
-/// other surface is a warm neutral, so the colour that *is* on screen means
-/// something — and markets, which bring their own artwork, never fight a
-/// loud interface for attention.
+/// Black on white. The interface adds no colour of its own: markets bring
+/// their artwork, and exactly two colours carry meaning, everywhere —
+/// **green is Yes, red is No.** Everything else is ink at three strengths,
+/// a white page, and a soft grey for the few things that need grouping.
+/// "Go" is ink, so the one primary action on a screen is the darkest thing
+/// on it.
 ///
-/// Two more colours carry exactly one meaning each, everywhere: **green is
-/// Yes, red is No.** Category colours (`MarketCategory`) say what a market is
-/// about and are never green, red or ultraviolet; a test holds them to that.
+/// Rows are not boxed. They sit on the page, divided by dotted rules
+/// (`DottedRule`); a grey panel is kept for forms and summaries, where
+/// grouping is the point.
 ///
-/// Every colour resolves for light and dark. Light is warm bone and white;
-/// dark is near-black with a warm cast, never pure #000, so Liquid Glass
-/// floating above it has something to refract.
+/// Every colour resolves for light and dark. Dark is near-black, never
+/// pure #000, so the Liquid Glass of the tab bar has something to refract.
 ///
-/// Contrast (WCAG): every ink clears 4.5:1 on both canvas and card in both
-/// modes; white on the accent, Yes and No fills clears 3:1, the large-text
-/// threshold their bold button labels meet.
+/// Contrast (WCAG): every ink clears 4.5:1 on canvas and panel in both
+/// modes; `onAccent` on `accent` clears 15:1.
 public enum Brand {
 
     // MARK: Canvas and surfaces
 
-    /// The screen behind everything.
-    public static let canvas = Color.adaptive(light: "F4F3EF", dark: "0B0B0D")
-    /// Content surfaces: rows, cards, the chart's panel.
-    public static let card = Color.adaptive(light: "FFFFFF", dark: "17171B")
-    /// Inset areas inside a card: summaries, segmented tracks, skeletons.
-    public static let cardSunken = Color.adaptive(light: "ECEAE4", dark: "111114")
-    /// One-pixel rules between rows and around cards. Linear-thin: felt,
-    /// not seen.
-    public static let hairline = Color.adaptive(light: "E2E0DA", dark: "26262C")
+    /// The page behind everything.
+    public static let canvas = Color.adaptive(light: "FFFFFF", dark: "0B0B0D")
+    /// A grouped panel on the page: forms, summaries, the chart's inset.
+    /// No border — a tone, not a box.
+    public static let card = Color.adaptive(light: "F5F5F7", dark: "161619")
+    /// Inset areas inside a panel: segmented tracks, skeletons, wells.
+    public static let cardSunken = Color.adaptive(light: "EBEBEF", dark: "1F1F24")
+    /// The dots of a dotted rule, and the rare solid hairline.
+    public static let hairline = Color.adaptive(light: "D4D4D9", dark: "34343B")
 
     // MARK: Ink
 
     public static let ink = Color.adaptive(light: "111113", dark: "F4F4F6")
-    public static let inkSecondary = Color.adaptive(light: "54545C", dark: "A3A3AD")
-    /// The quietest text allowed: ≥ 4.5:1 on canvas and card, both modes.
+    public static let inkSecondary = Color.adaptive(light: "5C5C64", dark: "A3A3AD")
+    /// The quietest text allowed: ≥ 4.5:1 on canvas and panel, both modes.
     public static let inkTertiary = Color.adaptive(light: "6B6B74", dark: "8A8A94")
 
-    // MARK: Ultraviolet — the signature
+    // MARK: Go
 
-    /// Primary actions, the live dot, selection, brand moments.
-    public static let accent = Color.adaptive(light: "5B3FE6", dark: "8A76FF")
-    /// The far end of accent gradients.
-    public static let accentDeep = Color.adaptive(light: "3A22B8", dark: "4B33D6")
-    /// Washes behind selected rows and chips.
-    public static let accentTint = Color.adaptive(light: "ECE8FF", dark: "211A45")
+    /// The primary action, the live dot, selection. Ink: in Quiet, "go" is
+    /// the darkest thing on the screen rather than a colour.
+    public static let accent = ink
+    /// Text and icons on `accent`.
+    public static let onAccent = Color.adaptive(light: "FFFFFF", dark: "111113")
+    /// The wash behind a selected row or chip.
+    public static let accentTint = Color.adaptive(light: "EBEBEF", dark: "232328")
 
     // MARK: Yes and No — the only meanings green and red ever carry
 
@@ -63,19 +63,10 @@ public enum Brand {
     public static let noInk = Color.adaptive(light: "BE2A30", dark: "FF6B6F")
     public static let noTint = Color.adaptive(light: "FBE7E6", dark: "35161A")
 
-    // MARK: Spectrum — brand moments only
-
-    /// The stops of the signature mesh: onboarding, sign-in, the Home
-    /// header. Ultraviolet leaning into blue and magenta, the way a lit
-    /// surface shifts hue at its edges. Never behind data.
-    public static let spectrum: [Color] = [
-        Color(hex: "1B1040"), Color(hex: "3A22B8"), Color(hex: "120A2E"),
-        Color(hex: "2F5BFF"), Color(hex: "7C5CFF"), Color(hex: "C04BD9"),
-        Color(hex: "0B0B0D"), Color(hex: "3A22B8"), Color(hex: "0B0B0D")
-    ]
-
     // MARK: Categories
 
+    /// Category colours survive only where a market has no artwork of its
+    /// own (`MarketArt`'s stand-in) — never as interface colour.
     /// Bright shade: icons, dots, bars.
     public static func fill(_ category: MarketCategory) -> Color {
         Color(hex: category.fillHex)

@@ -20,11 +20,11 @@ import PulseCore
 /// * **Honest last, and never skipped.** Skip jumps to the risks rather
 ///   than past them; the last button says "I understand", not "Let's go".
 ///
-/// **Look.** Each step sits on its own solid pastel (`Pastel`), and the
-/// ground eases from one colour to the next as you move: progress you can
-/// see out of the corner of your eye, with nothing decorative competing
-/// with the type. Content is solid white cards with a hairline; only the
-/// controls are glass. Always light, whatever the system setting.
+/// **Look.** Quiet, like the rest of Pulse: black type on a white page,
+/// the mark at the start, grey panels where something needs grouping, and
+/// colour only where it means Yes or No. Progress is the rail at the top;
+/// nothing decorative competes with the type. Only the controls are glass.
+/// Always light, whatever the system setting.
 ///
 /// **Feel.** Haptics are choreographed with what is on screen: a heartbeat
 /// with the wordmark's first beat, detents under the finger on the price
@@ -61,7 +61,7 @@ struct OnboardingView: View {
 
     var body: some View {
         ZStack {
-            Ground.pastel(step)
+            Ground.page
                 .ignoresSafeArea()
 
             VStack(spacing: 0) {
@@ -72,8 +72,8 @@ struct OnboardingView: View {
             }
         }
         .foregroundStyle(Ground.ink)
-        // Pastels are light by nature: the flow draws light whatever the
-        // system says (PulseApp also lightens the status bar while it shows).
+        // A first impression is drawn light whatever the system says
+        // (PulseApp also lightens the status bar while it shows).
         .environment(\.colorScheme, .light)
         .animation(reduceMotion ? nil : Motion.phase, value: step)
         .task { await loadLiveMarkets() }
@@ -150,7 +150,7 @@ struct OnboardingView: View {
                     .contentTransition(.interpolate)
                     .animation(Motion.quick, value: primaryTitle)
             }
-            // The one ultraviolet thing on the page: "go".
+            // The darkest thing on the page: "go".
             .buttonStyle(.primary)
             .disabled(!canContinue)
 
@@ -239,20 +239,20 @@ struct OnboardingView: View {
 
 // MARK: - Ground
 
-/// Onboarding's colours: a pastel per step and the ink that sits on it.
+/// Onboarding's colours: the white page, the ink on it, and the grey of a
+/// panel. Always the light values, since the flow is always light.
 private enum Ground {
-    static func pastel(_ step: OnboardingView.Step) -> Color {
-        Color(hex: Pastel.hex[min(step.rawValue, Pastel.hex.count - 1)])
-    }
-    static let ink = Color(hex: Pastel.inkHex)
-    static let inkSecondary = ink.opacity(Pastel.secondaryOpacity)
+    static let page = Color.white
+    static let panel = Color(hex: "F5F5F7")
+    static let ink = Color(hex: "111113")
+    static let inkSecondary = Color(hex: "5C5C64")
     /// Rules, ticks and unselected fills: structure, never text.
     static let faint = ink.opacity(0.08)
 }
 
 // MARK: - Progress rail
 
-/// A rounded progress bar that fills with ultraviolet.
+/// A rounded progress bar that fills with ink.
 private struct ProgressRail: View {
     let progress: Double
 
@@ -335,12 +335,12 @@ private extension View {
         modifier(Reveal(shown: shown, delay: delay))
     }
 
-    /// The card a lesson sits in: content, so solid white with a hairline.
+    /// The panel a lesson sits in: content, so a solid grey tone, no glass.
     func lessonCard() -> some View {
         self
             .padding(Layout.Space.l)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .surfaceCard(fill: .white, radius: Layout.Radius.large)
+            .surfaceCard(fill: Ground.panel, radius: Layout.Radius.large)
     }
 }
 
@@ -370,7 +370,7 @@ private struct WelcomePage: View {
         VStack(alignment: .leading, spacing: 0) {
             Spacer(minLength: Layout.Space.l)
 
-            // The heartbeat is felt once, on the wordmark's first beat.
+            // The heartbeat is felt once, on the mark's first beat.
             PulseWordmark(size: 52, ink: Ground.ink) { beat in
                 guard beat == 1, !heartbeatPlayed else { return }
                 heartbeatPlayed = true
@@ -397,7 +397,7 @@ private struct WelcomePage: View {
 
 /// Markets trading right now, drifting past in two rows.
 ///
-/// Content, not controls, so the chips are solid white, not glass. Under
+/// Content, not controls, so the chips are solid grey, not glass. Under
 /// Reduce Motion the rows hold still and scroll by hand.
 private struct LiveMarkets: View {
     let events: [Event]
@@ -414,7 +414,7 @@ private struct LiveMarkets: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Layout.Space.m) {
             HStack(spacing: 7) {
-                // Live in ultraviolet: green is kept for Yes.
+                // Live in ink: green is kept for Yes.
                 Circle()
                     .fill(Brand.accent)
                     .frame(width: 7, height: 7)
@@ -474,7 +474,7 @@ private struct MarketChip: View {
         let market = event.primaryMarket
         HStack(spacing: 8) {
             Circle()
-                .fill(Brand.fill(event.category))
+                .fill(Ground.inkSecondary)
                 .frame(width: 6, height: 6)
             if event.isMultiOutcome, let leader = market?.displayTitle {
                 // The front-runner, then the question it leads.
@@ -500,8 +500,7 @@ private struct MarketChip: View {
         }
         .padding(.horizontal, 14)
         .frame(height: 38)
-        .background(Capsule().fill(.white))
-        .overlay(Capsule().strokeBorder(Ground.faint, lineWidth: 1))
+        .background(Capsule().fill(Ground.panel))
         .fixedSize()
     }
 }
@@ -610,7 +609,7 @@ private struct InterestTile: View {
             HStack(spacing: Layout.Space.m) {
                 Image(systemName: category.icon)
                     .font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(isSelected ? .white : Brand.fill(category.marketCategory))
+                    .foregroundStyle(isSelected ? .white : Ground.ink)
                     .symbolEffect(.bounce, value: isSelected)
                     .frame(width: 28)
                 Text(category.title)
@@ -626,8 +625,7 @@ private struct InterestTile: View {
             }
             .padding(.horizontal, Layout.Space.l)
             .frame(minHeight: 64)
-            .background(shape.fill(isSelected ? Brand.panel(category.marketCategory) : .white))
-            .overlay(shape.strokeBorder(isSelected ? .clear : Ground.faint, lineWidth: 1))
+            .background(shape.fill(isSelected ? Ground.ink : Ground.panel))
             .contentShape(shape)
         }
         .buttonStyle(PressableStyle())
@@ -678,7 +676,7 @@ private struct PricePage: View {
 
                     PriceDial(price: $price, haptics: haptics)
 
-                    Rectangle().fill(Ground.faint).frame(height: 1)
+                    DottedRule()
 
                     HStack(alignment: .top, spacing: Layout.Space.m) {
                         figure("A Yes share", Format.cents(price))
@@ -955,8 +953,8 @@ private struct FirstCallPage: View {
         }
         .padding(Layout.Space.l)
         .frame(maxWidth: .infinity, alignment: .leading)
-        // White, edged in the side you backed.
-        .background(shape.fill(.white))
+        // Grey, edged in the side you backed.
+        .background(shape.fill(Ground.panel))
         .overlay(shape.strokeBorder(tint.opacity(0.5), lineWidth: 1.5))
         .animation(Motion.standard, value: isYes)
         .accessibilityElement(children: .contain)
@@ -1011,7 +1009,7 @@ private struct Burst: View {
                     let t = timeline.date.timeIntervalSince(start)
                     Canvas { context, size in
                         guard t < lifetime else { return }
-                        let colours: [Color] = [tint, Brand.accent, Color(hex: "B7A8FF"), Color(hex: "FFB98A")]
+                        let colours: [Color] = [tint, Ground.ink, Color(hex: "8A8A90"), Color(hex: "D4D4D9")]
                         for i in 0..<count {
                             let seed = Double(i) * 12.9898
                             let angle = -Double.pi / 2 + (fract(sin(seed) * 437.585) - 0.5) * 2.2
@@ -1077,7 +1075,7 @@ private struct HonestPage: View {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(points.enumerated()), id: \.offset) { index, point in
                         if index > 0 {
-                            Rectangle().fill(Ground.faint).frame(height: 1)
+                            DottedRule()
                                 .padding(.leading, 44)
                         }
                         row(point.icon, point.title, point.detail)
@@ -1085,7 +1083,7 @@ private struct HonestPage: View {
                     }
                 }
                 .padding(.horizontal, Layout.Space.l)
-                .surfaceCard(fill: .white, radius: Layout.Radius.large)
+                .surfaceCard(fill: Ground.panel, radius: Layout.Radius.large)
             }
         }
         .onAppear { shown = true }

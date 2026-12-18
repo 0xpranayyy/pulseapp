@@ -185,7 +185,7 @@ struct WithdrawView: View {
                 Task { await send() }
             } label: {
                 if isWorking {
-                    HStack(spacing: Layout.Space.s) { ProgressView().tint(.white); Text("Sending…") }
+                    HStack(spacing: Layout.Space.s) { ProgressView().tint(Brand.onAccent); Text("Sending…") }
                 } else {
                     Label("Withdraw \(Format.currency(amount))", systemImage: "faceid")
                 }
