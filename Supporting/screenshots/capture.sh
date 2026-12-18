@@ -90,6 +90,8 @@ if [ "${ONLY:-}" = market ]; then
     for screen in market game game-lines trade; do shoot "$mode" "$screen" 16; done
   done
   for screen in result-bought result-sold result-placed result-failed; do shoot light "$screen" 18; done
+  shoot light search 12
+  shoot dark search 12
   shoot dark result-bought 18
   DATA=stress PREFIX="stress-"
   shoot light market 10
