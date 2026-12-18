@@ -14,6 +14,7 @@ struct ProfileView: View {
     @Environment(AppEnvironment.self) private var environment
     @State private var showsConnect = ScreenshotRoute.is("signin")
     @State private var showsKeySafety = ScreenshotRoute.is("keysafety")
+    @State private var showsLegal = ScreenshotRoute.is("legal")
     @State private var showsWithdraw = false
     @State private var confirmingDisconnect = false
     /// "Copied" shows on the button for a moment after copying.
@@ -31,7 +32,6 @@ struct ProfileView: View {
                     tradingSection
                     appearanceSection
                     aboutSection
-                    legalSection
                 }
                 .padding(.horizontal, Layout.gutter)
                 .padding(.top, Layout.Space.s)
@@ -475,47 +475,21 @@ struct ProfileView: View {
                 }
                 .sheet(isPresented: $showsKeySafety) { KeySafetyView() }
                 divider
+                Button { showsLegal = true } label: {
+                    row("Legal and risks", icon: "doc.text") {
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(Brand.inkTertiary)
+                    }
+                }
+                .sheet(isPresented: $showsLegal) { LegalView() }
+                divider
                 row("Version", icon: "info.circle") {
                     Text(Self.appVersion)
                         .font(Typography.callout)
                         .foregroundStyle(Brand.inkSecondary)
                 }
-                divider
-                row("Builder code", icon: "hammer") {
-                    // The code every order is signed with, shortened the
-                    // way addresses are, and copyable in full.
-                    let code = environment.configuration.builderField
-                    Text(environment.configuration.attributesOrders
-                         ? "\(code.prefix(6))…\(code.suffix(4))" : "Not set")
-                        .font(Typography.callout.monospacedDigit())
-                        .foregroundStyle(Brand.inkSecondary)
-                        .textSelection(.enabled)
-                        .accessibilityLabel(environment.configuration.attributesOrders
-                                            ? "Attached to every order" : "Not set")
-                }
-                divider
-                Link(destination: URL(string: "https://docs.polymarket.com")!) {
-                    row("Polymarket documentation", icon: "book.closed") {
-                        Image(systemName: "arrow.up.right")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(Brand.inkSecondary)
-                    }
-                }
             }
-        }
-    }
-
-    private var legalSection: some View {
-        VStack(alignment: .leading, spacing: Layout.Space.s) {
-            sectionLabel("Legal")
-            RiskNotice(ink: ink)
-            footnote("""
-                Pulse is an independent client for Polymarket's public API. It \
-                is not affiliated with, endorsed by, or operated by Polymarket. \
-                Market availability and trading eligibility depend on your \
-                jurisdiction and account status, which Polymarket determines — \
-                this app does not work around those controls.
-                """)
         }
     }
 

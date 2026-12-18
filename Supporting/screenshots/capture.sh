@@ -73,7 +73,7 @@ sleep 20
 # Onboarding is always light.
 for n in 1 2 3 4 5; do shoot light "onboarding-$n" 7; done
 for mode in light dark; do
-  for screen in home search portfolio activity profile signin keysafety; do shoot "$mode" "$screen" 9; done
+  for screen in home search portfolio activity profile signin keysafety legal; do shoot "$mode" "$screen" 9; done
   shoot "$mode" market 14
   shoot "$mode" trade 18
 done
