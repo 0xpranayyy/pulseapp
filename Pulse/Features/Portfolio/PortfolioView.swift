@@ -96,6 +96,7 @@ struct PortfolioView: View {
     /// The position being redeemed, and the last redemption error.
     @State private var redeeming: String?
     @State private var redeemError: String?
+    @State private var toast: ResultToast?
 
     var body: some View {
         NavigationStack {
@@ -112,6 +113,7 @@ struct PortfolioView: View {
             }
             .tabScreen("Portfolio")
         }
+        .resultToast($toast)
         // Keyed on the account, so connecting or switching accounts reloads
         // at once instead of showing the signed-out result until a refresh.
         .task(id: environment.session.address) {
@@ -218,7 +220,14 @@ struct PortfolioView: View {
         let haptics = environment.settings.hapticsEnabled
         do {
             try await environment.session.redeem(position)
-            Haptics.success(enabled: haptics)
+            // A win collected is the best moment in the app: a rising
+            // celebration and confetti from the toast's mark.
+            Haptics.celebrate(enabled: haptics)
+            toast = ResultToast(
+                kind: .collected,
+                title: "Collected \(Format.currency(position.currentValue))",
+                detail: position.title
+            )
             await model.load(force: true)
         } catch let error as SessionStore.WithdrawError {
             Haptics.error(enabled: haptics)

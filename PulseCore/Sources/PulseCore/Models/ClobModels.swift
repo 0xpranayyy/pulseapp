@@ -367,6 +367,11 @@ public struct OpenOrder: Codable, Identifiable, Hashable, Sendable {
     }
 }
 
+/// What happened to an order the exchange accepted.
+public enum OrderFill: String, Sendable, Equatable {
+    case filled, resting, delayed, unmatched
+}
+
 /// Response from `POST /order`.
 public struct OrderPlacementResponse: Codable, Sendable {
     public let success: Bool?
@@ -374,9 +379,13 @@ public struct OrderPlacementResponse: Codable, Sendable {
     public let orderId: String?
     public let orderHashes: [String]?
     public let status: String?
+    /// What the account gave and got for the part that matched at once:
+    /// dollars and shares on a buy, shares and dollars on a sell.
+    public let makingAmount: Double?
+    public let takingAmount: Double?
 
     private enum CodingKeys: String, CodingKey {
-        case success, status
+        case success, status, makingAmount, takingAmount
         case errorMsg = "errorMsg"
         case orderId = "orderID"
         case orderHashes = "orderHashes"
@@ -389,6 +398,40 @@ public struct OrderPlacementResponse: Codable, Sendable {
         orderId = try c.decodeIfPresent(String.self, forKey: .orderId)
         orderHashes = try c.decodeIfPresent([String].self, forKey: .orderHashes)
         status = try c.decodeIfPresent(String.self, forKey: .status)
+        makingAmount = Self.amount(c, .makingAmount)
+        takingAmount = Self.amount(c, .takingAmount)
+    }
+
+    public init(orderId: String?, status: String?, makingAmount: Double? = nil, takingAmount: Double? = nil) {
+        success = true
+        errorMsg = nil
+        self.orderId = orderId
+        orderHashes = nil
+        self.status = status
+        self.makingAmount = makingAmount
+        self.takingAmount = takingAmount
+    }
+
+    /// The CLOB sends amounts as strings ("10.5") or numbers, or "".
+    private static func amount(_ c: KeyedDecodingContainer<CodingKeys>, _ key: CodingKeys) -> Double? {
+        if let text = try? c.decodeIfPresent(String.self, forKey: key) { return Double(text).flatMap { $0 > 0 ? $0 : nil } }
+        if let number = try? c.decodeIfPresent(Double.self, forKey: key) { return number > 0 ? number : nil }
+        return nil
+    }
+
+    /// What became of an accepted order, from the exchange's `status`
+    /// (docs.polymarket.com, "Place order"): matched at once, resting on
+    /// the book, held for a live game's matching delay, or not matched.
+    /// Without a status, a market order counts as filled (fill-and-kill
+    /// either fills or errors) and a limit order as resting.
+    public func fill(isMarketOrder: Bool) -> OrderFill {
+        switch status?.lowercased() {
+        case "matched": .filled
+        case "live": .resting
+        case "delayed": .delayed
+        case "unmatched": .unmatched
+        default: isMarketOrder ? .filled : .resting
+        }
     }
 
     /// The CLOB signals failure with `success: false` plus `errorMsg` while

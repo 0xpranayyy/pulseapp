@@ -63,3 +63,25 @@ final class TagTitleTests: XCTestCase {
         XCTAssertNil(try tag("🚀").title)
     }
 }
+
+final class OrderFillTests: XCTestCase {
+    private func response(_ json: String) throws -> OrderPlacementResponse {
+        try JSONDecoder().decode(OrderPlacementResponse.self, from: Data(json.utf8))
+    }
+
+    func testStatusesMapToWhatHappened() throws {
+        XCTAssertEqual(try response(#"{"success":true,"orderID":"0x1","status":"matched"}"#).fill(isMarketOrder: false), .filled)
+        XCTAssertEqual(try response(#"{"success":true,"orderID":"0x1","status":"live"}"#).fill(isMarketOrder: true), .resting)
+        XCTAssertEqual(try response(#"{"success":true,"orderID":"0x1","status":"delayed"}"#).fill(isMarketOrder: true), .delayed)
+        XCTAssertEqual(try response(#"{"success":true,"orderID":"0x1","status":"unmatched"}"#).fill(isMarketOrder: true), .unmatched)
+        XCTAssertEqual(try response(#"{"success":true,"orderID":"0x1"}"#).fill(isMarketOrder: true), .filled)
+        XCTAssertEqual(try response(#"{"success":true,"orderID":"0x1"}"#).fill(isMarketOrder: false), .resting)
+    }
+
+    func testMatchedAmountsDecodeFromStringsOrNumbers() throws {
+        let r = try response(#"{"success":true,"orderID":"0x1","status":"matched","makingAmount":"10","takingAmount":28.57}"#)
+        XCTAssertEqual(r.makingAmount, 10)
+        XCTAssertEqual(r.takingAmount, 28.57)
+        XCTAssertNil(try response(#"{"success":true,"makingAmount":"","takingAmount":"0"}"#).makingAmount)
+    }
+}

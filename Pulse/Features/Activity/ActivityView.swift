@@ -126,6 +126,7 @@ struct ActivityView: View {
     private var theme: Palette.Theme { Palette.Tabs.activity }
     @Environment(AppEnvironment.self) private var environment
     @State private var model: ActivityViewModel?
+    @State private var toast: ResultToast?
 
     var body: some View {
         NavigationStack {
@@ -152,6 +153,7 @@ struct ActivityView: View {
             }
             .tabScreen("Activity")
         }
+        .resultToast($toast)
         // Keyed on the account, so connecting or switching accounts reloads
         // at once instead of showing the signed-out result until a refresh.
         .task(id: environment.session.address) {
@@ -164,6 +166,14 @@ struct ActivityView: View {
             }
             await model?.load(force: true)
         }
+    }
+
+    /// "Buy Yes at 42¢".
+    private func cancelDetail(_ order: OpenOrder) -> String? {
+        guard let side = order.side, let price = order.price else { return nil }
+        let verb = side == .buy ? "Buy" : "Sell"
+        return "\(verb) \(order.outcome ?? "") at \(Format.cents(price))"
+            .replacingOccurrences(of: "  ", with: " ")
     }
 
     @ViewBuilder
@@ -282,16 +292,23 @@ struct ActivityView: View {
                             Task {
                                 let cancelled = await model.cancel(order: order)
                                 if cancelled {
-                                    Haptics.success(enabled: environment.settings.hapticsEnabled)
+                                    Haptics.toggle(false, enabled: environment.settings.hapticsEnabled)
+                                    toast = ResultToast(kind: .cancelled, title: "Order cancelled", detail: cancelDetail(order))
                                 } else {
                                     Haptics.error(enabled: environment.settings.hapticsEnabled)
                                 }
                             }
                         }
-                        .transition(.opacity.combined(with: .scale(scale: 0.95)))
+                        // A cancelled order slides away to the left, the
+                        // rows below closing the gap behind it.
+                        .transition(.asymmetric(
+                            insertion: .opacity,
+                            removal: .move(edge: .leading).combined(with: .opacity)
+                        ))
                     }
                 }
                 .animation(Motion.standard, value: model.cancelError)
+                .animation(Motion.standard, value: model.openOrders.map(\.id))
                 .padding(.horizontal, Layout.gutter)
                 .padding(.top, Layout.Space.s)
                 .padding(.bottom, Layout.Size.tabBarClearance)
