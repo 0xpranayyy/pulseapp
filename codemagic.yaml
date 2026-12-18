@@ -79,9 +79,8 @@ workflows:
         XCODE_PROJECT: Pulse.xcodeproj
         XCODE_SCHEME: Pulse
         # The app's numeric Apple ID from App Store Connect → App Information. Not a secret.
-        # Empty until the app record for com.pulse.polymarket exists; build numbers then
-        # come from Codemagic's counter, and the upload finds the record by bundle ID.
-        APP_STORE_APPLE_ID: ""
+        # The app's Apple ID is looked up by bundle ID at build time (see "Set build number").
+        # Codemagic rejects an empty value here, so there is no APP_STORE_APPLE_ID variable.
 
     triggering:
       events:
@@ -118,8 +117,11 @@ workflows:
         script: |
           set -e
           LATEST=""
-          if [ -n "$APP_STORE_APPLE_ID" ]; then
-            LATEST=$(app-store-connect get-latest-testflight-build-number "$APP_STORE_APPLE_ID" 2>/dev/null || true)
+          APPLE_ID=$(app-store-connect apps list --bundle-id-identifier "$BUNDLE_ID" --json 2>/dev/null \
+            | python3 -c 'import sys,json; a=json.load(sys.stdin); print(a[0]["id"] if a else "")' 2>/dev/null || true)
+          echo "App Store Connect Apple ID: ${APPLE_ID:-not found}"
+          if [ -n "$APPLE_ID" ]; then
+            LATEST=$(app-store-connect get-latest-testflight-build-number "$APPLE_ID" 2>/dev/null || true)
           fi
           if [[ "$LATEST" =~ ^[0-9]+$ ]]; then
             NEXT=$((LATEST + 1))
