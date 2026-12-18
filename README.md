@@ -288,10 +288,25 @@ screen beside the design it replaced.
 * **The tab bar** is the system's own, icons only: Home (the mark),
   Portfolio, Activity, Search and Profile. Search is a tab in the row, with
   its field pinned at the top of the screen.
-* **Type does the work.** Allo Text at regular weight for rows; Allo
-  Display SemiBold, tight, for titles and the big numbers; tabular figures
-  on anything that ticks. Labels are sentence case at footnote size, never
-  spaced capitals.
+* **Seven sizes, one family** (`Typography`): 64 for the one figure a
+  screen is about, 34 for headlines, 22 for a market's question, 20 for a
+  row's probability, then 16, 14 and 12 for everything else. Medium is the
+  default weight and SemiBold the heaviest; hierarchy comes from size and
+  from ink at three strengths, not from bolder type. Tabular figures on
+  anything that ticks. Labels are sentence case, never spaced capitals.
+* **Every gap is on the scale** (`Layout.Space`: 2, 4, 8, 12, 16, 24, 32,
+  64). An indent that lines up with text beside an icon is written as the
+  icon's size plus a step.
+* **Cards hold a number and a short label**, not sentences. Explanations
+  live one tap away (the protection page, Legal and risks).
+* **One icon set at one weight:** SF Symbols, Medium.
+* **Try to break it first.** Debug builds have a stress mode
+  (`-PulseData stress`, `Pulse/App/StressData.swift`): 200-character and
+  unbroken titles, 30 outcomes, accents, emoji and right-to-left text, 1%
+  and 99% odds, a billion-dollar volume and a zero one, broken pictures,
+  long team names, an absurd order book. `-PulseData offline` fails every
+  request. The screenshot workflow photographs both, and the stress screens
+  at the largest accessibility text size.
 * **Icons are line icons in ink.** Settings, activity and safety rows use
   thin outlined symbols on soft grey, never coloured tiles; filled symbols
   are kept for state (a starred market, a selected option).
