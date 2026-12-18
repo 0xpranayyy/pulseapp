@@ -4,7 +4,7 @@ Status as of 2026-12-18. "Verified" means covered by a test that runs, or
 exercised against the live API during development.
 
 Test counts, from a run on 2026-12-18 with Swift 6.2 on Linux: `PulseCore` builds
-with no warnings, and 181 of its 188 tests pass. The other 7 are the live tests
+with no warnings, and 182 of its 189 tests pass. The other 7 are the live tests
 below, which skip unless switched on. The relay worker's 11 tests pass
 (`cd server/pulse-relay && npm test`).
 
@@ -118,10 +118,14 @@ Run with `PULSE_LIVE_TESTS=1 swift test --filter LiveSmokeTests`. On 2026-12-18,
 
 ### Screens
 
-- [x] Onboarding pages
-- [x] Five tabs: Home, Explore, Portfolio, Activity, Profile
-- [x] Home: featured carousel, watchlist, trending, closing soon
-- [x] Explore: search, 9 categories, 6 sort orders, infinite scroll
+- [x] Onboarding in five steps: welcome, interests (saved, used by Home),
+      a draggable price explainer, a first call with feedback, the risks
+- [x] System tab bar: Home, Portfolio, Activity, Profile, with Explore as
+      the search tab; minimises on scroll; reselecting a tab scrolls to top
+- [x] Home: featured carousel, For you (from onboarding interests),
+      watchlist, trending, closing soon
+- [x] Explore: system search, 9 categories in an icon row, a sort sheet with
+      6 described orders, infinite scroll
 - [x] Market detail: category-coloured header, Swift Charts price chart with
       scrubbing, 6 ranges (the chart's data source is retired; see Live
       integration), stats, depth-visualised order book, recent trades,
@@ -132,7 +136,8 @@ Run with `PULSE_LIVE_TESTS=1 swift test --filter LiveSmokeTests`. On 2026-12-18,
 - [x] Portfolio: value, P&L, allocations, 5 lifecycle filters, manual redeem
 - [x] Activity: history with paging, open orders, cancel
 - [x] Profile: trading wallet and balance, deposit address, lifetime stats,
-      instant trading, settings, key safety, legal, sign out
+      instant trading, settings, appearance (System, Light, Dark), key
+      safety, legal, sign out
 - [x] Withdraw pUSD to a Polygon address (Pulse wallets and wallet-app
       accounts; always asks for Face ID)
 - [x] Live Activity and Dynamic Island for a market
@@ -140,16 +145,23 @@ Run with `PULSE_LIVE_TESTS=1 swift test --filter LiveSmokeTests`. On 2026-12-18,
 
 ### Design and accessibility
 
-- [x] Design system: cream canvas, chunky cards, tug bar, category colours,
-      Pip the mascot, skeletons, empty and error states for every screen
+- [x] Rebrand: Allo type (Display and Text), Ultraviolet accent, new app
+      icon, brand mesh stage for onboarding and sign-in
+- [x] Liquid Glass (iOS 26) for controls only: glass buttons, toolbars,
+      trade bar, fields and code boxes, system tab bar and sheets; tint only
+      for Yes, No and the primary action; GlassEffectContainer for adjacent
+      glass; soft scroll-edge effects
+- [x] Design system: hairline surfaces, tug bar, category colours, mood
+      glyphs, skeletons, empty and error states for every screen
+- [x] Light and dark themes, every text colour at 4.5:1 or better in both
 - [x] Dynamic Type throughout, VoiceOver labels, 44pt touch targets, Reduce
       Motion respected
-- [x] Light mode. The app forces light; a dark theme has not been designed.
+- [x] Browser render of the key screens (`Supporting/render/redesign.js`)
 
 ### Tooling
 
 - [x] Hot reload in the Simulator (InjectionNext, Debug Simulator builds only)
-- [x] `Supporting/check_sources.py` static checks pass (32 app files, 29 core files)
+- [x] `Supporting/check_sources.py` static checks pass (30 app files, 29 core files)
 - [x] Codemagic workflow that builds and uploads to TestFlight
 
 ## Not done
@@ -158,7 +170,7 @@ Run with `PULSE_LIVE_TESTS=1 swift test --filter LiveSmokeTests`. On 2026-12-18,
       (see Live integration).
 - [ ] **Run on a simulator.** No macOS available in this environment, so the
       app target has never been compiled. See the build caveat in the README.
-- [ ] Dark theme (a stored appearance setting exists, but there is no picker)
+      The iOS 26 glass APIs are the likeliest source of first-build errors.
 - [ ] Deposits other than sending pUSD on Polygon to the wallet address:
       no in-app bridging or buying
 - [ ] Withdrawals for imported-key accounts (done on polymarket.com)

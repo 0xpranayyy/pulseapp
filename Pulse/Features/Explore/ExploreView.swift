@@ -24,6 +24,23 @@ final class ExploreViewModel {
             Category(id: "science", title: "Science", icon: "atom", slug: "science"),
             Category(id: "world", title: "World", icon: "globe", slug: "world")
         ]
+
+        /// The categories a person can say they are into: everything but "All".
+        static var interests: [Category] { all.filter { $0.slug != nil } }
+
+        /// The colour family this category draws in.
+        var marketCategory: MarketCategory {
+            switch id {
+            case "politics": .politics
+            case "sports": .sport
+            case "crypto": .crypto
+            case "economy": .economy
+            case "tech", "science": .tech
+            case "culture": .culture
+            case "world": .world
+            default: .other
+            }
+        }
     }
 
     private(set) var events: [Event] = []
@@ -129,6 +146,16 @@ final class ExploreViewModel {
 
 // MARK: - View
 
+/// Explore: browse by category, sort in a sheet, search from the tab bar.
+///
+/// The structure of the best browse-and-filter apps:
+///
+/// * **Categories as a strip of icons**, pinned under the title, each with
+///   its name and a line under the selected one. Scannable without reading.
+/// * **Sorting lives in a sheet**, opened from one button, where each option
+///   says what it does. A second row of chips competed with the first.
+/// * **Search is the search tab's own field**, in the Liquid Glass tab bar
+///   at the bottom of the screen, where a thumb already is.
 struct ExploreView: View {
     @HotReloadObserver private var hotReload
     private var theme: Palette.Theme { Palette.Tabs.explore }
@@ -136,30 +163,47 @@ struct ExploreView: View {
     @Environment(AppChrome.self) private var chrome: AppChrome?
     @State private var model: ExploreViewModel?
     @State private var route: MarketRoute?
+    @State private var showsFilters = false
 
     private static let topID = "explore.top"
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 0) {
-                FieldHeader(title: "Explore", ink: theme.onField)
-
+            Group {
                 if let model {
                     content(model)
                 } else {
-                    ProgressView()
-                        .tint(theme.onField)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
-            .background(ColourField())
-            .toolbar(.hidden, for: .navigationBar)
+            .tabScreen("Explore")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        showsFilters = true
+                    } label: {
+                        Label("Sort", systemImage: "line.3.horizontal.decrease")
+                    }
+                    .accessibilityLabel("Sort markets")
+                }
+            }
             .navigationDestination(item: $route) { route in
                 MarketDetailView(
                     event: route.event,
                     initialMarket: route.market,
                     autoOpenOutcome: route.autoOpenOutcome
                 )
+            }
+            .sheet(isPresented: $showsFilters) {
+                if let model {
+                    SortSheet(selection: model.sort) { sort in
+                        guard model.sort != sort else { return }
+                        model.sort = sort
+                        Task { await model.reload() }
+                    }
+                    .presentationDetents([.medium, .large])
+                    .presentationDragIndicator(.visible)
+                }
             }
         }
         .task {
@@ -174,90 +218,69 @@ struct ExploreView: View {
     private func content(_ model: ExploreViewModel) -> some View {
         @Bindable var model = model
 
-        VStack(spacing: 0) {
-            SearchField(text: $model.query, prompt: "Search markets")
-                .padding(.horizontal, Layout.gutter)
-                .padding(.bottom, Layout.Space.xs)
-
-            filters(model)
-
-            if model.isLoading && model.events.isEmpty {
-                FieldScroll {
-                    ForEach(0..<6, id: \.self) { _ in EventRowSkeleton() }
+        results(model)
+            .searchable(text: $model.query, prompt: "Search markets")
+            .onChange(of: model.query) { _, _ in model.queryChanged() }
+            .safeAreaBar(edge: .top) {
+                if !model.isSearching {
+                    CategoryTabs(
+                        items: ExploreViewModel.Category.all,
+                        selection: $model.category,
+                        title: \.title,
+                        icon: \.icon
+                    ) { _ in
+                        Haptics.selection(enabled: environment.settings.hapticsEnabled)
+                        Task { await model.reload() }
+                    }
+                    .padding(.top, Layout.Space.xs)
+                    .transition(.opacity)
                 }
-            } else if let error = model.errorMessage, model.events.isEmpty {
-                ScrollView {
-                    StateView.error(error) { Task { await model.reload() } }
-                        .padding(.top, 60)
-                }
-            } else if model.events.isEmpty && model.isSearching {
-                ScrollView {
-                    StateView.noResults(query: model.query).padding(.top, 60)
-                }
-            } else if model.events.isEmpty {
-                ScrollView {
-                    StateView(
-                        icon: "tray",
-                        title: "Nothing here yet",
-                        message: "No open markets in this category right now."
-                    )
-                    .padding(.top, 60)
-                }
-            } else {
-                list(model)
             }
-        }
-        .onChange(of: model.query) { _, _ in model.queryChanged() }
+            .animation(Motion.standard, value: model.isSearching)
     }
 
-    private func filters(_ model: ExploreViewModel) -> some View {
-        VStack(spacing: Layout.Space.s) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: Layout.Space.s) {
-                    ForEach(ExploreViewModel.Category.all) { category in
-                        FilterChip(
-                            title: category.title,
-                            systemImage: category.icon,
-                            isSelected: model.category == category
-                        ) {
-                            guard model.category != category else { return }
-                            model.category = category
-                            Haptics.selection(enabled: environment.settings.hapticsEnabled)
-                            Task { await model.reload() }
-                        }
-                    }
-                }
-                .padding(.horizontal, Layout.gutter)
+    @ViewBuilder
+    private func results(_ model: ExploreViewModel) -> some View {
+        if model.isLoading && model.events.isEmpty {
+            FieldScroll {
+                ForEach(0..<6, id: \.self) { _ in EventRowSkeleton() }
             }
-
-            if !model.isSearching {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: Layout.Space.s) {
-                        ForEach(GammaService.Sort.allCases, id: \.self) { sort in
-                            FilterChip(
-                                title: sort.displayName,
-                                isSelected: model.sort == sort,
-                                tint: theme.onField.opacity(0.68)
-                            ) {
-                                guard model.sort != sort else { return }
-                                model.sort = sort
-                                Haptics.selection(enabled: environment.settings.hapticsEnabled)
-                                Task { await model.reload() }
-                            }
-                        }
-                    }
-                    .padding(.horizontal, Layout.gutter)
-                }
+        } else if let error = model.errorMessage, model.events.isEmpty {
+            ScrollView {
+                StateView.error(error) { Task { await model.reload() } }
+                    .padding(.top, 60)
             }
+        } else if model.events.isEmpty && model.isSearching {
+            ScrollView {
+                StateView.noResults(query: model.query).padding(.top, 60)
+            }
+        } else if model.events.isEmpty {
+            ScrollView {
+                StateView(
+                    icon: "tray",
+                    title: "Nothing here yet",
+                    message: "No open markets in this category right now."
+                )
+                .padding(.top, 60)
+            }
+        } else {
+            list(model)
         }
-        .padding(.vertical, Layout.Space.s)
     }
 
     private func list(_ model: ExploreViewModel) -> some View {
         ScrollViewReader { proxy in
         ScrollView {
-            LazyVStack(spacing: Layout.Space.m) {
+            LazyVStack(alignment: .leading, spacing: Layout.Space.m) {
                 Color.clear.frame(height: 0).id(Self.topID)
+
+                if !model.isSearching {
+                    Text("\(model.sort.displayName) · \(model.category.title)")
+                        .font(Typography.caption)
+                        .foregroundStyle(Brand.inkTertiary)
+                        .contentTransition(.opacity)
+                }
+
                 ForEach(model.events) { event in
                     Button {
                         route = MarketRoute(event: event, market: event.primaryMarket)
@@ -266,17 +289,18 @@ struct ExploreView: View {
                             route = MarketRoute(event: event, market: market, autoOpenOutcome: isYes)
                         }
                     }
-                    // The same press as Home's rows.
                     .buttonStyle(PressableStyle())
                     .task { await model.loadMoreIfNeeded(currentItem: event) }
                 }
 
                 if model.isLoadingMore {
-                    ProgressView().padding(.vertical, Layout.Space.l)
+                    ProgressView()
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, Layout.Space.l)
                 }
             }
             .padding(.horizontal, Layout.gutter)
-            // Clear of the floating tab bar, or the last row sits under it.
+            .padding(.top, Layout.Space.m)
             .padding(.bottom, Layout.Size.tabBarClearance)
         }
         .refreshable { await model.reload() }
@@ -287,6 +311,112 @@ struct ExploreView: View {
         .onChange(of: chrome?.reselections[.explore]) { _, _ in
             withAnimation(Motion.standard) { proxy.scrollTo(Self.topID, anchor: .top) }
         }
+        }
+    }
+}
+
+// MARK: - Sort sheet
+
+/// Every sort, each saying what it does, with one button to apply.
+///
+/// The choice is held in the sheet until "Show markets", so trying options
+/// does not reload the list behind it on every tap.
+private struct SortSheet: View {
+    @State var selection: GammaService.Sort
+    let onApply: (GammaService.Sort) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: Layout.Space.l) {
+                    RowGroup(items: GammaService.Sort.allCases.map(SortOption.init), separatorInset: 60) { _, option in
+                        Button {
+                            withAnimation(Motion.quick) { selection = option.sort }
+                        } label: {
+                            row(option)
+                        }
+                        .buttonStyle(PressableStyle())
+                    }
+                }
+                .padding(.horizontal, Layout.gutter)
+                .padding(.top, Layout.Space.s)
+            }
+            .navigationTitle("Sort by")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Reset") {
+                        withAnimation(Motion.quick) { selection = .volume24hr }
+                    }
+                    .disabled(selection == .volume24hr)
+                }
+            }
+            .safeAreaInset(edge: .bottom) {
+                Button("Show markets") {
+                    onApply(selection)
+                    dismiss()
+                }
+                .buttonStyle(.primary)
+                .padding(.horizontal, Layout.gutter)
+                .padding(.bottom, Layout.Space.s)
+            }
+        }
+    }
+
+    private func row(_ option: SortOption) -> some View {
+        let isSelected = option.sort == selection
+        return HStack(spacing: Layout.Space.m) {
+            Image(systemName: option.icon)
+                .font(.system(size: 17, weight: .medium))
+                .foregroundStyle(isSelected ? Brand.accent : Brand.inkSecondary)
+                .frame(width: 28)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(option.sort.displayName)
+                    .font(Typography.bodyMedium)
+                    .foregroundStyle(Brand.ink)
+                Text(option.detail)
+                    .font(Typography.caption)
+                    .foregroundStyle(Brand.inkTertiary)
+            }
+            Spacer()
+            Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                .font(.system(size: 20))
+                .foregroundStyle(isSelected ? Brand.accent : Brand.hairline)
+                .contentTransition(.symbolEffect(.replace))
+        }
+        .padding(.horizontal, Layout.Space.l)
+        .padding(.vertical, Layout.Space.m)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(isSelected ? [.isSelected, .isButton] : [.isButton])
+    }
+}
+
+private struct SortOption: Identifiable {
+    let sort: GammaService.Sort
+    var id: String { sort.rawValue }
+
+    var icon: String {
+        switch sort {
+        case .volume24hr: "flame"
+        case .volume: "chart.bar"
+        case .liquidity: "drop"
+        case .startDate: "sparkle"
+        case .endDate: "hourglass"
+        case .competitive: "scalemass"
+        }
+    }
+
+    var detail: String {
+        switch sort {
+        case .volume24hr: "Most traded in the last 24 hours"
+        case .volume: "Most traded since they opened"
+        case .liquidity: "Deepest order books, smallest price impact"
+        case .startDate: "Recently opened"
+        case .endDate: "Resolving soonest"
+        case .competitive: "Odds closest to 50/50"
         }
     }
 }

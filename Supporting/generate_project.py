@@ -73,7 +73,7 @@ TARGET_COMMON = """\t\t\t\tCODE_SIGN_STYLE = Automatic;
 APP_SETTINGS = TARGET_COMMON + """\t\t\t\tASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 \t\t\t\tASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 \t\t\t\tINFOPLIST_FILE = Supporting/Info.plist;
-\t\t\t\tIPHONEOS_DEPLOYMENT_TARGET = 17.0;
+\t\t\t\tIPHONEOS_DEPLOYMENT_TARGET = 26.0;
 \t\t\t\tLD_RUNPATH_SEARCH_PATHS = (
 \t\t\t\t\t"$(inherited)",
 \t\t\t\t\t"@executable_path/Frameworks",
@@ -84,7 +84,7 @@ APP_SETTINGS = TARGET_COMMON + """\t\t\t\tASSETCATALOG_COMPILER_APPICON_NAME = A
 """
 
 WX_SETTINGS = TARGET_COMMON + """\t\t\t\tINFOPLIST_FILE = Supporting/Widgets-Info.plist;
-\t\t\t\tIPHONEOS_DEPLOYMENT_TARGET = 17.0;
+\t\t\t\tIPHONEOS_DEPLOYMENT_TARGET = 26.0;
 \t\t\t\tLD_RUNPATH_SEARCH_PATHS = (
 \t\t\t\t\t"$(inherited)",
 \t\t\t\t\t"@executable_path/Frameworks",
@@ -105,7 +105,7 @@ WK_SETTINGS = TARGET_COMMON + """\t\t\t\tINFOPLIST_FILE = Supporting/Watch-Info.
 \t\t\t\tSDKROOT = watchos;
 \t\t\t\tSKIP_INSTALL = YES;
 \t\t\t\tTARGETED_DEVICE_FAMILY = 4;
-\t\t\t\tWATCHOS_DEPLOYMENT_TARGET = 10.0;
+\t\t\t\tWATCHOS_DEPLOYMENT_TARGET = 26.0;
 """
 
 

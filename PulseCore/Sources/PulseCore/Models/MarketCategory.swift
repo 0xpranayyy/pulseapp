@@ -66,28 +66,28 @@ public enum MarketCategory: String, CaseIterable, Sendable, Hashable, Identifiab
     /// Bright shade: icons, dots, bars. Not for text backgrounds.
     public var fillHex: String {
         switch self {
-        case .sport: "F07A2E"
-        case .crypto: "7B5CE6"
-        case .politics: "4F7BEA"
-        case .economy: "1C9AA0"
-        case .tech: "D6479F"
-        case .culture: "E5A100"
-        case .world: "6C80A6"
-        case .other: "5A6190"
+        case .sport: "FF7A2F"
+        case .crypto: "F5B323"
+        case .politics: "3B82F6"
+        case .economy: "14B8A6"
+        case .tech: "22C3EE"
+        case .culture: "EC4899"
+        case .world: "94A3B8"
+        case .other: "A8A29E"
         }
     }
 
     /// Deep shade: panels and headers that carry white text (≥ 4.5:1).
     public var panelHex: String {
         switch self {
-        case .sport: "C2541F"
-        case .crypto: "6B4BD8"
-        case .politics: "3F6BDB"
-        case .economy: "157A80"
-        case .tech: "B0368A"
-        case .culture: "8F5E00"
-        case .world: "4A5C7A"
-        case .other: "1F2557"
+        case .sport: "B8461A"
+        case .crypto: "8A5D00"
+        case .politics: "1D5FD1"
+        case .economy: "0B7A6E"
+        case .tech: "0B6E8C"
+        case .culture: "B02A6E"
+        case .world: "4B5A70"
+        case .other: "57534E"
         }
     }
 

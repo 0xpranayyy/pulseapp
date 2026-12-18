@@ -92,7 +92,7 @@ struct ImportAccountView: View {
             step(3, "Check it's your account, then connect.")
         }
         .padding(Layout.Space.l)
-        .chunkyCard()
+        .surfaceCard()
     }
 
     private func step(_ number: Int, _ text: String) -> some View {
@@ -101,7 +101,7 @@ struct ImportAccountView: View {
                 .font(Typography.buttonSmall)
                 .foregroundStyle(.white)
                 .frame(width: 28, height: 28)
-                .background(Circle().fill(Brand.ink))
+                .background(Circle().fill(Brand.accent))
             Text(text)
                 .font(Typography.body)
                 .foregroundStyle(Brand.ink)
@@ -120,11 +120,10 @@ struct ImportAccountView: View {
                     .padding(.horizontal, Layout.Space.l)
                     .frame(minHeight: 54)
                     .background(Capsule().fill(Brand.card))
-                    .overlay(Capsule().strokeBorder(Brand.hairline, lineWidth: 2))
+                    .overlay(Capsule().strokeBorder(Brand.hairline, lineWidth: 1))
 
                 Button("Paste") { paste() }
-                    .buttonStyle(.chunky(Brand.card, ink: Brand.ink, shadow: Brand.cardShadow,
-                                         height: 54, fullWidth: false, font: Typography.buttonSmall))
+                    .buttonStyle(.clearGlass(height: 54, fullWidth: false, font: Typography.buttonSmall))
             }
 
             Button {
@@ -132,16 +131,15 @@ struct ImportAccountView: View {
             } label: {
                 if isWorking { ProgressView().tint(.white) } else { Text("Find my account") }
             }
-            .buttonStyle(.chunkyInk)
+            .buttonStyle(.primary)
             .disabled(key.trimmingCharacters(in: .whitespacesAndNewlines).count < 64 || isWorking)
-            .chunkyLoading(isWorking)
+            .buttonLoading(isWorking)
 
             VStack(alignment: .leading, spacing: Layout.Space.xs) {
                 Button { showsKeySafety = true } label: {
                     Label("Is this safe? How Pulse protects your key", systemImage: "lock.shield.fill")
                         .font(Typography.captionMedium)
-                        .foregroundStyle(Brand.ink)
-                        .underline()
+                        .foregroundStyle(Brand.accent)
                 }
                 .sheet(isPresented: $showsKeySafety) { KeySafetyView() }
                 Label("Your key never leaves this iPhone. Pulse never asks for your recovery phrase.",
@@ -162,7 +160,9 @@ struct ImportAccountView: View {
                     if case .success(let image) = phase {
                         image.resizable().aspectRatio(contentMode: .fill)
                     } else {
-                        Pip(pose: .hello, size: 56, shadow: nil)
+                        Image(systemName: "person.crop.circle.fill")
+                            .font(.system(size: 56))
+                            .foregroundStyle(Brand.accent.opacity(0.85))
                     }
                 }
                 .frame(width: 56, height: 56)
@@ -202,9 +202,9 @@ struct ImportAccountView: View {
                     Text("This is me — connect")
                 }
             }
-            .buttonStyle(.chunkyYes)
+            .buttonStyle(.buyYes)
             .disabled(isWorking)
-            .chunkyLoading(isWorking || session.isSettingUp)
+            .buttonLoading(isWorking || session.isSettingUp)
 
             Button("Not my account") {
                 self.preview = nil
@@ -215,7 +215,7 @@ struct ImportAccountView: View {
             .frame(maxWidth: .infinity)
         }
         .padding(Layout.Space.l)
-        .chunkyCard()
+        .surfaceCard()
     }
 
     private func fact(_ symbol: String, _ text: String) -> some View {

@@ -6,9 +6,10 @@ import PrivySDK
 /// Sign-in.
 ///
 /// Two steps, never more than one decision on screen: choose how, then prove
-/// it. Both sit on the meadow under the same sky, with Pip holding up the
-/// wallet you are about to get — the brand's one moment before the app gets
-/// down to markets.
+/// it. Both sit on the brand stage — ultraviolet light under Liquid Glass —
+/// the one moment the app is about Pulse before it gets down to markets.
+/// Like a good landing page: one line of promise, one field, one button,
+/// and the alternatives quieter beneath.
 ///
 /// There is no password and no seed phrase to write down — Privy holds the
 /// wallet — so the screen can be about getting in rather than about warning
@@ -35,13 +36,12 @@ struct SignInView: View {
 
     private var auth: PrivyAuth { environment.auth }
 
-    /// Everything here is white on green; the one exception is text inside
-    /// white surfaces, which is navy.
+    /// White on the stage throughout.
     private let ink: Color = .white
 
     var body: some View {
         ZStack(alignment: .top) {
-            MeadowGround().ignoresSafeArea()
+            BrandStage().ignoresSafeArea()
 
             VStack(spacing: 0) {
                 ScrollView {
@@ -71,6 +71,9 @@ struct SignInView: View {
 
             header
         }
+        // The stage is dark whatever the system says, so the glass and the
+        // keyboard match it.
+        .preferredColorScheme(.dark)
         .animation(reduceMotion ? nil : Motion.expressive, value: auth.state)
         .onChange(of: auth.state) { old, new in
             if case .signedIn = new { dismiss() }
@@ -99,16 +102,16 @@ struct SignInView: View {
 
     // MARK: Scene
 
-    /// Sky, hills and Pip with the wallet card. Scrolls away with the
-    /// content, so the keyboard never pushes the field off screen.
+    /// The wordmark, alone in the light. Scrolls away with the content, so
+    /// the keyboard never pushes the field off screen.
     private var scene: some View {
-        ZStack(alignment: .bottom) {
-            MeadowScene()
-            Pip(pose: isAwaitingCode ? .hello : .holdingCard, size: 190)
-                .padding(.bottom, 26)
-                .animation(nil, value: isAwaitingCode)
+        VStack {
+            Spacer(minLength: 0)
+            PulseWordmark(size: isAwaitingCode ? 44 : 56)
+                .animation(Motion.standard, value: isAwaitingCode)
+            Spacer(minLength: 0)
         }
-        .frame(height: 330)
+        .frame(height: isAwaitingCode ? 170 : 240)
     }
 
     private var isAwaitingCode: Bool { visibleCodeDestination != nil }
@@ -134,14 +137,15 @@ struct SignInView: View {
                     dismiss()
                 }
             } label: {
-                // White on the sky: a white disc with navy, not white type.
-                Image(systemName: "chevron.left")
-                    .font(.system(size: 16, weight: .black))
-                    .foregroundStyle(Brand.ink)
+                Image(systemName: isAwaitingCode ? "chevron.left" : "xmark")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(.white)
                     .frame(width: Layout.Size.iconButton, height: Layout.Size.iconButton)
+                    .contentTransition(.symbolEffect(.replace))
                     .contentShape(Circle())
             }
-            .buttonStyle(ChunkyCircleButtonStyle(fill: .white, shadow: Brand.cloudShade, depth: 3))
+            .buttonStyle(.plain)
+            .glassEffect(.regular.interactive(), in: .circle)
             .accessibilityLabel(isAwaitingCode ? "Use a different email" : "Close")
 
             Spacer()
@@ -166,13 +170,14 @@ struct SignInView: View {
                     Task { await auth.sendCode(to: email) }
                 } label: {
                     if auth.state == .working {
-                        ProgressView().tint(Brand.yes)
+                        ProgressView().tint(Color(hex: "120A2E"))
                     } else {
                         Text("Continue with email")
                     }
                 }
-                .buttonStyle(.chunkyOnMeadow)
+                .buttonStyle(.prominent(.white, ink: Color(hex: "120A2E")))
                 .disabled(!isEmailPlausible || auth.state == .working)
+                .buttonLoading(auth.state == .working)
             }
 
             separator
@@ -200,13 +205,14 @@ struct SignInView: View {
         VStack(spacing: Layout.Space.s) {
             Text(title)
                 .font(Typography.hero)
+                .tracking(Typography.heroTracking)
                 .foregroundStyle(ink)
                 .multilineTextAlignment(.center)
                 .minimumScaleFactor(0.75)
                 .accessibilityAddTraits(.isHeader)
             Text(body)
-                .font(BrandFont.ui(.extrabold, size: 18, relativeTo: .body))
-                .foregroundStyle(ink)
+                .font(Typography.callout)
+                .foregroundStyle(ink.opacity(0.78))
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -216,13 +222,13 @@ struct SignInView: View {
     private var emailField: some View {
         HStack(spacing: Layout.Space.s) {
             Image(systemName: "envelope.fill")
-                .font(.system(size: 15, weight: .bold))
-                .foregroundStyle(ink)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(ink.opacity(0.7))
             TextField("", text: $email, prompt: Text("you@example.com")
-                .foregroundColor(ink.opacity(0.8)))
-                .font(BrandFont.ui(.extrabold, size: 17, relativeTo: .body))
+                .foregroundColor(ink.opacity(0.55)))
+                .font(Typography.bodyMedium)
                 .foregroundStyle(ink)
-                .tint(Brand.lime)
+                .tint(.white)
                 .keyboardType(.emailAddress)
                 .textContentType(.emailAddress)
                 .textInputAutocapitalization(.never)
@@ -233,9 +239,10 @@ struct SignInView: View {
         }
         .padding(.horizontal, 20)
         .frame(minHeight: 56)
-        .background(Capsule().fill(.white.opacity(0.18)))
+        // A field is a control, so it is glass too; focus brightens its rim.
+        .glassEffect(.regular, in: .capsule)
         .overlay(
-            Capsule().strokeBorder(.white.opacity(focus == .email ? 1 : 0.5), lineWidth: 2)
+            Capsule().strokeBorder(.white.opacity(focus == .email ? 0.7 : 0), lineWidth: 1.5)
         )
         .animation(Motion.quick, value: focus)
         .accessibilityLabel("Email address")
@@ -243,9 +250,9 @@ struct SignInView: View {
 
     private var separator: some View {
         HStack(spacing: Layout.Space.m) {
-            Capsule().fill(.white.opacity(0.3)).frame(height: 2)
-            Text("or").font(Typography.captionMedium).foregroundStyle(ink)
-            Capsule().fill(.white.opacity(0.3)).frame(height: 2)
+            Rectangle().fill(.white.opacity(0.18)).frame(height: 1)
+            Text("or").font(Typography.caption).foregroundStyle(ink.opacity(0.6))
+            Rectangle().fill(.white.opacity(0.18)).frame(height: 1)
         }
     }
 
@@ -261,10 +268,7 @@ struct SignInView: View {
                 Text(title)
             }
         }
-        .buttonStyle(.chunky(
-            Brand.meadowShadow, ink: .white, shadow: Brand.meadowShadowDeep,
-            height: 54, font: Typography.headline
-        ))
+        .buttonStyle(.clearGlass(ink: .white, font: Typography.headline))
         .disabled(auth.state == .working || !auth.isConfigured)
     }
 
@@ -288,7 +292,7 @@ struct SignInView: View {
                     Text("I signed up with email or Google")
                 }
             }
-            .buttonStyle(.chunkyOnMeadow)
+            .buttonStyle(.clearGlass(ink: .white, font: Typography.headline))
 
             if environment.walletConnection.isAvailable {
                 Button {
@@ -300,23 +304,18 @@ struct SignInView: View {
                         Text("I signed up with a wallet app")
                     }
                 }
-                .buttonStyle(.chunky(
-                    Brand.meadowShadow, ink: .white, shadow: Brand.meadowShadowDeep,
-                    height: 54, font: Typography.headline
-                ))
+                .buttonStyle(.clearGlass(ink: .white, font: Typography.headline))
                 .disabled(environment.walletConnection.state == .connecting)
             }
 
             Text("Trade your existing account here: same balance, same positions.")
-                .font(Typography.captionMedium)
-                .foregroundStyle(ink)
+                .font(Typography.caption)
+                .foregroundStyle(ink.opacity(0.7))
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
 
             Button("Is my key safe?") { showsKeySafety = true }
-                .font(Typography.captionMedium)
-                .foregroundStyle(ink)
-                .underline()
+                .buttonStyle(.text(.white, font: Typography.captionMedium))
                 .sheet(isPresented: $showsKeySafety) { KeySafetyView() }
         }
     }
@@ -386,10 +385,7 @@ struct SignInView: View {
                 code = ""
                 Task { await auth.sendCode(to: destination) }
             }
-            .font(Typography.buttonSmall)
-            .foregroundStyle(ink)
-            .underline()
-            .frame(minHeight: 44)
+            .buttonStyle(.text(.white))
             .disabled(auth.state == .working)
         }
     }
@@ -404,8 +400,8 @@ struct SignInView: View {
                 ProgressView().tint(ink)
             }
             Text("Prediction markets carry risk. A position can lose its full value.")
-                .font(Typography.captionMedium)
-                .foregroundStyle(ink)
+                .font(Typography.caption)
+                .foregroundStyle(ink.opacity(0.6))
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -414,17 +410,16 @@ struct SignInView: View {
         .padding(.bottom, Layout.Space.m)
     }
 
-    /// A white card, so the exchange's message reads in navy rather than
-    /// fighting the grass.
+    /// A solid card, so the exchange's message reads clearly over the light.
     private func errorNote(_ message: String) -> some View {
-        InlineNotice(message: message, shadow: Brand.meadowShadow)
+        InlineNotice(message: message)
             .transition(.opacity)
     }
 
     private var notConfiguredNote: some View {
         Text("Sign-in isn't configured in this build. Set PRIVY_CLIENT_ID in Config.xcconfig.")
-            .font(Typography.captionMedium)
-            .foregroundStyle(ink)
+            .font(Typography.caption)
+            .foregroundStyle(ink.opacity(0.7))
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
     }
@@ -464,9 +459,11 @@ struct CodeField: View {
                     code = String(digits.prefix(length))
                 }
 
-            HStack(spacing: Layout.Space.s) {
-                ForEach(0..<length, id: \.self) { index in
-                    box(at: index)
+            GlassEffectContainer(spacing: Layout.Space.s) {
+                HStack(spacing: Layout.Space.s) {
+                    ForEach(0..<length, id: \.self) { index in
+                        box(at: index)
+                    }
                 }
             }
             .allowsHitTesting(false)
@@ -484,18 +481,24 @@ struct CodeField: View {
         let filled = index < characters.count
         let isNext = index == characters.count
 
-        return RoundedRectangle(cornerRadius: 16, style: .continuous)
-            .fill(ink.opacity(filled ? 0.28 : 0.16))
+        return Color.clear
+            .frame(height: 58)
+            .glassEffect(
+                filled ? .regular.tint(Brand.accent.opacity(0.35)) : .regular,
+                in: .rect(cornerRadius: 16)
+            )
             .overlay(
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .strokeBorder(ink.opacity(isNext && isFocused ? 1 : 0.4), lineWidth: 2)
+                    .strokeBorder(ink.opacity(isNext && isFocused ? 0.8 : 0), lineWidth: 1.5)
             )
             .overlay(
                 Text(filled ? String(characters[index]) : "")
-                    .font(BrandFont.ui(.black, size: 24, relativeTo: .title2))
+                    .font(BrandFont.display(.semibold, size: 26, relativeTo: .title2))
+                    .monospacedDigit()
                     .foregroundStyle(ink)
+                    .contentTransition(.numericText())
             )
-            .frame(height: 58)
+            .scaleEffect(filled ? 1 : 0.97)
             .animation(Motion.quick, value: filled)
     }
 }

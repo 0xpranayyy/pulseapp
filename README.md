@@ -18,7 +18,7 @@ What *has* been verified, by a Swift 6.2 toolchain on Linux (last run
 
 * `PulseCore` — all 29 source files — **compiles clean**, with no warnings,
   under Swift 6 strict concurrency.
-* **All 181 offline tests pass**, including decoding of unmodified production
+* **All 182 offline tests pass**, including decoding of unmodified production
   JSON and cryptographic vectors from outside this codebase. Seven more live
   tests call the real APIs and skip unless `PULSE_LIVE_TESTS=1` is set.
 * **6 of the 7 live tests pass.** The price-history one fails: Polymarket
@@ -27,7 +27,12 @@ What *has* been verified, by a Swift 6.2 toolchain on Linux (last run
   won't load until `ClobService` moves to it.
 * The relay worker's 11 tests pass.
 * `Supporting/check_sources.py` runs static checks over the app targets'
-  sources, since they can't be compiled here. It reports no issues.
+  sources, since they can't be compiled here. It reports no issues, and
+  every app, widget and watch source file parses with `swiftc -parse`.
+* The Liquid Glass redesign uses iOS 26 SDK APIs (`glassEffect`,
+  `GlassEffectContainer`, `safeAreaBar`, `Tab(role: .search)` and others)
+  that no compiler has checked yet. That is where first-build errors are
+  most likely.
 
 Verifying the core this way caught two real bugs that would otherwise have
 shipped: `Data` slices keep their parent's indices, so hashing anything from
@@ -38,9 +43,11 @@ shipped: `Data` slices keep their parent's indices, so hashing anything from
 
 ## Requirements
 
-* Xcode 16 or later
-* iOS 17.0+ deployment target (watchOS 10.0+ for the watch app)
+* Xcode 26 or later (the iOS 26 SDK, for Liquid Glass)
+* iOS 26.0+ deployment target (watchOS 26.0+ for the watch app)
 * Swift 6
+
+`PulseCore` itself still declares iOS 17, so it builds and tests anywhere.
 
 ## Running it
 
@@ -206,8 +213,8 @@ problem.
 Pulse/                    SwiftUI app — views and view models only
   App/                    entry point, DI container (AppEnvironment), session,
                           watchlist and settings stores, hot reload hook
-  DesignSystem/           type scale, chunky components, states, Pip and
-                          the meadow
+  DesignSystem/           type scale, glass controls, surfaces, states,
+                          the brand stage
   Features/               Onboarding, Auth, Home, Explore, MarketDetail,
                           Trade, Portfolio, Activity, Profile (with Withdraw)
 PulseWidgets/             Live Activity / Dynamic Island
@@ -253,39 +260,58 @@ injects it down the tree.
 
 ### Design
 
-Bright and trading-first. Working screens sit on a warm cream canvas with
-navy ink and white **chunky cards** — hard, unblurred offset shadows that
-buttons press down into. Two colours mean exactly one thing each: **green is
-Yes, red is No**, everywhere from feed pills to the order book. Lime is the
-live accent.
+![The redesign, rendered with live markets](docs/redesign.png)
 
-* **The tug.** Every market shows its odds as a rope: green Yes share on the
-  left, red No on the right, a lime knot at the price. The odds read as a
-  position before they read as a number (`TugBar` in
-  `DesignSystem/Components/Chunky.swift`).
-* **Category colour.** A market's Gamma tags pick its category (sport,
-  crypto, politics, economy, tech, culture, world) in `MarketCategory`.
-  Each has a bright *fill* for dots and icons and a deeper *panel* shade,
-  tested to clear 4.5:1 under white text, for headers and featured cards.
-  No category is green or red.
-* **Pip**, the mascot (`DesignSystem/Pip/Pip.swift`), reacts to what
-  happened — an order placed, a portfolio up or down, an empty list — and
-  never picks a side. Drawn in one `Canvas`, animated from one
-  `TimelineView`, still under Reduce Motion.
-* **The meadow** (`MeadowScene`) is the brand stage for onboarding and
-  sign-in only, never behind data.
+Calm, precise and lit from within. Each part takes its cue from a product
+that does that part best, applying the principle rather than copying the
+look:
 
-Type is **Fredoka** for display and **Nunito** for UI (both OFL-1.1, bundled
-with their licences; `Supporting/fonts/build_fonts.sh` cuts the static
-weights). Anything that ticks is set in Nunito, whose figures are fixed-width,
-so live prices do not jitter. All type is routed through `relativeTo:` so
-Dynamic Type works.
+| Borrowed principle | From | Where it shows in Pulse |
+|---|---|---|
+| One ownable colour, used sparingly | Spotify | **Ultraviolet** (`Brand.accent`) is the only brand colour. It marks "go" and the current selection, and nothing else. |
+| Art sets the mood of the page | Spotify, Aesop | Market detail blurs the market's own artwork into its category colour; featured cards fade the picture into that shade. |
+| Motion that follows physics | Apple | Springs throughout (`Motion`), SF Symbol effects, interactive glass that responds to touch. Everything stills under Reduce Motion. |
+| One idea per screen, early reward | Duolingo | Onboarding is five short steps: interests, a draggable price, a first call with instant feedback, then the risks. |
+| Hairlines, density, restraint | Linear | 1px hairlines replace shadows; rows share one surface; segmented controls slide a thumb. |
+| Type does the work | Pentagram | Allo Display at tight tracking for titles and figures; Allo Text for UI; tabular numbers on anything that ticks. |
+| Nothing extra | Muji | No mascot, no decoration on content. Colour appears only when it means something. |
+| Search first, filters in one sheet | Airbnb | Explore is the system search tab. Categories sit in an icon row; sort is a sheet with plain descriptions. |
+| A dashboard is a page of properties | Notion | Portfolio leads with one large figure, then a quiet grid of labelled values. Profile settings are rows with small icon tiles. |
+| One promise, one action | Stripe | Sign-in and onboarding: a headline, one field or button, quieter alternatives below. |
+| Small responses to every touch | Framer | Press springs, selection haptics, numeric transitions, a shake on a wrong code. |
 
-The app runs light only for now: the palette is designed against cream, and a
-dark theme is its own piece of design rather than an inversion.
+* **Liquid Glass, per Apple's guidelines.** Glass is the layer of controls
+  floating above content, never the content itself. Buttons, the tab bar,
+  toolbars, the trade bar and the sign-in fields are glass; cards and rows
+  are solid surfaces with a hairline. Tint is meaning only: green glass is
+  Buy Yes, red is Buy No, ultraviolet is the one primary action. Adjacent
+  glass shares a `GlassEffectContainer` so it blends; the tab bar, search
+  tab, navigation bars and sheets are the system's own; content scrolls
+  under soft scroll-edge effects (`safeAreaBar`).
+* **Green is Yes, red is No**, everywhere, and nothing else is green or red.
+  No category colour is green, red or ultraviolet; a test enforces it.
+* **The tug.** Every market shows its odds as a split bar: Yes share on the
+  left, No on the right (`TugBar` in `DesignSystem/Components/Controls.swift`).
+* **Category colour.** A market's Gamma tags pick its category in
+  `MarketCategory`. Each has a bright *fill* for dots and icons and a deeper
+  *panel* shade under white text, for headers and featured cards.
+* **The brand stage** (`BrandStage`) is a slow ultraviolet mesh gradient,
+  shown only in onboarding and sign-in and never behind data. `Mood` glyphs
+  (animated SF Symbols) mark outcomes such as an order placed or an empty
+  list.
+* **Light and dark.** Every token in `Brand` has both forms, each checked
+  for 4.5:1 text contrast. Profile → Appearance picks System, Light or Dark.
 
-The app icon is rendered by `Supporting/render/make_icon.js` (Pip peeking
-over the meadow).
+Type is **Allo** by Josh Puckett (OFL-1.1, bundled with its licence).
+`Supporting/fonts/build_fonts.sh` cuts static Text and Display instances from
+the variable font. All type goes through `relativeTo:`, so Dynamic Type
+works, and figures use tabular numbers, so live prices don't jitter.
+
+`Supporting/render/redesign.js` renders the screens above in a browser. It
+uses colours parsed from `Brand.swift`, the bundled fonts and live market
+data. It is not the app, and CSS can only approximate glass. The app icon
+(a white pulse line on the ultraviolet light) comes from
+`Supporting/render/make_icon.js`.
 
 ### Trading accounts
 

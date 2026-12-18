@@ -1048,6 +1048,13 @@ final class SettingsStore {
         didSet { defaults.set(hasOnboarded, forKey: "pulse.hasOnboarded") }
     }
 
+    /// The categories picked in onboarding ("What are you into?"), as
+    /// Explore category ids. Home leads with them; empty means no
+    /// preference, and Home shows the general feed only.
+    var interests: [String] {
+        didSet { defaults.set(interests, forKey: "pulse.interests") }
+    }
+
     private let defaults: UserDefaults
 
     init(defaults: UserDefaults = .standard) {
@@ -1059,6 +1066,7 @@ final class SettingsStore {
         self.confirmBeforeTrading = defaults.object(forKey: "pulse.confirmBeforeTrading") as? Bool ?? true
         self.hapticsEnabled = defaults.object(forKey: "pulse.haptics") as? Bool ?? true
         self.hasOnboarded = defaults.bool(forKey: "pulse.hasOnboarded")
+        self.interests = defaults.stringArray(forKey: "pulse.interests") ?? []
         self.confirmTradesWithFaceID = defaults.bool(forKey: "pulse.confirmTradesWithFaceID")
     }
 }

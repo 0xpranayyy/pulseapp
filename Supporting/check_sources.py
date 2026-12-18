@@ -116,7 +116,7 @@ def namespace_members(name: str, files) -> set:
 def check_namespace_members():
     """(3) `Palette.foo` where `foo` is not declared on Palette."""
     namespaces = {
-        "Palette": core_files, "Format": core_files, "ActivityFormat": core_files,
+        "Palette": core_files, "Brand": core_files, "Format": core_files, "ActivityFormat": core_files,
         "Typography": app_files, "Layout": app_files, "Motion": app_files,
         "BrandFont": app_files,
     }

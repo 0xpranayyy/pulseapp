@@ -99,13 +99,7 @@ struct PortfolioView: View {
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 0) {
-                FieldHeader(
-                    title: "Portfolio",
-                    subtitle: nil,
-                    ink: theme.onField
-                )
-
+            Group {
                 if environment.session.address == nil {
                     signedOut
                 } else if let model {
@@ -116,8 +110,7 @@ struct PortfolioView: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
-            .background(ColourField())
-            .toolbar(.hidden, for: .navigationBar)
+            .tabScreen("Portfolio")
         }
         // Keyed on the account, so connecting or switching accounts reloads
         // at once instead of showing the signed-out result until a refresh.
@@ -186,7 +179,7 @@ struct PortfolioView: View {
                             title: emptyTitle(for: model.statusFilter),
                             message: "Positions you take will appear here.",
                             ink: ink,
-                            pip: .zzz
+                            mood: .zzz
                         )
                         .padding(.top, Layout.Space.l)
                     } else {
@@ -249,90 +242,87 @@ struct PortfolioView: View {
     /// that as a portfolio figure would be the most misleading number here.
     private func summaryCard(_ portfolio: Portfolio) -> some View {
         VStack(alignment: .leading, spacing: Layout.Space.l) {
-            HStack(alignment: .top, spacing: 0) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("POSITIONS VALUE")
-                    .overlineStyle()
-                    .foregroundStyle(Brand.inkTertiary)
+            // The figure first, on the canvas itself, as large as the page
+            // allows: one number is the whole point of this screen.
+            VStack(alignment: .leading, spacing: Layout.Space.xs) {
+                Text("Positions value")
+                    .font(Typography.subheadlineMedium)
+                    .foregroundStyle(Brand.inkSecondary)
 
                 Text(Format.currency(portfolio.totalValue))
-                    .font(Typography.currencyLarge)
+                    .font(Typography.probabilityHero)
+                    .tracking(Typography.heroTracking)
                     .foregroundStyle(ink)
                     .numericValue(portfolio.totalValue)
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)
 
                 if let totalReturn = portfolio.totalReturn {
-                    HStack(spacing: 5) {
-                        Image(systemName: portfolio.totalPnl >= 0
-                              ? "arrow.up.right" : "arrow.down.right")
-                            .font(.system(size: 11, weight: .black))
+                    let up = portfolio.totalPnl >= 0
+                    HStack(spacing: 6) {
+                        Image(systemName: up ? "arrow.up.right" : "arrow.down.right")
+                            .font(.system(size: 12, weight: .bold))
                         Text(Format.currency(portfolio.totalPnl, showSign: true))
-                        Text("·")
                         Text(Format.percentChange(totalReturn))
+                            .foregroundStyle(Brand.inkTertiary)
+                        Text("all time")
+                            .foregroundStyle(Brand.inkTertiary)
                     }
-                    .font(Typography.captionMedium)
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 4)
-                    .frame(minHeight: 26)
-                    .background(Capsule().fill(portfolio.totalPnl >= 0 ? Brand.yes : Brand.no))
-                    .padding(.top, 2)
+                    .font(Typography.subheadlineMedium)
+                    .monospacedDigit()
+                    .foregroundStyle(up ? Brand.yesInk : Brand.noInk)
                 }
             }
-                Spacer(minLength: Layout.Space.s)
-                // Pip reacts to the portfolio, not to any one market: pleased
-                // when it is up, thoughtful when it is down. Never a cheer for
-                // a side.
-                Pip(
-                    pose: portfolio.totalPnl >= 0 ? .yay : .hmm,
-                    size: 96,
-                    shadow: nil
-                )
-                .padding(.top, -Layout.Space.s)
-            }
+            .padding(.top, Layout.Space.xs)
 
-            Rectangle().fill(Brand.hairline).frame(height: 2)
-
-            HStack(spacing: Layout.Space.m) {
+            // Properties, the way a database page lists them: quiet labels,
+            // figures aligned, nothing decorative.
+            HStack(spacing: 0) {
                 StatTile(
                     label: "Unrealised",
                     value: Format.currency(portfolio.unrealizedPnl, showSign: true),
                     ink: ink,
                     tint: portfolio.unrealizedPnl >= 0 ? Palette.yes : Palette.no
                 )
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Rectangle().fill(Brand.hairline).frame(width: 1, height: 34)
                 StatTile(
                     label: "Realised",
                     value: Format.currency(portfolio.realizedPnl, showSign: true),
                     ink: ink,
                     tint: portfolio.realizedPnl >= 0 ? Palette.yes : Palette.no
                 )
+                .padding(.leading, Layout.Space.m)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Rectangle().fill(Brand.hairline).frame(width: 1, height: 34)
                 StatTile(
                     label: "If all correct",
                     value: Format.currency(portfolio.maximumPayout),
                     caption: "ceiling",
                     ink: ink
                 )
+                .padding(.leading, Layout.Space.m)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .padding(Layout.Space.l)
+            .surfaceCard(radius: Layout.Radius.large)
 
             if portfolio.redeemableValue > 0 {
                 HStack(spacing: Layout.Space.s) {
                     Image(systemName: "checkmark.seal.fill")
                         .foregroundStyle(Palette.yes)
                     Text("\(Format.currency(portfolio.redeemableValue)) ready to redeem")
-                        .font(Typography.footnote)
+                        .font(Typography.subheadlineMedium)
                         .foregroundStyle(ink)
                     Spacer()
                 }
                 .padding(Layout.Space.m)
                 .background(
-                    RoundedRectangle(cornerRadius: Layout.Radius.small, style: .continuous)
+                    RoundedRectangle(cornerRadius: Layout.Radius.medium, style: .continuous)
                         .fill(Brand.yesTint)
                 )
             }
         }
-        .padding(Layout.Space.l)
-        .fieldPanel(theme, radius: Layout.Radius.large)
     }
 
     /// How the money is spread, as one bar.
@@ -405,11 +395,9 @@ struct PortfolioView: View {
                 ForEach(PositionStatus.allCases, id: \.self) { status in
                     FilterChip(
                         title: status.displayName,
-                        isSelected: model.statusFilter == status,
-                        tint: ink,
-                        onTint: theme.onControl
+                        isSelected: model.statusFilter == status
                     ) {
-                        model.statusFilter = status
+                        withAnimation(Motion.quick) { model.statusFilter = status }
                         Haptics.selection(enabled: environment.settings.hapticsEnabled)
                     }
                 }
@@ -422,7 +410,7 @@ struct PortfolioView: View {
 
 /// One holding.
 ///
-/// A white chunky card, matching the feed. Three numbers earn
+/// A solid card, matching the feed. Three numbers earn
 /// their place: what it is worth now, what it has made or lost, and what it
 /// pays if it wins. Entry price and share count sit underneath for anyone
 /// checking the maths.
@@ -526,7 +514,7 @@ struct PositionRow: View {
             }
         }
         .padding(Layout.Space.l)
-        .chunkyCard()
+        .surfaceCard()
         .accessibilityElement(children: .combine)
         .accessibilityLabel(accessibilityDescription)
         .accessibilityActions {
@@ -549,9 +537,9 @@ struct PositionRow: View {
                         Label("Redeem \(Format.currency(position.currentValue))", systemImage: "arrow.down.circle.fill")
                     }
                 }
-                .buttonStyle(.chunkyYes)
+                .buttonStyle(.prominent(Brand.yes, height: 46, font: Typography.buttonSmall))
                 .disabled(isRedeeming)
-                .chunkyLoading(isRedeeming)
+                .buttonLoading(isRedeeming)
             } else {
                 Text("Polymarket redeems winning positions automatically.")
                     .font(Typography.caption)
@@ -567,15 +555,16 @@ struct PositionRow: View {
             let entry = min(1, max(0, position.avgPrice))
 
             ZStack(alignment: .leading) {
-                Capsule().fill(Brand.cardSunken)
+                Capsule().fill(Brand.cardSunken).frame(height: 8)
                 Capsule()
                     .fill(outcomeTint)
+                    .frame(height: 8)
                     .frame(width: max(4, width * now))
-                // The entry marker: what was paid, as a navy pin on the track.
+                // The entry marker: what was paid, as an ink pin on the track.
                 Capsule()
                     .fill(Brand.ink)
                     .frame(width: 4, height: 18)
-                    .overlay(Capsule().strokeBorder(.white, lineWidth: 1))
+                    .overlay(Capsule().strokeBorder(Brand.card, lineWidth: 1))
                     .offset(x: max(0, min(width - 4, width * entry - 2)))
             }
             .frame(maxHeight: .infinity)

@@ -3,12 +3,11 @@ import PulseCore
 
 /// Profile and settings.
 ///
-/// Built from chunky cards rather than a `Form`, whose grouped-list chrome
-/// (grey headers, inset rows) reads as a different app bolted on.
-///
-/// No appearance picker for now: the palette is designed against cream and
-/// the app runs light. The stored setting is kept for when a dark theme is
-/// designed, rather than offering a switch that does nothing.
+/// A page of properties, the way a good workspace tool lays out settings:
+/// quiet section labels, rows on one surface with hairlines between, a
+/// small coloured tile naming each row, and nothing else. Built by hand
+/// rather than from `Form`, so the rows share the app's own type and
+/// surfaces instead of the system's grouped-list grey.
 struct ProfileView: View {
     @HotReloadObserver private var hotReload
     private var theme: Palette.Theme { Palette.Tabs.profile }
@@ -25,23 +24,20 @@ struct ProfileView: View {
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 0) {
-                FieldHeader(title: "Profile", subtitle: nil, ink: ink)
-
-                ScrollView {
-                    VStack(alignment: .leading, spacing: Layout.Space.xl) {
-                        walletSection
-                        if environment.session.address != nil { statsSection }
-                        tradingSection
-                        aboutSection
-                        legalSection
-                    }
-                    .padding(.horizontal, Layout.gutter)
-                    .padding(.bottom, Layout.Size.tabBarClearance)
+            ScrollView {
+                VStack(alignment: .leading, spacing: Layout.Space.xl) {
+                    walletSection
+                    if environment.session.address != nil { statsSection }
+                    tradingSection
+                    appearanceSection
+                    aboutSection
+                    legalSection
                 }
+                .padding(.horizontal, Layout.gutter)
+                .padding(.top, Layout.Space.s)
+                .padding(.bottom, Layout.Size.tabBarClearance)
             }
-            .background(ColourField())
-            .toolbar(.hidden, for: .navigationBar)
+            .tabScreen("Profile")
             .sheet(isPresented: $showsConnect) { SignInView() }
             // Reload whenever the account changes (sign-in, connect, switch).
             .task(id: environment.session.address) { await loadStats() }
@@ -63,9 +59,19 @@ struct ProfileView: View {
 
     private func row<Trailing: View>(
         _ title: String,
+        icon: String? = nil,
+        tint: Color = Brand.accent,
         @ViewBuilder trailing: () -> Trailing
     ) -> some View {
-        HStack {
+        HStack(spacing: Layout.Space.m) {
+            if let icon {
+                Image(systemName: icon)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 28, height: 28)
+                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(tint))
+                    .accessibilityHidden(true)
+            }
             Text(title)
                 .font(Typography.bodyMedium)
                 .foregroundStyle(ink)
@@ -79,8 +85,8 @@ struct ProfileView: View {
     private var divider: some View {
         Rectangle()
             .fill(Brand.hairline)
-            .frame(height: 2)
-            .padding(.leading, Layout.Space.l)
+            .frame(height: 1)
+            .padding(.leading, 56)
     }
 
     private func footnote(_ text: String) -> some View {
@@ -110,14 +116,11 @@ struct ProfileView: View {
                             .foregroundStyle(Brand.inkSecondary)
                             .fixedSize(horizontal: false, vertical: true)
                         Button("Sign in") { showsConnect = true }
-                            .buttonStyle(.chunky(
-                                Brand.ink, ink: .white, shadow: Brand.inkDeep,
-                                height: 48, fullWidth: false, font: Typography.buttonSmall
-                            ))
+                            .buttonStyle(.prominent(Brand.accent, height: 46, fullWidth: false, font: Typography.buttonSmall))
                             .padding(.top, Layout.Space.xs)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    Pip(pose: .hello, size: 84, shadow: nil)
+                    MoodGlyph(mood: .hello, size: 64)
                     }
                     .padding(Layout.Space.l)
 
@@ -174,10 +177,7 @@ struct ProfileView: View {
                             Button("Try again") {
                                 Task { await environment.session.retrySetup() }
                             }
-                            .buttonStyle(.chunky(
-                                Brand.ink, ink: .white, shadow: Brand.inkDeep,
-                                height: 44, fullWidth: false, font: Typography.buttonSmall
-                            ))
+                            .buttonStyle(.clearGlass(height: 44, fullWidth: false, font: Typography.buttonSmall))
                         }
 
                         instantTrading
@@ -186,10 +186,7 @@ struct ProfileView: View {
                             Button { showsWithdraw = true } label: {
                                 Label("Withdraw", systemImage: "arrow.up.right.circle.fill")
                             }
-                            .buttonStyle(.chunky(
-                                Brand.ink, ink: .white, shadow: Brand.inkDeep,
-                                height: 44, fullWidth: false, font: Typography.buttonSmall
-                            ))
+                            .buttonStyle(.clearGlass(height: 44, fullWidth: false, font: Typography.buttonSmall))
                             .sheet(isPresented: $showsWithdraw) { WithdrawView() }
                         } else if environment.session.isExistingAccount {
                             Text("To withdraw, use polymarket.com: Pulse's trade-only access can't move funds out.")
@@ -262,7 +259,9 @@ struct ProfileView: View {
                 if case .success(let image) = phase {
                     image.resizable().aspectRatio(contentMode: .fill)
                 } else {
-                    Pip(pose: .hello, size: 48, shadow: nil)
+                    Image(systemName: "person.crop.circle.fill")
+                        .font(.system(size: 48))
+                        .foregroundStyle(Brand.accent.opacity(0.85))
                 }
             }
             .frame(width: 48, height: 48)
@@ -286,7 +285,7 @@ struct ProfileView: View {
         let session = environment.session
         if session.hasInstantTrading {
             HStack(alignment: .top, spacing: Layout.Space.s) {
-                Image(systemName: "bolt.fill").foregroundStyle(Brand.yesDeep)
+                Image(systemName: "bolt.fill").foregroundStyle(Brand.yesInk)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Instant trading is on")
                         .font(Typography.subheadlineMedium)
@@ -317,10 +316,7 @@ struct ProfileView: View {
                 } label: {
                     Label("Enable instant trading", systemImage: "bolt.fill")
                 }
-                .buttonStyle(.chunky(
-                    Brand.ink, ink: .white, shadow: Brand.inkDeep,
-                    height: 44, fullWidth: false, font: Typography.buttonSmall
-                ))
+                .buttonStyle(.prominent(Brand.accent, height: 44, fullWidth: false, font: Typography.buttonSmall))
             }
         }
     }
@@ -343,7 +339,7 @@ struct ProfileView: View {
             systemImage: ready ? "checkmark.seal.fill" : "exclamationmark.triangle.fill"
         )
         .font(Typography.caption)
-        .foregroundStyle(ready ? Brand.yesDeep : Palette.caution)
+        .foregroundStyle(ready ? Brand.yesInk : Palette.caution)
         .padding(.horizontal, Layout.Space.m)
         .padding(.vertical, 6)
         .background(Capsule().fill(ready ? Brand.yesTint : Brand.cardSunken))
@@ -384,23 +380,23 @@ struct ProfileView: View {
         return VStack(alignment: .leading, spacing: Layout.Space.s) {
             sectionLabel("Trading")
             panel {
-                row("Confirm before trading") {
+                row("Confirm before trading", icon: "checkmark.shield.fill", tint: Brand.accent) {
                     Toggle("Confirm before trading", isOn: $settings.confirmBeforeTrading)
                         .labelsHidden()
-                        .tint(Brand.ink)
+                        .tint(Brand.accent)
                 }
                 divider
-                row("Haptic feedback") {
+                row("Haptic feedback", icon: "iphone.radiowaves.left.and.right", tint: Brand.fill(.culture)) {
                     Toggle("Haptic feedback", isOn: $settings.hapticsEnabled)
                         .labelsHidden()
-                        .tint(Brand.ink)
+                        .tint(Brand.accent)
                 }
                 divider
                 // Extra protection if someone gets hold of an unlocked phone.
-                row("Confirm trades with Face ID") {
+                row("Confirm trades with Face ID", icon: "faceid", tint: Brand.fill(.economy)) {
                     Toggle("Confirm trades with Face ID", isOn: $settings.confirmTradesWithFaceID)
                         .labelsHidden()
-                        .tint(Brand.ink)
+                        .tint(Brand.accent)
                 }
                 divider
                 VStack(alignment: .leading, spacing: Layout.Space.xs) {
@@ -428,32 +424,92 @@ struct ProfileView: View {
         }
     }
 
+    /// System, light or dark. Every colour in Pulse has both forms, so
+    /// this is a real choice rather than a filter over one palette.
+    private var appearanceSection: some View {
+        @Bindable var settings = environment.settings
+        return VStack(alignment: .leading, spacing: Layout.Space.s) {
+            sectionLabel("Appearance")
+            HStack(spacing: Layout.Space.s) {
+                ForEach(SettingsStore.Appearance.allCases) { option in
+                    appearanceTile(option, selected: settings.appearance == option) {
+                        withAnimation(Motion.standard) { settings.appearance = option }
+                    }
+                }
+            }
+            .sensoryFeedback(.selection, trigger: settings.appearance)
+        }
+    }
+
+    /// A miniature of the canvas in that appearance, with a ring when chosen.
+    private func appearanceTile(
+        _ option: SettingsStore.Appearance, selected: Bool, action: @escaping () -> Void
+    ) -> some View {
+        let scheme: ColorScheme? = switch option {
+        case .system: nil
+        case .light: .light
+        case .dark: .dark
+        }
+        return Button(action: action) {
+            VStack(spacing: Layout.Space.s) {
+                ZStack {
+                    if let scheme {
+                        AppearanceSwatch().environment(\.colorScheme, scheme)
+                    } else {
+                        // System: light and dark, split on the diagonal.
+                        ZStack {
+                            AppearanceSwatch().environment(\.colorScheme, .light)
+                            AppearanceSwatch().environment(\.colorScheme, .dark)
+                                .mask(DiagonalHalf())
+                        }
+                    }
+                }
+                .frame(height: 74)
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .strokeBorder(selected ? Brand.accent : Brand.hairline, lineWidth: selected ? 2 : 1)
+                )
+
+                Text(option.displayName)
+                    .font(Typography.subheadlineMedium)
+                    .foregroundStyle(selected ? ink : Brand.inkSecondary)
+            }
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressableStyle())
+        .accessibilityLabel(option.displayName)
+        .accessibilityAddTraits(selected ? [.isSelected] : [])
+    }
+
     private var aboutSection: some View {
         VStack(alignment: .leading, spacing: Layout.Space.s) {
             sectionLabel("About")
             panel {
                 Button { showsKeySafety = true } label: {
-                    row("How Pulse protects your keys") {
-                        Image(systemName: "lock.shield.fill")
-                            .foregroundStyle(Brand.inkSecondary)
+                    row("How Pulse protects your keys", icon: "lock.shield.fill", tint: Brand.accent) {
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(Brand.inkTertiary)
                     }
                 }
                 .sheet(isPresented: $showsKeySafety) { KeySafetyView() }
                 divider
-                row("Version") {
+                row("Version", icon: "info", tint: Brand.fill(.world)) {
                     Text(Self.appVersion)
                         .font(Typography.callout)
                         .foregroundStyle(Brand.inkSecondary)
                 }
                 divider
-                row("Builder code") {
+                row("Builder code", icon: "hammer.fill", tint: Brand.fill(.crypto)) {
                     Text(environment.configuration.builderCode == nil ? "Not set" : "Configured")
                         .font(Typography.callout)
                         .foregroundStyle(Brand.inkSecondary)
                 }
                 divider
                 Link(destination: URL(string: "https://docs.polymarket.com")!) {
-                    row("Polymarket documentation") {
+                    row("Polymarket documentation", icon: "book.closed.fill", tint: Brand.fill(.politics)) {
                         Image(systemName: "arrow.up.right")
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(Brand.inkSecondary)
@@ -489,5 +545,41 @@ struct ProfileView: View {
             return
         }
         stats = try? await environment.data.userStats(user: address)
+    }
+}
+
+/// A tiny canvas: a title bar, a card and a split tug, in whatever colour
+/// scheme the environment says.
+private struct AppearanceSwatch: View {
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            Brand.canvas
+            VStack(alignment: .leading, spacing: 5) {
+                Capsule().fill(Brand.ink).frame(width: 34, height: 5)
+                VStack(alignment: .leading, spacing: 5) {
+                    Capsule().fill(Brand.inkTertiary).frame(width: 40, height: 4)
+                    HStack(spacing: 2) {
+                        Capsule().fill(Brand.yes)
+                        Capsule().fill(Brand.no).frame(width: 18)
+                    }
+                    .frame(height: 5)
+                }
+                .padding(7)
+                .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Brand.card))
+            }
+            .padding(9)
+        }
+    }
+}
+
+/// The lower-right half of a rectangle.
+private struct DiagonalHalf: Shape {
+    func path(in rect: CGRect) -> Path {
+        Path { p in
+            p.move(to: CGPoint(x: rect.maxX, y: rect.minY))
+            p.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+            p.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
+            p.closeSubpath()
+        }
     }
 }

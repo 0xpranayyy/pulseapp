@@ -14,6 +14,9 @@ final class HomeViewModel {
     private(set) var featured: [Event] = []
     private(set) var closingSoon: [Event] = []
     private(set) var watchlistEvents: [Event] = []
+    /// Markets in the categories picked in onboarding, interleaved so no one
+    /// interest crowds out the others.
+    private(set) var forYou: [Event] = []
     /// The last refresh got nothing back while older markets are showing.
     private(set) var refreshFailed = false
     private(set) var lastUpdated: Date?
@@ -27,7 +30,7 @@ final class HomeViewModel {
 
     /// Loads the four feed sections concurrently. A section that fails leaves
     /// the others intact — one slow category should not blank the home screen.
-    func load(watchlistIds: Set<String>, force: Bool = false) async {
+    func load(watchlistIds: Set<String>, interests: [String] = [], force: Bool = false) async {
         if case .loaded = state, !force { return }
         loadTask?.cancel()
 
@@ -66,9 +69,41 @@ final class HomeViewModel {
             }
 
             await loadWatchlist(ids: watchlistIds)
+            await loadForYou(interests: interests)
         }
         loadTask = task
         await task.value
+    }
+
+    /// Up to three interests, six markets each, fetched together. A failed
+    /// interest is skipped rather than failing the section.
+    func loadForYou(interests: [String]) async {
+        let slugs = interests.prefix(3).compactMap { id in
+            ExploreViewModel.Category.all.first { $0.id == id }?.slug
+        }
+        guard !slugs.isEmpty else {
+            forYou = []
+            return
+        }
+        var lists = [[Event]](repeating: [], count: slugs.count)
+        await withTaskGroup(of: (Int, [Event]).self) { group in
+            for (index, slug) in slugs.enumerated() {
+                group.addTask { [gamma] in
+                    (index, (try? await gamma.events(limit: 6, sort: .volume24hr, tagSlug: slug)) ?? [])
+                }
+            }
+            for await (index, events) in group { lists[index] = events }
+        }
+        // Interleave: first of each interest, then second of each, and so on.
+        var seen = Set<String>()
+        var merged: [Event] = []
+        for position in 0..<6 {
+            for list in lists where position < list.count {
+                let event = list[position]
+                if seen.insert(event.id).inserted { merged.append(event) }
+            }
+        }
+        forYou = Array(merged.prefix(8))
     }
 
     func loadWatchlist(ids: Set<String>) async {
@@ -97,6 +132,12 @@ final class HomeViewModel {
 
 // MARK: - View
 
+/// Home: what is moving, led by what you said you're into.
+///
+/// Read top to bottom like a front page: a featured carousel that pages
+/// card by card, then dense ranked lists where many markets share one
+/// surface. Colour comes from the markets — their artwork and categories —
+/// not from the room.
 struct HomeView: View {
     @HotReloadObserver private var hotReload
     @Environment(AppEnvironment.self) private var environment
@@ -104,22 +145,18 @@ struct HomeView: View {
     @State private var model: HomeViewModel?
     @State private var route: MarketRoute?
 
-    /// The cream canvas, shared with every other tab. Colour belongs to the
-    /// cards here — each market's category — not to the room.
     private var theme: Palette.Theme { Palette.Tabs.fallback }
 
     var body: some View {
         NavigationStack {
-            ZStack {
-                ColourField()
-
+            Group {
                 if let model {
                     content(model)
                 } else {
-                    ProgressView().tint(theme.onField)
+                    ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
-            .toolbar(.hidden, for: .navigationBar)
+            .tabScreen("Markets")
             .navigationDestination(item: $route) { route in
                 MarketDetailView(
                     event: route.event,
@@ -130,63 +167,49 @@ struct HomeView: View {
         }
         .task {
             if model == nil { model = HomeViewModel(gamma: environment.gamma) }
-            await model?.load(watchlistIds: environment.watchlist.eventIds)
+            await reload(force: false)
         }
+        .onChange(of: environment.settings.interests) { _, interests in
+            Task { await model?.loadForYou(interests: interests) }
+        }
+    }
+
+    private func reload(force: Bool) async {
+        await model?.load(
+            watchlistIds: environment.watchlist.eventIds,
+            interests: environment.settings.interests,
+            force: force
+        )
     }
 
     @ViewBuilder
     private func content(_ model: HomeViewModel) -> some View {
         switch model.state {
         case .loading where model.trending.isEmpty:
-            VStack(spacing: 0) {
-                header
-                FieldScroll {
-                    ForEach(0..<4, id: \.self) { _ in EventRowSkeleton(theme: theme) }
-                }
+            FieldScroll {
+                SkeletonBlock(height: 300, cornerRadius: Layout.Radius.card)
+                ForEach(0..<4, id: \.self) { _ in EventRowSkeleton(theme: theme) }
             }
 
         case .failed(let message) where model.trending.isEmpty:
-            VStack(spacing: 0) {
-                header
-                ScrollView {
-                    StateView.error(message, ink: theme.onField) {
-                        Task {
-                            await model.load(
-                                watchlistIds: environment.watchlist.eventIds, force: true
-                            )
-                        }
-                    }
-                    .padding(.top, 60)
+            ScrollView {
+                StateView.error(message, ink: theme.onField) {
+                    Task { await reload(force: true) }
                 }
-                .refreshable {
-                    await model.load(watchlistIds: environment.watchlist.eventIds, force: true)
-                }
+                .padding(.top, 60)
             }
+            .refreshable { await reload(force: true) }
 
         default:
             feed(model)
         }
     }
 
-    /// No LIVE badge here, on purpose: this feed is a fetched snapshot, not
-    /// the socket. The badge appears where prices actually stream.
-    private var header: some View {
-        FieldHeader(title: "Markets", subtitle: nil, ink: theme.onField) {
-            Pip(pose: .peek, size: 64, shadow: nil)
-                .offset(y: -2)
-                .frame(width: 48, height: 48)
-                .clipShape(Circle())
-                .background(Circle().fill(Brand.card))
-                .background(Circle().fill(Brand.cardShadow).offset(y: 4))
-        }
-    }
-
     private func feed(_ model: HomeViewModel) -> some View {
         ScrollViewReader { proxy in
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: Layout.Space.xl, pinnedViews: []) {
-                header
-                    .id(Self.topID)
+            LazyVStack(alignment: .leading, spacing: Layout.Space.xxl) {
+                Color.clear.frame(height: 0).id(Self.topID)
 
                 if model.refreshFailed {
                     InlineNotice(
@@ -195,56 +218,54 @@ struct HomeView: View {
                         } ?? "Couldn't refresh markets.",
                         actionTitle: "Retry"
                     ) {
-                        Task { await model.load(watchlistIds: environment.watchlist.eventIds, force: true) }
+                        Task { await reload(force: true) }
                     }
                     .padding(.horizontal, Layout.gutter)
                 }
 
                 if !model.featured.isEmpty {
-                    section("Featured", nil) {
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            // Top-aligned and stretched to the tallest card:
-                            // centred cards of different heights looked like
-                            // a ragged row.
-                            HStack(alignment: .top, spacing: Layout.Space.m) {
-                                ForEach(model.featured) { event in
-                                    Button { open(event) } label: {
-                                        FeaturedEventCard(event: event) { market, isYes in
-                                            route = MarketRoute(event: event, market: market, autoOpenOutcome: isYes)
-                                        }
-                                    }
-                                    .buttonStyle(PressableStyle())
-                                }
-                            }
-                            .fixedSize(horizontal: false, vertical: true)
-                            .padding(.horizontal, Layout.gutter)
-                            // Room for the cards' hard shadows.
-                            .padding(.bottom, Layout.chunkyDepth)
+                    featured(model.featured)
+                }
+
+                if !model.forYou.isEmpty {
+                    section("For you", subtitle: interestSummary) {
+                        RowGroup(items: model.forYou) { _, event in
+                            rowButton(event) { CompactEventRow(event: event) }
                         }
-                        .scrollClipDisabled()
                     }
                 }
 
                 if !model.watchlistEvents.isEmpty {
-                    section("Watchlist", nil) { rows(model.watchlistEvents) }
+                    section("Watchlist", subtitle: nil) {
+                        RowGroup(items: model.watchlistEvents) { _, event in
+                            rowButton(event) { CompactEventRow(event: event) }
+                        }
+                    }
                 }
 
                 if !model.trending.isEmpty {
-                    section("Trending", "Most traded in 24 hours") { rows(model.trending) }
+                    section("Trending", subtitle: "Most traded in 24 hours") {
+                        RowGroup(items: Array(model.trending.prefix(10)), separatorInset: 106) { index, event in
+                            rowButton(event) { CompactEventRow(event: event, rank: index + 1) }
+                        }
+                    }
                 }
 
                 if !model.closingSoon.isEmpty {
-                    section("Closing soon", nil) { rows(model.closingSoon) }
+                    section("Closing soon", subtitle: nil) {
+                        RowGroup(items: model.closingSoon) { _, event in
+                            rowButton(event) { CompactEventRow(event: event, detail: .closing) }
+                        }
+                    }
                 }
 
                 RiskNotice(compact: true, ink: theme.onField)
                     .padding(.horizontal, Layout.gutter)
             }
+            .padding(.top, Layout.Space.s)
             .padding(.bottom, Layout.Size.tabBarClearance)
         }
-        .refreshable {
-            await model.load(watchlistIds: environment.watchlist.eventIds, force: true)
-        }
+        .refreshable { await reload(force: true) }
         .onChange(of: chrome?.reselections[.home]) { _, _ in
             withAnimation(Motion.standard) { proxy.scrollTo(Self.topID, anchor: .top) }
         }
@@ -253,42 +274,72 @@ struct HomeView: View {
 
     private static let topID = "home.top"
 
+    /// "Politics, Crypto and Tech".
+    private var interestSummary: String? {
+        let names = environment.settings.interests.compactMap { id in
+            ExploreViewModel.Category.all.first { $0.id == id }?.title
+        }
+        guard !names.isEmpty else { return nil }
+        return names.formatted(.list(type: .and))
+    }
+
+    /// Cards that page one at a time, the neighbours peeking in at the
+    /// edges and settling back as they leave the centre.
+    private func featured(_ events: [Event]) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            LazyHStack(alignment: .top, spacing: Layout.Space.m) {
+                ForEach(events) { event in
+                    Button { open(event) } label: {
+                        FeaturedEventCard(event: event, width: nil) { market, isYes in
+                            route = MarketRoute(event: event, market: market, autoOpenOutcome: isYes)
+                        }
+                    }
+                    .buttonStyle(PressableStyle())
+                    .containerRelativeFrame(.horizontal) { width, _ in width - Layout.gutter * 2 - 24 }
+                    .scrollTransition(.interactive, axis: .horizontal) { content, phase in
+                        content
+                            .scaleEffect(phase.isIdentity ? 1 : 0.94)
+                            .opacity(phase.isIdentity ? 1 : 0.75)
+                    }
+                }
+            }
+            .scrollTargetLayout()
+        }
+        .contentMargins(.horizontal, Layout.gutter, for: .scrollContent)
+        .scrollTargetBehavior(.viewAligned)
+        .scrollClipDisabled()
+    }
+
     @ViewBuilder
     private func section<Content: View>(
         _ title: String,
-        _ subtitle: String?,
+        subtitle: String?,
         @ViewBuilder content: () -> Content
     ) -> some View {
         VStack(alignment: .leading, spacing: Layout.Space.m) {
             SectionHeader(title: title, subtitle: subtitle, ink: theme.onField)
                 .padding(.horizontal, Layout.gutter)
             content()
+                .padding(.horizontal, Layout.gutter)
         }
     }
 
-    private func rows(_ events: [Event]) -> some View {
-        VStack(spacing: Layout.Space.m) {
-            ForEach(events) { event in
-                Button { open(event) } label: {
-                    EventRow(event: event, showsActions: false)
-                }
-                .buttonStyle(PressableStyle())
-                .contextMenu {
-                    Button {
-                        environment.watchlist.toggle(event.id)
-                        Haptics.selection(enabled: environment.settings.hapticsEnabled)
-                    } label: {
-                        Label(
-                            environment.watchlist.contains(event.id)
-                                ? "Remove from watchlist" : "Add to watchlist",
-                            systemImage: environment.watchlist.contains(event.id)
-                                ? "star.slash" : "star"
-                        )
-                    }
+    private func rowButton<RowLabel: View>(_ event: Event, @ViewBuilder label: () -> RowLabel) -> some View {
+        Button { open(event) } label: { label() }
+            .buttonStyle(PressableStyle())
+            .contextMenu {
+                Button {
+                    environment.watchlist.toggle(event.id)
+                    Haptics.selection(enabled: environment.settings.hapticsEnabled)
+                } label: {
+                    Label(
+                        environment.watchlist.contains(event.id)
+                            ? "Remove from watchlist" : "Add to watchlist",
+                        systemImage: environment.watchlist.contains(event.id)
+                            ? "star.slash" : "star"
+                    )
                 }
             }
-        }
-        .padding(.horizontal, Layout.gutter)
     }
 
     private func open(_ event: Event) {
