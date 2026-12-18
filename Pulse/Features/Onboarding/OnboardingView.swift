@@ -539,7 +539,11 @@ private struct Marquee<Content: View>: View {
                 .fixedSize()
                 .offset(x: reversed ? travel - copyWidth : -travel)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            // minWidth 0 makes the frame take the width it is offered. With
+            // maxWidth alone it took the row's full, several-screens width,
+            // and the whole welcome page grew to match: the mark and heading
+            // slid off-screen and the button ran past both edges.
+            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
             .clipped()
             .allowsHitTesting(false)
         }
