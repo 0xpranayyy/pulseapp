@@ -94,6 +94,10 @@ passed against production hosts. Read-only: no credentials, no orders.
 - [x] Request cancellation, offline detection
 - [x] L2 auth injected without the HTTP layer owning secrets
 - [x] Shared response and image cache, sized for a feed
+- [x] Artwork downsampled to its drawn size off the main thread and kept
+      decoded in memory (`ImagePipeline`), with shared in-flight downloads
+- [x] JSON decoded off the HTTP actor, so concurrent feeds decode in
+      parallel
 - [x] Market WebSocket: reconnect, re-subscribe, 10s heartbeat, stale-state publishing
 - [x] Cursor pagination (Data API) and offset pagination (Gamma)
 - [x] Debounced search (280 ms)
@@ -163,22 +167,25 @@ passed against production hosts. Read-only: no credentials, no orders.
 ### Design and accessibility
 
 - [x] Quiet: black on white, colour only for Yes, No and market pictures;
-      the pebble mark (Home tab, app icon in light, dark and tinted,
-      onboarding, sign-in); rows on the page with dotted rules; Allo type
+      the Live odds mark, a circle split 62/38 (Home tab, app icon in light,
+      dark and tinted, watch icon, launch screen, onboarding, sign-in); rows on the page with dotted rules; Allo type
 - [x] Liquid Glass (iOS 26) for controls only: glass buttons, toolbars,
       trade bar, system tab bar and sheets (fields and code boxes are solid
       grey, with an ink rim and drawn caret on focus); tint only
       for Yes, No and the ink primary action; GlassEffectContainer for adjacent
       glass; soft scroll-edge effects
 - [x] Design system: borderless grey panels, dotted rules, tug bar, mood
-      glyphs drawn from the pebble mark, skeletons shaped like the rows they
+      glyphs drawn from the mark, skeletons shaped like the rows they
       replace, empty and error states for every screen
 - [x] Sentence-case labels and line icons throughout; amounts typed large
       and centred in the trade sheet and withdraw flow
 - [x] Light and dark themes, every text colour at 4.5:1 or better in both
 - [x] Haptic vocabulary (`Haptics.swift`): prepared UIKit generators plus
-      Core Haptics signatures (heartbeat, celebrate, reject, arrive), all
+      Core Haptics signatures (open, heartbeat, celebrate, reject, arrive), all
       behind the Profile switch
+- [x] Launch screen (the mark at 50/50) and an opening animation that
+      continues from it: the split settles at 62, the sides part, the app
+      settles in; tap to skip, fades under Reduce Motion
 - [x] Dynamic Type throughout, VoiceOver labels, 44pt touch targets, Reduce
       Motion respected
 - [x] Browser mockups of the key screens, before and after

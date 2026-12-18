@@ -254,11 +254,20 @@ icons, no labels, one pill of glass behind the current tab, and the Pulse
 mark as Home — carried through every screen. `docs/compare.png` sets each
 screen beside the design it replaced.
 
-* **The mark.** A pebble with a small smile (`PulseMark` in
-  `DesignSystem/Components/BrandStage.swift`). One shape everywhere: the
-  Home tab, the app icon, onboarding and sign-in. The smile is a cut-out,
-  so the mark works tinted and on any ground. It beats — a quick swell and
-  settle — in time with the heartbeat haptic.
+* **The mark is a market.** A solid circle cut at its odds: 62 on the ink
+  side, 38 on the lilac (`PulseMark` in
+  `DesignSystem/Components/BrandStage.swift`). It is the same split as every
+  Yes/No in the app, made solid. One shape everywhere: the app icon, the
+  launch screen, the Home tab, onboarding, sign-in and the Profile wallet.
+  Because it is a price it can move: it beats by ticking its split up and
+  back, and moods slide it towards one side.
+* **The opening** (`Pulse/App/SplashView.swift`). The launch screen shows
+  the mark at 50/50. The opening starts from exactly that frame: the split
+  springs to 62 with a small overshoot, like a price settling, and a crisp
+  haptic tick lands with it. Then the two sides part along the cut and
+  fade while the app settles from 96.5% to full size. It takes about 1.1
+  seconds, Home loads underneath from the first frame, a tap skips it, and
+  under Reduce Motion it just fades.
 * **Colour carries meaning or it isn't there.** The interface is ink at
   three strengths on a white page (`Brand`). "Go" is ink, so the primary
   action is the darkest thing on a screen. **Green is Yes, red is No**,
@@ -286,8 +295,9 @@ screen beside the design it replaced.
 * **Icons are line icons in ink.** Settings, activity and safety rows use
   thin outlined symbols on soft grey, never coloured tiles; filled symbols
   are kept for state (a starred market, a selected option).
-* **Moods are the mark.** Empty, error and success states show the pebble
-  itself: it grins, frowns, tilts unsure, or lies flat and breathes.
+* **Moods are the mark.** Empty, error and success states show the mark
+  itself, its split sliding with the mood: towards ink for a win, back
+  towards lilac for an error, level when unsure or empty.
 * **The tug.** Odds also show as a thin split bar: Yes share on the left,
   No on the right (`TugBar` in `DesignSystem/Components/Controls.swift`).
 * **Market detail** is type on the page: a small picture and what is
@@ -305,9 +315,9 @@ screen beside the design it replaced.
   sparing): `selection` for moving between choices, `toggle` for on/off,
   `detent` for dragging past a mark (the price dial, the chart, which also
   marks crossing the range's opening price), `step`/`back` through a flow,
-  `impact` to commit, and `success`/`warning`/`error` for outcomes. Four
-  Core Haptics signatures are used once each: `heartbeat` with the
-  mark's first beat, `celebrate` for the first call in onboarding,
+  `impact` to commit, and `success`/`warning`/`error` for outcomes. Five
+  Core Haptics signatures are used once each: `open` with the opening
+  animation, `heartbeat` with the mark's first beat, `celebrate` for the first call in onboarding,
   `reject` in time with the wrong-code shake, and `arrive` at the end of
   onboarding. Nothing is felt on scroll, loading or a ticking price, and the
   Profile switch silences all of it.
@@ -320,9 +330,10 @@ works, and figures use tabular numbers, so live prices don't jitter.
 `Supporting/render/compare.js` renders the Quiet screens above, and the
 before-and-after board, in a browser with the bundled fonts and live market
 data. They are mockups, not the app, and CSS can only approximate glass.
-The app icon (light, dark and tinted) and the Home tab's `PulseMark` image
-come from `Supporting/render/make_icon.js`, which draws them from the same
-geometry as the in-app mark (`Supporting/render/pebble.js`).
+The app icon (light, dark and tinted), the watch icon, the launch screen
+image and the Home tab's `PulseMark` image come from
+`Supporting/render/make_icon.js`, which draws them from the same geometry
+as the in-app mark (`Supporting/render/odds.js`).
 
 ### Trading accounts
 
