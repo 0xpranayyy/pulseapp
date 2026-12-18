@@ -108,7 +108,42 @@ workflows:
           if app-store-connect bundle-ids capabilities "$BID" --json | grep -q APPLE_ID_AUTH; then
             echo "Sign in with Apple is already on for $BUNDLE_ID"
           else
-            app-store-connect bundle-ids enable-capabilities "$BID" --capability "Sign In with Apple"
+            # Apple wants the "primary App ID" setting with this capability,
+            # which the CLI command doesn't send; post it with the CLI's own
+            # API client and credentials.
+            PY=$(head -1 "$(command -v app-store-connect)" | sed 's/^#!//')
+            "$PY" - "$BID" <<'PYEOF'
+          import os, sys
+          from codemagic.apple.app_store_connect import AppStoreConnectApiClient, IssuerId, KeyIdentifier
+
+          def env(name):
+              value = os.environ[name]
+              if value.startswith("@file:"):
+                  return open(os.path.expanduser(value[6:])).read()
+              if value.startswith("@env:"):
+                  return os.environ[value[5:]]
+              return value
+
+          client = AppStoreConnectApiClient(
+              KeyIdentifier(env("APP_STORE_CONNECT_KEY_IDENTIFIER")),
+              IssuerId(env("APP_STORE_CONNECT_ISSUER_ID")),
+              env("APP_STORE_CONNECT_PRIVATE_KEY"),
+          )
+          payload = {"data": {
+              "type": "bundleIdCapabilities",
+              "attributes": {
+                  "capabilityType": "APPLE_ID_AUTH",
+                  "settings": [{"key": "APPLE_ID_AUTH_APP_CONSENT",
+                                "options": [{"key": "PRIMARY_APP_CONSENT"}]}],
+              },
+              "relationships": {"bundleId": {"data": {"type": "bundleIds", "id": sys.argv[1]}}},
+          }}
+          response = client.session.post(f"{client.API_URL}/bundleIdCapabilities", json=payload)
+          print("Enable Sign in with Apple:", response.status_code)
+          if response.status_code >= 300:
+              print(response.text)
+              sys.exit(1)
+          PYEOF
             for p in $(app-store-connect bundle-ids profiles --bundle-ids "$BID" --type IOS_APP_STORE --json \
                 | python3 -c 'import sys,json; [print(x["id"]) for x in json.load(sys.stdin)]'); do
               app-store-connect profiles delete "$p" --ignore-not-found
