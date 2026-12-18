@@ -7,7 +7,7 @@ import PulseCore
 /// fades in 70ms after the one before, so the eye reads it top to bottom
 /// the way it is meant to be read. Under Reduce Motion everything simply
 /// fades in together.
-struct Reveal: ViewModifier {
+struct StepReveal: ViewModifier {
     let index: Int
     let shown: Bool
 
@@ -25,8 +25,8 @@ struct Reveal: ViewModifier {
 }
 
 extension View {
-    func reveal(_ index: Int, shown: Bool) -> some View {
-        modifier(Reveal(index: index, shown: shown))
+    func stepIn(_ index: Int, shown: Bool) -> some View {
+        modifier(StepReveal(index: index, shown: shown))
     }
 }
 

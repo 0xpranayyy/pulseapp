@@ -89,6 +89,8 @@ if [ "${ONLY:-}" = market ]; then
   for mode in light dark; do
     for screen in market game game-lines trade; do shoot "$mode" "$screen" 16; done
   done
+  for screen in result-bought result-sold result-placed result-failed; do shoot light "$screen" 18; done
+  shoot dark result-bought 18
   DATA=stress PREFIX="stress-"
   shoot light market 10
   xcrun simctl ui "$UDID" content_size accessibility-extra-extra-extra-large
@@ -110,6 +112,7 @@ for mode in light dark; do
   shoot "$mode" game 16
   shoot "$mode" game-lines 18
   shoot "$mode" trade 18
+  for screen in result-bought result-placed result-failed; do shoot "$mode" "$screen" 18; done
 done
 
 # The opening animation, as a burst of screenshots from a cold launch in

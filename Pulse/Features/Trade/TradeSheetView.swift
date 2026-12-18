@@ -63,6 +63,13 @@ struct TradeSheet: View {
                     settings: environment.settings
                 )
                 await model?.load()
+                #if DEBUG
+                if let result = ScreenshotRoute.result {
+                    try? await Task.sleep(for: .seconds(1))
+                    model?.showScreenshotResult(result)
+                    return
+                }
+                #endif
                 // A market buy is one number away from a quote: open with
                 // the keyboard up, the way every trading app does.
                 if model?.mode == .market, model?.side == .buy, model?.canTrade == true {
@@ -974,25 +981,25 @@ struct OrderResultView: View {
                 Text(title)
                     .font(Typography.title)
                     .foregroundStyle(ink)
-                    .reveal(1, shown: shown)
+                    .stepIn(1, shown: shown)
                 Text(subtitle)
                     .font(Typography.callout)
                     .foregroundStyle(Brand.inkSecondary)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
-                    .reveal(2, shown: shown)
+                    .stepIn(2, shown: shown)
             }
 
             if let result, kind != .unfilled {
                 receipt(result)
-                    .reveal(3, shown: shown)
+                    .stepIn(3, shown: shown)
             }
 
             Spacer()
 
             Button(kind == .failed ? "Try again" : "Done", action: onDismiss)
                 .buttonStyle(.primary)
-                .reveal(4, shown: shown)
+                .stepIn(4, shown: shown)
         }
         .padding(.horizontal, Layout.gutter)
         .padding(.bottom, Layout.Space.l)
