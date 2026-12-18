@@ -186,14 +186,18 @@ struct PortfolioView: View {
                         if let redeemError {
                             InlineNotice(message: redeemError, kind: .error)
                         }
-                        ForEach(model.portfolio.byValue) { position in
-                            PositionRow(
-                                position: position,
-                                total: model.portfolio.positionsValue,
-                                canRedeemHere: environment.session.canWithdraw,
-                                isRedeeming: redeeming == position.id,
-                                onRedeem: { Task { await redeem(position, model: model) } }
-                            )
+                        // Rows on the page, a dotted rule between each.
+                        VStack(spacing: 0) {
+                            ForEach(model.portfolio.byValue) { position in
+                                if position.id != model.portfolio.byValue.first?.id { DottedRule() }
+                                PositionRow(
+                                    position: position,
+                                    total: model.portfolio.positionsValue,
+                                    canRedeemHere: environment.session.canWithdraw,
+                                    isRedeeming: redeeming == position.id,
+                                    onRedeem: { Task { await redeem(position, model: model) } }
+                                )
+                            }
                         }
                     }
                 }
@@ -285,7 +289,6 @@ struct PortfolioView: View {
                     tint: portfolio.unrealizedPnl >= 0 ? Palette.yes : Palette.no
                 )
                 .frame(maxWidth: .infinity, alignment: .leading)
-                Rectangle().fill(Brand.hairline).frame(width: 1, height: 34)
                 StatTile(
                     label: "Realised",
                     value: Format.currency(portfolio.realizedPnl, showSign: true),
@@ -294,7 +297,6 @@ struct PortfolioView: View {
                 )
                 .padding(.leading, Layout.Space.m)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                Rectangle().fill(Brand.hairline).frame(width: 1, height: 34)
                 StatTile(
                     label: "If all correct",
                     value: Format.currency(portfolio.maximumPayout),
@@ -304,8 +306,10 @@ struct PortfolioView: View {
                 .padding(.leading, Layout.Space.m)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(Layout.Space.l)
-            .surfaceCard(radius: Layout.Radius.large)
+            // Between two dotted rules rather than in a box.
+            .padding(.vertical, 14)
+            .overlay(alignment: .top) { DottedRule() }
+            .overlay(alignment: .bottom) { DottedRule() }
 
             if portfolio.redeemableValue > 0 {
                 HStack(spacing: Layout.Space.s) {
@@ -379,10 +383,9 @@ struct PortfolioView: View {
         .accessibilityLabel("Allocation across \(portfolio.openCount) positions")
     }
 
-    /// Category fills, in a fixed order, for allocation segments.
-    private static let allocationPalette: [Color] = [
-        MarketCategory.politics, .crypto, .sport, .economy, .tech, .culture, .world, .other
-    ].map(Brand.fill)
+    /// Ink at falling strengths, for allocation segments: the biggest
+    /// holding is the darkest, and the strip adds no colour to the page.
+    private static let allocationPalette: [Color] = [1, 0.62, 0.4, 0.26, 0.16].map { Brand.ink.opacity($0) }
 
     private static func allocationColour(_ index: Int) -> Color {
         allocationPalette[index % allocationPalette.count]
@@ -410,7 +413,7 @@ struct PortfolioView: View {
 
 /// One holding.
 ///
-/// A solid card, matching the feed. Three numbers earn
+/// A row on the page, matching the feed. Three numbers earn
 /// their place: what it is worth now, what it has made or lost, and what it
 /// pays if it wins. Entry price and share count sit underneath for anyone
 /// checking the maths.
@@ -513,8 +516,8 @@ struct PositionRow: View {
                 }
             }
         }
-        .padding(Layout.Space.l)
-        .surfaceCard()
+        .padding(.vertical, Layout.Space.l)
+        .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .accessibilityLabel(accessibilityDescription)
         .accessibilityActions {

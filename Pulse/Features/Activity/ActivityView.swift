@@ -227,22 +227,19 @@ struct ActivityView: View {
                             Task { await model.load(force: true) }
                         }
                     }
-                    // One surface, hairlines between: a log reads as a list,
-                    // not a stack of cards. Lazy, so paging still triggers
+                    // Rows on the page, dotted rules between: a log reads as
+                    // a list, not a stack of cards. Lazy, so paging still triggers
                     // only as rows come into view.
                     LazyVStack(spacing: 0) {
                         ForEach(model.items) { item in
                             ActivityRow(item: item, theme: theme)
                                 .task { await model.loadMoreIfNeeded(currentItem: item) }
                             if item.id != model.items.last?.id {
-                                Rectangle()
-                                    .fill(Brand.hairline)
-                                    .frame(height: 1)
-                                    .padding(.leading, 62)
+                                DottedRule()
+                                    .padding(.leading, 50)
                             }
                         }
                     }
-                    .surfaceCard(radius: Layout.Radius.large, clips: true)
                     if model.isLoadingMore {
                         ProgressView().padding(.vertical, Layout.Space.l)
                     }
@@ -270,12 +267,13 @@ struct ActivityView: View {
             .refreshable { await model.load(force: true) }
         } else {
             ScrollView {
-                LazyVStack(spacing: Layout.Space.m) {
+                LazyVStack(spacing: 0) {
                     if let error = model.cancelError ?? model.errorMessage {
                         InlineNotice(message: error, kind: .error)
                             .transition(.opacity)
                     }
                     ForEach(model.openOrders) { order in
+                        if order.id != model.openOrders.first?.id { DottedRule() }
                         OpenOrderRow(order: order, theme: theme) {
                             Task {
                                 let cancelled = await model.cancel(order: order)
@@ -372,7 +370,6 @@ struct ActivityRow: View {
             }
             .fixedSize()
         }
-        .padding(.horizontal, Layout.Space.m)
         .padding(.vertical, Layout.Space.m)
         .accessibilityElement(children: .combine)
     }
@@ -448,8 +445,7 @@ struct OpenOrderRow: View {
                 }
             }
         }
-        .padding(Layout.Space.l)
-        .surfaceCard(radius: Layout.Radius.large)
+        .padding(.vertical, Layout.Space.l)
         .confirmationDialog(
             "Cancel this order?",
             isPresented: $confirmingCancel,

@@ -146,7 +146,8 @@ final class ExploreViewModel {
 
 // MARK: - View
 
-/// Explore: browse by category, sort in a sheet, search from the tab bar.
+/// Search: browse by category, sort in a sheet, or type to search; the
+/// field is pinned at the top, since the whole tab is search.
 ///
 /// The structure of the best browse-and-filter apps:
 ///
@@ -176,7 +177,7 @@ struct ExploreView: View {
                     ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
-            .tabScreen("Explore")
+            .tabScreen("Search")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
@@ -219,7 +220,11 @@ struct ExploreView: View {
         @Bindable var model = model
 
         results(model)
-            .searchable(text: $model.query, prompt: "Search markets")
+            // Search is an ordinary tab now, so its field sits at the top
+            // of the screen, always showing: this whole tab is search.
+            .searchable(text: $model.query,
+                        placement: .navigationBarDrawer(displayMode: .always),
+                        prompt: "Search markets")
             .onChange(of: model.query) { _, _ in model.queryChanged() }
             .safeAreaBar(edge: .top) {
                 if !model.isSearching {
@@ -271,7 +276,7 @@ struct ExploreView: View {
     private func list(_ model: ExploreViewModel) -> some View {
         ScrollViewReader { proxy in
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: Layout.Space.m) {
+            LazyVStack(alignment: .leading, spacing: 0) {
                 Color.clear.frame(height: 0).id(Self.topID)
 
                 if !model.isSearching {
@@ -282,6 +287,7 @@ struct ExploreView: View {
                 }
 
                 ForEach(model.events) { event in
+                    if event.id != model.events.first?.id { DottedRule() }
                     Button {
                         route = MarketRoute(event: event, market: event.primaryMarket)
                     } label: {
@@ -331,7 +337,7 @@ private struct SortSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: Layout.Space.l) {
-                    RowGroup(items: GammaService.Sort.allCases.map(SortOption.init), separatorInset: 60) { _, option in
+                    RowGroup(items: GammaService.Sort.allCases.map(SortOption.init), separatorInset: 40) { _, option in
                         Button {
                             withAnimation(Motion.quick) { selection = option.sort }
                         } label: {
@@ -386,8 +392,7 @@ private struct SortSheet: View {
                 .foregroundStyle(isSelected ? Brand.accent : Brand.hairline)
                 .contentTransition(.symbolEffect(.replace))
         }
-        .padding(.horizontal, Layout.Space.l)
-        .padding(.vertical, Layout.Space.m)
+        .padding(.vertical, 14)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(isSelected ? [.isSelected, .isButton] : [.isButton])

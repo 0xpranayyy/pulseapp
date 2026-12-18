@@ -16,9 +16,9 @@ run over it. Expect to fix some errors on first build.
 What *has* been verified, by a Swift 6.2 toolchain on Linux (last run
 2026-12-18):
 
-* `PulseCore` — all 30 source files — **compiles clean**, with no warnings,
+* `PulseCore` — all 29 source files — **compiles clean**, with no warnings,
   under Swift 6 strict concurrency.
-* **All 201 offline tests pass**, including decoding of unmodified production
+* **All 198 offline tests pass**, including decoding of unmodified production
   JSON and cryptographic vectors from outside this codebase. Eight more live
   tests call the real APIs and skip unless `PULSE_LIVE_TESTS=1` is set.
 * **All 8 live tests pass** against production, including price history
@@ -28,8 +28,8 @@ What *has* been verified, by a Swift 6.2 toolchain on Linux (last run
 * `Supporting/check_sources.py` runs static checks over the app targets'
   sources, since they can't be compiled here. It reports no issues, and
   every app, widget and watch source file parses with `swiftc -parse`.
-* The Liquid Glass redesign uses iOS 26 SDK APIs (`glassEffect`,
-  `GlassEffectContainer`, `safeAreaBar`, `Tab(role: .search)` and others)
+* The Quiet design uses iOS 26 SDK APIs (`glassEffect`,
+  `GlassEffectContainer`, `safeAreaBar`, `tabBarMinimizeBehavior` and others)
   that no compiler has checked yet. That is where first-build errors are
   most likely.
 
@@ -259,52 +259,53 @@ injects it down the tree.
 
 ### Design
 
-![The redesign, rendered with live markets](docs/redesign.png)
+![Quiet, rendered with live markets](docs/quiet.png)
 
-Calm, precise and lit from within. Each part takes its cue from a product
-that does that part best, applying the principle rather than copying the
-look:
+**Quiet**: black on white, and nothing on the page that doesn't mean
+something. It grew out of the founder's own tab bar from Figma — five ink
+icons, no labels, one pill of glass behind the current tab, and the Pulse
+mark as Home — carried through every screen. `docs/compare.png` sets each
+screen beside the design it replaced.
 
-| Borrowed principle | From | Where it shows in Pulse |
-|---|---|---|
-| One ownable colour, used sparingly | Spotify | **Ultraviolet** (`Brand.accent`) is the only brand colour. It marks "go" and the current selection, and nothing else. |
-| Art sets the mood of the page | Spotify, Aesop | Market detail blurs the market's own artwork into its category colour; featured cards fade the picture into that shade. |
-| Motion that follows physics | Apple | Springs throughout (`Motion`), SF Symbol effects, interactive glass that responds to touch. Everything stills under Reduce Motion. |
-| One idea per screen, early reward | Duolingo | Onboarding is five short steps with a progress bar: live markets, interests, a price you drag, a first call that shows in dollars what it would mean, then the risks. Skip goes to the risks, never past them. |
-| Hairlines, density, restraint | Linear | 1px hairlines replace shadows; rows share one surface; segmented controls slide a thumb. |
-| Type does the work | Pentagram | Allo Display at tight tracking for titles and figures; Allo Text for UI; tabular numbers on anything that ticks. |
-| Nothing extra | Muji | No mascot, no decoration on content. Colour appears only when it means something. |
-| Search first, filters in one sheet | Airbnb | Explore is the system search tab. Categories sit in an icon row; sort is a sheet with plain descriptions. |
-| A dashboard is a page of properties | Notion | Portfolio leads with one large figure, then a quiet grid of labelled values. Profile settings are rows with small icon tiles. |
-| One promise, one action | Stripe | Sign-in and onboarding: a headline, one field or button, quieter alternatives below. |
-| Small responses to every touch | Framer | Press springs, a haptic vocabulary (below), numeric transitions, a shake on a wrong code. |
-
-* **Liquid Glass, per Apple's guidelines.** Glass is the layer of controls
-  floating above content, never the content itself. Buttons, the tab bar,
-  toolbars, the trade bar and the sign-in fields are glass; cards and rows
-  are solid surfaces with a hairline. Tint is meaning only: green glass is
-  Buy Yes, red is Buy No, ultraviolet is the one primary action. Adjacent
-  glass shares a `GlassEffectContainer` so it blends; the tab bar, search
-  tab, navigation bars and sheets are the system's own; content scrolls
+* **The mark.** A pebble with a small smile (`PulseMark` in
+  `DesignSystem/Components/BrandStage.swift`). One shape everywhere: the
+  Home tab, the app icon, onboarding and sign-in. The smile is a cut-out,
+  so the mark works tinted and on any ground. It beats — a quick swell and
+  settle — in time with the heartbeat haptic.
+* **Colour carries meaning or it isn't there.** The interface is ink at
+  three strengths on a white page (`Brand`). "Go" is ink, so the primary
+  action is the darkest thing on a screen. **Green is Yes, red is No**,
+  everywhere, and nothing else is green or red. The only other colour is a
+  market's own picture; category colours survive only as a stand-in when a
+  market has no artwork.
+* **Rows sit on the page.** Lists aren't boxed: rows line up with the
+  headings above them, divided by dotted rules (`DottedRule`). A soft grey
+  panel, with no border, is kept for forms and summaries, where grouping is
+  the point.
+* **Liquid Glass, per Apple's guidelines,** and only on what floats: the
+  system tab bar and its selection pill, navigation bars, the round back,
+  close and star buttons, the trade bar, fields and sheets. Tint is meaning
+  only: green glass is Buy Yes, red is Buy No, ink is the one primary
+  action. Adjacent glass shares a `GlassEffectContainer`; content scrolls
   under soft scroll-edge effects (`safeAreaBar`).
-* **Green is Yes, red is No**, everywhere, and nothing else is green or red.
-  No category colour is green, red or ultraviolet; a test enforces it.
-* **The tug.** Every market shows its odds as a split bar: Yes share on the
-  left, No on the right (`TugBar` in `DesignSystem/Components/Controls.swift`).
-* **Category colour.** A market's Gamma tags pick its category in
-  `MarketCategory`. Each has a bright *fill* for dots and icons and a deeper
-  *panel* shade under white text, for headers and featured cards.
-* **Onboarding sits on solid pastels** (`Pastel`): lavender, peach, sky,
-  butter and oat, one per step, easing from one to the next as you move.
-  Content is white cards with a hairline, the type is a violet-black ink,
-  and the one ultraviolet thing on each page is the button. No pastel is
-  green or red, and a test holds every text colour at 4.5:1 on all five.
-* **The brand stage** (`BrandStage`) is a slow ultraviolet mesh gradient,
-  shown only behind sign-in and never behind data. `Mood` glyphs
-  (animated SF Symbols) mark outcomes such as an order placed or an empty
-  list.
+* **The tab bar** is the system's own, icons only: Home (the mark),
+  Portfolio, Activity, Search and Profile. Search is a tab in the row, with
+  its field pinned at the top of the screen.
+* **Type does the work.** Allo Text at regular weight for rows; Allo
+  Display, tight, for titles and the big numbers; tabular figures on
+  anything that ticks.
+* **The tug.** Odds also show as a thin split bar: Yes share on the left,
+  No on the right (`TugBar` in `DesignSystem/Components/Controls.swift`).
+* **Market detail** is type on the page: a small picture and what is
+  trading, the question, the probability large, then an ink price line with
+  the range's opening price dotted across it.
+* **Onboarding** is five short steps on the white page with a progress rail:
+  live markets, interests, a price you drag, a first call that shows in
+  dollars what it would mean, then the risks. Skip goes to the risks, never
+  past them.
 * **Light and dark.** Every token in `Brand` has both forms, each checked
   for 4.5:1 text contrast. Profile → Appearance picks System, Light or Dark.
+  Onboarding is always light.
 * **Haptics** (`Pulse/App/Haptics.swift`) are a small vocabulary, each feeling
   with one meaning, following Apple's guidance (consistent, complementary,
   sparing): `selection` for moving between choices, `toggle` for on/off,
@@ -312,23 +313,22 @@ look:
   marks crossing the range's opening price), `step`/`back` through a flow,
   `impact` to commit, and `success`/`warning`/`error` for outcomes. Four
   Core Haptics signatures are used once each: `heartbeat` with the
-  wordmark's first beat, `celebrate` for the first call in onboarding,
+  mark's first beat, `celebrate` for the first call in onboarding,
   `reject` in time with the wrong-code shake, and `arrive` at the end of
   onboarding. Nothing is felt on scroll, loading or a ticking price, and the
   Profile switch silences all of it.
-
-![Onboarding, every step](docs/onboarding.png)
 
 Type is **Allo** by Josh Puckett (OFL-1.1, bundled with its licence).
 `Supporting/fonts/build_fonts.sh` cuts static Text and Display instances from
 the variable font. All type goes through `relativeTo:`, so Dynamic Type
 works, and figures use tabular numbers, so live prices don't jitter.
 
-`Supporting/render/redesign.js` renders the screens above in a browser. It
-uses colours parsed from `Brand.swift`, the bundled fonts and live market
-data. It is not the app, and CSS can only approximate glass. The app icon
-(a white pulse line on the ultraviolet light) comes from
-`Supporting/render/make_icon.js`.
+`Supporting/render/compare.js` renders the Quiet screens above, and the
+before-and-after board, in a browser with the bundled fonts and live market
+data. They are mockups, not the app, and CSS can only approximate glass.
+The app icon (light, dark and tinted) and the Home tab's `PulseMark` image
+come from `Supporting/render/make_icon.js`, which draws them from the same
+geometry as the in-app mark (`Supporting/render/pebble.js`).
 
 ### Trading accounts
 

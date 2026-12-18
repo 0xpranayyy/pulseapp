@@ -135,9 +135,9 @@ final class HomeViewModel {
 /// Home: what is moving, led by what you said you're into.
 ///
 /// Read top to bottom like a front page: a featured carousel that pages
-/// card by card, then dense ranked lists where many markets share one
-/// surface. Colour comes from the markets — their artwork and categories —
-/// not from the room.
+/// picture by picture, then ranked lists of rows on the page, a dotted rule
+/// between each. Colour comes only from the markets' own pictures and from
+/// Yes and No — never from the room.
 struct HomeView: View {
     @HotReloadObserver private var hotReload
     @Environment(AppEnvironment.self) private var environment
@@ -245,7 +245,7 @@ struct HomeView: View {
 
                 if !model.trending.isEmpty {
                     section("Trending", subtitle: "Most traded in 24 hours") {
-                        RowGroup(items: Array(model.trending.prefix(10)), separatorInset: 106) { index, event in
+                        RowGroup(items: Array(model.trending.prefix(10))) { index, event in
                             rowButton(event) { CompactEventRow(event: event, rank: index + 1) }
                         }
                     }
@@ -290,9 +290,7 @@ struct HomeView: View {
             LazyHStack(alignment: .top, spacing: Layout.Space.m) {
                 ForEach(events) { event in
                     Button { open(event) } label: {
-                        FeaturedEventCard(event: event, width: nil) { market, isYes in
-                            route = MarketRoute(event: event, market: market, autoOpenOutcome: isYes)
-                        }
+                        FeaturedEventCard(event: event, width: nil)
                     }
                     .buttonStyle(PressableStyle())
                     .containerRelativeFrame(.horizontal) { width, _ in width - Layout.gutter * 2 - 24 }

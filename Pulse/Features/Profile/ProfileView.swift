@@ -60,16 +60,16 @@ struct ProfileView: View {
     private func row<Trailing: View>(
         _ title: String,
         icon: String? = nil,
-        tint: Color = Brand.accent,
         @ViewBuilder trailing: () -> Trailing
     ) -> some View {
         HStack(spacing: Layout.Space.m) {
+            // Line icons in ink, no coloured tiles: the page adds no colour.
             if let icon {
                 Image(systemName: icon)
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(.white)
+                    .font(.system(size: 16, weight: .regular))
+                    .symbolVariant(.none)
+                    .foregroundStyle(ink)
                     .frame(width: 28, height: 28)
-                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(tint))
                     .accessibilityHidden(true)
             }
             Text(title)
@@ -83,9 +83,7 @@ struct ProfileView: View {
     }
 
     private var divider: some View {
-        Rectangle()
-            .fill(Brand.hairline)
-            .frame(height: 1)
+        DottedRule()
             .padding(.leading, 56)
     }
 
@@ -116,7 +114,7 @@ struct ProfileView: View {
                             .foregroundStyle(Brand.inkSecondary)
                             .fixedSize(horizontal: false, vertical: true)
                         Button("Sign in") { showsConnect = true }
-                            .buttonStyle(.prominent(Brand.accent, height: 46, fullWidth: false, font: Typography.buttonSmall))
+                            .buttonStyle(.prominent(Brand.accent, ink: Brand.onAccent, height: 46, fullWidth: false, font: Typography.buttonSmall))
                             .padding(.top, Layout.Space.xs)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -316,7 +314,7 @@ struct ProfileView: View {
                 } label: {
                     Label("Enable instant trading", systemImage: "bolt.fill")
                 }
-                .buttonStyle(.prominent(Brand.accent, height: 44, fullWidth: false, font: Typography.buttonSmall))
+                .buttonStyle(.prominent(Brand.accent, ink: Brand.onAccent, height: 44, fullWidth: false, font: Typography.buttonSmall))
             }
         }
     }
@@ -380,13 +378,13 @@ struct ProfileView: View {
         return VStack(alignment: .leading, spacing: Layout.Space.s) {
             sectionLabel("Trading")
             panel {
-                row("Confirm before trading", icon: "checkmark.shield.fill", tint: Brand.accent) {
+                row("Confirm before trading", icon: "checkmark.shield") {
                     Toggle("Confirm before trading", isOn: $settings.confirmBeforeTrading)
                         .labelsHidden()
                         .tint(Brand.accent)
                 }
                 divider
-                row("Haptic feedback", icon: "iphone.radiowaves.left.and.right", tint: Brand.fill(.culture)) {
+                row("Haptic feedback", icon: "iphone.radiowaves.left.and.right") {
                     Toggle("Haptic feedback", isOn: $settings.hapticsEnabled)
                         .labelsHidden()
                         .tint(Brand.accent)
@@ -398,7 +396,7 @@ struct ProfileView: View {
                 }
                 divider
                 // Extra protection if someone gets hold of an unlocked phone.
-                row("Confirm trades with Face ID", icon: "faceid", tint: Brand.fill(.economy)) {
+                row("Confirm trades with Face ID", icon: "faceid") {
                     Toggle("Confirm trades with Face ID", isOn: $settings.confirmTradesWithFaceID)
                         .labelsHidden()
                         .tint(Brand.accent)
@@ -493,7 +491,7 @@ struct ProfileView: View {
             sectionLabel("About")
             panel {
                 Button { showsKeySafety = true } label: {
-                    row("How Pulse protects your keys", icon: "lock.shield.fill", tint: Brand.accent) {
+                    row("How Pulse protects your keys", icon: "lock.shield") {
                         Image(systemName: "chevron.right")
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(Brand.inkTertiary)
@@ -501,13 +499,13 @@ struct ProfileView: View {
                 }
                 .sheet(isPresented: $showsKeySafety) { KeySafetyView() }
                 divider
-                row("Version", icon: "info", tint: Brand.fill(.world)) {
+                row("Version", icon: "info.circle") {
                     Text(Self.appVersion)
                         .font(Typography.callout)
                         .foregroundStyle(Brand.inkSecondary)
                 }
                 divider
-                row("Builder code", icon: "hammer.fill", tint: Brand.fill(.crypto)) {
+                row("Builder code", icon: "hammer") {
                     // The code every order is signed with, shortened the
                     // way addresses are, and copyable in full.
                     let code = environment.configuration.builderField
@@ -521,7 +519,7 @@ struct ProfileView: View {
                 }
                 divider
                 Link(destination: URL(string: "https://docs.polymarket.com")!) {
-                    row("Polymarket documentation", icon: "book.closed.fill", tint: Brand.fill(.politics)) {
+                    row("Polymarket documentation", icon: "book.closed") {
                         Image(systemName: "arrow.up.right")
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(Brand.inkSecondary)

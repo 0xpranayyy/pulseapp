@@ -8,8 +8,8 @@ import PulseCore
 /// Four presentations, each sized very differently, so each is laid out for
 /// its own constraints rather than scaled from one design:
 ///
-/// * **Lock Screen / banner** — the market's category colour, the question,
-///   the big number and the tug.
+/// * **Lock Screen / banner** — ink, the question, the big number and the
+///   tug: Pulse's Quiet look, with green and red only for Yes and No.
 /// * **Expanded island** — the same information on black, shorter.
 /// * **Compact** — about four glyphs either side of the camera.
 /// * **Minimal** — one glyph, shared with other activities.
@@ -21,7 +21,7 @@ struct PulseLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: MarketActivityAttributes.self) { context in
             LockScreenView(context: context)
-                .activityBackgroundTint(Brand.panel(context.attributes.category))
+                .activityBackgroundTint(Color(hex: "111113"))
                 .activitySystemActionForegroundColor(.white)
 
         } dynamicIsland: { context in
@@ -61,7 +61,7 @@ struct PulseLiveActivity: Widget {
                     HStack(spacing: 6) {
                         Image(systemName: category.symbol)
                             .font(.system(size: 11, weight: .bold))
-                            .foregroundStyle(Brand.fill(category))
+                            .foregroundStyle(.white.opacity(0.7))
                         Text(ActivityFormat.shortQuestion(context.attributes.question, limit: 54))
                             .font(.system(size: 13, weight: .bold))
                             .foregroundStyle(.white)
@@ -96,14 +96,14 @@ struct PulseLiveActivity: Widget {
                 }
 
             } compactTrailing: {
-                ProbabilityDial(probability: context.state.probability, ink: Brand.fill(category))
+                ProbabilityDial(probability: context.state.probability, ink: .white)
                     .frame(width: 18, height: 18)
 
             } minimal: {
-                ProbabilityDial(probability: context.state.probability, ink: Brand.fill(category))
+                ProbabilityDial(probability: context.state.probability, ink: .white)
                     .frame(width: 18, height: 18)
             }
-            .keylineTint(Brand.fill(category))
+            .keylineTint(.white)
         }
     }
 }

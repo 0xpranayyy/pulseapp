@@ -187,7 +187,7 @@ struct StateView: View {
 
             if let actionTitle, let action {
                 Button(actionTitle, action: action)
-                    .buttonStyle(.prominent(Brand.accent, height: 48, fullWidth: false,
+                    .buttonStyle(.prominent(Brand.accent, ink: Brand.onAccent, height: 48, fullWidth: false,
                                             font: Typography.buttonSmall))
                     .padding(.top, Layout.Space.s)
             }

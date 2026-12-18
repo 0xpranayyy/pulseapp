@@ -10,7 +10,7 @@ import PulseCore
 /// displays information is. A `tint` makes it *prominent* glass — Buy Yes,
 /// Buy No, the one primary action on a screen — and no tint leaves it clear
 /// for secondary actions. Tint is meaning, never decoration: green is Yes,
-/// red is No, ultraviolet is "go", and a screen has at most one of each.
+/// red is No, ink is "go", and a screen has at most one of each.
 ///
 /// The glass is interactive, so the press is the system's own: the capsule
 /// swells slightly under the finger and its highlight follows the touch.
@@ -99,7 +99,7 @@ extension ButtonStyle where Self == PulseButtonStyle {
     /// Buy No.
     static var buyNo: PulseButtonStyle { .prominent(Brand.no) }
     /// The one primary action on a screen.
-    static var primary: PulseButtonStyle { .prominent(Brand.accent) }
+    static var primary: PulseButtonStyle { .prominent(Brand.accent, ink: Brand.onAccent) }
 }
 
 // MARK: - Surfaces
@@ -114,12 +114,13 @@ private struct SurfaceCard: ViewModifier {
         content
             .clipShape(clips ? AnyShape(shape) : AnyShape(Rectangle().inset(by: -1000)))
             .background(shape.fill(fill))
-            .overlay(shape.strokeBorder(Brand.hairline, lineWidth: 1))
     }
 }
 
 extension View {
-    /// A content surface: solid, with a one-pixel hairline and no shadow.
+    /// A grouped panel: a soft grey tone, no border and no shadow. For
+    /// forms and summaries, where grouping is the point; lists of rows sit
+    /// on the page instead, divided by `DottedRule`.
     ///
     /// Content is never glass. Glass is the layer of controls floating
     /// above content; drawing cards in it too would leave nothing for the
@@ -196,7 +197,7 @@ struct TugBar: View {
 
 // MARK: - Live badge
 
-/// "LIVE", with an ultraviolet dot that pulses. Only shown when the socket
+/// "LIVE", with an ink dot that pulses. Only shown when the socket
 /// is actually streaming — a badge that is always on stops meaning anything.
 /// It floats on the header, so it is a small piece of glass.
 struct LiveBadge: View {

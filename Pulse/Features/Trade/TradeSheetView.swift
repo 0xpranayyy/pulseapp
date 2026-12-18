@@ -5,8 +5,8 @@ import PulseCore
 ///
 /// The system sheet — Liquid Glass at its edges, the market dimmed behind —
 /// with content on solid surfaces and every control in glass. Green and red
-/// appear only where they mean Yes and No; everything else is ink, with the
-/// ultraviolet kept for the one action that sends money.
+/// appear only where they mean Yes and No; everything else is ink, and the
+/// one action that sends money is the darkest thing on the sheet.
 ///
 /// The ordering is deliberate: choose the outcome, choose the side, then the
 /// amount, and only then see what it costs. The quote sits directly under
@@ -456,7 +456,7 @@ struct TradeSheet: View {
                     )
                 }
 
-                Rectangle().fill(Brand.hairline).frame(height: 1)
+                DottedRule()
 
                 VStack(spacing: 8) {
                     quoteRow(
@@ -509,7 +509,7 @@ struct TradeSheet: View {
                     quoteFigure("If \(request.outcomeLabel), you get", "—", caption: nil,
                                 tint: Brand.inkTertiary)
                 }
-                Rectangle().fill(Brand.hairline).frame(height: 1)
+                DottedRule()
                 VStack(spacing: 8) {
                     quoteRow(model.side == .buy ? "Total cost" : "Proceeds", "—",
                              tint: Brand.inkTertiary, emphasised: true)
@@ -625,7 +625,7 @@ struct TradeSheet: View {
                 model.requestConfirmation()
             } label: {
                 if model.phase == .submitting {
-                    ProgressView().tint(.white)
+                    ProgressView().tint(model.side == .buy ? Color.white : Brand.onAccent)
                 } else {
                     Text(reviewTitle(model))
                 }
@@ -645,7 +645,7 @@ struct TradeSheet: View {
     }
 
     /// Buying is tinted in the outcome's own colour, so the button you press
-    /// says which side you are on; selling is the plain ultraviolet "go".
+    /// says which side you are on; selling is the plain ink "go".
     private func primaryStyle(_ model: TradeViewModel) -> PulseButtonStyle {
         model.side == .buy ? .prominent(outcomeTint) : .primary
     }
@@ -697,7 +697,7 @@ struct TradeSheet: View {
                     Task { await model.submit() }
                 } label: {
                     if model.phase == .submitting {
-                        ProgressView().tint(.white)
+                        ProgressView().tint(model.side == .buy ? Color.white : Brand.onAccent)
                     } else {
                         Text(environment.session.ordersNeedWalletApproval ? "Approve in wallet" : "Sign & submit")
                     }
@@ -809,7 +809,7 @@ struct OrderSummaryCard: View {
     }
 
     private var divider: some View {
-        Rectangle().fill(Brand.hairline).frame(height: 1)
+        DottedRule()
     }
 
     private var orderTypeDescription: String {

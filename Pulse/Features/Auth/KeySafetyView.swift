@@ -67,9 +67,9 @@ struct KeySafetyView: View {
         HStack(alignment: .top, spacing: Layout.Space.m) {
             Image(systemName: symbol)
                 .font(.system(size: 18, weight: .bold))
-                .foregroundStyle(.white)
+                .foregroundStyle(Brand.ink)
                 .frame(width: 40, height: 40)
-                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Brand.accent))
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Brand.cardSunken))
             VStack(alignment: .leading, spacing: 4) {
                 Text(title)
                     .font(Typography.headline)

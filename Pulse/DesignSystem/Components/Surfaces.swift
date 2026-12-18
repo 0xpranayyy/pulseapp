@@ -21,6 +21,29 @@ extension View {
     }
 }
 
+// MARK: - Dotted rule
+
+/// The divider between rows: a line of round dots.
+///
+/// Quieter than a hairline at the same weight — the eye reads it as a
+/// pause, not a wall — and it is the one ornament the interface allows
+/// itself. Rows sit on the page between these rather than in boxes.
+struct DottedRule: View {
+    var color: Color = Brand.hairline
+
+    var body: some View {
+        GeometryReader { geometry in
+            Path { path in
+                path.move(to: CGPoint(x: 0.75, y: 0.75))
+                path.addLine(to: CGPoint(x: geometry.size.width, y: 0.75))
+            }
+            .stroke(color, style: StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [0.01, 4]))
+        }
+        .frame(height: 1.5)
+        .accessibilityHidden(true)
+    }
+}
+
 // MARK: - Pills
 
 /// A smaller action, in the same glass as `PulseButtonStyle`.
@@ -37,7 +60,7 @@ struct PillButtonStyle: ButtonStyle {
 
     var prominence: Prominence = .primary
     var tint: Color = Brand.accent
-    var onTint: Color = .white
+    var onTint: Color = Brand.onAccent
     var fullWidth: Bool = false
 
     @Environment(\.isEnabled) private var isEnabled
@@ -82,14 +105,14 @@ extension ButtonStyle where Self == PillButtonStyle {
     static func pill(
         _ prominence: PillButtonStyle.Prominence = .primary,
         tint: Color = Brand.accent,
-        onTint: Color = .white,
+        onTint: Color = Brand.onAccent,
         fullWidth: Bool = false
     ) -> PillButtonStyle {
         PillButtonStyle(prominence: prominence, tint: tint, onTint: onTint, fullWidth: fullWidth)
     }
 }
 
-/// A round glass icon button; tinted ultraviolet when on.
+/// A round glass icon button; tinted ink when on.
 ///
 /// Interactive glass in a circle, so it presses and catches light exactly
 /// like the buttons in the navigation bar beside it, at a fixed 44pt.
@@ -105,7 +128,7 @@ struct CircleIconButton: View {
         Button(action: action) {
             Image(systemName: systemName)
                 .font(.system(size: size * 0.4, weight: .semibold))
-                .foregroundStyle(isOn ? .white : tint)
+                .foregroundStyle(isOn ? Brand.onAccent : tint)
                 .frame(width: size, height: size)
                 .contentTransition(.symbolEffect(.replace))
                 .contentShape(Circle())
@@ -124,7 +147,7 @@ struct CircleIconButton: View {
 /// a full 44pt target however short the word, and a press you can see.
 struct TextButtonStyle: ButtonStyle {
     var font: Font = Typography.buttonSmall
-    var ink: Color = Brand.accent
+    var ink: Color = Brand.ink
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
@@ -224,7 +247,7 @@ struct CategoryTabs<Item: Identifiable & Hashable>: View {
             }
         }
         .overlay(alignment: .bottom) {
-            Rectangle().fill(Brand.hairline).frame(height: 1)
+            DottedRule()
         }
     }
 

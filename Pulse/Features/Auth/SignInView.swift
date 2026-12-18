@@ -6,8 +6,8 @@ import PrivySDK
 /// Sign-in.
 ///
 /// Two steps, never more than one decision on screen: choose how, then prove
-/// it. Both sit on the brand stage — ultraviolet light under Liquid Glass —
-/// the one moment the app is about Pulse before it gets down to markets.
+/// it. Both sit on the white page under the Pulse mark — the one moment the
+/// app is about Pulse before it gets down to markets.
 /// Like a good landing page: one line of promise, one field, one button,
 /// and the alternatives quieter beneath.
 ///
@@ -36,12 +36,12 @@ struct SignInView: View {
 
     private var auth: PrivyAuth { environment.auth }
 
-    /// White on the stage throughout.
-    private let ink: Color = .white
+    /// Ink on the page throughout.
+    private let ink: Color = Brand.ink
 
     var body: some View {
         ZStack(alignment: .top) {
-            BrandStage().ignoresSafeArea()
+            Brand.canvas.ignoresSafeArea()
 
             VStack(spacing: 0) {
                 ScrollView {
@@ -71,9 +71,6 @@ struct SignInView: View {
 
             header
         }
-        // The stage is dark whatever the system says, so the glass and the
-        // keyboard match it.
-        .preferredColorScheme(.dark)
         .animation(reduceMotion ? nil : Motion.expressive, value: auth.state)
         .onChange(of: auth.state) { old, new in
             if case .signedIn = new {
@@ -142,7 +139,7 @@ struct SignInView: View {
             } label: {
                 Image(systemName: isAwaitingCode ? "chevron.left" : "xmark")
                     .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(ink)
                     .frame(width: Layout.Size.iconButton, height: Layout.Size.iconButton)
                     .contentTransition(.symbolEffect(.replace))
                     .contentShape(Circle())
@@ -173,12 +170,12 @@ struct SignInView: View {
                     Task { await auth.sendCode(to: email) }
                 } label: {
                     if auth.state == .working {
-                        ProgressView().tint(Color(hex: "120A2E"))
+                        ProgressView().tint(Brand.onAccent)
                     } else {
                         Text("Continue with email")
                     }
                 }
-                .buttonStyle(.prominent(.white, ink: Color(hex: "120A2E")))
+                .buttonStyle(.primary)
                 .disabled(!isEmailPlausible || auth.state == .working)
                 .buttonLoading(auth.state == .working)
             }
@@ -231,7 +228,7 @@ struct SignInView: View {
                 .foregroundColor(ink.opacity(0.55)))
                 .font(Typography.bodyMedium)
                 .foregroundStyle(ink)
-                .tint(.white)
+                .tint(Brand.ink)
                 .keyboardType(.emailAddress)
                 .textContentType(.emailAddress)
                 .textInputAutocapitalization(.never)
@@ -245,7 +242,7 @@ struct SignInView: View {
         // A field is a control, so it is glass too; focus brightens its rim.
         .glassEffect(.regular, in: .capsule)
         .overlay(
-            Capsule().strokeBorder(.white.opacity(focus == .email ? 0.7 : 0), lineWidth: 1.5)
+            Capsule().strokeBorder(Brand.ink.opacity(focus == .email ? 0.35 : 0), lineWidth: 1.5)
         )
         .animation(Motion.quick, value: focus)
         .accessibilityLabel("Email address")
@@ -253,9 +250,9 @@ struct SignInView: View {
 
     private var separator: some View {
         HStack(spacing: Layout.Space.m) {
-            Rectangle().fill(.white.opacity(0.18)).frame(height: 1)
+            DottedRule()
             Text("or").font(Typography.caption).foregroundStyle(ink.opacity(0.6))
-            Rectangle().fill(.white.opacity(0.18)).frame(height: 1)
+            DottedRule()
         }
     }
 
@@ -271,7 +268,7 @@ struct SignInView: View {
                 Text(title)
             }
         }
-        .buttonStyle(.clearGlass(ink: .white, font: Typography.headline))
+        .buttonStyle(.clearGlass(ink: ink, font: Typography.headline))
         .disabled(auth.state == .working || !auth.isConfigured)
     }
 
@@ -295,7 +292,7 @@ struct SignInView: View {
                     Text("I signed up with email or Google")
                 }
             }
-            .buttonStyle(.clearGlass(ink: .white, font: Typography.headline))
+            .buttonStyle(.clearGlass(ink: ink, font: Typography.headline))
 
             if environment.walletConnection.isAvailable {
                 Button {
@@ -307,7 +304,7 @@ struct SignInView: View {
                         Text("I signed up with a wallet app")
                     }
                 }
-                .buttonStyle(.clearGlass(ink: .white, font: Typography.headline))
+                .buttonStyle(.clearGlass(ink: ink, font: Typography.headline))
                 .disabled(environment.walletConnection.state == .connecting)
             }
 
@@ -318,7 +315,7 @@ struct SignInView: View {
                 .fixedSize(horizontal: false, vertical: true)
 
             Button("Is my key safe?") { showsKeySafety = true }
-                .buttonStyle(.text(.white, font: Typography.captionMedium))
+                .buttonStyle(.text(ink, font: Typography.captionMedium))
                 .sheet(isPresented: $showsKeySafety) { KeySafetyView() }
         }
     }
@@ -388,7 +385,7 @@ struct SignInView: View {
                 code = ""
                 Task { await auth.sendCode(to: destination) }
             }
-            .buttonStyle(.text(.white))
+            .buttonStyle(.text(ink))
             .disabled(auth.state == .working)
         }
     }

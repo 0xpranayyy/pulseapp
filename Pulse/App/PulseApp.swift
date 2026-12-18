@@ -24,12 +24,12 @@ struct PulseApp: App {
             RootView()
                 .environment(environment)
                 // System, Light or Dark, from Profile. Every colour in
-                // `Brand` resolves for both. Onboarding is always light
-                // (it sits on pastels), status bar included.
+                // `Brand` resolves for both. Onboarding is always light,
+                // status bar included.
                 .preferredColorScheme(environment.settings.hasOnboarded
                                       ? environment.settings.appearance.colorScheme
                                       : .light)
-                .tint(Brand.accent)
+                .tint(Brand.ink)
                 .task { await environment.session.restore() }
                 // Wallet apps return to Pulse through the `pulse://` scheme
                 // after the user approves a WalletConnect request.
@@ -71,18 +71,23 @@ struct PulseApp: App {
 
 /// The app's tabs.
 enum AppTab: Hashable, CaseIterable {
-    case home, portfolio, activity, profile, explore
+    case home, portfolio, activity, explore, profile
 }
 
-/// The app shell: the system tab bar, in Liquid Glass.
+/// The app shell: the system tab bar, in Liquid Glass, icons only.
 ///
 /// The system bar rather than a drawn one, because that is what Liquid Glass
 /// is for: it floats over content, refracts whatever scrolls beneath it,
-/// shrinks to a single control as the user scrolls down a feed, and adapts
-/// to light, dark and Reduce Transparency without any code here. Explore is
-/// the search tab, so it sits apart at the trailing edge and its search
-/// field rises into the bar where a thumb can reach it — the iOS 26
-/// convention for search.
+/// shrinks as the user scrolls down a feed, and adapts to light, dark and
+/// Reduce Transparency without any code here. Its own selection — a pill of
+/// glass behind the current tab — is the only marker, so every icon stays
+/// ink and no tab needs a coloured state.
+///
+/// No labels: five icons a thumb learns in a day, with Home as the Pulse
+/// mark itself. Search sits in the row with the others rather than apart,
+/// so the bar reads as one calm line. A tab whose label is only an image
+/// gets no title in the bar; each image still carries its name for
+/// VoiceOver.
 struct RootView: View {
     @HotReloadObserver private var hotReload
     @Environment(AppEnvironment.self) private var environment
@@ -91,22 +96,35 @@ struct RootView: View {
 
     var body: some View {
         TabView(selection: selectionBinding) {
-            Tab("Home", systemImage: "house", value: AppTab.home) {
+            Tab(value: AppTab.home) {
                 HomeView()
+            } label: {
+                Image("PulseMark", label: Text("Home"))
             }
-            Tab("Portfolio", systemImage: "chart.pie", value: AppTab.portfolio) {
+            Tab(value: AppTab.portfolio) {
                 PortfolioView()
+            } label: {
+                Image(systemName: "chart.pie").accessibilityLabel("Portfolio")
             }
-            Tab("Activity", systemImage: "list.bullet.rectangle.portrait", value: AppTab.activity) {
+            Tab(value: AppTab.activity) {
                 ActivityView()
+            } label: {
+                Image(systemName: "clock").accessibilityLabel("Activity")
             }
-            Tab("Profile", systemImage: "person.crop.circle", value: AppTab.profile) {
-                ProfileView()
-            }
-            Tab("Explore", systemImage: "magnifyingglass", value: AppTab.explore, role: .search) {
+            Tab(value: AppTab.explore) {
                 ExploreView()
+            } label: {
+                Image(systemName: "magnifyingglass").accessibilityLabel("Search")
+            }
+            Tab(value: AppTab.profile) {
+                ProfileView()
+            } label: {
+                Image(systemName: "line.3.horizontal").accessibilityLabel("Profile")
             }
         }
+        // Line icons in both states: the glass pill marks the selection, so
+        // a filled variant would say it twice.
+        .environment(\.symbolVariants, .none)
         .tabBarMinimizeBehavior(.onScrollDown)
         .sensoryFeedback(.selection, trigger: selection) { _, _ in
             environment.settings.hapticsEnabled
@@ -173,7 +191,7 @@ struct ColourField: View {
     }
 }
 
-/// Standard scrolling content on the canvas. The system tab bar insets the
+/// Standard scrolling content on the page. The system tab bar insets the
 /// scroll view itself; the bottom padding is breathing room.
 struct FieldScroll<Content: View>: View {
     var spacing: CGFloat = Layout.Space.m

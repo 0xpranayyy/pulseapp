@@ -1,19 +1,23 @@
-// Side-by-side: Pulse as built (docs/redesign/*.png, from redesign.js)
-// against the "Quiet" direction — the founder's nav bar from Figma
+// Side-by-side: Pulse before Quiet (docs/redesign/*.png, kept as the
+// "before" set) against the "Quiet" direction — the founder's nav bar from Figma
 // (icons only, a single glass pill, a pebble mark) carried through every
-// screen with the same live markets. Writes docs/compare.png.
+// screen with the same live markets. Writes docs/compare.png, plus the
+// Quiet screens alone as docs/quiet.png and docs/quiet/<screen>.png.
+// Mockups in a browser, not the app (glass is approximated in CSS); the
+// app follows them, but a screen can differ in its details.
 //
-//   node redesign.js && SCALE=2 node compare.js     (OUT=dir to redirect)
+//   SCALE=2 node compare.js     (OUT=dir to redirect)
 
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
 const { chromium } = require('playwright');
+const { MARK } = require('./pebble');
 
 const ROOT = path.resolve(__dirname, '../..');
 
-// ---------- Live data (the same query redesign.js uses) ----------
+// ---------- Live data: the most traded open markets ----------
 const curl = (url) => JSON.parse(execFileSync('curl', ['-s', '--compressed', url], { maxBuffer: 1 << 26 }).toString());
 const events = curl('https://gamma-api.polymarket.com/events?active=true&closed=false&order=volume24hr&ascending=false&limit=40');
 const open = (e) => (e.markets || []).filter(m => m.active && !m.closed && m.outcomePrices);
@@ -39,10 +43,10 @@ const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
 const Q = { canvas: '#FFFFFF', ink: '#111113', sec: '#8A8A90', ter: '#B9B9BF', dots: '#D4D4D9', yes: '#1F9D55', no: '#E5484D', yesInk: '#15803D', noInk: '#C42F35' };
 
 // ---------- Icons (24 grid, 1.9 stroke, round) ----------
-const PEBBLE = 'M12 3.6 C17 3.6 20.9 8.3 20.9 13.2 C20.9 17.9 17.1 20.6 12 20.6 C6.9 20.6 3.1 17.9 3.1 13.2 C3.1 8.3 7 3.6 12 3.6 Z';
+// The mark, from the same geometry as the app icon and the Home tab.
 const line = (d, extra = '') => `<path d="${d}" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" ${extra}/>`;
 const ICON = {
-  pebble: (on) => `<path d="${PEBBLE}" fill="currentColor"/><path d="M9.4 15.1 Q12 17.3 14.6 15.1" fill="none" stroke="${Q.canvas}" stroke-width="1.7" stroke-linecap="round"/>`,
+  pebble: () => `<path d="${MARK}" fill="currentColor" fill-rule="evenodd"/>`,
   pie: (on) => on
     ? `<path d="M11 3.1 A9 9 0 1 0 20.9 13 L11 13 Z" fill="currentColor"/><path d="M13 1.8 A9.6 9.6 0 0 1 22.2 11 L13 11 Z" fill="currentColor"/>`
     : line('M11 3.1 A9 9 0 1 0 20.9 13 L11 13 Z') + line('M14 2.4 A9 9 0 0 1 21.6 10 L14 10 Z'),
@@ -273,7 +277,7 @@ td:first-child { font-weight: 600; width: 180px; } td:nth-child(2) { color: #555
 `;
 
 const tabCloseup = `<div class="close">
-  <div><div class="tag" style="background:#ECE8FF;color:#5B3FE6">Current</div>
+  <div><div class="tag" style="background:#ECE8FF;color:#5B3FE6">Before</div>
     <div class="bar" style="background:url(${img('home')}) bottom/393px auto no-repeat;background-size:100% auto;background-position:0 100%"></div></div>
   <div><div class="tag" style="background:#111;color:#fff">Quiet — your nav, refined</div>
     <div class="bar" style="transform-origin:0 0">
@@ -288,16 +292,16 @@ const tabCloseup = `<div class="close">
 const screens = [['onboarding', qOnboarding(), 'Welcome'], ['home', qHome(), 'Home'], ['market', qDetail(), 'Market'], ['trade', qTrade(), 'Trade'], ['portfolio-dark', qPortfolio(), 'Portfolio']];
 
 const html = `<!doctype html><html><head><meta charset="utf-8"><style>${css}</style></head><body>
-  <h1>Pulse — current vs Quiet</h1>
-  <p class="sub">The same live Polymarket markets on both sides. Top: Pulse as built. Bottom: your Figma nav bar carried through every screen — ink icons, one glass pill, the pebble mark, dotted rules, colour only where it means something. Both are mockups rendered in a browser; glass is approximated. (Current Portfolio is shown in dark mode; Quiet’s dark mode is still to design.)</p>
+  <h1>Pulse — before vs Quiet</h1>
+  <p class="sub">The same live Polymarket markets on both sides. Top: Pulse before. Bottom: your Figma nav bar carried through every screen — ink icons, one glass pill, the pebble mark, dotted rules, colour only where it means something. Both are mockups rendered in a browser; glass is approximated. (Current Portfolio is shown in dark mode; Quiet’s dark mode is still to design.)</p>
   <h2>The tab bar</h2><div class="h2sub">Where the idea started.</div>
   ${tabCloseup}
-  <h2>Current</h2><div class="h2sub">Allo, Ultraviolet, Liquid Glass — on the branch today.</div>
+  <h2>Before</h2><div class="h2sub">Allo, Ultraviolet, Liquid Glass — the previous design.</div>
   <div class="band">${screens.map(([n, , l]) => `<div class="col">${current(n)}<b>${l}</b></div>`).join('')}</div>
-  <h2>Quiet</h2><div class="h2sub">Your direction, with the same content.</div>
+  <h2>Quiet</h2><div class="h2sub">Your direction, with the same content. Mockups: the app follows them, screen by screen.</div>
   <div class="band">${screens.map(([, s, l]) => `<div class="col">${s}<b>${l}</b></div>`).join('')}</div>
-  <h2>Element by element</h2><div class="h2sub" style="margin-bottom:16px">What would change if we go Quiet.</div>
-  <table><tr><th></th><th>Current</th><th>Quiet</th></tr>${TABLE.map(([a, b, c]) => `<tr><td>${a}</td><td>${b}</td><td>${c}</td></tr>`).join('')}</table>
+  <h2>Element by element</h2><div class="h2sub" style="margin-bottom:16px">What changed.</div>
+  <table><tr><th></th><th>Before</th><th>Quiet</th></tr>${TABLE.map(([a, b, c]) => `<tr><td>${a}</td><td>${b}</td><td>${c}</td></tr>`).join('')}</table>
 </body></html>`;
 
 (async () => {
@@ -312,6 +316,15 @@ const html = `<!doctype html><html><head><meta charset="utf-8"><style>${css}</st
   await page.waitForTimeout(1000);
   const out = process.env.OUT || path.join(ROOT, 'docs');
   await page.screenshot({ path: path.join(out, 'compare.png'), fullPage: true });
+  // The Quiet row on its own, and each of its screens.
+  const quiet = (await page.$$('.band'))[1];
+  await quiet.screenshot({ path: path.join(out, 'quiet.png') });
+  fs.mkdirSync(path.join(out, 'quiet'), { recursive: true });
+  const names = ['welcome', 'home', 'market', 'trade', 'portfolio'];
+  const phones = await quiet.$$('.phone');
+  for (let i = 0; i < phones.length; i++) {
+    await phones[i].screenshot({ path: path.join(out, 'quiet', names[i] + '.png') });
+  }
   await browser.close();
   fs.rmSync(dir, { recursive: true, force: true });
   console.log('wrote', path.join(out, 'compare.png'), '· hero:', hero.title);
