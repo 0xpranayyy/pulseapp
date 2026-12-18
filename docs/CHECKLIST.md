@@ -1,9 +1,16 @@
 # Development checklist
 
-Status as of the final commit. "Verified" means covered by a test that runs,
-or exercised against the live API during development.
+Status as of 2026-12-18. "Verified" means covered by a test that runs, or
+exercised against the live API during development.
+
+Test counts, from a run on 2026-12-18 with Swift 6.2 on Linux: `PulseCore` builds
+with no warnings, and 181 of its 188 tests pass. The other 7 are the live tests
+below, which skip unless switched on. The relay worker's 11 tests pass
+(`cd server/pulse-relay && npm test`).
 
 ## Core — verified
+
+### Decoding
 
 - [x] Gamma models decode unmodified production JSON — *verified, test*
 - [x] JSON-string-encoded arrays (`outcomes`, `clobTokenIds`) — *verified, test*
@@ -12,36 +19,68 @@ or exercised against the live API during development.
 - [x] Order book normalisation (best-first, zero levels dropped) — *verified, test*
 - [x] Price history decode — *verified, test*
 - [x] All five date formats Polymarket emits — *verified, test*
+- [x] Market categories from Gamma tags (first match wins, unknown is "other") — *verified, test*
+- [x] View contracts: Yes/No complementary, one-sided books don't invent a midpoint,
+      tradability needs every flag — *verified, test*
+
+### Crypto and signing
+
 - [x] Keccak-256 vs published vectors — *verified, test*
 - [x] Address derivation vs known keys — *verified, test*
 - [x] EIP-55 checksum — *verified, test*
-- [x] EIP-712 domain separators per exchange — *verified, test*
+- [x] EIP-712 domain separators per exchange, protocol v2 domains — *verified, test*
 - [x] Order struct hash, field-sensitive — *verified, test*
+- [x] Order typed data matches a reference encoder and the hand-rolled hash — *verified, test*
 - [x] uint256 encoding of 77-digit token ids — *verified, test*
-- [x] secp256k1 recoverable signing, `v = 27 + recid` — *verified, test*
+- [x] secp256k1 recoverable signing, `v = 27 + recid`; recovery returns the signer — *verified, test*
 - [x] L2 HMAC covers timestamp, method, path and body — *verified, test*
 - [x] L1 header construction — *verified, test*
+
+### Accounts and wallets
+
+- [x] Deposit Wallet, Safe and Proxy address derivation vs vectors — *verified, test*
+- [x] Account classification from an address (Deposit Wallet, Safe or Proxy) — *verified, test*
+- [x] Deposit Wallet order digest and signature wrapping — *verified, test*
+- [x] Trading approval calldata and wallet batch digest — *verified, test*
+- [x] Session keys: authorize/revoke calldata, batch digest, signature wrap — *verified, test*
+- [x] Withdraw: pUSD transfer calldata, amounts round down, recipient checks — *verified, test*
+- [x] Redeem calldata, including the neg-risk adapter — *verified, test*
+- [x] Sealed key envelopes: round-trip, reject wrong key and tampering, no plaintext stored — *verified, test*
+- [x] A session-key authorization sends no private key in any request — *verified, test*
+- [x] Secret store round-trip — *verified, test*
+
+### Trading
+
 - [x] Order amount rounding vs the documented worked example — *verified, test*
 - [x] Order book walking (buy/sell, partial, limits) — *verified, test*
 - [x] Tick conformance and snapping — *verified, test*
 - [x] Order validation (balance, size, tick, slippage, auth) — *verified, test*
 - [x] Fee estimation, platform + builder — *verified, test*
 - [x] Order preparation: quote, worst-price signing, fees, rejections — *verified, test*
-- [x] Portfolio aggregation — *verified, test*
+- [x] Portfolio aggregation, allocations sorted by value — *verified, test*
+
+### Other
+
 - [x] WebSocket frame parsing, all event types — *verified, test*
 - [x] Retry classification and user-facing messages — *verified, test*
+- [x] Response caching: live data never served from cache — *verified, test*
 - [x] Money/probability formatting — *verified, test*
-- [x] Secret store round-trip — *verified, test*
+- [x] Category panel colours clear 4.5:1 under white text; none is green or red — *verified, test*
 
 ## Live integration — verified against the real APIs
 
-Run with `PULSE_LIVE_TESTS=1 swift test --filter LiveSmokeTests`. All 6 passed
-on 2026-11-27 against production hosts (read-only; no credentials, no orders).
+Run with `PULSE_LIVE_TESTS=1 swift test --filter LiveSmokeTests`. On 2026-12-18, 6 of the
+7 passed against production hosts. Read-only: no credentials, no orders.
 
+- [x] Existing account lookup and wallet-type classification
 - [x] Gamma returns tradable events with usable token ids and probabilities
 - [x] CLOB book parses, is best-first, uncrossed, and agrees with `/midpoint`
 - [x] Tick size is one of the six documented values
-- [x] Price history is chronological and within 0–1
+- [ ] **Price history — broken.** The CLOB's `GET /prices-history` now returns
+      HTTP 410 ("CLOB price history has been retired") and points to
+      `https://data-api.polymarket.com/v2/prices-history`. `ClobService` still
+      calls the old endpoint, so the market detail price chart won't load
+      until it moves.
 - [x] Data API **v2** envelope, cursor paging, `/value`, `/activity`
 - [x] Recent trades decode, notional arithmetic holds
 - [x] Search returns relevant events
@@ -51,36 +90,78 @@ on 2026-11-27 against production hosts (read-only; no credentials, no orders).
 - [x] Centralised `HTTPClient`, retry with jittered backoff, `Retry-After`
 - [x] Request cancellation, offline detection
 - [x] L2 auth injected without the HTTP layer owning secrets
-- [x] WebSocket reconnect, re-subscribe, 10s heartbeat, stale-state publishing
+- [x] Shared response and image cache, sized for a feed
+- [x] Market WebSocket: reconnect, re-subscribe, 10s heartbeat, stale-state publishing
 - [x] Cursor pagination (Data API) and offset pagination (Gamma)
 - [x] Debounced search (280 ms)
 
+## Relay server — implemented, tested
+
+- [x] Cloudflare Worker (`server/pulse-relay`) holding the Builder API credentials
+- [x] Checks the caller's Privy access token
+- [x] Allows six relayer routes only; Deposit Wallet batches must go to the factory
+- [x] Adds builder signature headers and forwards to the relayer
+- [ ] Deployed: `PULSE_RELAY_URL` in `Config.xcconfig` is still empty
+
 ## App — implemented, not yet run on a simulator
 
-- [x] Five-tab architecture
+### Accounts
+
+- [x] Sign-in with email code, Google or Apple (Privy), with an embedded wallet
+- [x] Gas-free Deposit Wallet setup through the relay on first sign-in
+- [x] Connect an existing Polymarket account from its wallet app (WalletConnect)
+- [x] Import an existing account by pasting its key; recovery phrases refused
+- [x] Wallet type found from the address (Deposit Wallet, Safe or Proxy)
+- [x] Instant trading: a trade-only session key, revocable on-chain
+- [x] Keys sealed to the Secure Enclave; optional Face ID before every trade
+- [x] Key safety page explaining what is stored and where
+
+### Screens
+
+- [x] Onboarding pages
+- [x] Five tabs: Home, Explore, Portfolio, Activity, Profile
 - [x] Home: featured carousel, watchlist, trending, closing soon
 - [x] Explore: search, 9 categories, 6 sort orders, infinite scroll
-- [x] Market detail: themed header, Swift Charts price chart with scrubbing,
-      6 ranges, stats, depth-visualised order book, recent trades, top
-      holders, related markets, rules sheet
+- [x] Market detail: category-coloured header, Swift Charts price chart with
+      scrubbing, 6 ranges (the chart's data source is retired; see Live
+      integration), stats, depth-visualised order book, recent trades,
+      top holders, related markets, rules sheet, live price follows the scroll
 - [x] Multi-outcome event handling
 - [x] Trade sheet: market + limit, buy + sell, live quote, fees, payout,
       confirmation step, success/failure states
-- [x] Portfolio: value, P&L, allocations, 5 lifecycle filters
+- [x] Portfolio: value, P&L, allocations, 5 lifecycle filters, manual redeem
 - [x] Activity: history with paging, open orders, cancel
-- [x] Profile: wallet connect/disconnect, lifetime stats, settings, legal
-- [x] Design system: pastel theme engine, pill controls, skeletons, empty and
-      error states for every screen
-- [x] Dynamic Type throughout, VoiceOver labels, Reduce Motion respected
-- [x] Light and dark variants for every colour
+- [x] Profile: trading wallet and balance, deposit address, lifetime stats,
+      instant trading, settings, key safety, legal, sign out
+- [x] Withdraw pUSD to a Polygon address (Pulse wallets and wallet-app
+      accounts; always asks for Face ID)
+- [x] Live Activity and Dynamic Island for a market
+- [x] Standalone watch app: browse markets and order books, no trading
+
+### Design and accessibility
+
+- [x] Design system: cream canvas, chunky cards, tug bar, category colours,
+      Pip the mascot, skeletons, empty and error states for every screen
+- [x] Dynamic Type throughout, VoiceOver labels, 44pt touch targets, Reduce
+      Motion respected
+- [x] Light mode. The app forces light; a dark theme has not been designed.
+
+### Tooling
+
+- [x] Hot reload in the Simulator (InjectionNext, Debug Simulator builds only)
+- [x] `Supporting/check_sources.py` static checks pass (32 app files, 29 core files)
+- [x] Codemagic workflow that builds and uploads to TestFlight
 
 ## Not done
 
+- [ ] **Move price history to the Data API.** The CLOB endpoint is retired
+      (see Live integration).
 - [ ] **Run on a simulator.** No macOS available in this environment, so the
       app target has never been compiled. See the build caveat in the README.
-- [ ] Proxy/Safe wallet discovery (needs the relayer API)
-- [ ] Gasless relayer transactions
-- [ ] Deposits/withdrawals and bridging
+- [ ] Dark theme (a stored appearance setting exists, but there is no picker)
+- [ ] Deposits other than sending pUSD on Polygon to the wallet address:
+      no in-app bridging or buying
+- [ ] Withdrawals for imported-key accounts (done on polymarket.com)
 - [ ] Push notifications (no server to send them)
-- [ ] User WebSocket channel for order/trade push
+- [ ] User WebSocket channel for order/trade push (the URL is defined, not used)
 - [ ] iPad-optimised layouts (builds universal, laid out for iPhone)
