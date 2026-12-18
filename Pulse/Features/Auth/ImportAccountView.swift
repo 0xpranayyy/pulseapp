@@ -18,7 +18,7 @@ struct ImportAccountView: View {
     @Environment(AppEnvironment.self) private var environment
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
-    @State private var isCaptured = UIScreen.main.isCaptured
+    @State private var isCaptured = Self.screenIsCaptured
 
     @State private var key = ""
     @State private var preview: SessionStore.ImportPreview?
@@ -62,7 +62,7 @@ struct ImportAccountView: View {
             if phase == .background { key = "" }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIScreen.capturedDidChangeNotification)) { _ in
-            isCaptured = UIScreen.main.isCaptured
+            isCaptured = Self.screenIsCaptured
         }
         .interactiveDismissDisabled(isWorking)
         .onChange(of: session.canTrade) { _, ready in
@@ -237,6 +237,14 @@ struct ImportAccountView: View {
 
     private func errorNote(_ message: String) -> some View {
         InlineNotice(message: message)
+    }
+
+    /// Whether the screen is being recorded, mirrored or captured, read
+    /// from the scene (`UIScreen.main` is deprecated in iOS 26).
+    private static var screenIsCaptured: Bool {
+        UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .contains { $0.traitCollection.sceneCaptureState == .active }
     }
 
     private var privacyCover: some View {

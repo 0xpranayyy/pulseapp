@@ -157,8 +157,11 @@ final class PrivyAuth {
     /// Adopts a signed-in user, creating the embedded wallet on first login.
     private func adopt(_ user: any PrivyUser) async {
         do {
-            let existing = user.embeddedEthereumWallets.first
-            let resolved = try await existing ?? user.createEthereumWallet()
+            // `??` can't await on its right-hand side, so create the
+            // wallet in its own step when there isn't one yet.
+            var found = user.embeddedEthereumWallets.first
+            if found == nil { found = try await user.createEthereumWallet() }
+            guard let resolved = found else { throw SignerError.noKeyAvailable }
             wallet = resolved
             state = .signedIn(address: resolved.address)
             lastError = nil

@@ -296,6 +296,9 @@ final class URLSessionSocket: NSObject, WebSocketConnecting, URLSessionWebSocket
     }
 
     func write(string: String, completion: (() -> Void)?) {
+        // The protocol's completion isn't marked Sendable; the socket calls
+        // it once, after the send, so handing it across is safe.
+        nonisolated(unsafe) let completion = completion
         task?.send(.string(string)) { _ in completion?() }
     }
 
