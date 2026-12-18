@@ -19,7 +19,7 @@ screenshots as build artifacts (`Supporting/screenshots/capture.sh`; screens
 open through the Debug-only `-PulseScreen` launch argument in
 `Pulse/App/ScreenshotRoute.swift`). Every screen opens in the iOS 27.2
 Simulator on an iPhone 18 Pro (`docs/app-light.png`, `docs/app-dark.png`).
-No TestFlight build has been uploaded.
+Version 1.0 (build 4) is uploaded to TestFlight by the `ios-testflight` workflow.
 
 Also verified, by a Swift 6.2 toolchain on Linux:
 
@@ -167,31 +167,25 @@ use it plus `.PulseWidgets` and `.watchkitapp`.
 `codemagic.yaml` builds Pulse on a Codemagic Mac and uploads it to TestFlight, so you can
 ship from any computer (Windows included). It runs on every push to `main` or the
 `claude/practical-cannon-2s7m77` branch, or when you press **Start new build** in Codemagic.
-It creates the distribution certificate and the provisioning profiles itself, and picks the
-next build number from TestFlight once `APP_STORE_APPLE_ID` is set.
+It creates the distribution certificate and the provisioning profiles itself, looks up the
+app record by bundle ID, and picks the next build number after TestFlight's latest.
 
-Setup status (2026-12-18). Done: Pulse is added to Codemagic; the workflow uses the team's
-App Store Connect key (`hoyakerii-asc`); `CERTIFICATE_PRIVATE_KEY` is a secure variable in the
-`appstore_credentials` group; the first run registered the bundle ID `com.pulse.polymarket`,
-created an Apple Distribution certificate and the App Store profiles, and built and signed
-`Pulse.ipa`. **One step remains,** because Apple's API can't create app records:
-
-1. **App record.** App Store Connect → Apps → **+** → New App: platform iOS, name Pulse (or any
-   name not taken on the App Store), bundle ID `com.pulse.polymarket`, any SKU. Then start the
-   `ios-testflight` workflow again; the upload finds the record by bundle ID. Optionally copy
-   the app's numeric **Apple ID** (App Information) into `APP_STORE_APPLE_ID` in
-   `codemagic.yaml` so build numbers follow TestFlight; until then they come from Codemagic's
-   own counter, which only goes up.
+Setup status (2026-12-18): **working.** Pulse is added to Codemagic; the workflow uses the
+team's App Store Connect key (`hoyakerii-asc`); `CERTIFICATE_PRIVATE_KEY` is a secure variable in
+the `appstore_credentials` group; the bundle ID `com.pulse.polymarket`, an Apple Distribution
+certificate and the App Store profiles exist; the app record exists (Apple ID 6849231860). Build 4
+uploaded with no errors. Every app in the bundle needs an icon, the watch app included
+(`PulseWatch/Assets.xcassets`), or App Store Connect rejects the upload.
 
 Never put API keys or the certificate key in the repo or in a chat.
 
-2. **Install.** After upload, App Store Connect processes the build (about 10–20 minutes). Add
-   yourself under TestFlight → Internal Testing, install the TestFlight app on the iPhone and
-   open Pulse from there.
+**Install.** After upload, App Store Connect processes the build (about 10–20 minutes). Add
+yourself under TestFlight → Internal Testing, install the TestFlight app on the iPhone and
+open Pulse from there.
 
-If the first build fails, the step name in the Codemagic log says where: "Fetch signing files"
-means an API key, bundle ID or certificate key problem; "Build IPA" means a compile or signing
-problem.
+If a build fails, the step name in the Codemagic log says where: "Fetch signing files" means
+an API key, bundle ID or certificate key problem; "Build IPA" means a compile or signing
+problem; "Publishing" means App Store Connect rejected the upload (the log names the rule).
 
 ---
 
