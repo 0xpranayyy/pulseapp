@@ -12,9 +12,15 @@ import PulseCore
 /// for secondary actions. Tint is meaning, never decoration: green is Yes,
 /// red is No, ink is "go", and a screen has at most one of each.
 ///
-/// The glass is interactive, so the press is the system's own: the capsule
-/// swells slightly under the finger and its highlight follows the touch.
-/// Nothing is added on top: a second, custom press would fight it.
+/// Clear buttons are interactive glass, so their press is the system's own:
+/// the capsule swells slightly under the finger and its highlight follows
+/// the touch.
+///
+/// Prominent buttons are solid colour. Tinted glass takes its tone from
+/// what is behind it, and on a phone, over a dark picture or under the
+/// scroll edge's fade, a green Buy read as a grey, disabled one. A colour
+/// that means Yes or No has to look the same everywhere, so it is
+/// painted, and pressing it dips it slightly.
 struct PulseButtonStyle: ButtonStyle {
     /// Prominent glass in this colour; nil for clear glass.
     var tint: Color?
@@ -25,6 +31,7 @@ struct PulseButtonStyle: ButtonStyle {
 
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.pulseButtonIsLoading) private var isLoading
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Busy is not unavailable: a button showing its spinner keeps its glass.
     private var isActive: Bool { isEnabled || isLoading }
@@ -43,8 +50,15 @@ struct PulseButtonStyle: ButtonStyle {
             .frame(minHeight: height)
             .contentShape(Capsule())
 
+        let pressed = configuration.isPressed
         return Group {
-            if isActive {
+            if isActive, let tint {
+                label
+                    .background(Capsule().fill(tint))
+                    .brightness(pressed ? -0.06 : 0)
+                    .scaleEffect(pressed && !reduceMotion ? 0.97 : 1)
+                    .animation(pressed ? Motion.press : Motion.release, value: pressed)
+            } else if isActive {
                 label.glassEffect(glass, in: .capsule)
             } else {
                 // Unavailable is a solid grey pill with a readable label.

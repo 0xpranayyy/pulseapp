@@ -201,7 +201,17 @@ struct HomeView: View {
         .task {
             if model == nil { model = HomeViewModel(gamma: environment.gamma) }
             await reload(force: false)
-            // Screenshot runs open the lead market, or its trade sheet.
+            // Screenshot runs open the lead market, or its trade sheet, or
+            // the busiest game with all its lines.
+            if ScreenshotRoute.is("game") {
+                for tag in ["nba", "nfl", "nhl", "epl", "ucl"] {
+                    let events = (try? await environment.gamma.events(limit: 20, sort: .volume24hr, tagSlug: tag)) ?? []
+                    if let game = events.first(where: { MarketBoard.isSports($0) && ($0.markets?.count ?? 0) > 3 }) {
+                        route = MarketRoute(event: game, market: nil, autoOpenOutcome: nil)
+                        break
+                    }
+                }
+            }
             if ScreenshotRoute.is("market") || ScreenshotRoute.is("trade"),
                let event = model?.topStories.first ?? model?.trending.first {
                 route = MarketRoute(
