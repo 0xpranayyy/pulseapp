@@ -4,6 +4,44 @@
 # certificate key is a secure variable in the `appstore_credentials` group.
 
 workflows:
+  # Compiles the app, widgets and watch app for the iPhone Simulator with
+  # signing off. Needs no Apple credentials, so it shows build errors before
+  # TestFlight signing is set up. Started by hand or through the API.
+  ios-compile-check:
+    name: Pulse · compile check
+    instance_type: mac_mini_m2
+    max_build_duration: 45
+    environment:
+      xcode: latest
+    scripts:
+      - name: Xcode and SDKs
+        script: |
+          xcodebuild -version
+          xcodebuild -showsdks | grep -i ios || true
+      - name: Resolve packages
+        script: |
+          set -o pipefail
+          xcodebuild -resolvePackageDependencies -project Pulse.xcodeproj -scheme Pulse 2>&1 | tail -40
+      - name: Build for the simulator
+        script: |
+          set -o pipefail
+          mkdir -p build_logs
+          xcodebuild build \
+            -project Pulse.xcodeproj \
+            -scheme Pulse \
+            -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' \
+            -skipPackagePluginValidation \
+            -skipMacroValidation \
+            CODE_SIGNING_ALLOWED=NO \
+            2>&1 | tee build_logs/xcodebuild.log | grep -E "error:|warning: .*\.swift|\*\* BUILD" || true
+          # Every error, with file and line, at the end of the log.
+          echo "---- errors ----"
+          grep -E "^/.*error:" build_logs/xcodebuild.log | sort -u | head -200 || true
+          grep -q "\*\* BUILD SUCCEEDED \*\*" build_logs/xcodebuild.log
+    artifacts:
+      - build_logs/*.log
+
   ios-testflight:
     name: Pulse → TestFlight
     instance_type: mac_mini_m2
@@ -32,8 +70,6 @@ workflows:
         - pattern: main
           include: true
         - pattern: claude/practical-cannon-2s7m77
-          include: true
-        - pattern: claude/pensive-babbage-08ji23
           include: true
       cancel_previous_builds: true
 
