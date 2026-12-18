@@ -67,12 +67,13 @@ final class HotReloadCounter: ObservableObject {
 /// changes. Injected code replaces `body`, but nothing has changed, so
 /// without this the screen keeps showing the old layout until you leave
 /// and come back.
+/// On the main actor, like the counter it reads and the views that hold it.
+@MainActor
 @propertyWrapper
 struct HotReloadObserver: DynamicProperty {
     @ObservedObject private var counter = HotReloadCounter.shared
     init() {}
-    /// Read from `body`, which is on the main actor, like the counter.
-    @MainActor var wrappedValue: Int { counter.count }
+    var wrappedValue: Int { counter.count }
 }
 
 #else
