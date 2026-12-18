@@ -248,8 +248,8 @@ final class EIP712Tests: XCTestCase {
 
     // MARK: Builder configuration
 
-    func testBuilderFieldFallsBackToZeroWhenUnset() {
-        XCTAssertEqual(PulseConfiguration().builderField, PolymarketOrder.zeroBytes32)
+    func testBuilderFieldFallsBackToZeroWhenMalformed() {
+        XCTAssertEqual(PulseConfiguration(builderCode: nil).builderField, PolymarketOrder.zeroBytes32)
         XCTAssertEqual(
             PulseConfiguration(builderCode: "0xnonsense").builderField,
             PolymarketOrder.zeroBytes32,

@@ -20,10 +20,17 @@ import PulseCore
 /// * **Honest last, and never skipped.** Skip jumps to the risks rather
 ///   than past them; the last button says "I understand", not "Let's go".
 ///
-/// Haptics are choreographed with what is on screen: a heartbeat with the
-/// wordmark's first beat, detents under the finger on the price bar, a
-/// celebration for the first call, and a rising swell at the end. Each is
-/// in the shared vocabulary (`Haptics`) and respects the Profile setting.
+/// **Look.** Each step sits on its own solid pastel (`Pastel`), and the
+/// ground eases from one colour to the next as you move: progress you can
+/// see out of the corner of your eye, with nothing decorative competing
+/// with the type. Content is solid white cards with a hairline; only the
+/// controls are glass. Always light, whatever the system setting.
+///
+/// **Feel.** Haptics are choreographed with what is on screen: a heartbeat
+/// with the wordmark's first beat, detents under the finger on the price
+/// bar, a celebration for the first call, and a rising swell at the end.
+/// Each is in the shared vocabulary (`Haptics`) and respects the Profile
+/// setting.
 struct OnboardingView: View {
     @HotReloadObserver private var hotReload
     let onFinish: () -> Void
@@ -54,7 +61,8 @@ struct OnboardingView: View {
 
     var body: some View {
         ZStack {
-            BrandStage()
+            Ground.pastel(step)
+                .ignoresSafeArea()
 
             VStack(spacing: 0) {
                 topBar
@@ -63,9 +71,10 @@ struct OnboardingView: View {
                 controls
             }
         }
-        // The brand stage is always dark, so the flow is too, whatever the
-        // system setting: white type and glass over ultraviolet.
-        .environment(\.colorScheme, .dark)
+        .foregroundStyle(Ground.ink)
+        // Pastels are light by nature: the flow draws light whatever the
+        // system says (PulseApp also lightens the status bar while it shows).
+        .environment(\.colorScheme, .light)
         .animation(reduceMotion ? nil : Motion.phase, value: step)
         .task { await loadLiveMarkets() }
     }
@@ -76,7 +85,7 @@ struct OnboardingView: View {
         HStack(spacing: Layout.Space.m) {
             CircleIconButton(
                 systemName: "chevron.left",
-                tint: .white,
+                tint: Ground.ink,
                 accessibilityLabel: "Back"
             ) { move(to: Step(rawValue: step.rawValue - 1)) }
             .opacity(step == .welcome ? 0 : 1)
@@ -89,7 +98,7 @@ struct OnboardingView: View {
 
             // Skip goes to the risks, not past them.
             Button("Skip") { move(to: .honest) }
-                .buttonStyle(.text(.white.opacity(0.8), font: Typography.subheadlineMedium))
+                .buttonStyle(.text(Ground.inkSecondary, font: Typography.subheadlineMedium))
                 .opacity(step == .honest ? 0 : 1)
                 .disabled(step == .honest)
                 .accessibilityHidden(step == .honest)
@@ -141,12 +150,13 @@ struct OnboardingView: View {
                     .contentTransition(.interpolate)
                     .animation(Motion.quick, value: primaryTitle)
             }
-            .buttonStyle(.prominent(.white, ink: Color(hex: "120A2E")))
+            // The one ultraviolet thing on the page: "go".
+            .buttonStyle(.primary)
             .disabled(!canContinue)
 
             Text(footnote)
                 .font(Typography.caption)
-                .foregroundStyle(.white.opacity(0.7))
+                .foregroundStyle(Ground.inkSecondary)
                 .multilineTextAlignment(.center)
                 .contentTransition(.opacity)
                 .animation(Motion.quick, value: footnote)
@@ -227,21 +237,32 @@ struct OnboardingView: View {
     }
 }
 
+// MARK: - Ground
+
+/// Onboarding's colours: a pastel per step and the ink that sits on it.
+private enum Ground {
+    static func pastel(_ step: OnboardingView.Step) -> Color {
+        Color(hex: Pastel.hex[min(step.rawValue, Pastel.hex.count - 1)])
+    }
+    static let ink = Color(hex: Pastel.inkHex)
+    static let inkSecondary = ink.opacity(Pastel.secondaryOpacity)
+    /// Rules, ticks and unselected fills: structure, never text.
+    static let faint = ink.opacity(0.08)
+}
+
 // MARK: - Progress rail
 
-/// A rounded progress bar that fills with light.
+/// A rounded progress bar that fills with ultraviolet.
 private struct ProgressRail: View {
     let progress: Double
 
     var body: some View {
         GeometryReader { geometry in
             ZStack(alignment: .leading) {
-                Capsule().fill(.white.opacity(0.16))
+                Capsule().fill(Ground.faint)
                 Capsule()
-                    .fill(LinearGradient(colors: [.white, Color(hex: "C9BEFF")],
-                                         startPoint: .leading, endPoint: .trailing))
-                    .frame(width: max(10, geometry.size.width * progress))
-                    .shadow(color: Color(hex: "8A76FF").opacity(0.8), radius: 8)
+                    .fill(Brand.accent)
+                    .frame(width: max(8, geometry.size.width * progress))
             }
         }
         .frame(height: 8)
@@ -268,19 +289,19 @@ private struct PageHeading: View {
             if let eyebrow {
                 Text(eyebrow.uppercased())
                     .overlineStyle()
-                    .foregroundStyle(Color(hex: "C9BEFF"))
+                    .foregroundStyle(Brand.accent)
                     .reveal(shown, delay: 0)
             }
             Text(title)
                 .font(Typography.hero)
                 .tracking(Typography.heroTracking)
-                .foregroundStyle(.white)
+                .foregroundStyle(Ground.ink)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
                 .reveal(shown, delay: 0.06)
             Text(message)
                 .font(BrandFont.ui(.regular, size: 17, relativeTo: .body))
-                .foregroundStyle(.white.opacity(0.78))
+                .foregroundStyle(Ground.inkSecondary)
                 .lineSpacing(3)
                 .fixedSize(horizontal: false, vertical: true)
                 .reveal(shown, delay: 0.12)
@@ -314,13 +335,12 @@ private extension View {
         modifier(Reveal(shown: shown, delay: delay))
     }
 
-    /// The glass card the lessons sit in.
+    /// The card a lesson sits in: content, so solid white with a hairline.
     func lessonCard() -> some View {
         self
-            .foregroundStyle(.white)
             .padding(Layout.Space.l)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .glassEffect(.regular, in: .rect(cornerRadius: Layout.Radius.large))
+            .surfaceCard(fill: .white, radius: Layout.Radius.large)
     }
 }
 
@@ -351,7 +371,7 @@ private struct WelcomePage: View {
             Spacer(minLength: Layout.Space.l)
 
             // The heartbeat is felt once, on the wordmark's first beat.
-            PulseWordmark(size: 52) { beat in
+            PulseWordmark(size: 52, ink: Ground.ink) { beat in
                 guard beat == 1, !heartbeatPlayed else { return }
                 heartbeatPlayed = true
                 Haptics.heartbeat(enabled: haptics)
@@ -377,8 +397,8 @@ private struct WelcomePage: View {
 
 /// Markets trading right now, drifting past in two rows.
 ///
-/// Content, not controls, so the chips are a quiet translucent fill rather
-/// than glass. Under Reduce Motion the rows hold still and scroll by hand.
+/// Content, not controls, so the chips are solid white, not glass. Under
+/// Reduce Motion the rows hold still and scroll by hand.
 private struct LiveMarkets: View {
     let events: [Event]
 
@@ -394,18 +414,19 @@ private struct LiveMarkets: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Layout.Space.m) {
             HStack(spacing: 7) {
+                // Live in ultraviolet: green is kept for Yes.
                 Circle()
-                    .fill(Color(hex: "4ADE80"))
+                    .fill(Brand.accent)
                     .frame(width: 7, height: 7)
                     .background(
                         Circle()
-                            .fill(Color(hex: "4ADE80").opacity(0.45))
+                            .fill(Brand.accent.opacity(0.4))
                             .scaleEffect(pulse && !reduceMotion ? 2.6 : 1)
                             .opacity(pulse && !reduceMotion ? 0 : 1)
                     )
                 Text("LIVE ON POLYMARKET")
                     .overlineStyle()
-                    .foregroundStyle(.white.opacity(0.75))
+                    .foregroundStyle(Ground.inkSecondary)
             }
             .onAppear {
                 withAnimation(.easeOut(duration: 1.6).repeatForever(autoreverses: false)) { pulse = true }
@@ -459,28 +480,28 @@ private struct MarketChip: View {
                 // The front-runner, then the question it leads.
                 Text(leader)
                     .font(Typography.subheadlineMedium)
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Ground.ink)
                     .lineLimit(1)
                 Text(event.displayTitle)
                     .font(Typography.subheadline)
-                    .foregroundStyle(.white.opacity(0.6))
+                    .foregroundStyle(Ground.inkSecondary)
                     .lineLimit(1)
                     .frame(maxWidth: 150, alignment: .leading)
             } else {
                 Text(event.displayTitle)
                     .font(Typography.subheadlineMedium)
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Ground.ink)
                     .lineLimit(1)
                     .frame(maxWidth: 210, alignment: .leading)
             }
             Text(Format.probability(market?.yesProbability))
                 .font(Typography.probabilitySmall)
-                .foregroundStyle(.white)
+                .foregroundStyle(Ground.ink)
         }
         .padding(.horizontal, 14)
         .frame(height: 38)
-        .background(Capsule().fill(.white.opacity(0.09)))
-        .overlay(Capsule().strokeBorder(.white.opacity(0.14), lineWidth: 1))
+        .background(Capsule().fill(.white))
+        .overlay(Capsule().strokeBorder(Ground.faint, lineWidth: 1))
         .fixedSize()
     }
 }
@@ -572,42 +593,44 @@ private struct InterestsPage: View {
     }
 }
 
-/// A big answer you tap. Selected, it fills with the category's colour and
-/// the empty ring becomes a check.
+/// A big answer you tap. Unselected, a white tile with the category's icon
+/// in its colour; selected, it fills with the category's deep shade and the
+/// empty ring becomes a check.
 private struct InterestTile: View {
     let category: ExploreViewModel.Category
     let isSelected: Bool
     let action: () -> Void
+
+    private var shape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: Layout.Radius.medium, style: .continuous)
+    }
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: Layout.Space.m) {
                 Image(systemName: category.icon)
                     .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(isSelected ? .white : Brand.fill(category.marketCategory))
                     .symbolEffect(.bounce, value: isSelected)
                     .frame(width: 28)
                 Text(category.title)
                     .font(Typography.headline)
+                    .foregroundStyle(isSelected ? .white : Ground.ink)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
                 Spacer(minLength: 0)
                 Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                     .font(.system(size: 18, weight: .semibold))
-                    .opacity(isSelected ? 1 : 0.35)
+                    .foregroundStyle(isSelected ? .white : Ground.ink.opacity(0.25))
                     .contentTransition(.symbolEffect(.replace))
             }
-            .foregroundStyle(.white)
             .padding(.horizontal, Layout.Space.l)
             .frame(minHeight: 64)
-            .contentShape(RoundedRectangle(cornerRadius: Layout.Radius.medium, style: .continuous))
+            .background(shape.fill(isSelected ? Brand.panel(category.marketCategory) : .white))
+            .overlay(shape.strokeBorder(isSelected ? .clear : Ground.faint, lineWidth: 1))
+            .contentShape(shape)
         }
         .buttonStyle(PressableStyle())
-        .glassEffect(
-            isSelected
-                ? .regular.tint(Brand.fill(category.marketCategory).opacity(0.85)).interactive()
-                : .regular.interactive(),
-            in: .rect(cornerRadius: Layout.Radius.medium)
-        )
         .animation(Motion.expressive, value: isSelected)
         .accessibilityLabel(category.title)
         .accessibilityAddTraits(isSelected ? [.isSelected, .isButton] : [.isButton])
@@ -639,7 +662,7 @@ private struct PricePage: View {
                         Spacer()
                         Text("EXAMPLE")
                             .overlineStyle()
-                            .foregroundStyle(.white.opacity(0.55))
+                            .foregroundStyle(Ground.inkSecondary)
                     }
 
                     HStack(alignment: .firstTextBaseline, spacing: Layout.Space.s) {
@@ -650,12 +673,12 @@ private struct PricePage: View {
                             .animation(Motion.value, value: cents)
                         Text("chance of rain")
                             .font(Typography.subheadlineMedium)
-                            .foregroundStyle(.white.opacity(0.7))
+                            .foregroundStyle(Ground.inkSecondary)
                     }
 
                     PriceDial(price: $price, haptics: haptics)
 
-                    Rectangle().fill(.white.opacity(0.12)).frame(height: 1)
+                    Rectangle().fill(Ground.faint).frame(height: 1)
 
                     HStack(alignment: .top, spacing: Layout.Space.m) {
                         figure("A Yes share", Format.cents(price))
@@ -668,17 +691,17 @@ private struct PricePage: View {
                 Label("Yes and No add up to about $1, since one of them pays out. Fees aren't shown here.",
                       systemImage: "info.circle")
                     .font(Typography.footnote)
-                    .foregroundStyle(.white.opacity(0.65))
+                    .foregroundStyle(Ground.inkSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
     }
 
-    private func figure(_ label: String, _ value: String, tint: Color = .white) -> some View {
+    private func figure(_ label: String, _ value: String, tint: Color = Ground.ink) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(label.uppercased())
                 .overlineStyle()
-                .foregroundStyle(.white.opacity(0.6))
+                .foregroundStyle(Ground.inkSecondary)
                 .lineLimit(2)
                 .fixedSize(horizontal: false, vertical: true)
             Text(value)
@@ -722,7 +745,7 @@ private struct PriceDial: View {
                     // Marks at every ten cents: where the firm detents are.
                     ForEach(1..<10, id: \.self) { mark in
                         Capsule()
-                            .fill(.white.opacity(mark == 5 ? 0.55 : 0.28))
+                            .fill(Ground.ink.opacity(mark == 5 ? 0.35 : 0.16))
                             .frame(width: 2, height: mark == 5 ? 10 : 6)
                             .offset(x: width * Double(mark) / 10 - 1, y: 15)
                     }
@@ -730,8 +753,8 @@ private struct PriceDial: View {
                     Circle()
                         .fill(.white)
                         .frame(width: knot, height: knot)
-                        .shadow(color: .black.opacity(0.3), radius: 6, y: 2)
-                        .overlay(Circle().strokeBorder(.white.opacity(0.6), lineWidth: 0.5))
+                        .overlay(Circle().strokeBorder(Ground.ink.opacity(0.12), lineWidth: 1))
+                        .shadow(color: Ground.ink.opacity(0.22), radius: isDragging ? 8 : 4, y: 2)
                         .scaleEffect(isDragging ? 1.18 : 1)
                         .offset(x: x - knot / 2)
                         .animation(Motion.quick, value: isDragging)
@@ -869,7 +892,7 @@ private struct FirstCallPage: View {
             }
         }
         .buttonStyle(other
-            ? PulseButtonStyle.clearGlass(ink: .white, height: 52, font: Typography.button)
+            ? PulseButtonStyle.clearGlass(ink: Ground.ink, height: 52, font: Typography.button)
             : PulseButtonStyle.prominent(isYes ? Brand.yes : Brand.no, height: 52, font: Typography.button))
         .accessibilityLabel("Back \(isYes ? "Yes" : "No") at \(Format.cents(cost))")
         .accessibilityAddTraits(chosen ? .isSelected : [])
@@ -883,11 +906,14 @@ private struct FirstCallPage: View {
         let profit = payout - stake
         let wins = isYes ? "it rains" : "it stays dry"
         let loses = isYes ? "it stays dry" : "it rains"
+        let tint = isYes ? Brand.yes : Brand.no
+        let shape = RoundedRectangle(cornerRadius: Layout.Radius.large, style: .continuous)
 
         return VStack(alignment: .leading, spacing: Layout.Space.m) {
             HStack(spacing: Layout.Space.s) {
                 Image(systemName: "checkmark.seal.fill")
                     .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(tint)
                     .symbolEffect(.bounce, value: burst)
                 Text("You'd back \(isYes ? "Yes" : "No").")
                     .font(Typography.title2)
@@ -904,9 +930,9 @@ private struct FirstCallPage: View {
                     } label: {
                         Text("$\(Int(amount))")
                             .font(Typography.subheadlineMedium.monospacedDigit())
-                            .foregroundStyle(selected ? Color(hex: "120A2E") : .white)
+                            .foregroundStyle(selected ? .white : Ground.ink)
                             .frame(maxWidth: .infinity, minHeight: 36)
-                            .background(Capsule().fill(selected ? .white : .white.opacity(0.14)))
+                            .background(Capsule().fill(selected ? Ground.ink : Ground.faint))
                             .contentShape(Capsule())
                     }
                     .buttonStyle(PressableStyle())
@@ -918,28 +944,30 @@ private struct FirstCallPage: View {
             VStack(alignment: .leading, spacing: Layout.Space.s) {
                 line("\(Format.currency(stake)) buys", "\(Format.shares(shares)) shares at \(Format.cents(cost))")
                 line("If \(wins)", "you'd get \(Format.currency(payout))",
-                     detail: Format.currency(profit, showSign: true), tint: Brand.yesInk)
+                     detail: Format.currency(profit, showSign: true), ink: Brand.yesInk, wash: Brand.yes)
                 line("If \(loses)", "you'd get nothing",
-                     detail: "−\(Format.currency(stake))", tint: Brand.noInk)
+                     detail: "−\(Format.currency(stake))", ink: Brand.noInk, wash: Brand.no)
             }
 
             Text("Before fees. Real prices move as people trade.")
                 .font(Typography.caption)
-                .opacity(0.7)
+                .foregroundStyle(Ground.inkSecondary)
         }
-        .foregroundStyle(.white)
         .padding(Layout.Space.l)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(.regular.tint((isYes ? Brand.yes : Brand.no).opacity(0.55)),
-                     in: .rect(cornerRadius: Layout.Radius.large))
+        // White, edged in the side you backed.
+        .background(shape.fill(.white))
+        .overlay(shape.strokeBorder(tint.opacity(0.5), lineWidth: 1.5))
+        .animation(Motion.standard, value: isYes)
         .accessibilityElement(children: .contain)
     }
 
-    private func line(_ label: String, _ value: String, detail: String? = nil, tint: Color = .white) -> some View {
+    private func line(_ label: String, _ value: String, detail: String? = nil,
+                      ink: Color = Ground.ink, wash: Color = .clear) -> some View {
         HStack(alignment: .firstTextBaseline) {
             Text(label)
                 .font(Typography.subheadline)
-                .opacity(0.8)
+                .foregroundStyle(Ground.inkSecondary)
             Spacer(minLength: Layout.Space.s)
             Text(value)
                 .font(Typography.subheadlineMedium.monospacedDigit())
@@ -947,10 +975,10 @@ private struct FirstCallPage: View {
             if let detail {
                 Text(detail)
                     .font(Typography.subheadlineMedium.monospacedDigit())
-                    .foregroundStyle(tint)
+                    .foregroundStyle(ink)
                     .padding(.horizontal, 7)
                     .padding(.vertical, 2)
-                    .background(Capsule().fill(.black.opacity(0.22)))
+                    .background(Capsule().fill(wash.opacity(0.12)))
                     .contentTransition(.numericText())
             }
         }
@@ -983,7 +1011,7 @@ private struct Burst: View {
                     let t = timeline.date.timeIntervalSince(start)
                     Canvas { context, size in
                         guard t < lifetime else { return }
-                        let colours: [Color] = [tint, .white, Color(hex: "C9BEFF"), Brand.accent]
+                        let colours: [Color] = [tint, Brand.accent, Color(hex: "B7A8FF"), Color(hex: "FFB98A")]
                         for i in 0..<count {
                             let seed = Double(i) * 12.9898
                             let angle = -Double.pi / 2 + (fract(sin(seed) * 437.585) - 0.5) * 2.2
@@ -1049,7 +1077,7 @@ private struct HonestPage: View {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(points.enumerated()), id: \.offset) { index, point in
                         if index > 0 {
-                            Rectangle().fill(.white.opacity(0.12)).frame(height: 1)
+                            Rectangle().fill(Ground.faint).frame(height: 1)
                                 .padding(.leading, 44)
                         }
                         row(point.icon, point.title, point.detail)
@@ -1057,7 +1085,7 @@ private struct HonestPage: View {
                     }
                 }
                 .padding(.horizontal, Layout.Space.l)
-                .glassEffect(.regular, in: .rect(cornerRadius: Layout.Radius.large))
+                .surfaceCard(fill: .white, radius: Layout.Radius.large)
             }
         }
         .onAppear { shown = true }
@@ -1067,15 +1095,15 @@ private struct HonestPage: View {
         HStack(alignment: .top, spacing: Layout.Space.m) {
             Image(systemName: icon)
                 .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(Color(hex: "C9BEFF"))
+                .foregroundStyle(Brand.accent)
                 .frame(width: 28, height: 22)
             VStack(alignment: .leading, spacing: 3) {
                 Text(title)
                     .font(Typography.headline)
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Ground.ink)
                 Text(detail)
                     .font(Typography.subheadline)
-                    .foregroundStyle(.white.opacity(0.72))
+                    .foregroundStyle(Ground.inkSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)

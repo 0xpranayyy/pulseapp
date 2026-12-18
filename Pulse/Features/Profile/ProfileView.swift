@@ -508,9 +508,16 @@ struct ProfileView: View {
                 }
                 divider
                 row("Builder code", icon: "hammer.fill", tint: Brand.fill(.crypto)) {
-                    Text(environment.configuration.builderCode == nil ? "Not set" : "Configured")
-                        .font(Typography.callout)
+                    // The code every order is signed with, shortened the
+                    // way addresses are, and copyable in full.
+                    let code = environment.configuration.builderField
+                    Text(environment.configuration.attributesOrders
+                         ? "\(code.prefix(6))…\(code.suffix(4))" : "Not set")
+                        .font(Typography.callout.monospacedDigit())
                         .foregroundStyle(Brand.inkSecondary)
+                        .textSelection(.enabled)
+                        .accessibilityLabel(environment.configuration.attributesOrders
+                                            ? "Attached to every order" : "Not set")
                 }
                 divider
                 Link(destination: URL(string: "https://docs.polymarket.com")!) {

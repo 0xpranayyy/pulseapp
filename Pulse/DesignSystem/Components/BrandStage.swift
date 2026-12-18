@@ -3,8 +3,9 @@ import PulseCore
 
 /// The brand's stage: a mesh of ultraviolet light that drifts.
 ///
-/// For the few moments that are about Pulse rather than about a market —
-/// onboarding and sign-in — and never behind data. A slow mesh rather than
+/// For sign-in, a moment that is about Pulse rather than about a market,
+/// and never behind data. (Onboarding sits on solid pastels instead; see
+/// `Pastel`.) A slow mesh rather than
 /// an illustration: it says "lit, alive, precise" without a character or a
 /// scene to date the brand, and it is exactly what Liquid Glass is made to
 /// sit on, since glass is most legible over soft colour.
@@ -71,6 +72,8 @@ struct BrandStage: View {
 /// never beats.
 struct PulseWordmark: View {
     var size: CGFloat = 56
+    /// The name's colour: white on the dark stage, ink on a pastel.
+    var ink: Color = .white
     /// Called on each beat, with its number from 1.
     var onBeat: ((Int) -> Void)? = nil
 
@@ -89,7 +92,7 @@ struct PulseWordmark: View {
             Text("Pulse")
                 .font(BrandFont.display(.bold, size: size * 0.72, relativeTo: .largeTitle))
                 .tracking(Typography.heroTracking)
-                .foregroundStyle(.white)
+                .foregroundStyle(ink)
         }
         .task {
             guard !reduceMotion else { return }

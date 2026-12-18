@@ -13,11 +13,20 @@ public enum PolymarketHost {
     public static let userSocket = URL(string: "wss://ws-subscriptions-clob.polymarket.com/ws/user")!
 }
 
-/// App-level configuration, including the optional builder code.
+/// App-level configuration, including the builder code.
 public struct PulseConfiguration: Sendable {
-    /// A registered builder code (`bytes32`) that attributes orders to this
-    /// app. Obtained from polymarket.com → Settings → Builders.
-    /// When nil, orders carry the zero value and earn no attribution.
+    /// Pulse's builder code: the `bytes32` from polymarket.com → Settings →
+    /// Builders that is signed into every order, so each trade placed
+    /// through Pulse is attributed to Pulse's builder profile (volume,
+    /// leaderboard and builder fees).
+    ///
+    /// Compiled in, not only read from Info.plist, so a build whose
+    /// xcconfig was not applied still attributes every order. It is a
+    /// public identifier, not a secret.
+    public static let pulseBuilderCode = "0xbf6c25151535c7ab13e362497953bb4dbd848abe07222e53bb075c936c179377"
+
+    /// The builder code signed into orders. `nil` (tests only) means none,
+    /// and `TradingService` then refuses to submit.
     public let builderCode: String?
 
     /// Privy app and client identifiers. Both are public values that ship in
@@ -30,12 +39,12 @@ public struct PulseConfiguration: Sendable {
     public let relayURL: URL?
 
     public init(
-        builderCode: String? = nil,
+        builderCode: String? = PulseConfiguration.pulseBuilderCode,
         privyAppId: String? = nil,
         privyClientId: String? = nil,
         relayURL: URL? = nil
     ) {
-        self.builderCode = builderCode
+        self.builderCode = builderCode?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         self.privyAppId = privyAppId
         self.privyClientId = privyClientId
         self.relayURL = relayURL
@@ -43,14 +52,32 @@ public struct PulseConfiguration: Sendable {
 
     public static let `default` = PulseConfiguration()
 
-    /// The value to place in an order's `builder` field.
+    /// The value to place in an order's `builder` field: the builder code
+    /// when it is a valid `bytes32`, otherwise zero (which `TradingService`
+    /// will not submit).
     public var builderField: String {
-        guard let builderCode,
-              let data = Data(hexString: builderCode),
-              data.count == 32 else {
+        guard let builderCode, Self.isValidBuilderCode(builderCode) else {
             return PolymarketOrder.zeroBytes32
         }
         return builderCode
+    }
+
+    /// Whether orders will carry a real builder code.
+    public var attributesOrders: Bool { builderField != PolymarketOrder.zeroBytes32 }
+
+    /// `0x` and 64 hex digits, not all zero.
+    public static func isValidBuilderCode(_ code: String) -> Bool {
+        guard code.hasPrefix("0x") || code.hasPrefix("0X"),
+              let data = Data(hexString: code), data.count == 32 else { return false }
+        return data.contains { $0 != 0 }
+    }
+
+    /// The builder code to use given the value an app bundle carries:
+    /// that value when it is a valid code, otherwise Pulse's own. An unset
+    /// or mistyped build setting can never silently drop attribution.
+    public static func resolveBuilderCode(bundleValue: String?) -> String {
+        let trimmed = bundleValue?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
+        return isValidBuilderCode(trimmed) ? trimmed : pulseBuilderCode
     }
 }
 
@@ -389,7 +416,7 @@ public actor ClobService {
             schedule.platformRate = fd.r ?? 0
             schedule.platformExponent = fd.e ?? 1
         }
-        if let builderCode,
+        if let builderCode, PulseConfiguration.isValidBuilderCode(builderCode),
            let rates: BuilderRates = try? await client.send(HTTPRequest(path: "/fees/builder-fees/\(builderCode)", freshness: .list)),
            rates.enabled != false {
             schedule.builderTakerBps = rates.builder_taker_fee_rate_bps

@@ -108,8 +108,10 @@ final class AppEnvironment {
 // MARK: - Configuration
 
 extension PulseConfiguration {
-    /// Reads the builder code from the app's Info.plist, which is populated
-    /// from an xcconfig that is **not** committed.
+    /// Reads the builder code from the app's Info.plist, populated from
+    /// `POLYMARKET_BUILDER_CODE` in Config.xcconfig. If that is missing or
+    /// malformed, Pulse's own code (compiled into PulseCore) is used, so
+    /// every order is attributed whatever the build settings.
     ///
     /// A builder code is a public attribution identifier, not a secret, so
     /// shipping it in the bundle is appropriate — unlike a private key, which
@@ -129,7 +131,7 @@ extension PulseConfiguration {
         }
 
         return PulseConfiguration(
-            builderCode: (code?.isEmpty == false && code != "$(POLYMARKET_BUILDER_CODE)") ? code : nil,
+            builderCode: PulseConfiguration.resolveBuilderCode(bundleValue: code),
             privyAppId: value("PrivyAppId", placeholder: "$(PRIVY_APP_ID)"),
             privyClientId: value("PrivyClientId", placeholder: "$(PRIVY_CLIENT_ID)"),
             relayURL: value("PulseRelayURL", placeholder: "$(PULSE_RELAY_URL)")
