@@ -1,0 +1,65 @@
+#!/bin/bash
+# Builds Pulse for the iPhone Simulator, launches it on each screen through
+# the Debug-only `-PulseScreen` launch argument (Pulse/App/ScreenshotRoute.swift)
+# and saves a screenshot of each, in light and dark. Run on a Mac with Xcode;
+# Codemagic's `ios-screenshots` workflow runs it. Output: shots/*.png
+set -uo pipefail
+
+OUT=${OUT:-shots}
+BUNDLE=${BUNDLE:-com.pulse.polymarket}
+mkdir -p "$OUT" build_logs
+
+# The newest iPhone "Pro" (not Max) this Xcode offers, in a fresh simulator.
+TYPE=$(xcrun simctl list devicetypes -j | python3 -c '
+import json, sys, re
+types = json.load(sys.stdin)["devicetypes"]
+pros = [t for t in types if re.fullmatch(r"iPhone \d+ Pro", t["name"])]
+print((pros or [t for t in types if t["name"].startswith("iPhone")])[-1]["identifier"])')
+RUNTIME=$(xcrun simctl list runtimes -j | python3 -c '
+import json, sys
+rs = [r for r in json.load(sys.stdin)["runtimes"] if r["platform"] == "iOS" and r["isAvailable"]]
+print(rs[-1]["identifier"])')
+echo "Device type: $TYPE"
+echo "Runtime: $RUNTIME"
+UDID=$(xcrun simctl create PulseShots "$TYPE" "$RUNTIME")
+xcrun simctl boot "$UDID"
+xcrun simctl bootstatus "$UDID" -b > /dev/null
+# The 9:41, full-battery status bar of Apple's own screenshots.
+xcrun simctl status_bar "$UDID" override --time 9:41 --dataNetwork wifi \
+  --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 \
+  --batteryState charged --batteryLevel 100
+
+xcodebuild build \
+  -project Pulse.xcodeproj -scheme Pulse -configuration Debug \
+  -destination "id=$UDID" -derivedDataPath build/dd \
+  -skipPackagePluginValidation -skipMacroValidation \
+  CODE_SIGNING_ALLOWED=NO 2>&1 | tee build_logs/screenshots-build.log | grep -E "error:|\*\* BUILD"
+APP=$(find build/dd/Build/Products -maxdepth 2 -name "Pulse.app" -path "*iphonesimulator*" | head -1)
+[ -n "$APP" ] || { echo "No Pulse.app built"; exit 1; }
+xcrun simctl install "$UDID" "$APP"
+
+shoot() { # appearance screen seconds
+  xcrun simctl ui "$UDID" appearance "$1"
+  xcrun simctl terminate "$UDID" "$BUNDLE" > /dev/null 2>&1
+  xcrun simctl launch "$UDID" "$BUNDLE" -PulseScreen "$2" > /dev/null
+  sleep "$3"
+  if xcrun simctl spawn "$UDID" launchctl list | grep -q "$BUNDLE"; then
+    xcrun simctl io "$UDID" screenshot --type=png "$OUT/$1-$2.png" > /dev/null
+    echo "ok      $1 $2"
+  else
+    echo "CRASHED $1 $2"
+  fi
+}
+
+# Onboarding is always light.
+for n in 1 2 3 4 5; do shoot light "onboarding-$n" 5; done
+for mode in light dark; do
+  for screen in home search portfolio activity profile signin keysafety; do shoot "$mode" "$screen" 9; done
+  shoot "$mode" market 14
+  shoot "$mode" trade 18
+done
+
+# The app's own log, for anything that crashed.
+xcrun simctl spawn "$UDID" log show --last 15m --style compact \
+  --predicate 'process == "Pulse"' > build_logs/app.log 2>/dev/null || true
+ls "$OUT"

@@ -12,8 +12,8 @@ struct ProfileView: View {
     @HotReloadObserver private var hotReload
     private var theme: Palette.Theme { Palette.Tabs.profile }
     @Environment(AppEnvironment.self) private var environment
-    @State private var showsConnect = false
-    @State private var showsKeySafety = false
+    @State private var showsConnect = ScreenshotRoute.is("signin")
+    @State private var showsKeySafety = ScreenshotRoute.is("keysafety")
     @State private var showsWithdraw = false
     @State private var confirmingDisconnect = false
     /// "Copied" shows on the button for a moment after copying.

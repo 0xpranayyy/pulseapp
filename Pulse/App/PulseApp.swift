@@ -91,7 +91,7 @@ enum AppTab: Hashable, CaseIterable {
 struct RootView: View {
     @HotReloadObserver private var hotReload
     @Environment(AppEnvironment.self) private var environment
-    @State private var selection: AppTab = .home
+    @State private var selection: AppTab = ScreenshotRoute.tab ?? .home
     @State private var chrome = AppChrome()
 
     var body: some View {

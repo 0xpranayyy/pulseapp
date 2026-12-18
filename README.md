@@ -13,8 +13,11 @@ affiliated with or endorsed by Polymarket.
 on Codemagic, with no warnings in Pulse's own code, under Swift 6 strict
 concurrency (last run 2026-12-18). The `ios-compile-check` workflow in
 `codemagic.yaml` builds every target for the iPhone Simulator with signing
-off, so it needs no Apple credentials. The app hasn't been run on a
-simulator or a phone yet, and no TestFlight build has been uploaded.
+off, so it needs no Apple credentials. `ios-screenshots` launches the
+Debug build in the Simulator on every screen, light and dark, and keeps the
+screenshots as build artifacts (`Supporting/screenshots/capture.sh`; screens
+open through the Debug-only `-PulseScreen` launch argument in
+`Pulse/App/ScreenshotRoute.swift`). No TestFlight build has been uploaded.
 
 Also verified, by a Swift 6.2 toolchain on Linux:
 

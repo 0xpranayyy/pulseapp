@@ -1,0 +1,41 @@
+import Foundation
+
+/// Opens a named screen at launch, for the screenshot workflow.
+///
+/// `xcrun simctl launch … -PulseScreen market` puts `PulseScreen` in the
+/// launch arguments' defaults domain, which is read here and never stored.
+/// Debug builds only: in Release `current` is always nil, so none of the
+/// hooks that read it can fire on a real user's phone.
+///
+/// Screens: `onboarding-1` … `onboarding-5`, `home`, `search`, `portfolio`,
+/// `activity`, `profile`, `signin`, `keysafety`, `market`, `trade`.
+enum ScreenshotRoute {
+    static var current: String? {
+        #if DEBUG
+        UserDefaults.standard.string(forKey: "PulseScreen")
+        #else
+        nil
+        #endif
+    }
+
+    static func `is`(_ name: String) -> Bool { current == name }
+
+    /// The onboarding step to open on, 0-based, for `onboarding-N`.
+    static var onboardingStep: Int? {
+        guard let current, current.hasPrefix("onboarding-"),
+              let number = Int(current.dropFirst("onboarding-".count)) else { return nil }
+        return number - 1
+    }
+
+    /// The tab a screen lives on.
+    static var tab: AppTab? {
+        switch current {
+        case "home", "market", "trade": .home
+        case "search": .explore
+        case "portfolio": .portfolio
+        case "activity": .activity
+        case "profile", "signin", "keysafety": .profile
+        default: nil
+        }
+    }
+}
