@@ -1,9 +1,9 @@
 import SwiftUI
 import PulseCore
 
-// The pieces a game is drawn with, on Home, Live and Search: a price you
-// can press, a bar under each name that is that side's chance, a league's
-// icon, and the tabs and header that sit over those screens.
+// The pieces markets and games are drawn with on Home and Live: a price you
+// can press that fills as far as its chance, a league's icon, and the tabs
+// and header that sit over those screens.
 
 // MARK: - Odds format
 
@@ -19,78 +19,75 @@ extension EnvironmentValues {
     }
 }
 
-// MARK: - Chunky price button
+// MARK: - Odds key
 
-/// A price you can press: a solid face on a slightly darker lip, which it
-/// sinks into under the finger, the way a physical key does. Used only for
-/// outcomes, so the shape itself says "this is a bet".
+/// A price you can press, that is also a gauge: the key fills from its
+/// leading edge as far as the outcome's chance, so a row of keys reads as a
+/// row of odds before a single number is read. Pressing deepens the fill and
+/// gives a little, the way a key does.
 ///
 /// Colour is meaning, as everywhere in Pulse: green is Yes, red is No, ink
-/// is a side of a game, and an outlined white key is the draw.
-struct ChunkyStyle: ButtonStyle {
+/// is a side of a game, and the draw is the quietest grey.
+struct OddsKeyStyle: ButtonStyle {
     enum Tone { case yes, no, side, draw }
 
+    var probability: Double
     var tone: Tone = .side
     var height: CGFloat = 44
-    var radius: CGFloat = 14
     var font: Font = Typography.probability
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.isEnabled) private var isEnabled
 
-    private static let depth: CGFloat = 4
-
-    private var face: Color {
+    private var hue: Color {
         switch tone {
         case .yes: Brand.yes
         case .no: Brand.no
-        case .side: Brand.ink
-        case .draw: Brand.canvas
+        case .side, .draw: Brand.ink
         }
     }
 
     private var ink: Color {
         switch tone {
-        case .yes, .no: .white
-        case .side: Brand.onAccent
-        case .draw: Brand.ink
+        case .yes: Brand.yesInk
+        case .no: Brand.noInk
+        case .side: Brand.ink
+        case .draw: Brand.inkSecondary
         }
     }
 
-    private var lip: Color {
-        switch tone {
-        case .draw: Brand.hairline
-        case .side: Brand.ink.mix(with: Brand.inkTertiary, by: 0.45)
-        default: face.mix(with: .black, by: 0.28)
-        }
-    }
+    private var trackOpacity: Double { tone == .draw ? 0.04 : (tone == .side ? 0.05 : 0.09) }
+    private var fillOpacity: Double { tone == .draw ? 0.09 : (tone == .side ? 0.13 : 0.22) }
 
     func makeBody(configuration: Configuration) -> some View {
         let pressed = configuration.isPressed && isEnabled
-        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        return ZStack(alignment: .top) {
-            shape.fill(lip)
-                .frame(height: height)
-                .offset(y: Self.depth)
-            configuration.label
-                .font(font)
-                .monospacedDigit()
-                .foregroundStyle(ink)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-                .padding(.horizontal, Layout.Space.s)
-                .frame(maxWidth: .infinity)
-                .frame(height: height)
-                .background(shape.fill(face))
-                .overlay {
-                    if tone == .draw { shape.strokeBorder(Brand.hairline, lineWidth: 1) }
+        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        let share = min(max(probability, 0), 1)
+        return configuration.label
+            .font(font)
+            .monospacedDigit()
+            .foregroundStyle(ink)
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            .padding(.horizontal, Layout.Space.s)
+            .frame(maxWidth: .infinity)
+            .frame(height: height)
+            .background {
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        shape.fill(hue.opacity(trackOpacity))
+                        Rectangle()
+                            .fill(hue.opacity(pressed ? fillOpacity * 1.7 : fillOpacity))
+                            .frame(width: max(4, geo.size.width * share))
+                    }
+                    .clipShape(shape)
                 }
-                .offset(y: pressed && !reduceMotion ? Self.depth - 1 : 0)
-        }
-        .frame(height: height + Self.depth, alignment: .top)
-        .opacity(isEnabled ? 1 : 0.45)
-        .contentShape(shape)
-        .animation(pressed ? Motion.press : Motion.release, value: pressed)
+            }
+            .contentShape(shape)
+            .scaleEffect(pressed && !reduceMotion ? 0.96 : 1)
+            .opacity(isEnabled ? 1 : 0.45)
+            .animation(Motion.value, value: share)
+            .animation(pressed ? Motion.press : Motion.release, value: pressed)
     }
 }
 
@@ -106,43 +103,24 @@ struct OddsText: View {
     }
 }
 
-// MARK: - Chance bar
-
-/// A short bar under a name, as long as that side's chance: the odds read
-/// as a shape before the number is read.
-struct ChanceBar: View {
-    let probability: Double
-    var tint: Color = Brand.ink
-
-    var body: some View {
-        GeometryReader { geo in
-            Capsule()
-                .fill(tint)
-                .frame(width: max(6, geo.size.width * min(max(probability, 0), 1)))
-        }
-        .frame(height: 3)
-        .animation(Motion.value, value: probability)
-        .accessibilityHidden(true)
-    }
-}
-
 // MARK: - League icon
 
-/// A league's own icon from Polymarket, in a soft circle; a symbol while
-/// it loads or when the league has none.
+/// A league's own icon from Polymarket, in a soft circle (or bare, inside
+/// a chip); a symbol while it loads or when the league has none.
 struct LeagueIcon: View {
     let url: URL?
     var symbol: String = "sportscourt"
     var size: CGFloat = 64
+    var plain = false
 
     var body: some View {
         ZStack {
-            Circle().fill(Brand.card)
+            if !plain { Circle().fill(Brand.card) }
             if let url {
-                RemoteImage(url: url, size: CGSize(width: size * 0.56, height: size * 0.56), contentMode: .fit) {
+                RemoteImage(url: url, size: CGSize(width: size * inset, height: size * inset), contentMode: .fit) {
                     fallback
                 }
-                .frame(width: size * 0.56, height: size * 0.56)
+                .frame(width: size * inset, height: size * inset)
             } else {
                 fallback
             }
@@ -151,18 +129,22 @@ struct LeagueIcon: View {
         .accessibilityHidden(true)
     }
 
+    private var inset: CGFloat { plain ? 0.86 : 0.56 }
+
     private var fallback: some View {
         Image(systemName: symbol)
-            .font(.system(size: size * 0.34, weight: .medium))
+            .font(.system(size: size * (plain ? 0.62 : 0.34), weight: .medium))
             .foregroundStyle(Brand.inkSecondary)
     }
 }
 
-// MARK: - Underline tabs
+// MARK: - Section tabs
 
-/// Text tabs with an ink underline under the one selected, over a hairline:
-/// a newspaper's section bar. A count can follow a title ("Soccer 6").
-struct UnderlineTabs<ID: Hashable>: View {
+/// Text tabs for a screen's sections. The one selected is in ink and wears
+/// a small Pulse mark before its name, which slides to the next tab as the
+/// selection moves; the rest sit back in grey. A count can follow a title
+/// ("Soccer 6").
+struct PulseTabs<ID: Hashable>: View {
     struct Item: Identifiable {
         let id: ID
         let title: String
@@ -171,16 +153,14 @@ struct UnderlineTabs<ID: Hashable>: View {
 
     let items: [Item]
     @Binding var selection: ID
-    /// Colours the selected tab's count, as Live does in red.
-    var countTint: Color = Brand.inkTertiary
     var hapticsEnabled = true
 
-    @Namespace private var underline
+    @Namespace private var marker
 
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: Layout.Space.xl) {
+                HStack(spacing: Layout.Space.l) {
                     ForEach(items) { item in
                         tab(item)
                             .id(item.id)
@@ -192,9 +172,7 @@ struct UnderlineTabs<ID: Hashable>: View {
                 withAnimation(Motion.standard) { proxy.scrollTo(id, anchor: .center) }
             }
         }
-        .overlay(alignment: .bottom) {
-            Rectangle().fill(Brand.hairline.opacity(0.6)).frame(height: 0.5)
-        }
+        .frame(height: 44)
     }
 
     private func tab(_ item: Item) -> some View {
@@ -202,34 +180,27 @@ struct UnderlineTabs<ID: Hashable>: View {
         return Button {
             guard !isSelected else { return }
             Haptics.selection(enabled: hapticsEnabled)
-            withAnimation(Motion.quick) { selection = item.id }
+            withAnimation(.spring(response: 0.38, dampingFraction: 0.82)) { selection = item.id }
         } label: {
-            VStack(spacing: Layout.Space.s) {
-                HStack(spacing: Layout.Space.xs) {
-                    Text(item.title)
-                        .foregroundStyle(isSelected ? Brand.ink : Brand.inkTertiary)
-                    if let count = item.count {
-                        Text("\(count)")
-                            .monospacedDigit()
-                            .foregroundStyle(isSelected ? countTint : Brand.inkTertiary)
-                            .contentTransition(.numericText(value: Double(count)))
-                    }
+            HStack(spacing: Layout.Space.s) {
+                if isSelected {
+                    PulseMark(size: 10)
+                        .matchedGeometryEffect(id: "marker", in: marker)
+                        .transition(.identity)
                 }
-                .font(Typography.bodyMedium)
-                .lineLimit(1)
-                .fixedSize()
-                .padding(.top, Layout.Space.s)
-
-                ZStack {
-                    Capsule().fill(.clear).frame(height: 2.5)
-                    if isSelected {
-                        Capsule()
-                            .fill(Brand.ink)
-                            .frame(height: 2.5)
-                            .matchedGeometryEffect(id: "underline", in: underline)
-                    }
+                Text(item.title)
+                    .foregroundStyle(isSelected ? Brand.ink : Brand.inkTertiary)
+                if let count = item.count {
+                    Text("\(count)")
+                        .font(Typography.caption.monospacedDigit())
+                        .foregroundStyle(Brand.inkTertiary)
+                        .contentTransition(.numericText(value: Double(count)))
                 }
             }
+            .font(Typography.bodyMedium)
+            .lineLimit(1)
+            .fixedSize()
+            .frame(height: 44)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -240,89 +211,67 @@ struct UnderlineTabs<ID: Hashable>: View {
 
 // MARK: - Top bar
 
-/// The bar over Home and Live: your account on the left (it opens the
-/// drawer), what this screen is, and Deposit, the one action that is
-/// always a tap away.
+/// The bar over Home and Live: what this screen is, and your account on the
+/// right as what matters about it, your cash. One tap opens the account.
 struct TopBar<Title: View>: View {
-    @Environment(AppEnvironment.self) private var environment
-    @Environment(AppChrome.self) private var chrome: AppChrome?
     @ViewBuilder var title: () -> Title
 
     var body: some View {
         HStack(spacing: Layout.Space.m) {
-            Button {
-                Haptics.selection(enabled: environment.settings.hapticsEnabled)
-                chrome?.openDrawer()
-            } label: {
-                AccountAvatar(size: 40)
-            }
-            .buttonStyle(PressableStyle())
-            .accessibilityLabel("Account and settings")
-
             title()
             Spacer(minLength: Layout.Space.s)
-            DepositPill()
+            AccountButton()
         }
         .padding(.horizontal, Layout.gutter)
         .frame(height: 56)
     }
 }
 
-/// The account as a circle: the Pulse mark with a dot that says whether
-/// it can trade, or an outline figure while signed out.
-struct AccountAvatar: View {
-    @Environment(AppEnvironment.self) private var environment
-    var size: CGFloat = 40
-
-    var body: some View {
-        ZStack(alignment: .topTrailing) {
-            if environment.session.address != nil {
-                PulseMark(size: size)
-            } else {
-                Image(systemName: "person")
-                    .font(.system(size: size * 0.42, weight: .medium))
-                    .foregroundStyle(Brand.ink)
-                    .frame(width: size, height: size)
-                    .background(Circle().fill(Brand.card))
-            }
-            if environment.session.address != nil {
-                Circle()
-                    .fill(environment.session.canTrade ? Brand.yes : Palette.caution)
-                    .frame(width: size * 0.26, height: size * 0.26)
-                    .overlay(Circle().stroke(Brand.canvas, lineWidth: 2))
-                    .offset(x: 1, y: -1)
-            }
-        }
-        .frame(width: size, height: size)
-        .accessibilityHidden(true)
-    }
-}
-
-/// "Deposit +": ink, a capsule, the plus in its own lighter circle.
-struct DepositPill: View {
+/// Your account in one glass capsule: a small mark split between cash and
+/// money in positions, then the cash. Signed out, it just says Sign in.
+struct AccountButton: View {
     @Environment(AppEnvironment.self) private var environment
     @Environment(AppChrome.self) private var chrome: AppChrome?
+
+    private var signedIn: Bool { environment.session.address != nil }
 
     var body: some View {
         Button {
             Haptics.selection(enabled: environment.settings.hapticsEnabled)
-            chrome?.showsDeposit = true
+            chrome?.openAccount()
         } label: {
             HStack(spacing: Layout.Space.s) {
-                Text("Deposit")
-                    .font(Typography.buttonSmall)
-                Image(systemName: "plus")
-                    .font(.system(size: 13, weight: .bold))
-                    .frame(width: 26, height: 26)
-                    .background(Circle().fill(Brand.onAccent.opacity(0.18)))
+                if signedIn {
+                    PulseMark(size: 18, split: AccountSplit.share(
+                        cash: environment.session.availableBalance,
+                        positions: environment.session.portfolioValue))
+                    Text(environment.session.availableBalance.map { Format.currency($0) } ?? "—")
+                        .font(Typography.buttonSmall.monospacedDigit())
+                        .contentTransition(.numericText())
+                } else {
+                    Image(systemName: "person.crop.circle")
+                        .font(.system(size: 17, weight: .regular))
+                    Text("Sign in")
+                        .font(Typography.buttonSmall)
+                }
             }
-            .foregroundStyle(Brand.onAccent)
-            .padding(.leading, Layout.Space.l)
-            .padding(.trailing, Layout.Space.xs + 1)
-            .frame(height: 38)
-            .background(Capsule().fill(Brand.ink))
+            .foregroundStyle(Brand.ink)
+            .padding(.leading, Layout.Space.m)
+            .padding(.trailing, Layout.Space.l)
+            .frame(height: 40)
+            .contentShape(Capsule())
         }
-        .buttonStyle(PressableStyle())
-        .accessibilityLabel("Deposit")
+        .buttonStyle(.plain)
+        .glassEffect(.regular.interactive(), in: .capsule)
+        .accessibilityLabel(signedIn ? "Account, \(environment.session.availableBalance.map { Format.currency($0) } ?? "balance loading") available" : "Sign in")
+    }
+}
+
+/// The account's split: how much of it is cash (ink) against positions.
+enum AccountSplit {
+    static func share(cash: Double?, positions: Double?) -> CGFloat {
+        let c = max(cash ?? 0, 0), p = max(positions ?? 0, 0)
+        guard c + p > 0 else { return PulseMark.restingSplit }
+        return CGFloat(min(max(c / (c + p), 0.08), 0.92))
     }
 }

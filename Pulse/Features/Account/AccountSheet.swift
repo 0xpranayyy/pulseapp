@@ -5,163 +5,173 @@ import CoreImage.CIFilterBuiltins
 import UIKit
 #endif
 
-/// Where the drawer can take you, besides the tabs.
-enum DrawerDestination: String, Identifiable {
+/// Where the account sheet can take you, besides the tabs.
+enum AccountDestination: String, Identifiable {
     case settings, watchlist, keySafety, legal, signIn
     var id: String { rawValue }
 }
 
-/// The account, from the avatar on Home and Live: who you are, your money,
-/// your places in the app, then settings and the fine print. It sits behind
-/// the app, which slides aside to show it.
-struct AccountDrawer: View {
+/// The account, from the capsule at the top of Home and Live.
+///
+/// It leads with the one picture that is Pulse's own: the mark, split
+/// between your cash (ink) and what you hold in positions (lilac), with the
+/// total over it. Then the two things you do with money, and a short list of
+/// places. Signed out, the same layout asks you in.
+struct AccountSheet: View {
     @Environment(AppEnvironment.self) private var environment
-    let open: (DrawerDestination) -> Void
+    let open: (AccountDestination) -> Void
     let goTo: (AppTab) -> Void
     let deposit: () -> Void
 
     @State private var confirmingSignOut = false
+    @State private var beat = 0
 
-    private var signedIn: Bool { environment.session.address != nil }
+    private var session: SessionStore { environment.session }
+    private var signedIn: Bool { session.address != nil }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            header
-                .padding(.bottom, Layout.Space.xl)
-
-            VStack(alignment: .leading, spacing: Layout.Space.xs) {
-                bigItem("Portfolio", icon: "briefcase") { goTo(.portfolio) }
-                bigItem("Activity", icon: "clock") { goTo(.activity) }
-                bigItem("Watchlist", icon: "star",
-                        badge: environment.watchlist.count > 0 ? "\(environment.watchlist.count)" : nil) {
-                    open(.watchlist)
-                }
-                bigItem("Deposit", icon: "plus.circle", action: deposit)
-            }
-
-            Spacer(minLength: Layout.Space.xl)
-
-            Rectangle().fill(Brand.hairline.opacity(0.7)).frame(height: 0.5)
-                .padding(.bottom, Layout.Space.m)
-
-            VStack(alignment: .leading, spacing: 0) {
-                smallItem("Settings", icon: "gearshape") { open(.settings) }
-                smallItem("How your account is protected", icon: "lock.shield") { open(.keySafety) }
-                smallItem("Legal and risks", icon: "doc.text") { open(.legal) }
-                if signedIn {
-                    smallItem("Sign out", icon: "rectangle.portrait.and.arrow.right", tint: Brand.noInk) {
-                        confirmingSignOut = true
+        ScrollView {
+            VStack(alignment: .leading, spacing: Layout.Space.xl) {
+                summary
+                actions
+                VStack(spacing: 0) {
+                    row("Watchlist", icon: "star",
+                        value: environment.watchlist.count > 0 ? "\(environment.watchlist.count)" : nil) { open(.watchlist) }
+                    divider
+                    row("Activity", icon: "clock") { goTo(.activity) }
+                    divider
+                    row("Settings", icon: "gearshape") { open(.settings) }
+                    divider
+                    row("Account security", icon: "lock.shield") { open(.keySafety) }
+                    divider
+                    row("Legal and risks", icon: "doc.text") { open(.legal) }
+                    if signedIn {
+                        divider
+                        row("Sign out", icon: "rectangle.portrait.and.arrow.right", tint: Brand.noInk, chevron: false) {
+                            confirmingSignOut = true
+                        }
                     }
-                } else {
-                    smallItem("Sign in", icon: "person.crop.circle.badge.plus") { open(.signIn) }
                 }
             }
+            .padding(.horizontal, Layout.gutter)
+            .padding(.top, Layout.Space.xl)
+            .padding(.bottom, Layout.Space.xxl)
         }
-        .padding(.horizontal, Layout.Space.xl)
-        .padding(.top, Layout.Space.l)
-        .padding(.bottom, Layout.Space.l)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Brand.card.ignoresSafeArea())
+        .scrollBounceBehavior(.basedOnSize)
+        .background(Brand.canvas.ignoresSafeArea())
+        .task {
+            try? await Task.sleep(for: .seconds(0.35))
+            beat += 1
+        }
         .confirmationDialog("Sign out?", isPresented: $confirmingSignOut, titleVisibility: .visible) {
-            Button("Sign out", role: .destructive) { Task { await environment.session.signOut() } }
+            Button("Sign out", role: .destructive) { Task { await session.signOut() } }
             Button("Stay signed in", role: .cancel) {}
         } message: {
             Text("Your wallet and positions stay as they are. Signing back in restores them.")
         }
     }
 
-    // MARK: Header
+    // MARK: Summary
 
-    private var header: some View {
-        VStack(alignment: .leading, spacing: Layout.Space.m) {
-            AccountAvatar(size: 64)
-            if let address = environment.session.address {
-                VStack(alignment: .leading, spacing: Layout.Space.xxs) {
-                    Text("Your account")
-                        .font(Typography.title)
+    private var summary: some View {
+        HStack(alignment: .center, spacing: Layout.Space.l) {
+            PulseMark(size: 64, beat: beat,
+                      split: signedIn ? AccountSplit.share(cash: session.availableBalance, positions: session.portfolioValue)
+                                      : PulseMark.restingSplit)
+            VStack(alignment: .leading, spacing: Layout.Space.xxs) {
+                if let address = session.address {
+                    Text(total.map { Format.currency($0) } ?? "—")
+                        .font(Typography.display.monospacedDigit())
                         .tracking(Typography.displayTracking)
                         .foregroundStyle(Brand.ink)
-                    Text(EthereumAddress.short(EthereumAddress.checksummed(address)))
-                        .font(Typography.subheadline.monospaced())
-                        .foregroundStyle(Brand.inkTertiary)
-                }
-                HStack(spacing: Layout.Space.l) {
-                    figure(environment.session.availableBalance, "available")
-                    if let value = environment.session.portfolioValue, value > 0 {
-                        figure(value, "in positions")
+                        .contentTransition(.numericText())
+                    HStack(spacing: Layout.Space.s) {
+                        legend(Brand.ink, session.availableBalance, "cash")
+                        legend(Brand.markLilac, session.portfolioValue, "in positions")
                     }
-                }
-            } else {
-                VStack(alignment: .leading, spacing: Layout.Space.xxs) {
+                    Text(EthereumAddress.short(EthereumAddress.checksummed(address)))
+                        .font(Typography.caption.monospaced())
+                        .foregroundStyle(Brand.inkTertiary)
+                        .padding(.top, Layout.Space.xxs)
+                } else {
                     Text("Guest")
-                        .font(Typography.title)
+                        .font(Typography.display)
                         .tracking(Typography.displayTracking)
                         .foregroundStyle(Brand.ink)
                     Text("Sign in to trade. No seed phrase.")
                         .font(Typography.subheadline)
-                        .foregroundStyle(Brand.inkTertiary)
+                        .foregroundStyle(Brand.inkSecondary)
                 }
             }
+            Spacer(minLength: 0)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var total: Double? {
+        guard session.availableBalance != nil || session.portfolioValue != nil else { return nil }
+        return (session.availableBalance ?? 0) + (session.portfolioValue ?? 0)
+    }
+
+    private func legend(_ color: Color, _ amount: Double?, _ label: String) -> some View {
+        HStack(spacing: Layout.Space.xs) {
+            Circle().fill(color).frame(width: 7, height: 7)
+            Text("\(amount.map { Format.currency($0) } ?? "—") \(label)")
+                .font(Typography.subheadline.monospacedDigit())
+                .foregroundStyle(Brand.inkSecondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
         }
     }
 
-    private func figure(_ amount: Double?, _ label: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: Layout.Space.xs) {
-            Text(amount.map { Format.currency($0) } ?? "—")
-                .font(Typography.bodyMedium.monospacedDigit())
-                .foregroundStyle(Brand.ink)
-            Text(label)
-                .font(Typography.subheadline)
-                .foregroundStyle(Brand.inkTertiary)
-        }
-    }
+    // MARK: Actions
 
-    // MARK: Items
-
-    private func bigItem(_ title: String, icon: String, badge: String? = nil,
-                         action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: Layout.Space.l) {
-                Image(systemName: icon)
-                    .font(.system(size: 20, weight: .medium))
-                    .symbolVariant(.fill)
-                    .foregroundStyle(Brand.inkSecondary)
-                    .frame(width: 28)
-                Text(title)
-                    .font(BrandFont.ui(.medium, size: 20, relativeTo: .title3))
-                    .foregroundStyle(Brand.ink)
-                if let badge {
-                    Text(badge)
-                        .font(Typography.captionMedium.monospacedDigit())
-                        .foregroundStyle(Brand.onAccent)
-                        .padding(.horizontal, 7)
-                        .frame(minWidth: 22, minHeight: 22)
-                        .background(Capsule().fill(Brand.ink))
-                }
-                Spacer(minLength: 0)
+    @ViewBuilder
+    private var actions: some View {
+        if signedIn {
+            HStack(spacing: Layout.Space.m) {
+                Button(action: deposit) { Label("Deposit", systemImage: "plus") }
+                    .buttonStyle(.primary)
+                Button { goTo(.portfolio) } label: { Label("Portfolio", systemImage: "briefcase") }
+                    .buttonStyle(.clearGlass())
             }
-            .frame(minHeight: 52)
-            .contentShape(Rectangle())
+        } else {
+            Button { open(.signIn) } label: { Text("Sign in") }
+                .buttonStyle(.primary)
         }
-        .buttonStyle(PressableStyle())
     }
 
-    private func smallItem(_ title: String, icon: String, tint: Color = Brand.ink,
-                           action: @escaping () -> Void) -> some View {
+    // MARK: Rows
+
+    private var divider: some View {
+        Rectangle().fill(Brand.hairline.opacity(0.7)).frame(height: 0.5)
+            .padding(.leading, 40)
+    }
+
+    private func row(_ title: String, icon: String, value: String? = nil, tint: Color = Brand.ink,
+                     chevron: Bool = true, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack(spacing: Layout.Space.l) {
+            HStack(spacing: Layout.Space.m) {
                 Image(systemName: icon)
-                    .font(.system(size: 17, weight: .medium))
+                    .font(.system(size: 17, weight: .regular))
                     .foregroundStyle(tint == Brand.ink ? Brand.inkSecondary : tint)
                     .frame(width: 28)
                 Text(title)
                     .font(Typography.bodyMedium)
                     .foregroundStyle(tint)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.85)
-                Spacer(minLength: 0)
+                Spacer(minLength: Layout.Space.s)
+                if let value {
+                    Text(value)
+                        .font(Typography.subheadline.monospacedDigit())
+                        .foregroundStyle(Brand.inkTertiary)
+                }
+                if chevron {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Brand.inkTertiary)
+                }
             }
-            .frame(minHeight: 46)
+            .frame(minHeight: 52)
             .contentShape(Rectangle())
         }
         .buttonStyle(PressableStyle())

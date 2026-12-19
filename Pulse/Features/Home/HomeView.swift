@@ -348,7 +348,7 @@ struct HomeView: View {
     private static let tabIDs = ["home", "sports", "politics", "crypto", "economy", "culture", "tech",
                                  "world", "geopolitics", "science"]
 
-    private var homeTabs: [UnderlineTabs<String>.Item] {
+    private var homeTabs: [PulseTabs<String>.Item] {
         Self.tabIDs.map { id in
             .init(id: id, title: id == "home"
                   ? "Home" : ExploreViewModel.Category.all.first { $0.id == id }?.title ?? id.capitalized)
@@ -384,7 +384,7 @@ struct HomeView: View {
                     .accessibilityLabel("Pulse")
                     .accessibilityAddTraits(.isHeader)
                 }
-                UnderlineTabs(items: homeTabs, selection: $homeTab,
+                PulseTabs(items: homeTabs, selection: $homeTab,
                               hapticsEnabled: environment.settings.hapticsEnabled)
             }
             .background(Brand.canvas.ignoresSafeArea(edges: .top))
@@ -432,7 +432,7 @@ struct HomeView: View {
                         .padding(.horizontal, Layout.gutter)
                 }
 
-                leagueCircles
+                leagueChips
 
                 if !model.live.isEmpty {
                     section("Live", subtitle: nil, id: Anchor.live) {
@@ -457,7 +457,7 @@ struct HomeView: View {
                 }
 
                 if model.trending.count > 6 {
-                    section("Popular", subtitle: nil) {
+                    section("Most traded", subtitle: nil) {
                         ScrollView(.horizontal, showsIndicators: false) {
                             LazyHStack(spacing: Layout.Space.m) {
                                 ForEach(model.trending.prefix(6)) { event in
@@ -546,23 +546,27 @@ struct HomeView: View {
     }
 
     /// Leagues as circles with their own icons, each opening its markets.
-    private var leagueCircles: some View {
+    private var leagueChips: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            LazyHStack(alignment: .top, spacing: Layout.Space.l) {
+            LazyHStack(spacing: Layout.Space.s) {
                 ForEach(LeagueStore.shortcuts) { shortcut in
                     Button {
                         Haptics.selection(enabled: environment.settings.hapticsEnabled)
                         league = shortcut
                     } label: {
-                        VStack(spacing: Layout.Space.s) {
+                        HStack(spacing: Layout.Space.s) {
                             LeagueIcon(url: environment.leagues.league(shortcut.iconCode)?.imageURL,
-                                       symbol: shortcut.symbol, size: 64)
+                                       symbol: shortcut.symbol, size: 26, plain: true)
                             Text(shortcut.title)
                                 .font(Typography.subheadlineMedium)
                                 .foregroundStyle(Brand.ink)
                                 .lineLimit(1)
+                                .fixedSize()
                         }
-                        .frame(width: 68)
+                        .padding(.leading, Layout.Space.s)
+                        .padding(.trailing, Layout.Space.m + 2)
+                        .frame(height: 40)
+                        .background(Capsule().fill(Brand.card))
                     }
                     .buttonStyle(PressableStyle())
                     .accessibilityLabel("\(shortcut.title) markets")
