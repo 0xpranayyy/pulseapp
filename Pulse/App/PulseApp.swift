@@ -122,7 +122,10 @@ struct RootView: View {
                                 settled = true
                             }
                         },
-                        onFinished: { showsSplash = false }
+                        onFinished: {
+                            showsSplash = false
+                            TabBarMotion.wave()
+                        }
                     )
                     .zIndex(2)
                 }
@@ -168,6 +171,16 @@ struct RootView: View {
         .sensoryFeedback(.selection, trigger: selection) { _, _ in
             environment.settings.hapticsEnabled
         }
+        // Each icon answers its tap with a small effect of its own.
+        .onChange(of: selection) { _, tab in TabBarMotion.play(tab) }
+        // The audit run steps through the tabs so its frames catch each effect.
+        .task {
+            guard ScreenshotRoute.is("tabmotion") else { return }
+            for tab in [AppTab.portfolio, .activity, .explore, .profile, .home] {
+                try? await Task.sleep(for: .seconds(1.5))
+                selection = tab
+            }
+        }
         .environment(chrome)
         .overlay {
             if !environment.settings.hasOnboarded {
@@ -188,7 +201,10 @@ struct RootView: View {
         Binding(
             get: { selection },
             set: { tab in
-                if tab == selection { chrome.reselect(tab) }
+                if tab == selection {
+                    chrome.reselect(tab)
+                    TabBarMotion.play(tab)
+                }
                 selection = tab
             }
         )

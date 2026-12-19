@@ -105,6 +105,14 @@ if [ "${ONLY:-}" = audit ]; then
     done
     echo "ok      burst $screen"
   done
+  # Tab icon effects: the bar stepping through its tabs.
+  xcrun simctl terminate "$UDID" "$BUNDLE" > /dev/null 2>&1
+  xcrun simctl launch "$UDID" "$BUNDLE" -PulseScreen tabmotion > /dev/null
+  sleep 1.2
+  for i in $(seq -w 1 60); do
+    xcrun simctl io "$UDID" screenshot --type=png "$OUT/tabs-$i.png" > /dev/null 2>&1
+  done
+  echo "ok      tab motion"
   # Category switches in Search: nothing above the list may move.
   xcrun simctl terminate "$UDID" "$BUNDLE" > /dev/null 2>&1
   xcrun simctl launch "$UDID" "$BUNDLE" -PulseScreen search-switch > /dev/null

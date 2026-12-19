@@ -11,6 +11,7 @@ import Foundation
 /// (the opening, played over Home),
 /// `onboarding-1` … `onboarding-5`, `home`, `search`, `portfolio`,
 /// `search-switch` (Search, changing category every 2 seconds),
+/// `tabmotion` (stepping through the tabs, for their icon effects),
 /// `activity`, `profile`, `signin`, `keysafety`, `legal`, `market`, `game`
 /// (the busiest game), `game-lines` (the same, scrolled to its markets),
 /// `trade`, `result-bought`, `result-sold`, `result-placed`, `result-failed`
@@ -53,6 +54,7 @@ enum ScreenshotRoute {
              "home-lower", "home-bottom", "market-lower", "market-bottom": .home
         case let screen? where screen.hasPrefix("result-"): .home
         case "search", "search-switch": .explore
+        case "tabmotion": .home
         case "portfolio": .portfolio
         case "activity": .activity
         case "profile", "signin", "keysafety", "legal": .profile
