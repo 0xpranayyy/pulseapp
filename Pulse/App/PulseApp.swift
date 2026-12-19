@@ -115,6 +115,7 @@ struct RootView: View {
         case "signin": .signIn
         case "keysafety": .keySafety
         case "legal": .legal
+        case "link": .link
         default: nil
         }
     }
