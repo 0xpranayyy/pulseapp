@@ -584,10 +584,30 @@ public actor DataService {
     /// `PriceHistoryInterval.requestInterval`); fit the result to the range
     /// on screen with `PriceSeries.fitted`. Immutable apart from the newest
     /// point, so it may come from cache briefly.
+    ///
+    /// The series records a point only when the price moves, so a quiet
+    /// market can have none in a short window. Then the week (and failing
+    /// that, the full history) is read instead: its last point is the price
+    /// that held through the window, which `PriceSeries.fitted` carries
+    /// across as a flat line up to the live price. An empty chart would
+    /// suggest there is no price at all, which isn't true.
     public func priceHistory(
         tokenId: String,
         interval: PriceHistoryInterval
     ) async throws -> [PricePoint] {
+        let points = try await historyPage(tokenId: tokenId, interval: interval)
+        guard Self.needsEarlierPoint(points, interval: interval) else { return points }
+        for wider in [PriceHistoryInterval.oneWeek, .max] where wider != interval {
+            let earlier = (try? await historyPage(tokenId: tokenId, interval: wider)) ?? []
+            if !earlier.isEmpty {
+                let cutoff = points.first?.t ?? .max
+                return (earlier.filter { $0.t < cutoff } + points).sorted { $0.t < $1.t }
+            }
+        }
+        return points
+    }
+
+    private func historyPage(tokenId: String, interval: PriceHistoryInterval) async throws -> [PricePoint] {
         let envelope = try await client.get(
             "/v2/prices-history",
             query: Self.priceHistoryQuery(tokenId: tokenId, interval: interval),
@@ -595,6 +615,15 @@ public actor DataService {
             freshness: .list
         )
         return (envelope.data ?? []).sorted { $0.t < $1.t }
+    }
+
+    /// Whether the page lacks a price at or before the window's start, so the
+    /// line would start late or not at all.
+    static func needsEarlierPoint(_ points: [PricePoint], interval: PriceHistoryInterval,
+                                  now: Date = Date()) -> Bool {
+        guard let span = interval.span else { return points.isEmpty }
+        guard let first = points.first else { return true }
+        return first.t > Int(now.timeIntervalSince1970) - span
     }
 
     /// The query for `priceHistory`, apart so the parameters are testable.

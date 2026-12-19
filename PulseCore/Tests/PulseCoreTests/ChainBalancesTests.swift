@@ -51,3 +51,15 @@ final class ChainBalancesTests: XCTestCase {
         print("live pUSD:", value)
     }
 }
+
+final class PriceHistoryFallbackTests: XCTestCase {
+    func testQuietWindowNeedsAnEarlierPoint() {
+        let now = Date(timeIntervalSince1970: 1_000_000)
+        XCTAssertTrue(DataService.needsEarlierPoint([], interval: .oneHour, now: now))
+        // A point only inside the window: the line would start late.
+        XCTAssertTrue(DataService.needsEarlierPoint([PricePoint(t: 999_000, p: 0.4)], interval: .oneHour, now: now))
+        // A point before the window start: it can be carried in.
+        XCTAssertFalse(DataService.needsEarlierPoint([PricePoint(t: 990_000, p: 0.4)], interval: .oneHour, now: now))
+        XCTAssertFalse(DataService.needsEarlierPoint([PricePoint(t: 1, p: 0.4)], interval: .max, now: now))
+    }
+}
