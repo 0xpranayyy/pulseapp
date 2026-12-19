@@ -17,7 +17,8 @@ final class ActivityViewModel {
     private(set) var openOrders: [OpenOrder] = []
     private(set) var isLoading = false
     private(set) var isLoadingMore = false
-    private(set) var errorMessage: String?
+    private(set) var problem: ScreenProblem?
+    var errorMessage: String? { problem?.message }
     /// A cancel that failed. Shown above the orders, not instead of them.
     private(set) var cancelError: String?
     /// Scopes that have loaded at least once for the current account, so a
@@ -55,8 +56,16 @@ final class ActivityViewModel {
             items = []
             openOrders = []
         }
+        // Open orders live on the exchange, which needs the trading
+        // connection; until it is up there is nothing to fetch, and that
+        // is a state of its own, not an error.
+        if scope == .openOrders, !session.canTrade {
+            openOrders = []
+            problem = nil
+            return
+        }
         isLoading = true
-        errorMessage = nil
+        problem = nil
         cancelError = nil
         cursor = nil
         hasMore = true
@@ -73,10 +82,28 @@ final class ActivityViewModel {
                 openOrders = try await clob.openOrders()
             }
             loadedScopes.insert(scope)
-        } catch let error as APIError {
-            errorMessage = error.userMessage
+        } catch let error as APIError where error == .cancelled {
+            return
         } catch {
-            errorMessage = "Couldn't load your activity."
+            problem = ScreenProblem(error, fallback: scope == .openOrders
+                ? "Couldn't load your open orders." : "Couldn't load your history.")
+        }
+    }
+
+    /// Why open orders can't be shown yet, while trading isn't connected.
+    enum Connection: Equatable {
+        case connected
+        /// Setup is running: orders appear when it finishes.
+        case connecting
+        /// Setup stopped; the reason, if there is one.
+        case failed(String?)
+    }
+
+    var connection: Connection {
+        if session.canTrade { return .connected }
+        switch session.state {
+        case .connecting, .settingUp: return .connecting
+        default: return .failed(session.lastError)
         }
     }
 
@@ -163,7 +190,9 @@ struct ActivityView: View {
         .sheet(isPresented: $showsSignIn) { SignInView() }
         // Keyed on the account, so connecting or switching accounts reloads
         // at once instead of showing the signed-out result until a refresh.
-        .task(id: environment.session.address) {
+        // Keyed on the connection too, so open orders load the moment
+        // trading comes up.
+        .task(id: "\(environment.session.address ?? "")|\(environment.session.canTrade)") {
             if model == nil {
                 model = ActivityViewModel(
                     data: environment.data,
@@ -198,8 +227,11 @@ struct ActivityView: View {
                             ActivityRowSkeleton()
                         }
                     }
-                } else if let error = model.errorMessage, !model.hasContent {
-                    StateView.error(error) { Task { await model.load(force: true) } }
+                } else if model.scope == .openOrders, model.connection != .connected {
+                    notConnected(model.connection)
+                        .padding(.top, Layout.Space.xxxl)
+                } else if let problem = model.problem, !model.hasContent {
+                    StateView.problem(problem) { Task { await model.load(force: true) } }
                         .padding(.top, Layout.Space.xxxl)
                 } else {
                     switch model.scope {
@@ -229,6 +261,33 @@ struct ActivityView: View {
         .haptic(Haptics.selection(enabled:), on: model.scope)
     }
 
+    /// Open orders before trading is connected: honest about why, with the
+    /// one thing that helps.
+    @ViewBuilder
+    private func notConnected(_ connection: ActivityViewModel.Connection) -> some View {
+        switch connection {
+        case .connecting:
+            VStack(spacing: Layout.Space.m) {
+                ProgressView().controlSize(.large).tint(Brand.inkSecondary)
+                StateView(
+                    icon: "arrow.triangle.2.circlepath",
+                    title: "Connecting to Polymarket",
+                    message: "Your open orders appear as soon as your account is connected."
+                )
+            }
+        case .failed(let reason):
+            StateView(
+                icon: "bolt.horizontal.circle",
+                title: "Trading isn't connected",
+                message: (reason.map { $0 + " " } ?? "") + "Your history still works; open orders need the connection.",
+                actionTitle: "Reconnect",
+                action: { Task { await environment.session.retrySetup() } }
+            )
+        case .connected:
+            EmptyView()
+        }
+    }
+
     /// "Open orders 3" once the count is known.
     private func label(_ scope: ActivityViewModel.Scope, _ model: ActivityViewModel) -> String {
         guard scope == .openOrders, model.loadedScopes.contains(.openOrders), !model.openOrders.isEmpty else {
@@ -242,8 +301,8 @@ struct ActivityView: View {
         if model.items.isEmpty {
             StateView(
                 icon: "tray",
-                title: "No activity yet",
-                message: "Trades, merges and redemptions will appear here.",
+                title: "No history yet",
+                message: "Your trades, redemptions and other account activity show here after your first trade.",
                 mood: .zzz
             )
             .padding(.top, Layout.Space.xxxl)
@@ -278,7 +337,7 @@ struct ActivityView: View {
             StateView(
                 icon: "list.bullet.rectangle",
                 title: "No open orders",
-                message: "Limit orders resting on the book will appear here.",
+                message: "Limit orders waiting to fill show here. Market orders fill at once, so they go straight to History.",
                 mood: .zzz
             )
             .padding(.top, Layout.Space.xxxl)

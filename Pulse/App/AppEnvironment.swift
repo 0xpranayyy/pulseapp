@@ -233,6 +233,8 @@ final class SessionStore {
     private(set) var availableBalance: Double?
     private(set) var portfolioValue: Double?
 
+    /// Reads cash straight from Polygon, so it shows without CLOB credentials.
+    private let chain = ChainBalances()
     private let secretStore: any SecretStore
     /// Seals every stored key to the Secure Enclave.
     private let sealer: any SecretSealer
@@ -792,6 +794,8 @@ final class SessionStore {
             Self.log.error("Exchange connection failed: \(String(describing: error), privacy: .public)")
             fail((error as? APIError)?.userMessage ?? "Couldn't connect this account to Polymarket.",
                  address: account.wallet)
+            // Trading isn't connected, but the money is still there: show it.
+            await refreshBalances()
             return
         }
         await refreshBalances()
@@ -930,12 +934,27 @@ final class SessionStore {
         return try ownerSigner()
     }
 
+    /// Cash and positions value for the account in use.
+    ///
+    /// Cash is the pUSD in the account's wallet, read on-chain: the same
+    /// number polymarket.com shows, and known even while trading is being
+    /// set up or after setup failed. The exchange's own figure is the
+    /// fallback when no Polygon node answers. A failed read keeps the last
+    /// known value rather than dropping to a dash.
     func refreshBalances() async {
         guard let account else { return }
-        portfolioValue = try? await data.portfolioValue(user: account.wallet)
-        if canTrade {
-            availableBalance = try? await clob.collateralBalance(signatureType: account.type)
+        let wallet = account.wallet
+        async let onChain = try? chain.collateral(of: wallet)
+        async let value = try? data.portfolioValue(user: wallet)
+        var cash = await onChain
+        let positions = await value
+        if cash == nil, canTrade {
+            cash = try? await clob.collateralBalance(signatureType: account.type)
         }
+        // The account may have changed while this was in flight.
+        guard self.account?.wallet == wallet else { return }
+        if let cash { availableBalance = cash }
+        if let positions { portfolioValue = positions }
     }
 
     /// Supplies the signer and account to `TradingService` at submission time.

@@ -375,6 +375,34 @@ public struct OpenOrder: Codable, Identifiable, Hashable, Sendable {
     }
 }
 
+/// One page of `GET /data/orders`.
+///
+/// Also accepts a bare array, the shape this endpoint used to return, so an
+/// older answer reads as one final page instead of an error.
+public struct OpenOrdersPage: Decodable, Sendable {
+    /// The cursor Polymarket returns on the last page.
+    public static let end = "LTE="
+
+    public let data: [OpenOrder]
+    public let nextCursor: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case data
+        case nextCursor = "next_cursor"
+    }
+
+    public init(from decoder: Decoder) throws {
+        if let list = try? decoder.singleValueContainer().decode([OpenOrder].self) {
+            data = list
+            nextCursor = nil
+            return
+        }
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        data = try c.decodeIfPresent([OpenOrder].self, forKey: .data) ?? []
+        nextCursor = try c.decodeIfPresent(String.self, forKey: .nextCursor)
+    }
+}
+
 /// What happened to an order the exchange accepted.
 public enum OrderFill: String, Sendable, Equatable {
     case filled, resting, delayed, unmatched
