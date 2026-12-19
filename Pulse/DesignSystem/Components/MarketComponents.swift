@@ -201,7 +201,9 @@ struct EventRow: View {
             : []
     }
 
-    var body: some View {
+    var body: some View { zoomed.marketZoomSource("EventRow/\(event.id)") }
+
+    @ViewBuilder private var zoomed: some View {
         VStack(alignment: .leading, spacing: Layout.Space.m) {
             HStack(alignment: .center, spacing: Layout.Space.m) {
                 MarketArt(
@@ -366,7 +368,9 @@ struct CompactEventRow: View {
 
     private var category: MarketCategory { event.category }
 
-    var body: some View {
+    var body: some View { zoomed.marketZoomSource("CompactEventRow/\(event.id)") }
+
+    @ViewBuilder private var zoomed: some View {
         HStack(spacing: Layout.Space.m) {
             if let rank {
                 Text("\(rank)")
@@ -476,7 +480,9 @@ struct FeaturedEventCard: View {
 
     private var category: MarketCategory { event.category }
 
-    var body: some View {
+    var body: some View { zoomed.marketZoomSource("FeaturedEventCard/\(event.id)") }
+
+    @ViewBuilder private var zoomed: some View {
         VStack(alignment: .leading, spacing: Layout.Space.m) {
             picture
             caption

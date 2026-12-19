@@ -26,11 +26,32 @@ final class PortfolioViewModel {
     }
 
     private let data: DataService
+    private let clob: ClobService
     private let session: SessionStore
+    /// Live order-book prices for the open positions, by token id. The Data
+    /// API marks positions up to a minute late; these keep value and P&L on
+    /// the same price the market page shows.
+    private var livePrices: [String: Double] = [:]
 
-    init(data: DataService, session: SessionStore) {
+    init(data: DataService, clob: ClobService, session: SessionStore) {
         self.data = data
+        self.clob = clob
         self.session = session
+    }
+
+    /// Re-marks open positions at the order book's current prices. Rows
+    /// only redraw when a price actually moved.
+    func refreshPrices() async {
+        let tokens = portfolio.positions
+            .filter { !$0.redeemable && $0.currentSize > 0 }
+            .map(\.tokenId)
+        guard !tokens.isEmpty else { return }
+        let current = generation
+        let quotes = await clob.quotes(tokenIds: tokens)
+        guard current == generation, !quotes.isEmpty else { return }
+        livePrices.merge(quotes) { _, new in new }
+        let next = portfolio.repriced(quotes)
+        if next != portfolio { portfolio = next }
     }
 
     func load(force: Bool = false) async {
@@ -73,11 +94,13 @@ final class PortfolioViewModel {
             let value = try? await data.portfolioValue(user: address)
             guard current == generation else { return }
             loadedFilter = filter
+            // Mark at the last live prices straight away, so a reload never
+            // flashes the API's older figures before the next tick.
             portfolio = Portfolio(
                 positions: collected,
                 reportedValue: value,
                 availableBalance: session.availableBalance
-            )
+            ).repriced(livePrices)
         } catch let error as APIError {
             guard current == generation else { return }
             errorMessage = error.userMessage
@@ -124,9 +147,17 @@ struct PortfolioView: View {
         // at once instead of showing the signed-out result until a refresh.
         .task(id: environment.session.address) {
             if model == nil {
-                model = PortfolioViewModel(data: environment.data, session: environment.session)
+                model = PortfolioViewModel(data: environment.data, clob: environment.clob, session: environment.session)
             }
             await model?.load(force: true)
+            await model?.refreshPrices()
+            // While Portfolio is on screen, value and P&L follow the order
+            // book every 10 seconds. Ends when the tab goes away.
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(10))
+                guard !Task.isCancelled else { break }
+                await model?.refreshPrices()
+            }
         }
     }
 

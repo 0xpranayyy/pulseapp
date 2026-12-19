@@ -291,6 +291,7 @@ struct ExploreView: View {
                     initialMarket: route.market,
                     autoOpenOutcome: route.autoOpenOutcome
                 )
+                .marketZoomDestination(fallback: route.event.id)
             }
             .sheet(isPresented: $showsFilters) {
                 if let model {
@@ -304,6 +305,7 @@ struct ExploreView: View {
                 }
             }
         }
+        .marketZoomHost()
         .task {
             if model == nil {
                 model = ExploreViewModel(gamma: environment.gamma, clob: environment.clob)

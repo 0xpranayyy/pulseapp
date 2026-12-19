@@ -5,12 +5,13 @@ import PrivySDK
 
 /// Sign-in.
 ///
-/// Quiet, like the rest of Pulse: the mark, large and centred, split at the
-/// live odds of a real market and turning to the next every few seconds
-/// (`LiveOddsHero`), then one line of promise. The logo is a market; the
-/// markets are the logo. The ways in sit at the thumb: Apple in ink, Google outlined, email
-/// as a link that opens its field in place. The code step stays on the same
-/// page, so getting in feels like one place, not a form.
+/// Its own scene, not onboarding's: onboarding sells the idea with live
+/// markets; sign-in is about the account. So it opens on the account pass
+/// (`AccountPass`), a solid card that draws a heartbeat, beats, and narrates
+/// the sign-in on its last line: ready, code sent, signing in, you're in.
+/// The ways in sit at the thumb: Apple in ink, Google outlined, email as a
+/// link that opens its field in place. The code step stays on the same page
+/// and the pass stays with it, smaller, so getting in feels like one place.
 ///
 /// There is no password and no seed phrase to write down — Privy holds the
 /// wallet — so the screen can be about getting in rather than about warning
@@ -33,8 +34,6 @@ struct SignInView: View {
     /// The email field shows once asked for: Google and Apple come first.
     @State private var showsEmail = false
     @State private var showsLegal = false
-    /// Real markets for the hero over the headline.
-    @State private var showcase: [Event] = []
     @Environment(\.colorScheme) private var colorScheme
     @FocusState private var focus: Field?
 
@@ -99,56 +98,52 @@ struct SignInView: View {
         }
         .sheet(isPresented: $showsKeySafety) { KeySafetyView() }
         .sheet(isPresented: $showsLegal) { LegalView() }
-        .task { await loadShowcase() }
-    }
-
-    /// A few of today's busiest markets, priced from the book, for the card.
-    private func loadShowcase() async {
-        guard showcase.isEmpty else { return }
-        let featured = (try? await environment.gamma.events(limit: 20, sort: .volume24hr, featured: true)) ?? []
-        let picks = featured
-            .filter { !$0.isSideListing && !$0.isSettled() && !$0.openMarkets.isEmpty }
-            .prefix(12)
-        let prices = await environment.clob.quotes(tokenIds: picks.flatMap(\.displayedTokenIds))
-        withAnimation(Motion.standard) { showcase = picks.map { $0.withLivePrices(prices) } }
     }
 
     // MARK: Scene
 
-    /// The mark and the promise, then a live market. Scrolls away with
-    /// the content, so the keyboard never pushes a field off screen.
-    @ViewBuilder
+    /// The pass, then the promise. On the code step the pass stays, smaller,
+    /// and the headline steps aside. Scrolls with the content, so the
+    /// keyboard never pushes a field off screen.
     private var scene: some View {
-        if isAwaitingCode {
-            PulseMark(size: 52, beat: markBeat)
-                .padding(.top, 96)
-                .padding(.bottom, Layout.Space.l)
-        } else {
-            VStack(spacing: Layout.Space.xl) {
-                LiveOddsHero(events: showcase, markSize: 128)
-                    .padding(.top, 64)
+        VStack(spacing: Layout.Space.xl) {
+            AccountPass(status: passStatus, isWorking: auth.state == .working)
+                .scaleEffect(isAwaitingCode ? 0.78 : 1, anchor: .top)
+                .frame(height: isAwaitingCode ? AccountPass.height * 0.78 : AccountPass.height, alignment: .top)
+                .padding(.top, isAwaitingCode ? 72 : 64)
+
+            if !isAwaitingCode {
                 VStack(spacing: Layout.Space.s) {
-                    Text("Every question has a price.")
+                    Text("Sign in to Pulse")
                         .font(BrandFont.display(.semibold, size: 30, relativeTo: .largeTitle))
                         .tracking(-0.6)
                         .foregroundStyle(ink)
                         .multilineTextAlignment(.center)
-                        .minimumScaleFactor(0.8)
                         .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                         .accessibilityAddTraits(.isHeader)
-                    Text("One sign-in to trade. No password, no seed phrase.")
+                    Text("No password. No seed phrase.")
                         .font(Typography.callout)
                         .foregroundStyle(Brand.inkSecondary)
                         .multilineTextAlignment(.center)
                 }
+                .transition(.opacity.combined(with: .offset(y: 8)))
             }
-            .frame(maxWidth: .infinity)
-            .padding(.horizontal, Layout.gutter)
-            .padding(.bottom, Layout.Space.s)
         }
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, Layout.gutter)
+        .padding(.bottom, Layout.Space.s)
     }
 
-    private var markBeat: Int { 0 }
+    /// The pass's last line: where sign-in is, in two words or so.
+    private var passStatus: String {
+        switch auth.state {
+        case .signedIn: return "You're in"
+        case .working: return codeDestination == nil ? "Signing in" : "Checking the code"
+        case .awaitingCode(let destination): return "Code sent to \(destination)"
+        default: return "Ready in under a minute"
+        }
+    }
 
     private var isAwaitingCode: Bool { visibleCodeDestination != nil }
 
@@ -569,3 +564,162 @@ private struct Shake: ViewModifier {
     }
 }
 
+
+
+// MARK: - Account pass
+
+/// The card sign-in opens on: your Pulse trading account, before it exists.
+///
+/// Solid ink with canvas type, so it inverts with the theme and reads as an
+/// object, not a screen. It rises in with a slight tilt, draws a heartbeat
+/// across itself once, then the mark beats every few seconds and a sheen
+/// passes now and then. While signing in the line runs continuously. Its
+/// last line is the status (`status`), changed with a numeric-style roll.
+/// Under Reduce Motion it appears in place and holds still.
+struct AccountPass: View {
+    static let width: CGFloat = 320
+    static let height: CGFloat = 200
+
+    var status: String
+    var isWorking: Bool
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var appeared = false
+    @State private var drawn: CGFloat = 0
+    @State private var beat = 0
+    @State private var sheen: CGFloat = -1
+    @State private var run: CGFloat = 0
+
+    private let face = Brand.canvas
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 28, style: .continuous) }
+
+    var body: some View {
+        ZStack {
+            shape.fill(Brand.ink)
+
+            HeartbeatLine()
+                .trim(from: 0, to: drawn)
+                .stroke(face.opacity(0.16), style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+                .padding(.horizontal, 24)
+                .frame(height: 56)
+
+            // A short bright segment running along the line while signing in.
+            if isWorking && !reduceMotion {
+                HeartbeatLine()
+                    .trim(from: max(0, run - 0.18), to: run)
+                    .stroke(Brand.markLilac, style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
+                    .padding(.horizontal, 24)
+                    .frame(height: 56)
+                    .transition(.opacity)
+            }
+
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: Layout.Space.s) {
+                    PulseMark(size: 26, ink: face, accent: Brand.markLilac, beat: beat)
+                    Text("Pulse")
+                        .font(BrandFont.display(.semibold, size: 20, relativeTo: .title3))
+                        .tracking(-0.4)
+                        .foregroundStyle(face)
+                    Spacer()
+                    Image(systemName: "faceid")
+                        .font(.system(size: 20, weight: .regular))
+                        .foregroundStyle(face.opacity(0.55))
+                }
+                Spacer()
+                Text("Your trading account")
+                    .font(Typography.caption)
+                    .foregroundStyle(face.opacity(0.55))
+                Text(status)
+                    .font(Typography.headline)
+                    .foregroundStyle(face)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .contentTransition(.interpolate)
+                    .animation(Motion.standard, value: status)
+            }
+            .padding(Layout.Space.l)
+        }
+        .overlay {
+            // The sheen: a soft diagonal band crossing the card.
+            GeometryReader { proxy in
+                LinearGradient(
+                    colors: [.clear, face.opacity(0.10), .clear],
+                    startPoint: .leading, endPoint: .trailing
+                )
+                .frame(width: proxy.size.width * 0.45)
+                .rotationEffect(.degrees(18))
+                .offset(x: sheen * proxy.size.width * 1.2)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .clipShape(shape)
+            .allowsHitTesting(false)
+        }
+        .frame(maxWidth: Self.width)
+        .frame(height: Self.height)
+        .compositingGroup()
+        .shadow(color: .black.opacity(0.14), radius: 24, y: 14)
+        .rotation3DEffect(.degrees(appeared ? 0 : 16), axis: (x: 1, y: 0, z: 0), perspective: 0.6)
+        .offset(y: appeared ? 0 : 28)
+        .opacity(appeared ? 1 : 0)
+        .task { await enter() }
+        .task(id: isWorking) { await runLine() }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Your Pulse trading account. \(status)")
+    }
+
+    private func enter() async {
+        guard !appeared else { return }
+        if reduceMotion {
+            appeared = true
+            drawn = 1
+            return
+        }
+        withAnimation(.spring(response: 0.7, dampingFraction: 0.78)) { appeared = true }
+        try? await Task.sleep(for: .milliseconds(320))
+        withAnimation(.easeInOut(duration: 0.9)) { drawn = 1 }
+        try? await Task.sleep(for: .milliseconds(900))
+        beat += 1
+        // Alive, not busy: a beat every few seconds, a sheen every other.
+        var n = 0
+        while !Task.isCancelled {
+            if n % 2 == 0 {
+                sheen = -1
+                withAnimation(.easeInOut(duration: 1.3)) { sheen = 1 }
+            }
+            try? await Task.sleep(for: .seconds(3.2))
+            guard !Task.isCancelled else { return }
+            beat += 1
+            n += 1
+        }
+    }
+
+    private func runLine() async {
+        guard isWorking, !reduceMotion else { run = 0; return }
+        while !Task.isCancelled {
+            run = 0
+            withAnimation(.linear(duration: 1.1)) { run = 1.18 }
+            try? await Task.sleep(for: .seconds(1.25))
+        }
+    }
+}
+
+/// Flat, a small rise, the spike, the dip, flat: one heartbeat, edge to edge.
+private struct HeartbeatLine: Shape {
+    func path(in rect: CGRect) -> Path {
+        let w = rect.width, h = rect.height, mid = rect.midY
+        let points: [CGPoint] = [
+            .init(x: 0, y: mid),
+            .init(x: w * 0.38, y: mid),
+            .init(x: w * 0.43, y: mid - h * 0.14),
+            .init(x: w * 0.47, y: mid),
+            .init(x: w * 0.51, y: mid),
+            .init(x: w * 0.55, y: rect.minY),
+            .init(x: w * 0.60, y: rect.maxY),
+            .init(x: w * 0.64, y: mid),
+            .init(x: w, y: mid),
+        ]
+        var path = Path()
+        path.addLines(points)
+        return path
+    }
+}

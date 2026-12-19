@@ -82,6 +82,7 @@ struct ProfileView: View {
             // Reload whenever the account changes (sign-in, switch).
             .task(id: environment.session.address) { await loadStats() }
         }
+        .marketZoomHost()
     }
 
     // MARK: Building blocks
