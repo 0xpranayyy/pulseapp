@@ -163,7 +163,17 @@ final class MarketDetailViewModel {
     /// The order book couldn't be loaded and there is nothing to show.
     var bookFailed: Bool { errorMessage != nil && book.bids.isEmpty && book.asks.isEmpty }
 
-    var canTrade: Bool { selectedMarket.isTradable && activeTokenId != nil }
+    var canTrade: Bool { selectedMarket.isTradable && activeTokenId != nil && !isAwaitingResult }
+
+    /// Trading has stopped but the market hasn't resolved: the game is over,
+    /// or the end date has passed and the exchange has taken the book down.
+    /// Gamma can still list such a market as accepting orders for hours.
+    var isAwaitingResult: Bool {
+        guard selectedMarket.closed != true else { return false }
+        if event.ended == true { return true }
+        let past = selectedMarket.resolvedEndDate.map { $0 <= Date() } ?? false
+        return past && bookFailed
+    }
 
     /// The selected market's Yes probability (its first side's), whichever
     /// side is in view.

@@ -105,7 +105,28 @@ public enum Format {
         if value == value.rounded(), abs(value) < 1e9 {
             return sharesFormatter.string(from: NSNumber(value: value)) ?? String(Int(value))
         }
-        return String(format: "%.2f", value)
+        return sharesFractionFormatter.string(from: NSNumber(value: value)) ?? String(format: "%.2f", value)
+    }
+
+    /// Order book depth, short enough to line up in a column: `446`,
+    /// `6.02`, `5.3K`, `240.7K`, `2.8M`.
+    public static func compactShares(_ value: Double?) -> String {
+        guard let value, value.isFinite else { return "—" }
+        let magnitude = abs(value)
+        switch magnitude {
+        case 999_950...:
+            return "\(trimOne(value / 1_000_000))M"
+        case 1_000...:
+            return "\(trimOne(value / 1_000))K"
+        default:
+            return shares(value.rounded() == value || magnitude >= 100 ? value.rounded() : value)
+        }
+    }
+
+    /// One decimal, dropped when it is zero: `5.3`, `240.7`, `12`.
+    private static func trimOne(_ value: Double) -> String {
+        let rounded = (value * 10).rounded() / 10
+        return rounded == rounded.rounded() ? String(Int(rounded)) : String(format: "%.1f", rounded)
     }
 
     // MARK: Time
@@ -163,6 +184,16 @@ public enum Format {
         f.locale = Locale(identifier: "en_US")
         f.maximumFractionDigits = 2
         f.minimumFractionDigits = 2
+        return f
+    }()
+
+    private static let sharesFractionFormatter: NumberFormatter = {
+        let f = NumberFormatter()
+        f.numberStyle = .decimal
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.usesGroupingSeparator = true
+        f.minimumFractionDigits = 2
+        f.maximumFractionDigits = 2
         return f
     }()
 

@@ -240,21 +240,25 @@ struct EventRow: View {
         .contentShape(Rectangle())
     }
 
+    /// Category, volume and time left. When they don't fit (large text,
+    /// a long category), whole pieces drop from the end rather than each
+    /// one being cut to "Po… · $3… · 29…".
     private var metadata: some View {
-        HStack(spacing: Layout.Space.s) {
-            Text(category.title)
-            if let volume = event.volume24h ?? event.volumeTotal {
-                Text("·")
-                Text(Format.compactCurrency(volume))
+        let parts = [
+            category.title,
+            (event.volume24h ?? event.volumeTotal).map(Format.compactCurrency),
+            event.resolvedEndDate.map { Format.timeRemaining(until: $0) },
+        ].compactMap { $0 }
+        return ViewThatFits(in: .horizontal) {
+            ForEach((1...parts.count).reversed(), id: \.self) { count in
+                Text(parts.prefix(count).joined(separator: " · "))
+                    .fixedSize()
             }
-            if let end = event.resolvedEndDate {
-                Text("·")
-                Text(Format.timeRemaining(until: end))
-            }
+            Text(parts[0]).lineLimit(1)
         }
         .font(Typography.caption)
         .foregroundStyle(Brand.inkTertiary)
-        .lineLimit(1)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     @ViewBuilder private var actions: some View {
