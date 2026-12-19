@@ -329,40 +329,11 @@ struct HomeView: View {
         )
     }
 
-    @ViewBuilder
+    /// One scroll view from the first frame: the skeleton, an error and the
+    /// feed all live inside it. Swapping scroll views re-attaches the large
+    /// title and the header jumps.
     private func content(_ model: HomeViewModel) -> some View {
-        switch model.state {
-        case .loading where model.trending.isEmpty:
-            FieldScroll {
-                // The lead card's own shape, then rows: nothing shifts when
-                // the data lands.
-                VStack(alignment: .leading, spacing: Layout.Space.l) {
-                    HStack(spacing: Layout.Space.s) {
-                        ForEach(0..<4, id: \.self) { _ in SkeletonBlock(width: 84, height: 36, cornerRadius: 18) }
-                    }
-                    SkeletonBlock(height: 300, cornerRadius: Layout.Radius.card)
-                }
-                .padding(.bottom, Layout.Space.l)
-                VStack(spacing: 0) {
-                    ForEach(0..<4, id: \.self) { index in
-                        if index > 0 { DottedRule() }
-                        EventRowSkeleton(theme: theme)
-                    }
-                }
-            }
-
-        case .failed(let message) where model.trending.isEmpty:
-            ScrollView {
-                StateView.error(message, ink: theme.onField) {
-                    Task { await reload(force: true) }
-                }
-                .padding(.top, Layout.Space.xxxl)
-            }
-            .refreshable { await reload(force: true) }
-
-        default:
-            feed(model)
-        }
+        feed(model)
     }
 
     private static let placeholderJumps: [SectionJumpBar.Item] = [
@@ -409,7 +380,7 @@ struct HomeView: View {
                         withAnimation(Motion.standard) { proxy.scrollTo(item.id, anchor: .top) }
                     }
                     .padding(.bottom, -Layout.Space.m)
-                } else if model.isFilling {
+                } else if model.isFilling || model.state == .idle {
                     // The chips need the busiest list, which lands after the
                     // top stories: a placeholder row holds their height so
                     // the page doesn't drop when they arrive.
@@ -425,6 +396,16 @@ struct HomeView: View {
                         Button { open(event) } label: { TopStoryCard(event: event) }
                             .buttonStyle(PressableStyle())
                     }
+                } else if case .failed(let message) = model.state, model.trending.isEmpty {
+                    StateView.error(message, ink: theme.onField) {
+                        Task { await reload(force: true) }
+                    }
+                    .padding(.top, Layout.Space.xxl)
+                    .frame(maxWidth: .infinity)
+                } else if model.isFilling || model.state == .idle || model.state == .loading {
+                    // The lead card's own shape, so nothing shifts when it lands.
+                    SkeletonBlock(height: 300, cornerRadius: Layout.Radius.card)
+                        .padding(.horizontal, Layout.gutter)
                 }
 
                 if !model.live.isEmpty {
@@ -448,7 +429,7 @@ struct HomeView: View {
                     }
                 }
 
-                if model.trending.isEmpty && model.isFilling {
+                if model.trending.isEmpty && (model.isFilling || model.state == .idle) {
                     // The busiest list is the heaviest; its rows hold their
                     // place until it lands, so nothing jumps.
                     VStack(spacing: 0) {

@@ -264,7 +264,6 @@ struct CategoryTabs<Item: Identifiable & Hashable>: View {
                 if !typeSize.isAccessibilitySize {
                     Image(systemName: icon(item))
                         .font(.system(size: 20, weight: .medium))
-                        .symbolEffect(.bounce, value: isSelected)
                         .frame(height: 24)
                 }
                 Text(title(item))

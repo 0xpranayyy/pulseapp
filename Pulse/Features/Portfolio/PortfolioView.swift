@@ -138,76 +138,77 @@ struct PortfolioView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    @ViewBuilder
+    /// One scroll view for loading, error and loaded: swapping scroll views
+    /// re-attaches the large title and the header jumps.
     private func content(_ model: PortfolioViewModel) -> some View {
-        if model.isLoading && !model.hasLoadedOnce {
-            FieldScroll {
-                SkeletonBlock(height: 190, cornerRadius: Layout.Radius.large, ink: ink)
-                ForEach(0..<4, id: \.self) { _ in
-                    SkeletonBlock(height: 96, cornerRadius: Layout.Radius.large, ink: ink)
+        ScrollView {
+            LazyVStack(spacing: Layout.Space.l) {
+                if model.isLoading && !model.hasLoadedOnce {
+                    SkeletonBlock(height: 190, cornerRadius: Layout.Radius.large, ink: ink)
+                    ForEach(0..<4, id: \.self) { _ in
+                        SkeletonBlock(height: 96, cornerRadius: Layout.Radius.large, ink: ink)
+                    }
+                } else if let error = model.errorMessage, model.portfolio.positions.isEmpty {
+                    StateView.error(error, ink: ink) { Task { await model.load(force: true) } }
+                        .padding(.top, Layout.Space.xl)
+                } else {
+                    loaded(model)
                 }
             }
-        } else if let error = model.errorMessage, model.portfolio.positions.isEmpty {
-            ScrollView {
-                StateView.error(error, ink: ink) { Task { await model.load(force: true) } }
-                    .padding(.top, Layout.Space.xl)
+            .padding(.horizontal, Layout.gutter)
+            .padding(.top, Layout.Space.xs)
+            .padding(.bottom, Layout.Size.tabBarClearance)
+        }
+        .refreshable { await model.load(force: true) }
+    }
+
+    @ViewBuilder
+    private func loaded(_ model: PortfolioViewModel) -> some View {
+        summaryCard(model.portfolio)
+
+        if !model.portfolio.positions.isEmpty {
+            allocationStrip(model.portfolio)
+        }
+
+        filters(model)
+
+        if let error = model.errorMessage {
+            InlineNotice(message: error, actionTitle: "Retry") {
+                Task { await model.load(force: true) }
             }
-            .refreshable { await model.load(force: true) }
+        }
+
+        if model.isSwitchingFilter {
+            // The old filter's rows would read as the new one's.
+            ForEach(0..<3, id: \.self) { _ in
+                SkeletonBlock(height: 96, cornerRadius: Layout.Radius.large, ink: ink)
+            }
+        } else if model.portfolio.positions.isEmpty {
+            StateView(
+                icon: "tray",
+                title: emptyTitle(for: model.statusFilter),
+                message: "Positions you take will appear here.",
+                ink: ink,
+                mood: .zzz
+            )
+            .padding(.top, Layout.Space.l)
         } else {
-            ScrollView {
-                LazyVStack(spacing: Layout.Space.l) {
-                    summaryCard(model.portfolio)
-
-                    if !model.portfolio.positions.isEmpty {
-                        allocationStrip(model.portfolio)
-                    }
-
-                    filters(model)
-
-                    if let error = model.errorMessage {
-                        InlineNotice(message: error, actionTitle: "Retry") {
-                            Task { await model.load(force: true) }
-                        }
-                    }
-
-                    if model.isSwitchingFilter {
-                        // The old filter's rows would read as the new one's.
-                        ForEach(0..<3, id: \.self) { _ in
-                            SkeletonBlock(height: 96, cornerRadius: Layout.Radius.large, ink: ink)
-                        }
-                    } else if model.portfolio.positions.isEmpty {
-                        StateView(
-                            icon: "tray",
-                            title: emptyTitle(for: model.statusFilter),
-                            message: "Positions you take will appear here.",
-                            ink: ink,
-                            mood: .zzz
-                        )
-                        .padding(.top, Layout.Space.l)
-                    } else {
-                        if let redeemError {
-                            InlineNotice(message: redeemError, kind: .error)
-                        }
-                        // Rows on the page, a dotted rule between each.
-                        VStack(spacing: 0) {
-                            ForEach(model.portfolio.byValue) { position in
-                                if position.id != model.portfolio.byValue.first?.id { DottedRule() }
-                                PositionRow(
-                                    position: position,
-                                    total: model.portfolio.positionsValue,
-                                    canRedeemHere: environment.session.canWithdraw,
-                                    isRedeeming: redeeming == position.id,
-                                    onRedeem: { Task { await redeem(position, model: model) } }
-                                )
-                            }
-                        }
-                    }
-                }
-                .padding(.horizontal, Layout.gutter)
-                .padding(.top, Layout.Space.xs)
-                .padding(.bottom, Layout.Size.tabBarClearance)
+            if let redeemError {
+                InlineNotice(message: redeemError, kind: .error)
             }
-            .refreshable { await model.load(force: true) }
+            // Rows on the page, a dotted rule between each.
+            VStack(spacing: 0) {
+                ForEach(model.portfolio.byValue) { position in
+                    if position.id != model.portfolio.byValue.first?.id { DottedRule() }
+                    PositionRow(
+                        position: position,
+                        total: model.portfolio.positionsValue,
+                        canRedeemHere: environment.session.canWithdraw,
+                        isRedeeming: redeeming == position.id,
+                        onRedeem: { Task { await redeem(position, model: model) } }
+                    )
+                }
+            }
         }
     }
 
