@@ -222,6 +222,8 @@ passed against production hosts. Read-only: no credentials, no orders.
       narrates the sign-in), then Apple, Google, email in place, then the
       code on the same page; fits one screen
 - [x] Zoom transitions from every market card and row into the market page
+- [x] Account pictures: Polymarket profile photo, or pattern avatars made
+      from the address (choose in Account, Shuffle for more)
 - [x] Portfolio value and P&L marked at live order-book prices every 10 s
 - [x] Withdraw pUSD to a Polygon address (Pulse wallets and wallet-app
       accounts; always asks for Face ID)
@@ -275,7 +277,7 @@ passed against production hosts. Read-only: no credentials, no orders.
 - [x] TestFlight signing in Codemagic: App Store Connect key, certificate
       key, bundle ID, distribution certificate and profiles; signed IPA builds
 - [x] App Store Connect app record for `com.pulse.polymarket`; version 1.0
-      (build 20, link by recovery phrase, sign-in pass, zoom transitions, live-marked Portfolio) uploaded to TestFlight for internal testers
+      (build 21, account pictures, link by recovery phrase, sign-in pass, zoom transitions, live-marked Portfolio) uploaded to TestFlight for internal testers
 - [ ] TestFlight Test Information (feedback email, review contact), needed
       before external testers
 - [ ] Deposits other than sending pUSD on Polygon to the wallet address:
