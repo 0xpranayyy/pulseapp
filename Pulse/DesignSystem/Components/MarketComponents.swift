@@ -334,7 +334,10 @@ extension EventRow {
                 Text(labels[0]).foregroundStyle(Brand.ink)
                 if let p { PriceTick(probability: p, font: Typography.probabilitySmall).fixedSize() }
                 Spacer(minLength: Layout.Space.xs)
-                if let p { PriceTick(probability: 1 - p, font: Typography.probabilitySmall).fixedSize() }
+                if let p {
+                    PriceTick(probability: 1 - p, font: Typography.probabilitySmall,
+                              text: Format.complementProbability(p)).fixedSize()
+                }
                 Text(labels[1]).foregroundStyle(Brand.ink)
             }
             .font(Typography.subheadlineMedium)
@@ -431,11 +434,14 @@ struct CompactEventRow: View {
             // "30 outcomes".
             VStack(alignment: .trailing, spacing: Layout.Space.xxs) {
                 PriceTick(probability: favourite.probability, font: Typography.probabilitySmall)
-                Text(favourite.label)
-                    .font(Typography.caption)
-                    .foregroundStyle(Brand.inkTertiary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
+                // A ladder's strike is already in its title.
+                if !event.isLadder {
+                    Text(favourite.label)
+                        .font(Typography.caption)
+                        .foregroundStyle(Brand.inkTertiary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
             }
             .frame(maxWidth: 112, alignment: .trailing)
         }

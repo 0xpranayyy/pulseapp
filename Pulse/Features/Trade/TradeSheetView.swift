@@ -218,12 +218,21 @@ struct TradeSheet: View {
                 size: 30,
                 cornerRadius: 8
             )
-            Text(identityLine)
-                .font(Typography.subheadline)
-                .foregroundStyle(Brand.inkSecondary)
-                .lineLimit(1)
-                .truncationMode(.middle)
-            Spacer(minLength: 0)
+            // The question, then which outcome: two lines that each end
+            // cleanly, never one line cut in the middle of a word.
+            VStack(alignment: .leading, spacing: 0) {
+                Text(identityQuestion)
+                    .font(Typography.subheadline)
+                    .foregroundStyle(Brand.inkSecondary)
+                    .lineLimit(identityOutcome == nil ? 2 : 1)
+                if let identityOutcome {
+                    Text(identityOutcome)
+                        .font(Typography.caption)
+                        .foregroundStyle(Brand.inkTertiary)
+                        .lineLimit(1)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
             if let p = request.market.yesProbability {
                 Text(Format.cents(isYes ? p : 1 - p))
                     .font(Typography.subheadlineMedium.monospacedDigit())
@@ -234,10 +243,20 @@ struct TradeSheet: View {
         .accessibilityLabel("\(identityLine), \(request.outcomeLabel)")
     }
 
-    private var identityLine: String {
-        request.event.isMultiOutcome
-            ? "\(request.event.displayTitle) · \(request.market.displayTitle)"
+    private var identityQuestion: String {
+        request.event.isLadder
+            ? request.event.title(filling: request.market.displayTitle)
             : request.event.displayTitle
+    }
+
+    /// The outcome inside a multi-outcome event; a ladder's strike is
+    /// already in its question.
+    private var identityOutcome: String? {
+        request.event.isMultiOutcome && !request.event.isLadder ? request.market.displayTitle : nil
+    }
+
+    private var identityLine: String {
+        [identityQuestion, identityOutcome].compactMap { $0 }.joined(separator: ", ")
     }
 
     /// Side and order type, on one line.
@@ -423,8 +442,9 @@ struct TradeSheet: View {
 
     private func availabilityText(_ model: TradeViewModel) -> String {
         if model.side == .buy {
-            return model.availableBalance.map { "\(Format.currency($0)) available" }
-                ?? "Balance unavailable"
+            if let balance = model.availableBalance { return "\(Format.currency(balance)) available" }
+            if environment.session.account == nil { return "Sign in to use your balance" }
+            return environment.session.isSettingUp ? "Setting up your wallet" : "Checking your balance"
         }
         return model.heldShares.map { "\(Format.shares($0)) held" } ?? "No position"
     }

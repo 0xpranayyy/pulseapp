@@ -448,7 +448,22 @@ public struct Team: Codable, Hashable, Sendable {
 }
 
 public extension Event {
-    var displayTitle: String { title ?? slug ?? id }
+    /// Polymarket names a strike ladder with a blank: "Bitcoin above ___ on
+    /// December 19?". Each market in it is one strike.
+    var isLadder: Bool { (title ?? "").contains("___") }
+
+    /// The title with a ladder's blank filled by `label` (a strike such as
+    /// "115,000"), or by an ellipsis when there is none. Other titles are
+    /// returned as they are.
+    func title(filling label: String?) -> String {
+        guard let title, title.contains("___") else { return title ?? slug ?? id }
+        let fill = label.flatMap { $0.isEmpty || $0 == "Yes" ? nil : $0 } ?? "…"
+        return title.replacingOccurrences(of: "___", with: fill)
+    }
+
+    /// The title to show: a ladder reads with its closest-to-even strike,
+    /// the one its row's number belongs to.
+    var displayTitle: String { isLadder ? title(filling: favourite?.label) : (title ?? slug ?? id) }
     var tradableMarkets: [Market] { (markets ?? []).filter(\.isTradable) }
 
     /// True when the event should be shown as a list of competing outcomes

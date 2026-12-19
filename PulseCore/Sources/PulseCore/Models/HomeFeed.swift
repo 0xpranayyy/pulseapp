@@ -75,13 +75,21 @@ public extension Event {
             return [OutcomeQuote(label: "Yes", probability: p, dayChange: market.dayChange, market: market)]
         }
 
-        return pool
-            .compactMap { market in
-                market.yesProbability.map {
-                    OutcomeQuote(label: market.displayTitle, probability: $0,
-                                 dayChange: market.dayChange, market: market)
-                }
+        let quotes = pool.compactMap { market in
+            market.yesProbability.map {
+                OutcomeQuote(label: market.displayTitle, probability: $0,
+                             dayChange: market.dayChange, market: market)
             }
+        }
+        // On a strike ladder the likeliest strike is the lowest one, priced
+        // near 100% and telling nobody anything. The strikes worth seeing
+        // are the ones the market is unsure about.
+        if isLadder {
+            return quotes
+                .sorted { abs($0.probability - 0.5) < abs($1.probability - 0.5) }
+                .prefix(limit).map { $0 }
+        }
+        return quotes
             .sorted { $0.probability > $1.probability }
             .prefix(limit).map { $0 }
     }
