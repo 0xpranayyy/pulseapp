@@ -119,6 +119,18 @@ struct LinkAccountView: View {
             .animation(reduceMotion ? nil : Motion.quick, value: error)
         }
         .scrollDismissesKeyboard(.interactively)
+        // The completions ride just above the keyboard (the safe area
+        // includes it), inside onboarding as well as the sheet.
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if method == .phrase, focusedWord != nil {
+                suggestionStrip
+                    .padding(.horizontal, Layout.gutter)
+                    .padding(.vertical, Layout.Space.s)
+                    .background(Brand.canvas)
+                    .overlay(alignment: .top) { Rectangle().fill(Brand.hairline).frame(height: 0.5) }
+                    .transition(.opacity)
+            }
+        }
         .background(Brand.canvas.ignoresSafeArea())
         // Hidden from the app switcher's snapshot and from screen recording
         // or mirroring; what was typed is wiped when the app leaves.
@@ -316,8 +328,6 @@ struct LinkAccountView: View {
             }
 
             wordGrid
-
-            suggestionStrip
 
             HStack(spacing: Layout.Space.s) {
                 Button { pastePhrase() } label: {
@@ -946,14 +956,17 @@ private struct WordCell: View {
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .keyboardType(.asciiCapable)
-                    .textContentType(.none)
+                    // Not a credential: keeps the Passwords bar and its
+                    // AutoFill off these fields.
+                    .textContentType(.init(rawValue: "pulse-recovery-word"))
                     .submitLabel(.next)
                     .privacySensitive()
                     .focused(focus, equals: index)
                     .onSubmit(onSubmit)
                     .opacity(masked ? 0 : 1)
                 if masked {
-                    Text(String(repeating: "•", count: min(word.count, 8)))
+                    // Always six: the mask never gives away a word's length.
+                    Text(String(repeating: "•", count: 6))
                         .font(Typography.subheadlineMedium)
                         .foregroundStyle(Brand.ink)
                         .allowsHitTesting(false)
