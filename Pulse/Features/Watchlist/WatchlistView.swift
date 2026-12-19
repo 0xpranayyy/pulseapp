@@ -83,6 +83,11 @@ struct WatchlistView: View {
             MarketDetailView(event: route.event, initialMarket: route.market, autoOpenOutcome: route.autoOpenOutcome)
         }
         .task {
+            // The screenshot run stars a few busy markets so the page has rows.
+            if ScreenshotRoute.is("watchlist"), environment.watchlist.count == 0 {
+                let events = (try? await environment.gamma.events(limit: 5, sort: .volume24hr, tagSlug: nil)) ?? []
+                for event in events.reversed() { environment.watchlist.toggle(event.id) }
+            }
             if model == nil { model = WatchlistViewModel(gamma: environment.gamma, clob: environment.clob) }
             await model?.load(ids: ids)
             await model?.refreshPrices()

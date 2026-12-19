@@ -132,7 +132,7 @@ final class HomeViewModel {
                         if let busiest {
                             let stories = HomeFeed.topStories(featured: featured ?? [], fallback: busiest)
                             topStories = stories
-                            trending = HomeFeed.trending(busiest, excluding: Set(stories.map(\.id)))
+                            trending = HomeFeed.trending(busiest, excluding: Set(stories.map(\.id)), limit: 14)
                             movers = HomeFeed.movers(busiest + (featured ?? []))
                             endingSoon = HomeFeed.endingSoon(busiest + (featured ?? []))
                             pool = busiest + (featured ?? [])
@@ -246,6 +246,9 @@ struct HomeView: View {
     @State private var model: HomeViewModel?
     @State private var route: MarketRoute?
     @State private var showsWatchlist = false
+    /// "home", or a category id from `ExploreViewModel.Category`.
+    @State private var homeTab = "home"
+    @State private var league: LeagueStore.Shortcut?
 
     private var theme: Palette.Theme { Palette.Tabs.fallback }
 
@@ -262,13 +265,17 @@ struct HomeView: View {
         NavigationStack {
             Group {
                 if let model {
-                    Observing { content(model) }
+                    Observing { page(model) }
                 } else {
-                    ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                    Color.clear
                 }
             }
-            .tabScreen("Markets")
+            .background(Brand.canvas.ignoresSafeArea())
+            .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(isPresented: $showsWatchlist) { WatchlistView() }
+            .navigationDestination(item: $league) { league in
+                CategoryPage(title: league.title, slug: league.tagSlug)
+            }
             .navigationDestination(item: $route) { route in
                 MarketDetailView(
                     event: route.event,
@@ -278,6 +285,7 @@ struct HomeView: View {
             }
         }
         .task {
+            environment.leagues.load()
             if model == nil { model = HomeViewModel(gamma: environment.gamma, clob: environment.clob) }
             await reload(force: false)
             // Screenshot runs open the lead market, or its trade sheet, or
@@ -336,30 +344,51 @@ struct HomeView: View {
         )
     }
 
-    /// One scroll view from the first frame: the skeleton, an error and the
-    /// feed all live inside it. Swapping scroll views re-attaches the large
-    /// title and the header jumps.
-    private func content(_ model: HomeViewModel) -> some View {
-        feed(model)
+    /// The tabs across the top: Home's own front page, then the topics.
+    private static let tabIDs = ["home", "sports", "politics", "crypto", "economy", "culture", "tech",
+                                 "world", "geopolitics", "science"]
+
+    private var homeTabs: [UnderlineTabs<String>.Item] {
+        Self.tabIDs.map { id in
+            .init(id: id, title: id == "home"
+                  ? "Home" : ExploreViewModel.Category.all.first { $0.id == id }?.title ?? id.capitalized)
+        }
     }
 
-    private static let placeholderJumps: [SectionJumpBar.Item] = [
-        .init(id: Anchor.live, title: "Live", count: 10, isLive: true),
-        .init(id: Anchor.trending, title: "Trending"),
-        .init(id: Anchor.movers, title: "Movers"),
-        .init(id: Anchor.ending, title: "Ending soon"),
-    ]
-
-    private func jumpItems(_ model: HomeViewModel) -> [SectionJumpBar.Item] {
-        var items: [SectionJumpBar.Item] = []
-        if !model.live.isEmpty {
-            items.append(.init(id: Anchor.live, title: "Live", count: model.live.count, isLive: true))
+    /// The header stays put over every tab; only the page under it changes.
+    /// Each page is one scroll view from the first frame, so nothing under
+    /// the header jumps as content arrives.
+    private func page(_ model: HomeViewModel) -> some View {
+        Group {
+            if homeTab == "home" {
+                feed(model)
+            } else {
+                CategoryFeed(
+                    slug: ExploreViewModel.Category.all.first { $0.id == homeTab }?.slug,
+                    onOpen: { route = $0 }
+                )
+                .id(homeTab)
+            }
         }
-        if !model.trending.isEmpty { items.append(.init(id: Anchor.trending, title: "Trending")) }
-        if !model.movers.isEmpty { items.append(.init(id: Anchor.movers, title: "Movers")) }
-        if !model.endingSoon.isEmpty { items.append(.init(id: Anchor.ending, title: "Ending soon")) }
-        if !model.forYou.isEmpty { items.append(.init(id: Anchor.forYou, title: "For you")) }
-        return items
+        .safeAreaBar(edge: .top, spacing: 0) {
+            VStack(spacing: 0) {
+                TopBar {
+                    HStack(spacing: Layout.Space.s) {
+                        PulseMark(size: 26)
+                        Text("Pulse")
+                            .font(Typography.title)
+                            .tracking(Typography.displayTracking)
+                            .foregroundStyle(Brand.ink)
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Pulse")
+                    .accessibilityAddTraits(.isHeader)
+                }
+                UnderlineTabs(items: homeTabs, selection: $homeTab,
+                              hapticsEnabled: environment.settings.hapticsEnabled)
+            }
+            .background(Brand.canvas.ignoresSafeArea(edges: .top))
+        }
     }
 
     private func feed(_ model: HomeViewModel) -> some View {
@@ -380,28 +409,16 @@ struct HomeView: View {
                     .padding(.horizontal, Layout.gutter)
                 }
 
-                let jumps = jumpItems(model)
-                if jumps.count > 1 {
-                    SectionJumpBar(items: jumps) { item in
-                        Haptics.selection(enabled: environment.settings.hapticsEnabled)
-                        withAnimation(Motion.standard) { proxy.scrollTo(item.id, anchor: .top) }
-                    }
-                    .padding(.bottom, -Layout.Space.m)
-                } else if model.isFilling || model.state == .idle {
-                    // The chips need the busiest list, which lands after the
-                    // top stories: a placeholder row holds their height so
-                    // the page doesn't drop when they arrive.
-                    SectionJumpBar(items: Self.placeholderJumps) { _ in }
-                        .redacted(reason: .placeholder)
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
-                        .padding(.bottom, -Layout.Space.m)
-                }
-
                 if !model.topStories.isEmpty {
                     carousel(model.topStories) { event in
-                        Button { open(event) } label: { TopStoryCard(event: event) }
-                            .buttonStyle(PressableStyle())
+                        TopStoryCard(
+                            event: event,
+                            onOpen: { open(event) },
+                            onBuy: { market, yes in
+                                Haptics.selection(enabled: environment.settings.hapticsEnabled)
+                                route = MarketRoute(event: event, market: market, autoOpenOutcome: yes)
+                            }
+                        )
                     }
                 } else if case .failed(let message) = model.state, model.trending.isEmpty {
                     StateView.error(message, ink: theme.onField) {
@@ -415,8 +432,10 @@ struct HomeView: View {
                         .padding(.horizontal, Layout.gutter)
                 }
 
+                leagueCircles
+
                 if !model.live.isEmpty {
-                    section("Live now", subtitle: "Updates every 30s", id: Anchor.live) {
+                    section("Live", subtitle: nil, id: Anchor.live) {
                         ScrollView(.horizontal, showsIndicators: false) {
                             LazyHStack(spacing: Layout.Space.m) {
                                 ForEach(model.live) { event in
@@ -437,6 +456,21 @@ struct HomeView: View {
                     }
                 }
 
+                if model.trending.count > 6 {
+                    section("Popular", subtitle: nil) {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            LazyHStack(spacing: Layout.Space.m) {
+                                ForEach(model.trending.prefix(6)) { event in
+                                    Button { open(event) } label: { PopularCard(event: event) }
+                                        .buttonStyle(PressableStyle())
+                                }
+                            }
+                        }
+                        .contentMargins(.horizontal, Layout.gutter, for: .scrollContent)
+                        .scrollClipDisabled()
+                    }
+                }
+
                 if model.trending.isEmpty && (model.isFilling || model.state == .idle) {
                     // The busiest list is the heaviest; its rows hold their
                     // place until it lands, so nothing jumps.
@@ -452,8 +486,12 @@ struct HomeView: View {
 
                 if !model.trending.isEmpty {
                     section("Trending", subtitle: "By 24h volume", id: Anchor.trending) {
-                        RowGroup(items: model.trending) { index, event in
-                            rowButton(event) { CompactEventRow(event: event, rank: index + 1) }
+                        // The six busiest are the Popular cards above; the
+                        // list carries on from seventh.
+                        RowGroup(items: Array(model.trending.count > 6 ? model.trending.dropFirst(6) : model.trending[...])) { index, event in
+                            rowButton(event) {
+                                CompactEventRow(event: event, rank: index + 1 + (model.trending.count > 6 ? 6 : 0))
+                            }
                         }
                         .padding(.horizontal, Layout.gutter)
                     }
@@ -505,6 +543,34 @@ struct HomeView: View {
             proxy.scrollTo(target == "bottom" ? Anchor.ending : Anchor.movers, anchor: .top)
         }
         }
+    }
+
+    /// Leagues as circles with their own icons, each opening its markets.
+    private var leagueCircles: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            LazyHStack(alignment: .top, spacing: Layout.Space.l) {
+                ForEach(LeagueStore.shortcuts) { shortcut in
+                    Button {
+                        Haptics.selection(enabled: environment.settings.hapticsEnabled)
+                        league = shortcut
+                    } label: {
+                        VStack(spacing: Layout.Space.s) {
+                            LeagueIcon(url: environment.leagues.league(shortcut.iconCode)?.imageURL,
+                                       symbol: shortcut.symbol, size: 64)
+                            Text(shortcut.title)
+                                .font(Typography.subheadlineMedium)
+                                .foregroundStyle(Brand.ink)
+                                .lineLimit(1)
+                        }
+                        .frame(width: 68)
+                    }
+                    .buttonStyle(PressableStyle())
+                    .accessibilityLabel("\(shortcut.title) markets")
+                }
+            }
+        }
+        .contentMargins(.horizontal, Layout.gutter, for: .scrollContent)
+        .scrollClipDisabled()
     }
 
     /// "Politics, Crypto and Tech".

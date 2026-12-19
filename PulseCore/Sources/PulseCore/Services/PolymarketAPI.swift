@@ -250,6 +250,12 @@ public actor GammaService {
         return response.events ?? []
     }
 
+    /// Every league Polymarket covers, with its full name and icon.
+    /// Effectively static: fetched once a session.
+    public func sports() async throws -> [SportLeague] {
+        try await client.get("/sports", query: [:], as: [SportLeague].self, freshness: .reference)
+    }
+
     public func tags(limit: Int = 60) async throws -> [Tag] {
         try await client.get(
             "/tags",

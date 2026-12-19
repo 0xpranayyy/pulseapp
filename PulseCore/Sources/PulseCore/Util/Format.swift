@@ -65,6 +65,18 @@ public enum Format {
         return String(format: "%.1f%%", value * 100)
     }
 
+    /// What a winning share pays back per dollar staked: a 27¢ share pays
+    /// $1, so "3.70x". Two decimals under 10x, one under 100x, none above.
+    public static func payout(_ probability: Double?) -> String {
+        guard let p = probability, p.isFinite, p > 0, p < 1 else { return "—" }
+        let multiple = 1 / p
+        switch multiple {
+        case ..<10: return String(format: "%.2fx", multiple)
+        case ..<100: return String(format: "%.1fx", multiple)
+        default: return String(format: "%.0fx", min(multiple, 999))
+        }
+    }
+
     /// A raw market price in cents: `67¢`.
     public static func cents(_ value: Double?) -> String {
         guard let value, value.isFinite else { return "—" }

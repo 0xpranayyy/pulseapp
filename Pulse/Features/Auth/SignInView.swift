@@ -5,11 +5,11 @@ import PrivySDK
 
 /// Sign-in.
 ///
-/// Two steps, never more than one decision on screen: choose how, then prove
-/// it. Both sit on the white page under the Pulse mark — the one moment the
-/// app is about Pulse before it gets down to markets.
-/// Like a good landing page: one line of promise, one field, one button,
-/// and the alternatives quieter beneath.
+/// The one screen that is about Pulse rather than a market, so it is loud:
+/// a solid violet field, one line of promise in big type, a real market
+/// cycling under it, and the ways in as big buttons at the thumb. Email is
+/// a quieter link that opens its field in place. The code step stays on
+/// the same field, so getting in feels like one place, not a form.
 ///
 /// There is no password and no seed phrase to write down — Privy holds the
 /// wallet — so the screen can be about getting in rather than about warning
@@ -29,18 +29,27 @@ struct SignInView: View {
     @State private var codeDestination: String?
     /// Bumped on a wrong code, to shake the boxes.
     @State private var codeRejections = 0
+    /// The email field shows once asked for: Google and Apple come first.
+    @State private var showsEmail = false
+    @State private var showsLegal = false
+    /// Real markets for the card under the headline.
+    @State private var showcase: [Event] = []
+    @State private var showcaseIndex: Int?
     @FocusState private var focus: Field?
 
     private enum Field { case email, code }
 
     private var auth: PrivyAuth { environment.auth }
 
-    /// Ink on the page throughout.
-    private let ink: Color = Brand.ink
+    /// White on the violet field throughout.
+    private let ink: Color = .white
+    /// The field: one solid violet, the brand's loudest colour, the same in
+    /// light and dark.
+    static let stage = Color.adaptive(light: "5B3DF0", dark: "4B30D9")
 
     var body: some View {
         ZStack(alignment: .top) {
-            Brand.canvas.ignoresSafeArea()
+            Self.stage.ignoresSafeArea()
 
             VStack(spacing: 0) {
                 ScrollView {
@@ -92,20 +101,87 @@ struct SignInView: View {
             }
         }
         .sheet(isPresented: $showsKeySafety) { KeySafetyView() }
+        .sheet(isPresented: $showsLegal) { LegalView() }
+        .task { await loadShowcase() }
+    }
+
+    /// A few of today's busiest markets, priced from the book, for the card.
+    private func loadShowcase() async {
+        guard showcase.isEmpty else { return }
+        let featured = (try? await environment.gamma.events(limit: 12, sort: .volume24hr, featured: true)) ?? []
+        let picks = featured
+            .filter { !$0.isSideListing && !$0.isSettled() && !$0.openMarkets.isEmpty }
+            .prefix(5)
+        let prices = await environment.clob.quotes(tokenIds: picks.flatMap(\.displayedTokenIds))
+        withAnimation(Motion.standard) { showcase = picks.map { $0.withLivePrices(prices) } }
+        // Turn the card every few seconds, as a shop window does.
+        while !Task.isCancelled, showcase.count > 1 {
+            try? await Task.sleep(for: .seconds(3.6))
+            guard !Task.isCancelled, !reduceMotion else { continue }
+            withAnimation(.smooth(duration: 0.6)) {
+                showcaseIndex = ((showcaseIndex ?? 0) + 1) % showcase.count
+            }
+        }
     }
 
     // MARK: Scene
 
-    /// The wordmark, alone in the light. Scrolls away with the content, so
-    /// the keyboard never pushes the field off screen.
+    /// The mark and the promise, then a live market. Scrolls away with
+    /// the content, so the keyboard never pushes a field off screen.
+    @ViewBuilder
     private var scene: some View {
-        VStack {
-            Spacer(minLength: 0)
-            PulseWordmark(size: isAwaitingCode ? 44 : 56)
-                .animation(Motion.standard, value: isAwaitingCode)
-            Spacer(minLength: 0)
+        if isAwaitingCode {
+            PulseMark(size: 52, ink: .white)
+                .padding(.top, 96)
+                .padding(.bottom, Layout.Space.l)
+        } else {
+            VStack(spacing: Layout.Space.xl) {
+                PulseMark(size: 52, ink: .white)
+                    .padding(.top, 84)
+                Text("EVERY QUESTION\nHAS A PRICE")
+                    .font(BrandFont.display(.semibold, size: 46, relativeTo: .largeTitle))
+                    .tracking(-1.2)
+                    .lineSpacing(-6)
+                    .foregroundStyle(ink)
+                    .multilineTextAlignment(.center)
+                    .minimumScaleFactor(0.6)
+                    .lineLimit(2)
+                    .accessibilityAddTraits(.isHeader)
+                    .padding(.horizontal, Layout.gutter)
+                showcaseCards
+                    .padding(.top, Layout.Space.s)
+            }
+            .padding(.bottom, Layout.Space.xl)
         }
-        .frame(height: isAwaitingCode ? 170 : 240)
+    }
+
+    /// Real markets, one at a time, the next peeking in at each edge.
+    @ViewBuilder
+    private var showcaseCards: some View {
+        if showcase.isEmpty {
+            RoundedRectangle(cornerRadius: 28, style: .continuous)
+                .fill(.white.opacity(0.12))
+                .frame(height: 196)
+                .padding(.horizontal, Layout.gutter + 12)
+        } else {
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(spacing: Layout.Space.m) {
+                    ForEach(Array(showcase.enumerated()), id: \.element.id) { index, event in
+                        ShowcaseCard(event: event)
+                            .containerRelativeFrame(.horizontal) { width, _ in width - (Layout.gutter + 12) * 2 }
+                            .id(index)
+                    }
+                }
+                .scrollTargetLayout()
+            }
+            .contentMargins(.horizontal, Layout.gutter + 12, for: .scrollContent)
+            .scrollTargetBehavior(.viewAligned)
+            .scrollPosition(id: $showcaseIndex)
+            .scrollClipDisabled()
+            .frame(height: 196)
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("Markets on Pulse now")
+        }
     }
 
     private var isAwaitingCode: Bool { visibleCodeDestination != nil }
@@ -151,49 +227,82 @@ struct SignInView: View {
     // MARK: Step one
 
     private var entryStep: some View {
-        VStack(spacing: Layout.Space.l) {
-            heading(
-                "Start trading.",
-                "A wallet is created for you. No seed phrase to lose, no extension to install."
-            )
+        VStack(spacing: Layout.Space.m) {
+            googleButton
 
-            VStack(spacing: Layout.Space.m) {
-                emailField
+            AppleSignInButton(cornerRadius: 28) {
+                Task { await auth.signIn(with: .apple) }
+            }
+            .frame(height: 56)
+            .disabled(auth.state == .working || !auth.isConfigured)
+            .opacity(auth.state == .working || !auth.isConfigured ? 0.5 : 1)
 
-                Button {
-                    Task { await auth.sendCode(to: email) }
-                } label: {
-                    if auth.state == .working {
-                        ProgressView().tint(Brand.onAccent)
-                    } else {
-                        Text("Continue with email")
+            if showsEmail {
+                VStack(spacing: Layout.Space.m) {
+                    emailField
+                    Button {
+                        Task { await auth.sendCode(to: email) }
+                    } label: {
+                        if auth.state == .working {
+                            ProgressView().tint(Self.stage)
+                        } else {
+                            Text("Send code")
+                        }
                     }
+                    .buttonStyle(.prominent(.white, ink: Self.stage, height: 56))
+                    .disabled(!isEmailPlausible || auth.state == .working)
+                    .buttonLoading(auth.state == .working)
                 }
-                .buttonStyle(.primary)
-                .disabled(!isEmailPlausible || auth.state == .working)
-                .buttonLoading(auth.state == .working)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            } else {
+                Button("Continue with email") {
+                    withAnimation(Motion.standard) { showsEmail = true }
+                    focus = .email
+                }
+                .buttonStyle(.text(ink.opacity(0.9), font: Typography.headline))
+                .frame(minHeight: 44)
             }
 
-            separator
-
-            VStack(spacing: Layout.Space.m) {
-                AppleSignInButton(cornerRadius: 27) {
-                    Task { await auth.signIn(with: .apple) }
-                }
-                .frame(height: 54)
-                .disabled(auth.state == .working || !auth.isConfigured)
-                .opacity(auth.state == .working || !auth.isConfigured ? 0.5 : 1)
-
-                oauthButton("Continue with Google", icon: "g.circle", provider: .google)
-            }
-
-            Button("How is my account protected?") { showsKeySafety = true }
-                .buttonStyle(.text(ink, font: Typography.captionMedium))
+            legalLine
                 .padding(.top, Layout.Space.xs)
 
             if !auth.isConfigured {
                 notConfiguredNote
             }
+        }
+    }
+
+    /// Google, in white: the brightest thing on the field, the first way in.
+    private var googleButton: some View {
+        Button {
+            Task { await auth.signIn(with: .google) }
+        } label: {
+            HStack(spacing: Layout.Space.s) {
+                Text("G")
+                    .font(.system(size: 19, weight: .bold, design: .rounded))
+                    .foregroundStyle(Self.stage)
+                Text("Continue with Google")
+            }
+        }
+        // Fixed ink: the field is violet whatever the phone's appearance.
+        .buttonStyle(.prominent(.white, ink: Color(white: 0.07), height: 56, font: Typography.headline))
+        .disabled(auth.state == .working || !auth.isConfigured)
+    }
+
+    /// The terms, one tap away, and the protection explainer.
+    private var legalLine: some View {
+        VStack(spacing: Layout.Space.s) {
+            HStack(spacing: Layout.Space.xs) {
+                Text("By continuing you accept the risks and terms.")
+                    .foregroundStyle(ink.opacity(0.7))
+                Button("Review") { showsLegal = true }
+                    .foregroundStyle(ink)
+                    .underline()
+            }
+            .font(Typography.footnote)
+            .multilineTextAlignment(.center)
+            Button("How is my account protected?") { showsKeySafety = true }
+                .buttonStyle(.text(ink.opacity(0.85), font: Typography.captionMedium))
         }
     }
 
@@ -219,13 +328,13 @@ struct SignInView: View {
         HStack(spacing: Layout.Space.s) {
             Image(systemName: "envelope")
                 .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(Brand.inkTertiary)
+                .foregroundStyle(ink.opacity(0.7))
                 .accessibilityHidden(true)
             TextField("", text: $email, prompt: Text("you@example.com")
                 .foregroundColor(ink.opacity(0.55)))
                 .font(Typography.bodyMedium)
                 .foregroundStyle(ink)
-                .tint(Brand.ink)
+                .tint(.white)
                 .keyboardType(.emailAddress)
                 .textContentType(.emailAddress)
                 .textInputAutocapitalization(.never)
@@ -236,42 +345,17 @@ struct SignInView: View {
         }
         .padding(.horizontal, Layout.Space.l)
         .frame(minHeight: 56)
-        // Fields are solid grey, the same in every form in the app; glass is
-        // kept for controls that float over content. Focus draws an ink rim.
+        // A translucent white well on the violet; focus draws a white rim.
         .background(
             RoundedRectangle(cornerRadius: Layout.Radius.medium, style: .continuous)
-                .fill(Brand.card)
+                .fill(.white.opacity(0.14))
         )
         .overlay(
             RoundedRectangle(cornerRadius: Layout.Radius.medium, style: .continuous)
-                .strokeBorder(Brand.ink.opacity(focus == .email ? 1 : 0), lineWidth: 1.5)
+                .strokeBorder(.white.opacity(focus == .email ? 0.9 : 0.18), lineWidth: focus == .email ? 1.5 : 1)
         )
         .animation(Motion.quick, value: focus)
         .accessibilityLabel("Email address")
-    }
-
-    private var separator: some View {
-        HStack(spacing: Layout.Space.m) {
-            DottedRule()
-            Text("or").font(Typography.caption).foregroundStyle(ink.opacity(0.6))
-            DottedRule()
-        }
-    }
-
-    private func oauthButton(
-        _ title: String, icon: String, provider: OAuthProvider
-    ) -> some View {
-        Button {
-            Task { await auth.signIn(with: provider) }
-        } label: {
-            HStack(spacing: Layout.Space.s) {
-                Image(systemName: icon)
-                    .font(.system(size: 17, weight: .medium))
-                Text(title)
-            }
-        }
-        .buttonStyle(.clearGlass(ink: ink, font: Typography.headline))
-        .disabled(auth.state == .working || !auth.isConfigured)
     }
 
     // MARK: Apple
@@ -288,12 +372,12 @@ struct SignInView: View {
         let cornerRadius: CGFloat
         let action: () -> Void
 
-        @Environment(\.colorScheme) private var colorScheme
-
         func makeUIView(context: Context) -> ASAuthorizationAppleIDButton {
             let button = ASAuthorizationAppleIDButton(
                 authorizationButtonType: .continue,
-                authorizationButtonStyle: colorScheme == .dark ? .white : .black
+                // White on the violet field, as Apple's guidelines ask for
+                // on a dark or coloured background.
+                authorizationButtonStyle: .white
             )
             button.cornerRadius = cornerRadius
             button.addTarget(
@@ -323,7 +407,7 @@ struct SignInView: View {
         VStack(spacing: Layout.Space.l) {
             heading("Enter the code.", "Sent to \(destination).")
 
-            CodeField(code: $code, ink: ink, length: 6)
+            CodeField(code: $code, ink: ink, fill: .white.opacity(0.14), rim: .white, length: 6)
                 .focused($focus, equals: .code)
                 .modifier(Shake(trigger: codeRejections))
                 .opacity(auth.state == .working ? 0.6 : 1)
@@ -397,6 +481,8 @@ struct SignInView: View {
 struct CodeField: View {
     @Binding var code: String
     var ink: Color
+    var fill: Color = Brand.card
+    var rim: Color = Brand.ink
     var length: Int = 6
 
     @FocusState private var isFocused: Bool
@@ -435,9 +521,9 @@ struct CodeField: View {
         let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
 
         return shape
-            .fill(Brand.card)
+            .fill(fill)
             .frame(height: 60)
-            .overlay(shape.strokeBorder(Brand.ink.opacity(isNext ? 1 : 0), lineWidth: 1.5))
+            .overlay(shape.strokeBorder(rim.opacity(isNext ? 1 : 0), lineWidth: 1.5))
             .overlay {
                 if filled {
                     Text(String(characters[index]))
@@ -446,7 +532,7 @@ struct CodeField: View {
                         .foregroundStyle(ink)
                         .transition(.scale(scale: 0.6).combined(with: .opacity))
                 } else if isNext {
-                    Caret()
+                    Caret(ink: rim)
                 }
             }
             .animation(Motion.press, value: filled)
@@ -457,12 +543,13 @@ struct CodeField: View {
 /// The text cursor, drawn: a thin ink bar that blinks at the system's rate.
 /// Under Reduce Motion it holds still.
 private struct Caret: View {
+    var ink: Color = Brand.ink
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var visible = true
 
     var body: some View {
         Capsule()
-            .fill(Brand.ink)
+            .fill(ink)
             .frame(width: 2, height: 26)
             .opacity(visible ? 1 : 0)
             .task {
@@ -494,5 +581,103 @@ private struct Shake: ViewModifier {
                 CubicKeyframe(0, duration: 0.06)
             }
         }
+    }
+}
+
+// MARK: - Showcase card
+
+/// A real market on the sign-in field: its question, when or what it is,
+/// and its two or three answers with what a dollar pays and the chance.
+private struct ShowcaseCard: View {
+    let event: Event
+
+    private struct Line: Hashable {
+        let label: String
+        let probability: Double
+        let logo: URL?
+    }
+
+    private var lines: [Line] {
+        let sides = event.gameSides
+        if !sides.isEmpty {
+            return sides.prefix(3).map { Line(label: $0.label, probability: $0.probability, logo: $0.team?.logoURL) }
+        }
+        let top = event.topOutcomes(2)
+        if top.count == 1, let only = top.first, only.label == "Yes" {
+            return [Line(label: "Yes", probability: only.probability, logo: nil),
+                    Line(label: "No", probability: 1 - only.probability, logo: nil)]
+        }
+        return top.map { Line(label: $0.label, probability: $0.probability, logo: nil) }
+    }
+
+    private var meta: String {
+        var parts: [String] = []
+        if event.isGame, let start = PolyDate.parse(event.startTime) ?? PolyDate.parse(event.startDate) {
+            parts.append(start.formatted(.dateTime.day().month(.abbreviated).hour().minute()))
+        } else {
+            parts.append(event.category.title)
+        }
+        if let volume = event.volume24h ?? event.volumeTotal {
+            parts.append("\(Format.compactCurrency(volume)) today")
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Layout.Space.m) {
+            VStack(alignment: .leading, spacing: Layout.Space.xxs) {
+                Text(event.displayTitle)
+                    .font(Typography.headline)
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                Text(meta)
+                    .font(Typography.subheadline)
+                    .foregroundStyle(.white.opacity(0.7))
+                    .lineLimit(1)
+            }
+            VStack(spacing: Layout.Space.s) {
+                ForEach(lines, id: \.self) { line in
+                    HStack(spacing: Layout.Space.m) {
+                        if let logo = line.logo {
+                            RemoteImage(url: logo, size: CGSize(width: 28, height: 28), contentMode: .fit) {
+                                Circle().fill(.white.opacity(0.15))
+                            }
+                            .frame(width: 28, height: 28)
+                        }
+                        VStack(alignment: .leading, spacing: Layout.Space.xs) {
+                            Text(line.label)
+                                .font(Typography.bodyMedium)
+                                .foregroundStyle(.white)
+                                .lineLimit(1)
+                            ChanceBar(probability: line.probability, tint: .white.opacity(0.75))
+                                .frame(maxWidth: 110, alignment: .leading)
+                        }
+                        Spacer(minLength: Layout.Space.s)
+                        Text(Format.payout(line.probability))
+                            .font(Typography.subheadline.monospacedDigit())
+                            .foregroundStyle(.white.opacity(0.7))
+                        Text(Format.probability(line.probability))
+                            .font(Typography.headline.monospacedDigit())
+                            .foregroundStyle(.white)
+                            .frame(width: 64, height: 38)
+                            .background(
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .fill(.white.opacity(0.16))
+                            )
+                    }
+                }
+            }
+        }
+        .padding(Layout.Space.l + 2)
+        .frame(maxWidth: .infinity, minHeight: 196, maxHeight: 196, alignment: .topLeading)
+        .background(
+            RoundedRectangle(cornerRadius: 28, style: .continuous)
+                .fill(.white.opacity(0.12))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 28, style: .continuous)
+                .strokeBorder(.white.opacity(0.22), lineWidth: 1)
+        )
+        .accessibilityElement(children: .combine)
     }
 }

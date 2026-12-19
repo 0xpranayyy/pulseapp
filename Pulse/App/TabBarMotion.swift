@@ -11,7 +11,7 @@ import UIKit
 /// * Portfolio's briefcase bounces down, like setting it down.
 /// * Activity's clock turns its hands.
 /// * Search's magnifier wiggles, looking around.
-/// * Profile's lines bounce.
+/// * Live's waves light up from the middle outward, broadcasting.
 ///
 /// Once, as the opening clears, the icons rise in a soft wave from left to
 /// right. Nothing plays with Reduce Motion on. The bar is the system's own,
@@ -52,8 +52,8 @@ enum TabBarMotion {
             view.addSymbolEffect(.rotate.byLayer, options: .nonRepeating.speed(1.6))
         case .explore:
             view.addSymbolEffect(.wiggle.left.byLayer, options: .nonRepeating.speed(1.3))
-        case .profile:
-            view.addSymbolEffect(.bounce.up.byLayer, options: .nonRepeating.speed(1.3))
+        case .live:
+            view.addSymbolEffect(.variableColor.iterative, options: .nonRepeating.speed(1.4))
         }
     }
 

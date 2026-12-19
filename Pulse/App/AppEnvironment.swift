@@ -29,6 +29,8 @@ final class AppEnvironment {
     private(set) var session: SessionStore
     private(set) var watchlist: WatchlistStore
     private(set) var settings: SettingsStore
+    /// League names and icons, from Polymarket's `/sports`.
+    let leagues: LeagueStore
     let trading: TradingService
 
     init(
@@ -44,6 +46,7 @@ final class AppEnvironment {
         self.data = DataService()
         self.clob = ClobService(authenticator: authenticator, configuration: configuration)
         self.marketSocket = MarketSocket()
+        self.leagues = LeagueStore(gamma: self.gamma)
 
         self.watchlist = WatchlistStore()
         let settings = SettingsStore()
@@ -746,6 +749,12 @@ final class SettingsStore {
         didSet { defaults.set(hapticsEnabled, forKey: "pulse.haptics") }
     }
 
+    /// How outcome prices are written on buttons and cards: a chance (27%),
+    /// a price (27¢) or what a dollar pays back (3.70x).
+    var oddsFormat: OddsFormat {
+        didSet { defaults.set(oddsFormat.rawValue, forKey: "pulse.oddsFormat") }
+    }
+
     /// Ask for Face ID (or the passcode) before each order is signed. Off by
     /// default: trading stays instant unless the user opts in.
     var confirmTradesWithFaceID: Bool {
@@ -774,6 +783,7 @@ final class SettingsStore {
         self.slippageLimit = slippage > 0 ? slippage : 0.05
         self.confirmBeforeTrading = defaults.object(forKey: "pulse.confirmBeforeTrading") as? Bool ?? true
         self.hapticsEnabled = defaults.object(forKey: "pulse.haptics") as? Bool ?? true
+        self.oddsFormat = defaults.string(forKey: "pulse.oddsFormat").flatMap(OddsFormat.init(rawValue:)) ?? .percent
         self.hasOnboarded = defaults.bool(forKey: "pulse.hasOnboarded")
         self.interests = defaults.stringArray(forKey: "pulse.interests") ?? []
         self.confirmTradesWithFaceID = defaults.bool(forKey: "pulse.confirmTradesWithFaceID")

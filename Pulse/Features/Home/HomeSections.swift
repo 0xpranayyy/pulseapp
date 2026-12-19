@@ -72,144 +72,211 @@ struct LiveDot: View {
     }
 }
 
-/// A game in progress: who is playing, the score, the clock, and who the
-/// market says wins.
+/// A game as a small card: the clock (or the start time) and the volume,
+/// then each side with its logo, short name and score or chance.
 struct LiveGameCard: View {
     let event: Event
 
     private var teams: [Team] { Array((event.teams ?? []).prefix(2)) }
-    private var scores: [String]? { event.scores }
+    private var sides: [GameSide] { event.gameSides.filter { $0.kind != .draw } }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Layout.Space.m) {
-            HStack(spacing: Layout.Space.s) {
-                LiveDot()
-                Text("Live")
-                    .font(Typography.captionMedium)
-                    .foregroundStyle(Brand.noInk)
-                if let clock = event.gameClock {
-                    Text(clock)
-                        .font(Typography.caption.monospacedDigit())
+            HStack(spacing: Layout.Space.xs + 2) {
+                if event.isLiveGame {
+                    LiveDot()
+                    Text(event.liveStatus ?? "Live")
+                        .foregroundStyle(Brand.noInk)
+                        .monospacedDigit()
+                        .lineLimit(1)
+                } else if let start = PolyDate.parse(event.startTime) ?? PolyDate.parse(event.startDate) {
+                    Text(start.formatted(.dateTime.day().month(.abbreviated).hour().minute()))
                         .foregroundStyle(Brand.inkTertiary)
+                        .lineLimit(1)
                 }
-                Spacer(minLength: 0)
-            }
-
-            if teams.count == 2 {
-                VStack(spacing: Layout.Space.m) {
-                    ForEach(Array(teams.enumerated()), id: \.offset) { index, team in
-                        teamLine(team, score: scores?[index], leading: isLeading(index))
-                    }
+                Spacer(minLength: Layout.Space.xs)
+                if let volume = event.volume24h ?? event.volumeTotal {
+                    Text(Format.compactCurrency(volume))
+                        .foregroundStyle(Brand.inkTertiary)
+                        .monospacedDigit()
+                        .lineLimit(1)
                 }
-            } else {
-                Text(event.displayTitle)
-                    .font(Typography.bodyMedium)
-                    .foregroundStyle(Brand.ink)
-                    .lineLimit(2)
-                    .frame(maxHeight: .infinity, alignment: .topLeading)
             }
+            .font(Typography.subheadline)
 
             DottedRule()
 
-            if let favourite = event.favourite {
-                HStack(spacing: Layout.Space.s) {
-                    Text("\(shortName(favourite.label)) to win")
-                        .lineLimit(1)
-                        .foregroundStyle(Brand.inkSecondary)
-                    Spacer(minLength: 4)
-                    Text(Format.probability(favourite.probability))
-                        .font(Typography.subheadlineMedium.monospacedDigit())
+            VStack(spacing: Layout.Space.s + 2) {
+                if teams.count == 2 {
+                    ForEach(Array(teams.enumerated()), id: \.offset) { index, team in
+                        teamLine(team, index: index)
+                    }
+                } else {
+                    Text(event.displayTitle)
+                        .font(Typography.bodyMedium)
                         .foregroundStyle(Brand.ink)
-                        .contentTransition(.numericText(value: favourite.probability))
+                        .lineLimit(2)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .font(Typography.footnote)
             }
         }
         .padding(Layout.Space.l)
-        .railCardFrame(width: 272, height: 172)
+        .railCardFrame(width: 212, height: 132)
         .background(
             RoundedRectangle(cornerRadius: Layout.Radius.medium + 2, style: .continuous)
-                .fill(Brand.card)
+                .fill(Brand.canvas)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: Layout.Radius.medium + 2, style: .continuous)
+                .strokeBorder(Brand.hairline.opacity(0.8), lineWidth: 1)
         )
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
 
-    /// The scoreboard's name for a team the market calls by its full
-    /// name: "SS Lazio" reads as "Lazio", as it does above.
-    private func shortName(_ label: String) -> String {
-        teams.first { $0.name == label || $0.alias == label }?.displayName ?? label
-    }
-
-    private func isLeading(_ index: Int) -> Bool {
-        guard let scores, let a = Int(scores[0]), let b = Int(scores[1]), a != b else { return true }
-        return index == 0 ? a > b : b > a
-    }
-
-    private func teamLine(_ team: Team, score: String?, leading: Bool) -> some View {
-        HStack(spacing: Layout.Space.m) {
+    private func teamLine(_ team: Team, index: Int) -> some View {
+        let short = (team.abbreviation?.uppercased()).flatMap { $0.count <= 4 ? $0 : nil } ?? team.displayName
+        let side = sides.first { $0.kind == .team(index) }
+        return HStack(spacing: Layout.Space.s + 2) {
             RemoteImage(url: team.logoURL, size: CGSize(width: 24, height: 24), contentMode: .fit) {
-                Circle().fill(Brand.hairline.opacity(0.5))
+                Circle().fill(Brand.card)
             }
             .frame(width: 24, height: 24)
             .accessibilityHidden(true)
 
-            Text(team.displayName)
+            Text(short)
                 .font(Typography.bodyMedium)
-                .foregroundStyle(leading ? Brand.ink : Brand.inkSecondary)
+                .foregroundStyle(Brand.ink)
                 .lineLimit(1)
             Spacer(minLength: 4)
-            if let score {
-                Text(score)
-                    .font(Typography.title3.monospacedDigit())
-                    .foregroundStyle(leading ? Brand.ink : Brand.inkTertiary)
+            if event.isLiveGame, let scores = event.scores, index < scores.count {
+                Text(scores[index])
+                    .font(Typography.bodyMedium.monospacedDigit())
+                    .foregroundStyle(Brand.ink)
                     .contentTransition(.numericText())
+            } else if let side {
+                OddsText(probability: side.probability)
+                    .font(Typography.bodyMedium.monospacedDigit())
+                    .foregroundStyle(Brand.ink)
             }
         }
+    }
+}
+
+// MARK: - Popular
+
+/// A market as a small card: its question cut to one line, its picture,
+/// then its two likeliest answers with their prices.
+struct PopularCard: View {
+    let event: Event
+
+    private var lines: [(label: String, probability: Double)] {
+        let top = event.topOutcomes(2)
+        if top.count == 1, let only = top.first, only.label == "Yes" {
+            return [("Yes", only.probability), ("No", 1 - only.probability)]
+        }
+        return top.map { ($0.label, $0.probability) }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Layout.Space.m) {
+            HStack(spacing: Layout.Space.s) {
+                Text(event.displayTitle)
+                    .font(Typography.bodyMedium)
+                    .foregroundStyle(Brand.inkSecondary)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+                MarketArt(url: event.imageURL, category: event.category, fallbackText: event.displayTitle,
+                          size: 28, cornerRadius: 7)
+            }
+            DottedRule()
+            VStack(spacing: Layout.Space.s + 2) {
+                ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                    HStack(spacing: Layout.Space.s) {
+                        Text(line.label)
+                            .font(Typography.bodyMedium)
+                            .foregroundStyle(Brand.ink)
+                            .lineLimit(1)
+                        Spacer(minLength: 4)
+                        OddsText(probability: line.probability)
+                            .font(Typography.bodyMedium.monospacedDigit())
+                            .foregroundStyle(Brand.ink)
+                    }
+                }
+            }
+        }
+        .padding(Layout.Space.l)
+        .railCardFrame(width: 212, height: 132)
+        .background(
+            RoundedRectangle(cornerRadius: Layout.Radius.medium + 2, style: .continuous)
+                .fill(Brand.canvas)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: Layout.Radius.medium + 2, style: .continuous)
+                .strokeBorder(Brand.hairline.opacity(0.8), lineWidth: 1)
+        )
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
     }
 }
 
 // MARK: - Top story
 
 /// The front page's lead: what the market is, and its top outcomes with
-/// their odds and today's move — the answer, not a picture of a logo.
+/// their odds and today's move. A plain Yes/No market ends on two keys to
+/// buy either side, right there.
 struct TopStoryCard: View {
     let event: Event
+    var onOpen: () -> Void = {}
+    var onBuy: ((Market, Bool) -> Void)? = nil
 
     private var outcomes: [OutcomeQuote] { event.topOutcomes(3) }
     private var isBinary: Bool { outcomes.count == 1 && outcomes.first?.label == "Yes" }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Layout.Space.l) {
-            HStack(spacing: Layout.Space.m) {
-                MarketArt(url: event.imageURL, category: event.category, fallbackText: event.displayTitle,
-                          size: 40, cornerRadius: 11)
-                VStack(alignment: .leading, spacing: Layout.Space.xxs) {
-                    Text(event.category.title)
-                        .font(Typography.subheadlineMedium)
-                        .foregroundStyle(Brand.inkSecondary)
-                    if let volume = event.volume24h ?? event.volumeTotal {
-                        Text("\(Format.compactCurrency(volume)) traded today")
-                            .font(Typography.footnote.monospacedDigit())
-                            .foregroundStyle(Brand.inkTertiary)
+            Button(action: onOpen) {
+                VStack(alignment: .leading, spacing: Layout.Space.l) {
+                    HStack(spacing: Layout.Space.m) {
+                        MarketArt(url: event.imageURL, category: event.category, fallbackText: event.displayTitle,
+                                  size: 44, cornerRadius: 12)
+                        VStack(alignment: .leading, spacing: Layout.Space.xxs) {
+                            Text(event.category.title)
+                                .font(Typography.subheadlineMedium)
+                                .foregroundStyle(Brand.inkSecondary)
+                            if let volume = event.volume24h ?? event.volumeTotal {
+                                Text("\(Format.compactCurrency(volume)) traded today")
+                                    .font(Typography.footnote.monospacedDigit())
+                                    .foregroundStyle(Brand.inkTertiary)
+                            }
+                        }
+                        Spacer(minLength: 0)
                     }
-                }
-                Spacer(minLength: 0)
-            }
 
-            Text(event.displayTitle)
-                .font(Typography.title2)
-                .foregroundStyle(Brand.ink)
-                .lineLimit(3)
-                .multilineTextAlignment(.leading)
-                .fixedSize(horizontal: false, vertical: true)
+                    Text(event.displayTitle)
+                        .font(Typography.title2)
+                        .foregroundStyle(Brand.ink)
+                        .lineLimit(3)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
 
             Spacer(minLength: 0)
 
-            VStack(spacing: Layout.Space.m) {
-                ForEach(outcomes, id: \.market.id) { quote in
-                    outcomeLine(quote)
+            if isBinary, let quote = outcomes.first {
+                binaryKeys(quote)
+            } else {
+                VStack(spacing: Layout.Space.m) {
+                    ForEach(outcomes, id: \.market.id) { quote in
+                        outcomeLine(quote)
+                    }
                 }
+                .contentShape(Rectangle())
+                .onTapGesture(perform: onOpen)
             }
         }
         .padding(Layout.Space.xl - 4)
@@ -218,14 +285,51 @@ struct TopStoryCard: View {
             RoundedRectangle(cornerRadius: Layout.Radius.card, style: .continuous)
                 .fill(Brand.card)
         )
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
+    }
+
+    /// The chance, its move today, then Yes and No as keys.
+    private func binaryKeys(_ quote: OutcomeQuote) -> some View {
+        VStack(spacing: Layout.Space.m) {
+            HStack(alignment: .firstTextBaseline, spacing: Layout.Space.s) {
+                OddsText(probability: quote.probability)
+                    .font(Typography.probabilityLarge)
+                    .foregroundStyle(Brand.ink)
+                Text("chance")
+                    .font(Typography.subheadline)
+                    .foregroundStyle(Brand.inkTertiary)
+                Spacer(minLength: 0)
+                if let change = quote.dayChange, abs(change) >= 0.01 {
+                    ChangeChip(change: change)
+                }
+            }
+            HStack(spacing: Layout.Space.m) {
+                Button { buy(quote.market, true) } label: {
+                    HStack(spacing: Layout.Space.xs) {
+                        Text("Yes").font(Typography.button)
+                        OddsText(probability: quote.probability)
+                    }
+                }
+                .buttonStyle(ChunkyStyle(tone: .yes, height: 48, font: Typography.probability))
+                Button { buy(quote.market, false) } label: {
+                    HStack(spacing: Layout.Space.xs) {
+                        Text("No").font(Typography.button)
+                        OddsText(probability: 1 - quote.probability)
+                    }
+                }
+                .buttonStyle(ChunkyStyle(tone: .no, height: 48, font: Typography.probability))
+            }
+        }
+    }
+
+    private func buy(_ market: Market, _ yes: Bool) {
+        if let onBuy { onBuy(market, yes) } else { onOpen() }
     }
 
     private func outcomeLine(_ quote: OutcomeQuote) -> some View {
         VStack(spacing: Layout.Space.s) {
             HStack(alignment: .firstTextBaseline, spacing: Layout.Space.s) {
-                Text(isBinary ? "Yes" : quote.label)
+                Text(quote.label)
                     .font(Typography.bodyMedium)
                     .foregroundStyle(Brand.ink)
                     .lineLimit(1)
@@ -233,12 +337,11 @@ struct TopStoryCard: View {
                 if let change = quote.dayChange, abs(change) >= 0.01 {
                     ChangeChip(change: change)
                 }
-                Text(Format.probability(quote.probability))
+                OddsText(probability: quote.probability)
                     .font(Typography.probability)
                     .foregroundStyle(Brand.ink)
-                    .contentTransition(.numericText(value: quote.probability))
             }
-            ProbabilityTrack(value: quote.probability, tint: isBinary ? Brand.yes : Brand.ink)
+            ProbabilityTrack(value: quote.probability, tint: Brand.ink)
         }
     }
 }
