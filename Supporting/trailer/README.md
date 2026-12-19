@@ -6,8 +6,15 @@ dark, the ways in (Apple, Google or email; an existing Polymarket account;
 its key locked to the iPhone by the Secure Enclave and Face ID), then the
 Live odds mark landing on the beat and the lockup.
 
+A 53-second 9:16 cut for Reels, Shorts and TikTok is its own film, not a
+crop: `trailer-vertical.html` with `cues-vertical.json`. Type rises line by
+line from behind its own edge, market cards push up on the beat, the phone
+carries through the scenes (into the light half, back for sign-in, down into
+the mark), and text stays inside the platforms' safe area.
+
 ```bash
 node render.js                      # docs/pulse-trailer.mp4, 1080p60 with sound
+CUT=vertical node render.js         # docs/pulse-trailer-vertical.mp4, 1080×1920
 STILLS=6.4,24.6,43.2 node render.js # stills into .build/ to check a frame
 ```
 
