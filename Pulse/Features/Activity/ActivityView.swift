@@ -5,9 +5,11 @@ import PulseCore
 @MainActor
 @Observable
 final class ActivityViewModel {
+    /// Open orders come first: what is still working in the market is what
+    /// someone opening Activity most often needs; History sits beside it.
     enum Scope: String, CaseIterable, Identifiable {
-        case history = "History"
         case openOrders = "Open orders"
+        case history = "History"
         var id: String { rawValue }
     }
 
@@ -24,7 +26,7 @@ final class ActivityViewModel {
     private var loadedAddress: String?
     private(set) var hasMore = true
 
-    var scope: Scope = .history {
+    var scope: Scope = .openOrders {
         didSet {
             guard scope != oldValue else { return }
             Task { await load(force: true) }
@@ -211,7 +213,7 @@ struct ActivityView: View {
         .safeAreaBar(edge: .top) {
             Picker("Show", selection: $model.scope) {
                 ForEach(ActivityViewModel.Scope.allCases) { scope in
-                    Text(scope.rawValue).tag(scope)
+                    Text(label(scope, model)).tag(scope)
                 }
             }
             .pickerStyle(.segmented)
@@ -220,6 +222,14 @@ struct ActivityView: View {
             .padding(.bottom, Layout.Space.s)
         }
         .haptic(Haptics.selection(enabled:), on: model.scope)
+    }
+
+    /// "Open orders 3" once the count is known.
+    private func label(_ scope: ActivityViewModel.Scope, _ model: ActivityViewModel) -> String {
+        guard scope == .openOrders, model.loadedScopes.contains(.openOrders), !model.openOrders.isEmpty else {
+            return scope.rawValue
+        }
+        return "\(scope.rawValue) \(model.openOrders.count)"
     }
 
     @ViewBuilder

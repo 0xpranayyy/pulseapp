@@ -179,6 +179,7 @@ struct RootView: View {
             case .keySafety: KeySafetyView()
             case .legal: LegalView()
             case .signIn: SignInView()
+            case .link: LinkAccountView()
             }
         }
         .sheet(isPresented: Binding(get: { chrome.showsDeposit }, set: { chrome.showsDeposit = $0 })) {
