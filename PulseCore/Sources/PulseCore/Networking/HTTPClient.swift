@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(os)
+import os
+#endif
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
@@ -14,43 +17,78 @@ public enum APIError: Error, Sendable, Equatable {
     case rateLimited(retryAfter: TimeInterval?)
     case cancelled
     case offline
+    /// The request went out but no answer came back in time.
+    case timedOut
+    /// Polymarket's servers couldn't be reached at all (DNS, refused, lost).
+    case unreachable
     /// The server answered 200 but the payload signalled failure.
     case server(message: String)
 
     public var isRetryable: Bool {
         switch self {
-        case .transport, .offline: true
+        case .transport, .offline, .timedOut, .unreachable: true
         case .rateLimited: true
         case .http(let status, _): status >= 500 || status == 408 || status == 429
         default: false
         }
     }
 
+    /// One sentence for the person: what happened and what to do about it.
     public var userMessage: String {
         switch self {
         case .invalidURL:
-            "Couldn't build that request."
+            "Pulse couldn't build that request. Try again."
         case .transport:
-            "Network problem. Check your connection and try again."
+            "The connection dropped. Check your connection and try again."
         case .offline:
-            "You're offline."
+            "You're offline. Connect to Wi-Fi or mobile data and try again."
+        case .timedOut:
+            "Polymarket is taking too long to answer. Try again in a moment."
+        case .unreachable:
+            "Pulse can't reach Polymarket right now. Check your connection and try again."
         case .http(let status, _) where status == 404:
-            "Not found."
+            "That isn't available anymore."
         case .http(let status, _) where status >= 500:
-            "Polymarket is having trouble right now. Try again shortly."
-        case .http(let status, _):
-            "Request failed (\(status))."
+            "Polymarket is having trouble right now. Try again in a minute."
+        case .http(let status, let body):
+            Self.serverReason(body) ?? "Polymarket couldn't process that request (error \(status))."
         case .decoding:
-            "Received an unexpected response."
+            "Polymarket answered in a format Pulse couldn't read. Try again, and update Pulse if it keeps happening."
         case .unauthorized:
-            "You need to sign in to do that."
+            "Your connection to Polymarket expired. Pull down to reconnect."
         case .rateLimited:
-            "Too many requests. Give it a moment."
+            "Too many requests at once. Wait a few seconds and try again."
         case .cancelled:
             "Cancelled."
         case .server(let message):
             message
         }
+    }
+
+    /// A short heading for a full-screen error.
+    public var userTitle: String {
+        switch self {
+        case .offline: "You're offline"
+        case .timedOut: "Taking too long"
+        case .unreachable, .transport: "Can't reach Polymarket"
+        case .http(let status, _) where status >= 500: "Polymarket is having trouble"
+        case .http(let status, _) where status == 404: "Not available"
+        case .rateLimited: "One moment"
+        case .unauthorized: "Connection expired"
+        case .decoding: "Couldn't read the reply"
+        default: "Something went wrong"
+        }
+    }
+
+    /// Polymarket's own reason from an error body (`{"error": "…"}`), when
+    /// it is short and readable enough to show.
+    static func serverReason(_ body: String?) -> String? {
+        guard let body, let data = body.data(using: .utf8),
+              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        let reason = (object["error"] ?? object["errorMsg"] ?? object["message"]) as? String
+        guard let reason, !reason.isEmpty, reason.count <= 140 else { return nil }
+        let trimmed = reason.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.prefix(1).uppercased() + trimmed.dropFirst() + (trimmed.hasSuffix(".") ? "" : ".")
     }
 }
 
@@ -166,6 +204,12 @@ public actor HTTPClient {
             return try jsonDecoder.decode(T.self, from: data)
         } catch {
             let preview = String(data: data.prefix(300), encoding: .utf8) ?? "<binary>"
+            #if canImport(os)
+            // The detail that the person-facing message leaves out, for the
+            // device console: which type, which field, what came back.
+            Logger(subsystem: "com.pulse.polymarket", category: "decoding")
+                .error("\(String(describing: type), privacy: .public): \(String(describing: error), privacy: .public)")
+            #endif
             throw APIError.decoding("\(type): \(error.localizedDescription). Body: \(preview)")
         }
     }
@@ -223,7 +267,10 @@ public actor HTTPClient {
         } catch let urlError as URLError {
             switch urlError.code {
             case .cancelled: throw APIError.cancelled
-            case .notConnectedToInternet, .dataNotAllowed: throw APIError.offline
+            case .notConnectedToInternet, .dataNotAllowed, .internationalRoamingOff: throw APIError.offline
+            case .timedOut: throw APIError.timedOut
+            case .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed, .networkConnectionLost,
+                 .secureConnectionFailed: throw APIError.unreachable
             default: throw APIError.transport(urlError.localizedDescription)
             }
         } catch {

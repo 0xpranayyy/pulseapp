@@ -210,7 +210,62 @@ struct StateView: View {
     }
 }
 
+/// What went wrong, worded for the person: a heading, one sentence on what
+/// to do, and an icon that says which kind of problem it is. Built from the
+/// error itself, so "you're offline", "Polymarket is down" and "Pulse
+/// couldn't read the reply" never collapse into one vague message.
+struct ScreenProblem: Equatable {
+    let title: String
+    let message: String
+    let icon: String
+    /// Not the app going wrong (offline, nothing connected yet): calm, not alarmed.
+    let isCalm: Bool
+
+    init(title: String, message: String, icon: String, isCalm: Bool = false) {
+        self.title = title
+        self.message = message
+        self.icon = icon
+        self.isCalm = isCalm
+    }
+
+    init(_ error: Error, fallback: String) {
+        guard let api = error as? APIError else {
+            self.init(title: "Something went wrong", message: fallback, icon: "exclamationmark.triangle")
+            return
+        }
+        let icon: String
+        switch api {
+        case .offline: icon = "wifi.slash"
+        case .timedOut: icon = "clock.badge.exclamationmark"
+        case .unreachable, .transport: icon = "antenna.radiowaves.left.and.right.slash"
+        case .http(let status, _) where status >= 500: icon = "exclamationmark.icloud"
+        case .decoding: icon = "doc.badge.ellipsis"
+        case .unauthorized: icon = "key"
+        case .rateLimited: icon = "hourglass"
+        default: icon = "exclamationmark.triangle"
+        }
+        self.init(title: api.userTitle, message: api.userMessage, icon: icon, isCalm: api == .offline)
+    }
+}
+
 extension StateView {
+    static func problem(
+        _ problem: ScreenProblem,
+        ink: Color = Brand.ink,
+        actionTitle: String = "Try again",
+        retry: (() -> Void)?
+    ) -> StateView {
+        StateView(
+            icon: problem.icon,
+            title: problem.title,
+            message: problem.message,
+            ink: ink,
+            actionTitle: retry == nil ? nil : actionTitle,
+            action: retry,
+            mood: problem.isCalm ? nil : .oops
+        )
+    }
+
     static func error(
         _ message: String,
         ink: Color = Brand.ink,

@@ -7,7 +7,8 @@ import PulseCore
 final class PortfolioViewModel {
     private(set) var portfolio: Portfolio = .empty
     private(set) var isLoading = false
-    private(set) var errorMessage: String?
+    private(set) var problem: ScreenProblem?
+    var errorMessage: String? { problem?.message }
     private(set) var hasLoadedOnce = false
     /// The filter the positions on screen were loaded for.
     private(set) var loadedFilter: PositionStatus?
@@ -68,13 +69,17 @@ final class PortfolioViewModel {
         let current = generation
         let filter = statusFilter
         isLoading = true
-        errorMessage = nil
+        problem = nil
         defer {
             if current == generation {
                 isLoading = false
                 hasLoadedOnce = true
             }
         }
+
+        // Cash comes from the chain, beside the positions, so it is current
+        // whenever the portfolio is.
+        Task { await session.refreshBalances() }
 
         do {
             // Walk the cursor to a sane cap: a portfolio view does not need
@@ -103,10 +108,11 @@ final class PortfolioViewModel {
             ).repriced(livePrices)
         } catch let error as APIError {
             guard current == generation else { return }
-            errorMessage = error.userMessage
+            guard error != .cancelled else { return }
+            problem = ScreenProblem(error, fallback: "Couldn't load your portfolio.")
         } catch {
             guard current == generation else { return }
-            errorMessage = "Couldn't load your portfolio."
+            problem = ScreenProblem(error, fallback: "Couldn't load your portfolio. Pull down to try again.")
         }
     }
 }
@@ -188,8 +194,8 @@ struct PortfolioView: View {
                     ForEach(0..<4, id: \.self) { _ in
                         SkeletonBlock(height: 96, cornerRadius: Layout.Radius.large, ink: ink)
                     }
-                } else if let error = model.errorMessage, model.portfolio.positions.isEmpty {
-                    StateView.error(error, ink: ink) { Task { await model.load(force: true) } }
+                } else if let problem = model.problem, model.portfolio.positions.isEmpty {
+                    StateView.problem(problem, ink: ink) { Task { await model.load(force: true) } }
                         .padding(.top, Layout.Space.xl)
                 } else {
                     loaded(model)

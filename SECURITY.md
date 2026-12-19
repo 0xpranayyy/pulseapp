@@ -179,3 +179,12 @@ recovery phrase.
 - Keep Builder API credentials only in the relay's secrets.
 - Report security issues privately to the maintainers rather than in a
   public issue.
+
+## Balance reads
+
+Cash is read from Polygon with a plain `balanceOf` call to public nodes
+(`polygon-bor-rpc.publicnode.com`, then `polygon.drpc.org`): no key, no
+signature, nothing stored. The node sees which public wallet address is
+asked about, which is already public on-chain. The exchange's own figure
+is the fallback (`ChainBalances.swift`, `SessionStore.refreshBalances`).
+

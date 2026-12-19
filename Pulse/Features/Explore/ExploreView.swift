@@ -57,7 +57,8 @@ final class ExploreViewModel {
     private(set) var events: [Event] = []
     private(set) var isLoading = false
     private(set) var isLoadingMore = false
-    private(set) var errorMessage: String?
+    private(set) var problem: ScreenProblem?
+    var errorMessage: String? { problem?.message }
     private(set) var hasMore = true
 
     /// The selected category's sub-topics (NBA, EPL... under Sports), in
@@ -169,7 +170,7 @@ final class ExploreViewModel {
         loadTask?.cancel()
         offset = 0
         hasMore = true
-        errorMessage = nil
+        problem = nil
         isLoading = true
 
         let task = Task { await fetch(replacing: true) }
@@ -231,12 +232,12 @@ final class ExploreViewModel {
                 let existing = Set(events.map(\.id))
                 events.append(contentsOf: priced.filter { !existing.contains($0.id) })
             }
-            errorMessage = events.isEmpty && isSearching ? nil : errorMessage
+            if events.isEmpty && isSearching { problem = nil }
         } catch let error as APIError {
             guard !Task.isCancelled, error != .cancelled else { return }
-            if events.isEmpty { errorMessage = error.userMessage }
+            if events.isEmpty { problem = ScreenProblem(error, fallback: "Couldn't load markets.") }
         } catch {
-            if events.isEmpty { errorMessage = "Couldn't load markets." }
+            if events.isEmpty { problem = ScreenProblem(error, fallback: "Couldn't load markets. Try again.") }
         }
     }
 }
@@ -430,8 +431,8 @@ struct ExploreView: View {
                 if index > 0 { DottedRule() }
                 EventRowSkeleton()
             }
-        } else if let error = model.errorMessage, model.events.isEmpty {
-            StateView.error(error) { Task { await model.reload() } }
+        } else if let problem = model.problem, model.events.isEmpty {
+            StateView.problem(problem) { Task { await model.reload() } }
                 .padding(.top, Layout.Space.xxxl)
                 .frame(maxWidth: .infinity)
         } else if model.events.isEmpty && model.isSearching {

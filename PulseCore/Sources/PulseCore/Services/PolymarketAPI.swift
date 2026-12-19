@@ -391,11 +391,27 @@ public actor ClobService {
 
     // MARK: Authenticated
 
+    /// Every live order of the account, across pages.
+    ///
+    /// `GET /data/orders` answers `{limit, next_cursor, count, data}`; pages
+    /// continue until `next_cursor` is `"LTE="` (Polymarket's end marker),
+    /// even when a page is short. Capped so a misbehaving cursor can't loop.
     public func openOrders() async throws -> [OpenOrder] {
-        try await client.send(
-            HTTPRequest(path: "/data/orders", requiresAuth: true),
-            as: [OpenOrder].self
-        )
+        var orders: [OpenOrder] = []
+        var seen = Set<String>()
+        var cursor: String?
+        for _ in 0..<20 {
+            var query: [String: String?] = [:]
+            if let cursor { query["next_cursor"] = cursor }
+            let page = try await client.send(
+                HTTPRequest(path: "/data/orders", query: query, requiresAuth: true),
+                as: OpenOrdersPage.self
+            )
+            for order in page.data where seen.insert(order.id).inserted { orders.append(order) }
+            guard let next = page.nextCursor, !next.isEmpty, next != OpenOrdersPage.end, next != cursor else { break }
+            cursor = next
+        }
+        return orders
     }
 
     /// Submits a signed order.
