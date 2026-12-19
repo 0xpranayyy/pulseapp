@@ -304,8 +304,9 @@ screen beside the design it replaced.
   Yes, red for No, ink for a side of a game, grey for the draw; pressing
   deepens the fill. Settings → Odds format writes prices as a chance
   (27%), a price (27¢) or a payout (3.70x).
-* **Section tabs** (`PulseTabs`) are words; the selected one is in ink and
-  wears a small mark that slides to the next as the selection moves.
+* **Section tabs** (`PulseTabs`) are an outline icon and a word: each
+  category has the same icon as in Search, and each sport on Live its own.
+  The selected tab is in ink, its icon fills in and bounces once.
 * **Seven sizes, one family** (`Typography`): 64 for the one figure a
   screen is about, 34 for headlines, 22 for a market's question, 20 for a
   row's probability, then 16, 14 and 12 for everything else. Medium is the
@@ -355,10 +356,17 @@ screen beside the design it replaced.
     so `MarketBoard` (PulseCore) sorts them into sportsbook sections (game,
     spread, total, halves, quarters, player props), main line first, behind
     a row of chips. Every section shows five rows, then "Show all".
-* **Onboarding** is five short steps on the white page with a progress rail:
-  live markets, interests, a price you drag, a first call that shows in
-  dollars what it would mean, then the risks. Skip goes to the risks, never
-  past them.
+* **The live hero** (`LiveOddsHero`): the mark, large, split at the odds of
+  a real featured market and turning to the next every few seconds, with
+  the chance, what it's the chance of and the question beneath. It opens
+  onboarding and sign-in, so the first thing anyone sees is a price.
+* **Onboarding** is a welcome and five steps on the white page with a
+  progress rail: interests (big tiles that fill with ink), one hands-on
+  lesson (drag the price and the mark splits with it, then back a side and
+  see the dollars either way), the risks, the account (new or existing
+  Polymarket trader, signed in without leaving the flow), and a live setup
+  checklist. "I already trade on Polymarket" on the welcome skips the
+  lessons, never the risks.
 * **Light and dark.** Every token in `Brand` has both forms, each checked
   for 4.5:1 text contrast. Settings → Theme picks System, Light or Dark.
   Onboarding is always light.

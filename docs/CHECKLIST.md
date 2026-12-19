@@ -153,10 +153,14 @@ passed against production hosts. Read-only: no credentials, no orders.
 
 ### Screens
 
-- [x] Onboarding in five steps with a progress bar: welcome with markets
-      live on Polymarket, interests (saved, used by Home), a draggable price
-      explainer with detents, a first call showing the dollar outcome both
-      ways, the risks (Skip leads to them, never past them)
+- [x] Onboarding: a welcome around the live hero (the mark split at a real
+      market's odds, turning), then five steps with a progress bar:
+      interests (saved, used by Home), one lesson where the dragged price
+      splits the mark and a call shows the dollars both ways, the risks
+      (Skip leads to them, never past them), the account, and setup
+- [x] "I already trade on Polymarket" on the welcome, straight to the risks
+      and linking
+- [x] Section tabs on Home and Live carry each section's own icon
 - [x] System tab bar, line icons only: Home (the Pulse mark), Portfolio,
       Live, Activity, Search; a glass pill marks the current tab; each icon
       has its own small effect; minimises on scroll; reselecting scrolls to top
@@ -209,9 +213,8 @@ passed against production hosts. Read-only: no credentials, no orders.
       format (percent, price, payout), haptics, trading safeguards, account
       security, legal and risks, sign out — flat rows, ink switches
 - [x] Watchlist page: every starred market, newest first, live prices
-- [x] Sign-in: the quiet page, a sentence-case promise, and a board of
-      live markets each drawn as the mark split at its odds, turning every
-      few seconds; Apple, Google, email in place, then the code on the same page
+- [x] Sign-in: the live hero centred over one line of promise; Apple,
+      Google, email in place, then the code on the same page; fits one screen
 - [x] Withdraw pUSD to a Polygon address (Pulse wallets and wallet-app
       accounts; always asks for Face ID)
 - [x] Live Activity and Dynamic Island for a market
