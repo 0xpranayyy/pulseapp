@@ -623,7 +623,7 @@ struct TradeSheet: View {
         let session = environment.session
         if session.isSettingUp { return "One-time setup in progress. This takes under a minute." }
         if session.account != nil {
-            return session.lastError ?? "Finish setup in Profile, then come back to trade."
+            return session.lastError ?? "Finish setup from Account (the button at the top right), then come back to trade."
         }
         return "Browsing needs no account. Placing orders does — a wallet is created for you."
     }
