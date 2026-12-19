@@ -417,8 +417,10 @@ as the in-app mark (`Supporting/render/odds.js`).
 ### Trading accounts
 
 Everyone signs in with email, Apple or Google through Privy, then trades from a new Pulse wallet
-or links the Polymarket account they already use. There is no wallet-app connection and Pulse
-never accepts a recovery phrase.
+or links the Polymarket account they already use, by its private key or, for wallet-app
+accounts, by the app's recovery phrase. Either way only that one account's key is kept, sealed
+by the Secure Enclave behind Face ID; the phrase is never stored. There is no wallet-app
+connection.
 
 - **Owner key.** Privy creates and holds the wallet's key and signs on request, without a
   prompt. Pulse never sees it.

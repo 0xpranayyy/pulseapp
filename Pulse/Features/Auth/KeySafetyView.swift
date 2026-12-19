@@ -37,7 +37,7 @@ struct KeySafetyView: View {
                          "Money only leaves your account when your wallet signs it, after Face ID or your passcode.")
 
                     card("link", "A linked Polymarket account",
-                         "If you link the account you already trade with, its key is sealed by this iPhone's Secure Enclave and opens only with your Face ID. It never leaves the phone, isn't backed up, and Pulse's servers never see it.")
+                         "If you link the account you already trade with, its key is sealed by this iPhone's Secure Enclave and opens only with your Face ID. It never leaves the phone, isn't backed up, and Pulse's servers never see it. If you link with a recovery phrase, Pulse uses it once on this iPhone to find the account, keeps only that account's key, and never saves the phrase.")
 
                     VStack(alignment: .leading, spacing: Layout.Space.s) {
                         Text("Good to know")
@@ -47,7 +47,8 @@ struct KeySafetyView: View {
                         limit("A trade-only key can still place trades. Turn on Confirm trades with Face ID in Settings for extra safety.")
                         limit("Signing out or unlinking removes the trade-only key and any linked key from this iPhone, and switches the trade-only key off.")
                         limit("Older Polymarket accounts can't use a trade-only key, so each of their orders asks for Face ID.")
-                        limit("Pulse only asks for a key when you choose to link an account, and never for a recovery phrase.")
+                        limit("Pulse only asks for a key or recovery phrase when you choose to link an account, and never by message, email or support chat.")
+                        limit("A recovery phrase controls every account in that wallet app. Pulse keeps only the account you link, but enter a phrase only on a phone you trust.")
                     }
                     .padding(Layout.Space.l)
                     .background(

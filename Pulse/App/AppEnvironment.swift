@@ -146,7 +146,9 @@ extension PulseConfiguration {
 /// **link** that account instead, by its exported key: the key is sealed by
 /// the Secure Enclave behind Face ID (`OwnerKeyVault`), and the account's own
 /// balance, positions, orders and history are what Pulse shows and trades.
-/// Pulse never accepts a recovery phrase.
+/// A recovery phrase is accepted only to find and link such an account: the
+/// one account key it chooses is derived on the phone and vaulted like a
+/// pasted key, and the phrase itself is never stored.
 ///
 /// **Setup** runs once per signer, gas-free through Polymarket's relayer via
 /// the Pulse relay server, and is recorded in the Keychain so `retrySetup()`
@@ -249,6 +251,11 @@ final class SessionStore {
     /// The Privy owner the session last adopted, so the launch-time restore
     /// and the auth-change observer cannot both run setup for it.
     private var adoptedSigner: String?
+    /// Keys derived from a recovery phrase while the user picks which
+    /// account to link, by owner address. Held only until linking or
+    /// cancelling (`forgetPhraseKeys`), never written anywhere, so the
+    /// screen never holds a key or the phrase after the lookup.
+    private var phraseKeys: [String: String] = [:]
 
     private static let log = Logger(subsystem: "com.pulse.polymarket", category: "trading")
 
@@ -441,7 +448,11 @@ final class SessionStore {
     /// linking anything or keeping the key.
     func inspectKey(_ input: String) async throws -> LinkPreview {
         if Self.looksLikeRecoveryPhrase(input) { throw LinkError.recoveryPhrase }
-        let signer = try PrivateKeySigner(privateKeyHex: Self.normalizedKey(input))
+        return try await preview(forKey: Self.normalizedKey(input))
+    }
+
+    private func preview(forKey hex: String) async throws -> LinkPreview {
+        let signer = try PrivateKeySigner(privateKeyHex: hex)
         let owner = try await signer.address
         guard let profile = try await gamma.publicProfile(address: owner), let wallet = profile.proxyWallet else {
             throw LinkError.noAccount
@@ -451,6 +462,70 @@ final class SessionStore {
         }
         return LinkPreview(owner: owner, wallet: wallet, type: type, profile: profile)
     }
+
+    /// How many accounts of a recovery phrase are searched: wallet apps put
+    /// a user's accounts at the first few indexes.
+    static let phraseAccountsSearched: UInt32 = 10
+
+    /// Finds the Polymarket accounts a recovery phrase holds.
+    ///
+    /// The phrase is checked (words and checksum), turned into a seed on a
+    /// background task, and the first ten accounts of the standard Ethereum
+    /// path are derived and looked up together. Only the keys of accounts
+    /// that own a Polymarket wallet are kept, in memory, for `linkPhraseAccount`;
+    /// the seed and every other key are wiped before this returns.
+    func inspectPhrase(words: [String], passphrase: String) async throws -> [LinkPreview] {
+        forgetPhraseKeys()
+        if let problem = Mnemonic.problem(with: words) { throw LinkError.phrase(problem) }
+        let count = Self.phraseAccountsSearched
+        let keys: [String] = try await Task.detached(priority: .userInitiated) {
+            var seed = try Mnemonic.seed(words: words, passphrase: passphrase)
+            defer { Mnemonic.wipe(&seed) }
+            return try (0..<count).map { index in
+                var key = try Mnemonic.ethereumPrivateKey(seed: seed, account: index)
+                defer { Mnemonic.wipe(&key) }
+                return "0x" + key.map { String(format: "%02x", $0) }.joined()
+            }
+        }.value
+
+        var lookupFailed = false
+        var found: [(Int, LinkPreview)] = []
+        await withTaskGroup(of: (Int, LinkPreview?, Bool).self) { group in
+            for (i, hex) in keys.enumerated() {
+                group.addTask { [weak self] in
+                    do {
+                        return (i, try await self?.preview(forKey: hex), false)
+                    } catch is LinkError {
+                        return (i, nil, false)
+                    } catch {
+                        return (i, nil, true)
+                    }
+                }
+            }
+            for await (i, preview, failed) in group {
+                if let preview { found.append((i, preview)) }
+                if failed { lookupFailed = true }
+            }
+        }
+        found.sort { $0.0 < $1.0 }
+        // Offline is not "no account": say so instead.
+        guard !found.isEmpty else { throw lookupFailed ? LinkError.lookupFailed : LinkError.noPhraseAccount }
+        for (i, preview) in found { phraseKeys[preview.owner.lowercased()] = keys[i] }
+        return found.map(\.1)
+    }
+
+    /// Links one of the accounts `inspectPhrase` found.
+    func linkPhraseAccount(_ preview: LinkPreview) async {
+        guard let hex = phraseKeys[preview.owner.lowercased()] else {
+            lastError = "Enter your recovery phrase again."
+            return
+        }
+        forgetPhraseKeys()
+        await linkAccount(key: hex, preview: preview)
+    }
+
+    /// Drops every key derived from a phrase.
+    func forgetPhraseKeys() { phraseKeys.removeAll() }
 
     /// Links the account a pasted key owns to the signed-in Pulse user.
     ///
@@ -550,6 +625,7 @@ final class SessionStore {
     }
 
     private func forgetLinkedAccount() {
+        forgetPhraseKeys()
         if let wallet = linkedRecord?.wallet { try? secretStore.remove(SessionKeyStore.key(wallet)) }
         try? secretStore.remove(LinkedAccountRecord.key)
         try? secretStore.remove(SecretKey.clobCredentials)
@@ -568,11 +644,19 @@ final class SessionStore {
     }
 
     enum LinkError: Error {
-        case invalidKey, noAccount, notOwner, recoveryPhrase
+        case invalidKey, noAccount, notOwner, recoveryPhrase, noPhraseAccount, lookupFailed
+        case phrase(Mnemonic.Problem)
 
         var message: String {
             switch self {
-            case .recoveryPhrase: "Pulse never accepts recovery phrases. A recovery phrase controls every account it created. Export this account's private key instead."
+            case .recoveryPhrase: "That's a recovery phrase. Choose Recovery phrase above to use it."
+            case .lookupFailed: "Couldn't look up your accounts. Check your connection and try again."
+            case .noPhraseAccount: "None of the first \(SessionStore.phraseAccountsSearched) accounts of this phrase has a Polymarket account. If you set a passphrase in your wallet app, add it under Advanced."
+            case .phrase(.wordCount(let n)): "A recovery phrase is 12, 15, 18, 21 or 24 words. This has \(n)."
+            case .phrase(.unknownWords(let at)): at.count == 1
+                ? "Word \(at[0] + 1) isn't a recovery phrase word. Check its spelling."
+                : "Words \(at.map { String($0 + 1) }.joined(separator: ", ")) aren't recovery phrase words. Check their spelling."
+            case .phrase(.checksum): "Every word is real, but they don't form a phrase. One may be wrong or out of order."
             case .invalidKey: "That isn't a valid private key. It's 64 characters, optionally starting with 0x."
             case .noAccount: "No Polymarket account uses this key."
             case .notOwner: "This key doesn't directly own a Polymarket account wallet, so Pulse can't trade it."
