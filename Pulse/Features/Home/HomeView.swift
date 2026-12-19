@@ -248,7 +248,24 @@ struct HomeView: View {
     @State private var showsWatchlist = false
     /// "home", or a category id from `ExploreViewModel.Category`.
     @State private var homeTab = "home"
+    /// Which way the last section change went, so the page pushes the same
+    /// way the tab underline moved.
+    @State private var tabForward = true
     @State private var league: LeagueStore.Shortcut?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// The section selection, setting the push direction in the same
+    /// update as the change, so the transition reads the new direction.
+    private var sectionSelection: Binding<String> {
+        Binding(
+            get: { homeTab },
+            set: { new in
+                let ids = homeTabs.map(\.id)
+                tabForward = (ids.firstIndex(of: new) ?? 0) >= (ids.firstIndex(of: homeTab) ?? 0)
+                homeTab = new
+            }
+        )
+    }
 
     private var theme: Palette.Theme { Palette.Tabs.fallback }
 
@@ -352,6 +369,18 @@ struct HomeView: View {
 
     /// Each section with the same icon it has in Search; the selected one
     /// fills in.
+    /// A short push the way the tabs moved; the old page fades out faster
+    /// so the two never read as one double image.
+    private var sectionTransition: AnyTransition {
+        guard !reduceMotion else { return .opacity }
+        return .asymmetric(
+            insertion: .offset(x: tabForward ? 32 : -32)
+                .combined(with: .opacity.animation(.easeOut(duration: 0.24).delay(0.04))),
+            removal: .offset(x: tabForward ? -16 : 16)
+                .combined(with: .opacity.animation(.easeIn(duration: 0.12)))
+        )
+    }
+
     private var homeTabs: [PulseTabs<String>.Item] {
         Self.tabIDs.map { id in
             let category = ExploreViewModel.Category.all.first { $0.id == id }
@@ -368,12 +397,14 @@ struct HomeView: View {
         Group {
             if homeTab == "home" {
                 feed(model)
+                    .transition(sectionTransition)
             } else {
                 CategoryFeed(
                     slug: ExploreViewModel.Category.all.first { $0.id == homeTab }?.slug,
                     onOpen: { route = $0 }
                 )
                 .id(homeTab)
+                .transition(sectionTransition)
             }
         }
         .safeAreaBar(edge: .top, spacing: 0) {
@@ -390,7 +421,7 @@ struct HomeView: View {
                     .accessibilityLabel("Pulse")
                     .accessibilityAddTraits(.isHeader)
                 }
-                PulseTabs(items: homeTabs, selection: $homeTab,
+                PulseTabs(items: homeTabs, selection: sectionSelection,
                               hapticsEnabled: environment.settings.hapticsEnabled)
             }
             .background(Brand.canvas.ignoresSafeArea(edges: .top))
