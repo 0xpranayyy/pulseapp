@@ -19,7 +19,7 @@ screenshots as build artifacts (`Supporting/screenshots/capture.sh`; screens
 open through the Debug-only `-PulseScreen` launch argument in
 `Pulse/App/ScreenshotRoute.swift`). Every screen opens in the iOS 27.2
 Simulator on an iPhone 18 Pro (`docs/app-light.png`, `docs/app-dark.png`).
-Version 1.0 (build 20) is uploaded to TestFlight by the `ios-testflight` workflow.
+Version 1.0 (build 21) is uploaded to TestFlight by the `ios-testflight` workflow.
 
 Also verified, by a Swift 6.2 toolchain on Linux:
 
@@ -172,8 +172,8 @@ Setup status (2026-12-18): **working.** Pulse is added to Codemagic; the workflo
 team's App Store Connect key (`hoyakerii-asc`); `CERTIFICATE_PRIVATE_KEY` is a secure variable in
 the `appstore_credentials` group; the bundle ID `com.pulse.polymarket`, an Apple Distribution
 certificate and the App Store profiles exist; the app record exists (Apple ID 6849231860); the
-App ID has Sign in with Apple (the workflow turns it on and replaces older profiles). Build 20,
-with linking by recovery phrase, the sign-in pass, zoom transitions and live-marked Portfolio, is uploaded for internal testers. External beta review is off
+App ID has Sign in with Apple (the workflow turns it on and replaces older profiles). Build 21,
+with account pictures, linking by recovery phrase, the sign-in pass, zoom transitions and live-marked Portfolio, is uploaded for internal testers. External beta review is off
 (`submit_to_testflight: false`) until Test Information is filled in on App Store Connect.
 
 Apple rejects a build at upload or during processing (by email only) unless: every app in the
@@ -360,6 +360,12 @@ screen beside the design it replaced.
   a real featured market and turning to the next every few seconds, with
   the chance, what it's the chance of and the question beneath. It opens
   onboarding, so the first thing anyone sees is a price.
+* **Account pictures** (`Avatar.swift`): the account's Polymarket photo
+  when it has one, otherwise a pattern avatar in the mark's language
+  (split, bands, quarters or moon, in one of eight colour pairs with no
+  green or red), worked out from the address so it's the same everywhere.
+  Tap the picture in Account to choose the photo or one of twelve
+  patterns, with Shuffle for more; the choice is saved per account.
 * **Sign-in** is its own scene: the account pass (`AccountPass`), a solid
   ink card that rises in, draws a heartbeat, beats with the mark and
   narrates the sign-in on its last line (ready, code sent, signing in,

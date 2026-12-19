@@ -252,6 +252,14 @@ struct AvatarPicker: View {
                         }
                         .id(page)
                     }
+
+                    Text(photo == nil
+                         ? "Patterns are made from your account's address, in the shapes of the Pulse mark. Your picture shows only in Pulse."
+                         : "Your Polymarket photo comes from your public Polymarket profile. Your choice here shows only in Pulse.")
+                        .font(Typography.caption)
+                        .foregroundStyle(Brand.inkSecondary)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(Layout.gutter)
             }
