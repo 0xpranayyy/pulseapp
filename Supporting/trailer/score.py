@@ -199,13 +199,29 @@ for s in CUES["screens"][1:-1]:
 # 5. light and dark
 d0, _ = CUES["duo"]
 boom(d0, 0.5, 1.4)
-pad([41, 53, 57, 60, 64], d0, CUES["signin"][0] + 0.6, gain=0.034, attack=0.6, release=1.2)  # Fmaj7
+pad([41, 53, 57, 60, 64], d0, CUES["ways"][0] + 0.6, gain=0.034, attack=0.6, release=1.2)  # Fmaj7
 kick(d0 + 0.6, 0.35)
 
-# 6. sign in
-s0, s1 = CUES["signin"]
-chime(s0 + 0.2, (79, 86), 0.08)
-pad([43, 55, 60, 62], s0, CUES["riser"][1] - 0.15, gain=0.032, attack=0.8, release=0.25)  # Gsus
+# 6. ways in: sign in · your Polymarket account · locked to this iPhone
+w0, w1, w2, w3 = CUES["ways"]
+chime(w0 + 0.2, (79, 86), 0.08)
+pad([43, 55, 60, 62], w0, w1 + 0.5, gain=0.032, attack=0.8, release=0.9)  # Gsus
+pad([45, 55, 60, 64], w1, w2 + 0.5, gain=0.031, attack=0.7, release=0.9)  # Am7
+pad([41, 57, 60, 64, 67], w2, w3 + 0.6, gain=0.031, attack=0.6, release=1.0)  # Fmaj9
+pad([43, 55, 60, 62], w3, CUES["riser"][1] - 0.15, gain=0.032, attack=0.8, release=0.25)  # Gsus
+x = w0 + 0.6
+while x < w3 - 0.2:  # a soft pulse keeps the scene moving
+    kick(x, 0.2)
+    hat(x + beat / 2, 0.03)
+    x += 2 * beat
+chime(CUES["cardIn"], (84, 91), 0.055)
+whoosh(CUES["cardLand"], 0.8, 0.15)
+kick(CUES["cardLand"], 0.3)
+lk = CUES["lock"]
+tick(lk, 0.16)          # the lock clicks
+kick(lk, 0.38)
+boom(lk, 0.3, 1.2)
+chime(lk + 0.03, (79, 86, 91), 0.07, 1.4)
 
 # 7. riser, a breath of silence, impact
 r0, r1 = CUES["riser"]

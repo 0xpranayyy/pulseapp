@@ -1,12 +1,14 @@
 # Pulse trailer
 
-A 50-second brand film for the Pulse rebrand: a heartbeat in the dark,
+A 56-second brand film for the Pulse rebrand: a heartbeat in the dark,
 two title cards, a montage of live markets, the app on white, light and
-dark, sign-in, then the Live odds mark landing on the beat and the lockup.
+dark, the ways in (Apple, Google or email; an existing Polymarket account;
+its key locked to the iPhone by the Secure Enclave and Face ID), then the
+Live odds mark landing on the beat and the lockup.
 
 ```bash
 node render.js                      # docs/pulse-trailer.mp4, 1080p60 with sound
-STILLS=6.4,24.6,47.8 node render.js # stills into .build/ to check a frame
+STILLS=6.4,24.6,43.2 node render.js # stills into .build/ to check a frame
 ```
 
 * `trailer.html`: every frame is `window.render(t)`, a pure function of
