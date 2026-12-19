@@ -22,6 +22,16 @@ public enum PolymarketContracts {
     public static let proxyFactory = "0xaB45c5A4B0c941a2F231C04C3f49182e1A254052"
     public static let proxyImplementation = "0x44e999d5c2F66Ef0861317f9A4805AC2e90aEB4f"
     public static let safeFactory = "0xaacFeEa03eb1561C4e67d661e40682Bd20E3541b"
+    /// Contracts that are not wallets: tokens sent to them are lost.
+    public static var nonWallets: Set<String> {
+        Set([collateralToken, conditionalTokens, positionManager, standardExchange, negRiskExchange,
+             exchangeV3, collateralAdapter, negRiskCollateralAdapter, protocolV2Router, binaryModule,
+             negRiskModule, autoRedeemOperator, depositWalletFactory, depositWalletBeacon,
+             depositWalletImplementation, proxyFactory, proxyImplementation, safeFactory,
+             "0x2791Bca1f2de4661ED88A30C99A7a9449Aa84174",   // USDC.e
+             "0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359"]   // USDC
+            .map { $0.lowercased() })
+    }
     public static let safeInitCodeHash = "0x2bce2127ff07fb632d16c8347c4ebf501f4841168bed00d9e6ef715ddb6fcecf"
 }
 

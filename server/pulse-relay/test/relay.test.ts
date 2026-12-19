@@ -162,6 +162,22 @@ describe('authentication', () => {
     expect(response.headers.get('Cache-Control')).toBe('no-store');
   });
 
+  it('turns away a flooding IP before checking any token', async () => {
+    let checked = 0;
+    const flooded = {
+      ...env,
+      CALLERS: { limit: async () => { checked += 1; return { success: false }; } },
+    } as Parameters<typeof worker.fetch>[1];
+    const response = await worker.fetch(
+      new Request('https://relay.test/relayer/deployed?address=0x0&type=WALLET', {
+        headers: { 'CF-Connecting-IP': '203.0.113.9', Authorization: 'Bearer junk' },
+      }),
+      flooded,
+    );
+    expect(response.status).toBe(429);
+    expect(checked).toBe(1);
+  });
+
   it('answers health without a login', async () => {
     const response = await worker.fetch(new Request('https://relay.test/health'), env);
     expect(response.status).toBe(200);

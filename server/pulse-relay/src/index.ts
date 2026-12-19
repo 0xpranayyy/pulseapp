@@ -22,8 +22,14 @@ export interface Env {
   PRIVY_APP_ID: string;
   RELAYER_URL: string;
   /** Cloudflare rate-limiting binding (`[[ratelimits]]` in wrangler.toml). Optional in tests. */
-  WRITES?: { limit(options: { key: string }): Promise<{ success: boolean }> };
+  WRITES?: RateLimiter;
+  /** Reads (status polls) per signed-in user. */
+  READS?: RateLimiter;
+  /** Requests per IP before the token is checked, so floods stay cheap. */
+  CALLERS?: RateLimiter;
 }
+
+type RateLimiter = { limit(options: { key: string }): Promise<{ success: boolean }> };
 
 export const DEPOSIT_WALLET_FACTORY = '0x00000000000fb5c9adea0298d729a0cb3823cc07';
 
@@ -83,6 +89,11 @@ export default {
       return json({ error: 'relay is not configured' }, 503);
     }
 
+    // Per IP, before any work: a flood of junk tokens is turned away
+    // without a signature check each.
+    const ip = request.headers.get('CF-Connecting-IP') ?? 'unknown';
+    if (!(await limited(env.CALLERS, `ip:${ip}`))) return json({ error: 'too many requests' }, 429);
+
     // Every route needs a signed-in Pulse user (a valid Privy access token
     // for this app), so the builder key only ever pays for Pulse's own
     // users. Checked before the body is read, so anonymous callers cost
@@ -100,6 +111,8 @@ export default {
       const problem = relayerPath === '/submit' ? validateSubmit(body) : validateSessionSigner(relayerPath, body);
       if (problem) return json({ error: problem }, 400);
       if (!(await allowWrite(user, env))) return json({ error: 'too many requests' }, 429);
+    } else if (!(await limited(env.READS, user))) {
+      return json({ error: 'too many requests' }, 429);
     }
 
     // Reads take the relayer's documented query parameters; writes take none.
@@ -273,8 +286,24 @@ async function allowWrite(user: string, env: Env): Promise<boolean> {
   return allow(user);
 }
 
+/** A Cloudflare limiter when bound; open when not (tests) or on its outage. */
+async function limited(limiter: RateLimiter | undefined, key: string): Promise<boolean> {
+  if (!limiter) return true;
+  try {
+    return (await limiter.limit({ key })).success;
+  } catch {
+    return true;
+  }
+}
+
 export function allow(user: string, now: number = Date.now()): boolean {
   const windowStart = now - 60_000;
+  // Keep the per-instance map bounded: drop users idle for a minute.
+  if (recent.size > 5_000) {
+    for (const [key, times] of recent) {
+      if (!times.some((t) => t > windowStart)) recent.delete(key);
+    }
+  }
   const hits = (recent.get(user) ?? []).filter((t) => t > windowStart);
   if (hits.length >= 20) {
     recent.set(user, hits);

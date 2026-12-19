@@ -203,19 +203,36 @@ public actor HTTPClient {
         do {
             return try jsonDecoder.decode(T.self, from: data)
         } catch {
-            let preview = String(data: data.prefix(300), encoding: .utf8) ?? "<binary>"
             #if canImport(os)
             // The detail that the person-facing message leaves out, for the
             // device console: which type, which field, what came back.
             Logger(subsystem: "com.pulse.polymarket", category: "decoding")
-                .error("\(String(describing: type), privacy: .public): \(String(describing: error), privacy: .public)")
+                .error("\(String(describing: type), privacy: .public): \(Self.decodingSummary(error), privacy: .public)")
             #endif
-            throw APIError.decoding("\(type): \(error.localizedDescription). Body: \(preview)")
+            // Never the body: an unreadable reply can still carry secrets
+            // (the CLOB's credential response holds the API secret and
+            // passphrase), and errors end up in logs.
+            throw APIError.decoding("\(type): \(Self.decodingSummary(error))")
         }
     }
 
     /// Performs the request, retrying transient failures with exponential
     /// backoff and honouring `Retry-After` on 429.
+    /// Which field failed and why, without any of the values.
+    nonisolated static func decodingSummary(_ error: Error) -> String {
+        guard let decoding = error as? DecodingError else { return "unreadable" }
+        func path(_ context: DecodingError.Context) -> String {
+            context.codingPath.map { $0.intValue.map { "[\($0)]" } ?? $0.stringValue }.joined(separator: ".")
+        }
+        switch decoding {
+        case .keyNotFound(let key, let c): return "missing \(key.stringValue) at \(path(c))"
+        case .typeMismatch(let type, let c): return "expected \(type) at \(path(c))"
+        case .valueNotFound(let type, let c): return "null \(type) at \(path(c))"
+        case .dataCorrupted(let c): return "not JSON at \(path(c))"
+        @unknown default: return "unreadable"
+        }
+    }
+
     public func data(for request: HTTPRequest) async throws -> Data {
         var attempt = 0
         while true {

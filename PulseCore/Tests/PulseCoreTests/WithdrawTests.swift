@@ -35,6 +35,9 @@ final class WithdrawTests: XCTestCase {
         XCTAssertNotNil(EthereumAddress.withdrawalProblem("not an address", from: wallet))
         XCTAssertNotNil(EthereumAddress.withdrawalProblem("0x" + String(repeating: "0", count: 40), from: wallet))
         XCTAssertNotNil(EthereumAddress.withdrawalProblem(wallet, from: wallet))
+        // The pUSD token itself, and an exchange: not wallets.
+        XCTAssertNotNil(EthereumAddress.withdrawalProblem(PolymarketContracts.collateralToken, from: wallet))
+        XCTAssertNotNil(EthereumAddress.withdrawalProblem(PolymarketContracts.standardExchange.lowercased(), from: wallet))
     }
 
     /// Vector from `ox`, encoding exactly what the SDK's
