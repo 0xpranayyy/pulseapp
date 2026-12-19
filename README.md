@@ -19,7 +19,7 @@ screenshots as build artifacts (`Supporting/screenshots/capture.sh`; screens
 open through the Debug-only `-PulseScreen` launch argument in
 `Pulse/App/ScreenshotRoute.swift`). Every screen opens in the iOS 27.2
 Simulator on an iPhone 18 Pro (`docs/app-light.png`, `docs/app-dark.png`).
-Version 1.0 (build 14) is uploaded to TestFlight by the `ios-testflight` workflow.
+Version 1.0 (build 15) is uploaded to TestFlight by the `ios-testflight` workflow.
 
 Also verified, by a Swift 6.2 toolchain on Linux:
 
