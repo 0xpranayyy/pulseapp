@@ -183,6 +183,9 @@ struct TugBar: View {
     var size: Size = .card
     /// Kept for call sites on a coloured panel; the bar reads on any ground.
     var ringed: Bool = false
+    /// Two named sides (teams, Over and Under) rather than Yes and No: the
+    /// chart's ink and violet, since green and red mean only Yes and No.
+    var twoSided: Bool = false
 
     private var p: Double { min(1, max(0, probability)) }
     private var cents: Int { Int((p * 100).rounded()) }
@@ -194,9 +197,9 @@ struct TugBar: View {
             let split = width * p
             ZStack(alignment: .leading) {
                 HStack(spacing: gap) {
-                    Capsule().fill(Brand.yes)
+                    Capsule().fill(twoSided ? Brand.series[0] : Brand.yes)
                         .frame(width: max(0, split - gap / 2))
-                    Capsule().fill(Brand.no)
+                    Capsule().fill(twoSided ? Brand.series[1] : Brand.no)
                 }
                 .frame(height: size.height)
                 .frame(maxHeight: .infinity)
