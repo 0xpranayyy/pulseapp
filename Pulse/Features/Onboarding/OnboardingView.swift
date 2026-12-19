@@ -17,8 +17,13 @@ import PulseCore
 /// * **Do it, don't read it.** The price lesson is a bar you drag, and the
 ///   next screen has you make a call and shows, in dollars, what it would
 ///   mean either way — a small win before any account exists.
-/// * **Honest last, and never skipped.** Skip jumps to the risks rather
-///   than past them; the last button says "I understand", not "Let's go".
+/// * **Honest, and never skipped.** Skip jumps to the risks rather than past
+///   them; that button says "I understand", not "Let's go".
+/// * **Ready to trade at the end.** The last two steps are the account:
+///   new to Polymarket or already trading there, then sign-in (and linking
+///   for existing traders) without leaving the flow, and a live checklist of
+///   setup that ends on the account's real cash and positions, with Add
+///   funds if it's empty. "Just look around" is always one tap away.
 ///
 /// **Look.** Quiet, like the rest of Pulse: black type on a white page,
 /// the mark at the start, grey panels where something needs grouping, and
@@ -51,10 +56,21 @@ struct OnboardingView: View {
     /// Markets trading now, for the welcome. Empty until loaded, and empty
     /// for good if loading fails: nothing stands in for real data.
     @State private var liveEvents: [Event] = []
+    /// New to Polymarket, or already trading there.
+    @State private var path: AccountPath?
+    @State private var showsSignIn = false
+    @State private var showsLink = false
+    @State private var showsDeposit = false
+    /// The link sheet closed without linking: offer a Pulse wallet instead.
+    @State private var linkAbandoned = false
 
     enum Step: Int, CaseIterable {
-        case welcome, interests, price, firstCall, honest
+        case welcome, interests, price, firstCall, honest, account, ready
     }
+
+    enum AccountPath { case new, existing }
+
+    private var signedIn: Bool { environment.auth.state.address != nil }
 
     private var haptics: Bool { environment.settings.hapticsEnabled }
     private var progress: Double { Double(step.rawValue) / Double(Step.allCases.count - 1) }
@@ -77,6 +93,29 @@ struct OnboardingView: View {
         .environment(\.colorScheme, .light)
         .animation(reduceMotion ? nil : Motion.phase, value: step)
         .task { await loadLiveMarkets() }
+        .sheet(isPresented: $showsSignIn) { SignInView() }
+        .sheet(isPresented: $showsLink, onDismiss: {
+            if !environment.session.isLinked { linkAbandoned = true }
+        }) {
+            LinkAccountView(onLinked: {
+                showsLink = false
+                move(to: .ready)
+            })
+        }
+        .sheet(isPresented: $showsDeposit) {
+            if let address = environment.session.address {
+                DepositSheet(address: address)
+            }
+        }
+        // Signing in from the account step carries straight on.
+        .onChange(of: environment.auth.state.address) { _, address in
+            guard step == .account, address != nil else { return }
+            Task {
+                // Let the sign-in sheet close first.
+                try? await Task.sleep(for: .seconds(0.5))
+                continueFromAccount()
+            }
+        }
     }
 
     // MARK: Top bar
@@ -88,9 +127,9 @@ struct OnboardingView: View {
                 tint: Ground.ink,
                 accessibilityLabel: "Back"
             ) { move(to: Step(rawValue: step.rawValue - 1)) }
-            .opacity(step == .welcome ? 0 : 1)
-            .disabled(step == .welcome)
-            .accessibilityHidden(step == .welcome)
+            .opacity(step == .welcome || step == .ready ? 0 : 1)
+            .disabled(step == .welcome || step == .ready)
+            .accessibilityHidden(step == .welcome || step == .ready)
 
             ProgressRail(progress: progress)
                 .opacity(step == .welcome ? 0 : 1)
@@ -99,9 +138,9 @@ struct OnboardingView: View {
             // Skip goes to the risks, not past them.
             Button("Skip") { move(to: .honest) }
                 .buttonStyle(.text(Ground.inkSecondary, font: Typography.subheadlineMedium))
-                .opacity(step == .honest ? 0 : 1)
-                .disabled(step == .honest)
-                .accessibilityHidden(step == .honest)
+                .opacity(step.rawValue >= Step.honest.rawValue ? 0 : 1)
+                .disabled(step.rawValue >= Step.honest.rawValue)
+                .accessibilityHidden(step.rawValue >= Step.honest.rawValue)
                 .accessibilityHint("Goes to the last step")
         }
         .padding(.horizontal, Layout.gutter)
@@ -125,6 +164,11 @@ struct OnboardingView: View {
                 FirstCallPage(price: price, call: $call, stake: $stake, haptics: haptics)
             case .honest:
                 HonestPage()
+            case .account:
+                AccountPage(path: $path, signedIn: signedIn, linkAbandoned: linkAbandoned,
+                            haptics: haptics, lookAround: finish, useNewWallet: useNewWallet)
+            case .ready:
+                ReadyPage(path: path ?? .new, addFunds: { showsDeposit = true })
             }
         }
         .id(step)
@@ -140,10 +184,10 @@ struct OnboardingView: View {
     private var controls: some View {
         VStack(spacing: Layout.Space.m) {
             Button {
-                if step == .honest {
-                    finish()
-                } else {
-                    move(to: Step(rawValue: step.rawValue + 1))
+                switch step {
+                case .account: continueFromAccount()
+                case .ready: finish()
+                default: move(to: Step(rawValue: step.rawValue + 1))
                 }
             } label: {
                 Text(primaryTitle)
@@ -176,6 +220,13 @@ struct OnboardingView: View {
         case .price: "Next"
         case .firstCall: call == nil ? "Make a call first" : "Continue"
         case .honest: "I understand"
+        case .account:
+            switch path {
+            case nil: "Choose one"
+            case .new: signedIn ? "Continue" : "Create my account"
+            case .existing: signedIn ? "Link my account" : "Sign in to link"
+            }
+        case .ready: environment.session.canTrade ? "Start trading" : "Continue"
         }
     }
 
@@ -185,7 +236,9 @@ struct OnboardingView: View {
         case .interests: interests.isEmpty ? " " : "\(interests.count) picked. Home will lead with \(interests.count == 1 ? "it" : "these")."
         case .price: " "
         case .firstCall: "Practice only. Nothing is bought."
-        case .honest: "Browsing every market needs no account."
+        case .honest: "Next, your account. Browsing never needs one."
+        case .account: path == .existing ? "You'll sign in to Pulse, then link your Polymarket account." : "Apple, Google or email. No password, no seed phrase."
+        case .ready: environment.session.canTrade ? "Your account is ready." : "Setup carries on in the background if you go ahead."
         }
     }
 
@@ -193,6 +246,7 @@ struct OnboardingView: View {
         switch step {
         case .interests: !interests.isEmpty
         case .firstCall: call != nil
+        case .account: path != nil
         default: true
         }
     }
@@ -211,7 +265,33 @@ struct OnboardingView: View {
         UIAccessibility.post(notification: .screenChanged, argument: nil)
     }
 
+    /// The account step's button: sign in first, then link or go on.
+    private func continueFromAccount() {
+        guard let path, step == .account else { return }
+        let session = environment.session
+        session.awaitingLink = path == .existing && !session.isLinked
+        if !signedIn {
+            showsSignIn = true
+        } else if path == .existing && !session.isLinked {
+            linkAbandoned = false
+            showsLink = true
+        } else {
+            move(to: .ready)
+        }
+    }
+
+    /// An existing trader who'd rather start fresh.
+    private func useNewWallet() {
+        path = .new
+        linkAbandoned = false
+        Task { await environment.session.cancelLink() }
+        move(to: .ready)
+    }
+
     private func finish() {
+        // Chose "already on Polymarket" but didn't link: a Pulse wallet
+        // instead, so a signed-in account is never left without one.
+        if environment.session.awaitingLink { Task { await environment.session.cancelLink() } }
         saveInterests()
         Haptics.arrive(enabled: haptics)
         onFinish()
@@ -564,7 +644,7 @@ private struct InterestsPage: View {
         PageScroll {
             VStack(alignment: .leading, spacing: Layout.Space.xl) {
                 PageHeading(
-                    eyebrow: "Step 1 of 4",
+                    eyebrow: "Step 1 of 6",
                     title: "What are you into?",
                     message: "Pick as many as you like. Home will lead with them."
                 )
@@ -651,7 +731,7 @@ private struct PricePage: View {
         PageScroll {
             VStack(alignment: .leading, spacing: Layout.Space.xl) {
                 PageHeading(
-                    eyebrow: "Step 2 of 4",
+                    eyebrow: "Step 2 of 6",
                     title: "Price is probability.",
                     message: "A Yes share at \(cents)¢ means traders put the chance at about \(cents)%. Drag the bar to try another price."
                 )
@@ -839,7 +919,7 @@ private struct FirstCallPage: View {
         PageScroll {
             VStack(alignment: .leading, spacing: Layout.Space.xl) {
                 PageHeading(
-                    eyebrow: "Step 3 of 4",
+                    eyebrow: "Step 3 of 6",
                     title: "Make your first call.",
                     message: "Same question, at \(Format.cents(price)). Back the side you believe."
                 )
@@ -1070,7 +1150,7 @@ private struct HonestPage: View {
         PageScroll {
             VStack(alignment: .leading, spacing: Layout.Space.xl) {
                 PageHeading(
-                    eyebrow: "Step 4 of 4",
+                    eyebrow: "Step 4 of 6",
                     title: "Before you trade.",
                     message: "This is real money. Four things worth knowing."
                 )
@@ -1111,5 +1191,274 @@ private struct HonestPage: View {
         }
         .padding(.vertical, Layout.Space.l)
         .accessibilityElement(children: .combine)
+    }
+}
+
+// MARK: - 6 · Account
+
+/// New to Polymarket, or already trading there: two big answers, then
+/// sign-in (and, for existing traders, linking) without leaving the flow.
+private struct AccountPage: View {
+    @Binding var path: OnboardingView.AccountPath?
+    let signedIn: Bool
+    let linkAbandoned: Bool
+    let haptics: Bool
+    let lookAround: () -> Void
+    let useNewWallet: () -> Void
+
+    @State private var shown = false
+
+    var body: some View {
+        PageScroll {
+            VStack(alignment: .leading, spacing: Layout.Space.xl) {
+                PageHeading(
+                    eyebrow: "Step 5 of 6",
+                    title: "Make it yours.",
+                    message: "Sign in once and Pulse sets up everything trading needs. No password, no seed phrase."
+                )
+
+                VStack(spacing: Layout.Space.m) {
+                    choice(.new, mark: true, icon: nil,
+                           title: "I'm new to Polymarket",
+                           detail: "Pulse creates your trading wallet. Free, and ready in under a minute.")
+                        .reveal(shown, delay: 0.16)
+                    choice(.existing, mark: false, icon: "link",
+                           title: "I already trade on Polymarket",
+                           detail: "Link your account to bring its balance, positions and open orders.")
+                        .reveal(shown, delay: 0.22)
+                }
+
+                if signedIn {
+                    Label("Signed in", systemImage: "checkmark.circle.fill")
+                        .font(Typography.subheadlineMedium)
+                        .foregroundStyle(Brand.yesInk)
+                        .transition(.opacity)
+                }
+
+                if linkAbandoned && path == .existing {
+                    VStack(alignment: .leading, spacing: Layout.Space.s) {
+                        Text("Not linked yet. You can link from your account any time.")
+                            .font(Typography.subheadline)
+                            .foregroundStyle(Ground.inkSecondary)
+                        Button("Use a new Pulse wallet instead", action: useNewWallet)
+                            .buttonStyle(.text(Ground.ink, font: Typography.subheadlineMedium))
+                    }
+                    .transition(.opacity)
+                }
+
+                Button("Not now, just look around", action: lookAround)
+                    .buttonStyle(.text(Ground.inkSecondary, font: Typography.subheadlineMedium))
+                    .frame(maxWidth: .infinity)
+                    .reveal(shown, delay: 0.28)
+            }
+            .animation(Motion.standard, value: signedIn)
+            .animation(Motion.standard, value: linkAbandoned)
+        }
+        .onAppear { shown = true }
+    }
+
+    private func choice(_ value: OnboardingView.AccountPath, mark: Bool, icon: String?,
+                        title: String, detail: String) -> some View {
+        let selected = path == value
+        return Button {
+            guard !selected else { return }
+            Haptics.selection(enabled: haptics)
+            withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { path = value }
+        } label: {
+            HStack(alignment: .center, spacing: Layout.Space.l) {
+                Group {
+                    if mark {
+                        PulseMark(size: 36, beat: selected ? 1 : 0)
+                    } else if let icon {
+                        Image(systemName: icon)
+                            .font(.system(size: 20, weight: .medium))
+                            .foregroundStyle(Ground.ink)
+                    }
+                }
+                .frame(width: 44, height: 44)
+                .background(Circle().fill(Ground.page))
+
+                VStack(alignment: .leading, spacing: Layout.Space.xxs) {
+                    Text(title)
+                        .font(Typography.headline)
+                        .foregroundStyle(Ground.ink)
+                    Text(detail)
+                        .font(Typography.subheadline)
+                        .foregroundStyle(Ground.inkSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                ZStack {
+                    Circle().strokeBorder(selected ? Ground.ink : Ground.faint, lineWidth: 1.5)
+                    if selected {
+                        Circle().fill(Ground.ink).padding(5)
+                            .transition(.scale.combined(with: .opacity))
+                    }
+                }
+                .frame(width: 22, height: 22)
+            }
+            .padding(Layout.Space.l)
+            .background(
+                RoundedRectangle(cornerRadius: Layout.Radius.large, style: .continuous)
+                    .fill(Ground.panel)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: Layout.Radius.large, style: .continuous)
+                    .strokeBorder(Ground.ink.opacity(selected ? 1 : 0), lineWidth: 1.5)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressableStyle())
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+// MARK: - 7 · Ready
+
+/// Setup, as it happens: each step ticks off as the session moves through
+/// it, then the account itself, with its real cash and positions.
+private struct ReadyPage: View {
+    let path: OnboardingView.AccountPath
+    let addFunds: () -> Void
+
+    @Environment(AppEnvironment.self) private var environment
+    @State private var shown = false
+    @State private var celebrated = false
+
+    private var session: SessionStore { environment.session }
+
+    /// How far setup has got: each checklist row is done below it.
+    private var phase: Int {
+        if environment.auth.state.address == nil { return 0 }
+        switch session.state {
+        case .signedOut, .connecting: return 1
+        case .settingUp(.creatingWallet): return 1
+        case .settingUp(.approving), .settingUp(.enablingInstantTrading): return 2
+        case .settingUp(.connectingExchange): return 3
+        case .walletOnly: return session.account == nil ? 1 : 2
+        case .ready: return session.availableBalance == nil ? 4 : 5
+        }
+    }
+
+    private var rows: [String] {
+        [
+            "Signed in",
+            session.isLinked ? "Polymarket account linked" : "Trading wallet created",
+            session.isLinked ? "Trading enabled" : "Trading approved",
+            "Connected to the exchange",
+            "Balance and positions loaded",
+        ]
+    }
+
+    var body: some View {
+        PageScroll {
+            VStack(alignment: .leading, spacing: Layout.Space.xl) {
+                PageHeading(
+                    eyebrow: "Step 6 of 6",
+                    title: phase >= 4 ? "You're in." : "Setting up.",
+                    message: phase >= 4
+                        ? "Your account is connected and ready to trade."
+                        : "A few seconds. Pulse is doing what polymarket.com does when you sign up."
+                )
+
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(rows.enumerated()), id: \.offset) { index, title in
+                        if index > 0 { DottedRule().padding(.leading, 28 + Layout.Space.m) }
+                        row(title, index: index)
+                            .reveal(shown, delay: 0.1 + Double(index) * 0.05)
+                    }
+                }
+                .padding(.horizontal, Layout.Space.l)
+                .surfaceCard(fill: Ground.panel, radius: Layout.Radius.large)
+
+                if let error = session.lastError {
+                    VStack(alignment: .leading, spacing: Layout.Space.s) {
+                        InlineNotice(message: error, kind: .error)
+                        Button("Try again") { Task { await session.retrySetup() } }
+                            .buttonStyle(.text(Ground.ink, font: Typography.subheadlineMedium))
+                    }
+                    .transition(.opacity)
+                }
+
+                if phase >= 4 { summary.transition(.opacity.combined(with: .move(edge: .bottom))) }
+            }
+            .animation(Motion.standard, value: phase)
+            .animation(Motion.standard, value: session.lastError)
+        }
+        .onAppear { shown = true }
+        .onChange(of: phase) { _, value in
+            guard value >= 4, !celebrated else { return }
+            celebrated = true
+            Haptics.success(enabled: environment.settings.hapticsEnabled)
+        }
+    }
+
+    private func row(_ title: String, index: Int) -> some View {
+        let done = phase > index
+        let active = phase == index
+        let failed = active && session.lastError != nil
+        return HStack(spacing: Layout.Space.m) {
+            ZStack {
+                if done {
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundStyle(Ground.ink)
+                        .transition(.scale.combined(with: .opacity))
+                } else if failed {
+                    Image(systemName: "exclamationmark.circle.fill")
+                        .foregroundStyle(Brand.noInk)
+                } else if active {
+                    ProgressView().controlSize(.small).tint(Ground.ink)
+                } else {
+                    Image(systemName: "circle")
+                        .foregroundStyle(Ground.faint)
+                }
+            }
+            .font(.system(size: 20, weight: .regular))
+            .frame(width: 28, height: 28)
+            Text(title)
+                .font(Typography.bodyMedium)
+                .foregroundStyle(done || active ? Ground.ink : Ground.inkSecondary)
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, Layout.Space.m)
+        .animation(.spring(response: 0.4, dampingFraction: 0.7), value: done)
+        .accessibilityElement(children: .combine)
+        .accessibilityValue(done ? "Done" : failed ? "Failed" : active ? "In progress" : "Waiting")
+    }
+
+    /// The account: the mark split between cash and positions, the two
+    /// figures, and Add funds when it's empty.
+    private var summary: some View {
+        let cash = session.availableBalance ?? 0
+        let positions = session.portfolioValue ?? 0
+        return VStack(alignment: .leading, spacing: Layout.Space.l) {
+            HStack(spacing: Layout.Space.l) {
+                PulseMark(size: 52, beat: 1, split: AccountSplit.share(cash: cash, positions: positions))
+                VStack(alignment: .leading, spacing: Layout.Space.xxs) {
+                    Text(Format.currency(cash + positions))
+                        .font(Typography.display.monospacedDigit())
+                        .tracking(Typography.displayTracking)
+                        .foregroundStyle(Ground.ink)
+                        .contentTransition(.numericText())
+                    Text("\(Format.currency(cash)) cash · \(Format.currency(positions)) in positions")
+                        .font(Typography.subheadline.monospacedDigit())
+                        .foregroundStyle(Ground.inkSecondary)
+                }
+            }
+            if cash + positions < 0.01 {
+                VStack(alignment: .leading, spacing: Layout.Space.s) {
+                    Button(action: addFunds) { Label("Add funds", systemImage: "plus") }
+                        .buttonStyle(.clearGlass(height: 48, font: Typography.buttonSmall))
+                    Text("Send pUSD on Polygon to your address. You can also do this later from Portfolio.")
+                        .font(Typography.caption)
+                        .foregroundStyle(Ground.inkSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .padding(Layout.Space.l)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .surfaceCard(fill: Ground.panel, radius: Layout.Radius.large)
     }
 }

@@ -159,6 +159,16 @@ if [ "${ONLY:-}" = shell ]; then
   exit 0
 fi
 
+# ONLY=accounts: the account flow: onboarding's account and ready steps,
+# linking an existing Polymarket account, Activity and Portfolio.
+if [ "${ONLY:-}" = accounts ]; then
+  for n in 5 6 7; do shoot light "onboarding-$n" 9; done
+  for mode in light dark; do
+    for screen in link drawer activity portfolio signin; do shoot "$mode" "$screen" 12; done
+  done
+  exit 0
+fi
+
 # ONLY=tabs: the tab icon effects alone, light and dark.
 if [ "${ONLY:-}" = tabs ]; then
   for mode in light dark; do
@@ -196,7 +206,7 @@ fi
 # ONLY=stress skips straight to the stress runs.
 if [ "${ONLY:-}" != stress ]; then
 # Onboarding is always light.
-for n in 1 2 3 4 5; do shoot light "onboarding-$n" 7; done
+for n in 1 2 3 4 5 6 7; do shoot light "onboarding-$n" 7; done
 for mode in light dark; do
   shoot "$mode" splash 4
   for screen in home live drawer search portfolio activity profile signin keysafety legal; do shoot "$mode" "$screen" 9; done

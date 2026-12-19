@@ -242,6 +242,10 @@ final class SessionStore {
     private let auth: PrivyAuth
     private let relayer: RelayerClient?
 
+    /// Set while someone who already trades on Polymarket signs in to link
+    /// that account: the Pulse wallet isn't set up for them in the meantime.
+    var awaitingLink = false
+
     /// The Privy owner the session last adopted, so the launch-time restore
     /// and the auth-change observer cannot both run setup for it.
     private var adoptedSigner: String?
@@ -316,6 +320,11 @@ final class SessionStore {
         }
         if let record = linkedRecord, record.pulseUser == signer.lowercased() {
             await restoreLinked(record)
+        } else if awaitingLink {
+            // Signed in; the account comes from the link step.
+            source = .none
+            account = nil
+            state = .connecting
         } else {
             await setUp(signer: signer)
         }
@@ -330,6 +339,7 @@ final class SessionStore {
     private func reset() async {
         await authenticator.update(credentials: nil, signerAddress: nil)
         state = .signedOut
+        awaitingLink = false
         source = .none
         profile = nil
         account = nil
@@ -472,6 +482,7 @@ final class SessionStore {
         try? secretStore.setCodable(record, for: LinkedAccountRecord.key)
         try? secretStore.remove(SecretKey.clobCredentials)
 
+        awaitingLink = false
         source = .linked(owner: preview.owner)
         profile = preview.profile
         let owner = record.ownerAccount
@@ -520,6 +531,14 @@ final class SessionStore {
         account = owner
         state = .settingUp(.connectingExchange)
         await connectExchange(owner, signer: ownerSigner, refreshAllowances: false)
+    }
+
+    /// Gives up on linking during onboarding: set up a Pulse wallet instead.
+    func cancelLink() async {
+        guard awaitingLink else { return }
+        awaitingLink = false
+        adoptedSigner = nil
+        await adoptWallet()
     }
 
     /// Unlinks the Polymarket account and goes back to the Pulse wallet.

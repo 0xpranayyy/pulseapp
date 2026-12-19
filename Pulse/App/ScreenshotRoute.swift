@@ -60,7 +60,7 @@ enum ScreenshotRoute {
         case "portfolio": .portfolio
         case "activity": .activity
         case "live": .live
-        case "profile", "signin", "keysafety", "legal", "watchlist", "drawer": .home
+        case "profile", "signin", "keysafety", "legal", "watchlist", "drawer", "link": .home
         default: nil
         }
     }
