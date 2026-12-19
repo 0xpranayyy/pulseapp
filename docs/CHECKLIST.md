@@ -144,11 +144,20 @@ passed against production hosts. Read-only: no credentials, no orders.
       live on Polymarket, interests (saved, used by Home), a draggable price
       explainer with detents, a first call showing the dollar outcome both
       ways, the risks (Skip leads to them, never past them)
-- [x] System tab bar, icons only: Home (the Pulse mark), Portfolio,
-      Activity, Search, Profile; a glass pill marks the current tab;
-      minimises on scroll; reselecting a tab scrolls to top
+- [x] System tab bar, line icons only: Home (the Pulse mark), Portfolio,
+      Live, Activity, Search; a glass pill marks the current tab; each icon
+      has its own small effect; minimises on scroll; reselecting scrolls to top
+- [x] Account drawer behind the app (avatar on Home and Live): balance,
+      Portfolio, Activity, Watchlist, Deposit, Settings, security, legal
+- [x] Deposit sheet: QR code, address in groups of four, copy, what to send
+- [x] Live tab: every game in progress, grouped by sport with counts; the
+      clock in red, scores (tennis by set), a chance bar under each name and
+      a price key per side, draw included (`GameSide`, tested); odds every
+      10 s, scores every 20 s
 - [x] Home, a curated front page (rules in `PulseCore/HomeFeed`, tested):
-      jump chips; top stories from Polymarket's editorial picks with the top
+      a header with the mark and Deposit; topic tabs (Home, Sports, Politics,
+      Crypto…) that switch the page under a fixed header; league circles
+      with Polymarket's own icons (`/sports`); Popular cards; top stories from Polymarket's editorial picks with the top
       three outcomes and today's move; live games with logos, score, clock
       and win odds, refreshed every 30 s; trending (no side listings,
       settled markets or live games); biggest movers (no games, thin or
@@ -179,9 +188,13 @@ passed against production hosts. Read-only: no credentials, no orders.
       (a collected win celebrates)
 - [x] Activity: history with paging, open orders, cancel (the order slides
       away, with a toast)
-- [x] Profile: trading wallet and balance, deposit address, lifetime stats,
-      instant trading, settings, appearance (System, Light, Dark), key
-      safety, legal and risks on their own page, sign out
+- [x] Settings (from the drawer): account card with balance, deposit and
+      withdraw, lifetime stats, watchlist, theme (System, Light, Dark), odds
+      format (percent, price, payout), haptics, trading safeguards, account
+      security, legal and risks, sign out — flat rows, ink switches
+- [x] Watchlist page: every starred market, newest first, live prices
+- [x] Sign-in: a solid violet landing with real markets cycling in a card,
+      Google, Apple, email in place, then the code on the same field
 - [x] Withdraw pUSD to a Polygon address (Pulse wallets and wallet-app
       accounts; always asks for Face ID)
 - [x] Live Activity and Dynamic Island for a market
