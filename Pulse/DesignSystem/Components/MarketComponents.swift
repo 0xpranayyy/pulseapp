@@ -261,32 +261,10 @@ struct EventRow: View {
         if event.isMultiOutcome {
             VStack(spacing: Layout.Space.m) {
                 ForEach(topLegs, id: \.id) { market in
-                    VStack(spacing: Layout.Space.s) {
-                        HStack(spacing: Layout.Space.s) {
-                            Text(event.isGame ? MarketBoard.rowTitle(market, in: event) : market.displayTitle)
-                                .font(Typography.subheadlineMedium)
-                                .foregroundStyle(Brand.ink)
-                                .lineLimit(1)
-                                .truncationMode(.tail)
-                            Spacer(minLength: Layout.Space.xs)
-                            if let p = market.yesProbability {
-                                PriceTick(probability: p, font: Typography.probabilitySmall)
-                                    .fixedSize()
-                            }
-                        }
-                        HStack(spacing: Layout.Space.s) {
-                            TugBar(probability: market.yesProbability ?? 0.5, size: .row,
-                                   twoSided: market.isTwoSided)
-                            if let onTapOutcome {
-                                OutcomePills(
-                                    yesLabel: market.isTwoSided ? market.outcomeLabels[0] : "Yes",
-                                    noLabel: market.isTwoSided ? market.outcomeLabels[1] : "No",
-                                    yesProbability: market.yesProbability,
-                                    compact: true
-                                ) { isYes in onTapOutcome(market, isYes) }
-                                .frame(width: 170)
-                            }
-                        }
+                    if market.isTwoSided {
+                        twoSidedLeg(market)
+                    } else {
+                        yesNoLeg(market)
                     }
                 }
 
@@ -306,6 +284,62 @@ struct EventRow: View {
                 noLabel: market.outcomeLabels.count > 1 ? market.outcomeLabels[1] : "No",
                 yesProbability: market.yesProbability
             ) { isYes in onTapOutcome(market, isYes) }
+        }
+    }
+}
+
+extension EventRow {
+    /// An outcome of a race: its name and chance, the bar, and Yes and No.
+    fileprivate func yesNoLeg(_ market: Market) -> some View {
+        VStack(spacing: Layout.Space.s) {
+            HStack(spacing: Layout.Space.s) {
+                Text(event.isGame ? MarketBoard.rowTitle(market, in: event) : market.displayTitle)
+                    .font(Typography.subheadlineMedium)
+                    .foregroundStyle(Brand.ink)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                Spacer(minLength: Layout.Space.xs)
+                if let p = market.yesProbability {
+                    PriceTick(probability: p, font: Typography.probabilitySmall)
+                        .fixedSize()
+                }
+            }
+            HStack(spacing: Layout.Space.s) {
+                TugBar(probability: market.yesProbability ?? 0.5, size: .row)
+                if let onTapOutcome {
+                    OutcomePills(yesLabel: "Yes", noLabel: "No",
+                                 yesProbability: market.yesProbability, compact: true) { isYes in
+                        onTapOutcome(market, isYes)
+                    }
+                    .frame(width: 170)
+                }
+            }
+        }
+    }
+
+    /// Two named sides, a game's winner: each side's name over its end
+    /// of the bar, then one full-width button each, so a team's name is
+    /// never cut short.
+    fileprivate func twoSidedLeg(_ market: Market) -> some View {
+        let labels = market.outcomeLabels
+        let p = market.yesProbability
+        return VStack(spacing: Layout.Space.s) {
+            HStack(spacing: Layout.Space.s) {
+                Text(labels[0]).foregroundStyle(Brand.ink)
+                if let p { PriceTick(probability: p, font: Typography.probabilitySmall).fixedSize() }
+                Spacer(minLength: Layout.Space.xs)
+                if let p { PriceTick(probability: 1 - p, font: Typography.probabilitySmall).fixedSize() }
+                Text(labels[1]).foregroundStyle(Brand.ink)
+            }
+            .font(Typography.subheadlineMedium)
+            .lineLimit(1)
+            TugBar(probability: p ?? 0.5, size: .row, twoSided: true)
+            if let onTapOutcome {
+                OutcomePills(yesLabel: labels[0], noLabel: labels[1],
+                             yesProbability: p, compact: true) { isYes in
+                    onTapOutcome(market, isYes)
+                }
+            }
         }
     }
 }
