@@ -105,6 +105,14 @@ if [ "${ONLY:-}" = audit ]; then
     done
     echo "ok      burst $screen"
   done
+  # Category switches in Search: nothing above the list may move.
+  xcrun simctl terminate "$UDID" "$BUNDLE" > /dev/null 2>&1
+  xcrun simctl launch "$UDID" "$BUNDLE" -PulseScreen search-switch > /dev/null
+  sleep 9
+  for i in $(seq -w 1 45); do
+    xcrun simctl io "$UDID" screenshot --type=png "$OUT/switch-search-$i.png" > /dev/null 2>&1
+  done
+  echo "ok      switch search"
   for screen in home market search; do
     xcrun simctl terminate "$UDID" "$BUNDLE" > /dev/null 2>&1
     sleep 1
