@@ -138,10 +138,10 @@ struct SignInView: View {
         } else {
             VStack(alignment: .leading, spacing: Layout.Space.l) {
                 PulseMark(size: 44, beat: markBeat)
-                    .padding(.top, 88)
+                    .padding(.top, 72)
                 VStack(alignment: .leading, spacing: Layout.Space.s) {
                     Text("Every question\nhas a price.")
-                        .font(BrandFont.display(.semibold, size: 40, relativeTo: .largeTitle))
+                        .font(BrandFont.display(.semibold, size: 36, relativeTo: .largeTitle))
                         .tracking(-0.9)
                         .foregroundStyle(ink)
                         .minimumScaleFactor(0.7)
@@ -156,7 +156,7 @@ struct SignInView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, Layout.gutter)
-            .padding(.bottom, Layout.Space.l)
+            .padding(.bottom, Layout.Space.s)
         }
     }
 
@@ -272,15 +272,13 @@ struct SignInView: View {
                 .frame(minHeight: 44)
             }
 
-            Text("Already trade on Polymarket? Sign in, then link your account to bring its balance and positions.")
+            Text("Already on Polymarket? Link it after you sign in.")
                 .font(Typography.footnote)
                 .foregroundStyle(Brand.inkSecondary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, Layout.Space.xs)
 
             legalLine
-                .padding(.top, Layout.Space.xs)
 
             if !auth.isConfigured {
                 notConfiguredNote
@@ -311,20 +309,22 @@ struct SignInView: View {
     }
 
     /// The terms, one tap away, and the protection explainer.
+    /// Two links in one sentence: each opens its own sheet.
     private var legalLine: some View {
-        VStack(spacing: Layout.Space.s) {
-            Button { showsLegal = true } label: {
-                Text("Prediction markets carry risk. By continuing you accept the risks and terms. \(Text("Review").foregroundStyle(ink).underline())")
-                    .foregroundStyle(Brand.inkTertiary)
-                    .font(Typography.footnote)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .buttonStyle(.plain)
-            .accessibilityHint("Opens legal and risks")
-            Button("How is my account protected?") { showsKeySafety = true }
-                .buttonStyle(.text(Brand.inkSecondary, font: Typography.captionMedium))
-        }
+        Text("Prediction markets carry risk. By continuing you accept the [risks and terms](pulse-sheet://legal). [How your account is protected](pulse-sheet://protection)")
+            .font(Typography.footnote)
+            .foregroundStyle(Brand.inkTertiary)
+            .tint(ink)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .environment(\.openURL, OpenURLAction { url in
+                switch url.host() {
+                case "legal": showsLegal = true
+                case "protection": showsKeySafety = true
+                default: return .discarded
+                }
+                return .handled
+            })
     }
 
     private func heading(_ title: String, _ body: String) -> some View {
@@ -608,7 +608,7 @@ private struct Shake: ViewModifier {
 /// question, and the leading side's chance.
 private struct BoardRow: View {
     let event: Event
-    static let height: CGFloat = 76
+    static let height: CGFloat = 68
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Starts even and swings to the price once shown, the way the opening

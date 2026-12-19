@@ -129,19 +129,23 @@ struct ActivityView: View {
     @Environment(AppEnvironment.self) private var environment
     @State private var model: ActivityViewModel?
     @State private var toast: ResultToast?
+    @State private var showsSignIn = false
 
     var body: some View {
         NavigationStack {
             Group {
                 if environment.session.address == nil {
-                    VStack {
+                    VStack(spacing: Layout.Space.l) {
                         StateView(
                             icon: "clock.arrow.circlepath",
                             title: "Not signed in",
-                            message: "Sign in from Profile to see your trades and orders.",
+                            message: "Sign in to see your open orders and history, or link the Polymarket account you already trade with.",
                             ink: theme.onField
                         )
                         .padding(.top, Layout.Space.xxl)
+                        Button("Sign in") { showsSignIn = true }
+                            .buttonStyle(.primary)
+                            .padding(.horizontal, Layout.gutter)
                         Spacer(minLength: 0)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -156,6 +160,7 @@ struct ActivityView: View {
             .tabScreen("Activity")
         }
         .resultToast($toast)
+        .sheet(isPresented: $showsSignIn) { SignInView() }
         // Keyed on the account, so connecting or switching accounts reloads
         // at once instead of showing the signed-out result until a refresh.
         .task(id: environment.session.address) {

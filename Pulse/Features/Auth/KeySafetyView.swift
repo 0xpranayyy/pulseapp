@@ -44,7 +44,7 @@ struct KeySafetyView: View {
                             .font(Typography.title3)
                             .foregroundStyle(Brand.ink)
                         limit("Anyone who can sign in to your email, Apple or Google account can sign in to Pulse. Keep those secure.")
-                        limit("A trade-only key can still place trades. Turn on Confirm trades with Face ID in Profile for extra safety.")
+                        limit("A trade-only key can still place trades. Turn on Confirm trades with Face ID in Settings for extra safety.")
                         limit("Signing out or unlinking removes the trade-only key and any linked key from this iPhone, and switches the trade-only key off.")
                         limit("Older Polymarket accounts can't use a trade-only key, so each of their orders asks for Face ID.")
                         limit("Pulse only asks for a key when you choose to link an account, and never for a recovery phrase.")
