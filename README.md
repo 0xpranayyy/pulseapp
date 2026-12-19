@@ -19,7 +19,7 @@ screenshots as build artifacts (`Supporting/screenshots/capture.sh`; screens
 open through the Debug-only `-PulseScreen` launch argument in
 `Pulse/App/ScreenshotRoute.swift`). Every screen opens in the iOS 27.2
 Simulator on an iPhone 18 Pro (`docs/app-light.png`, `docs/app-dark.png`).
-Version 1.0 (build 17) is uploaded to TestFlight by the `ios-testflight` workflow.
+Version 1.0 (build 18) is uploaded to TestFlight by the `ios-testflight` workflow.
 
 Also verified, by a Swift 6.2 toolchain on Linux:
 
@@ -172,8 +172,8 @@ Setup status (2026-12-18): **working.** Pulse is added to Codemagic; the workflo
 team's App Store Connect key (`hoyakerii-asc`); `CERTIFICATE_PRIVATE_KEY` is a secure variable in
 the `appstore_credentials` group; the bundle ID `com.pulse.polymarket`, an Apple Distribution
 certificate and the App Store profiles exist; the app record exists (Apple ID 6849231860); the
-App ID has Sign in with Apple (the workflow turns it on and replaces older profiles). Build 17,
-with account linking and the security fixes, is uploaded for internal testers. External beta review is off
+App ID has Sign in with Apple (the workflow turns it on and replaces older profiles). Build 18,
+with the new onboarding, account linking and the security fixes, is uploaded for internal testers. External beta review is off
 (`submit_to_testflight: false`) until Test Information is filled in on App Store Connect.
 
 Apple rejects a build at upload or during processing (by email only) unless: every app in the
