@@ -292,15 +292,15 @@ struct SignInView: View {
     /// The terms, one tap away, and the protection explainer.
     private var legalLine: some View {
         VStack(spacing: Layout.Space.s) {
-            HStack(spacing: Layout.Space.xs) {
-                Text("By continuing you accept the risks and terms.")
+            Button { showsLegal = true } label: {
+                Text("Prediction markets carry risk. By continuing you accept the risks and terms. \(Text("Review").foregroundStyle(ink).underline())")
                     .foregroundStyle(ink.opacity(0.7))
-                Button("Review") { showsLegal = true }
-                    .foregroundStyle(ink)
-                    .underline()
+                    .font(Typography.footnote)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .font(Typography.footnote)
-            .multilineTextAlignment(.center)
+            .buttonStyle(.plain)
+            .accessibilityHint("Opens legal and risks")
             Button("How is my account protected?") { showsKeySafety = true }
                 .buttonStyle(.text(ink.opacity(0.85), font: Typography.captionMedium))
         }
@@ -436,16 +436,11 @@ struct SignInView: View {
             // else shows its spinner in the button that started it.
             if auth.state == .working, codeDestination != nil {
                 ProgressView().tint(ink)
+                    .padding(.vertical, Layout.Space.s)
             }
-            Text("Prediction markets carry risk. A position can lose its full value.")
-                .font(Typography.caption)
-                .foregroundStyle(ink.opacity(0.6))
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
         }
+        .frame(maxWidth: .infinity)
         .padding(.horizontal, Layout.gutter)
-        .padding(.top, Layout.Space.s)
-        .padding(.bottom, Layout.Space.m)
     }
 
     /// A solid card, so the exchange's message reads clearly over the light.
@@ -649,13 +644,16 @@ private struct ShowcaseCard: View {
                                 .font(Typography.bodyMedium)
                                 .foregroundStyle(.white)
                                 .lineLimit(1)
-                            ChanceBar(probability: line.probability, tint: .white.opacity(0.75))
-                                .frame(maxWidth: 110, alignment: .leading)
+                                .minimumScaleFactor(0.85)
+                            HStack(spacing: Layout.Space.s) {
+                                ChanceBar(probability: line.probability, tint: .white.opacity(0.75))
+                                    .frame(width: 72)
+                                Text(Format.payout(line.probability))
+                                    .font(Typography.caption.monospacedDigit())
+                                    .foregroundStyle(.white.opacity(0.7))
+                            }
                         }
-                        Spacer(minLength: Layout.Space.s)
-                        Text(Format.payout(line.probability))
-                            .font(Typography.subheadline.monospacedDigit())
-                            .foregroundStyle(.white.opacity(0.7))
+                        .frame(maxWidth: .infinity, alignment: .leading)
                         Text(Format.probability(line.probability))
                             .font(Typography.headline.monospacedDigit())
                             .foregroundStyle(.white)
