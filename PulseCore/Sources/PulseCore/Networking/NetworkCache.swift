@@ -54,6 +54,26 @@ public enum NetworkCache {
         return URLSession(configuration: configuration)
     }()
 
+    /// The session for signed requests: orders, balances, positions with
+    /// credentials, and relay calls. No cache, no cookies, nothing written to
+    /// disk, so an account's private data never lands in the shared cache.
+    public static let privateSession: URLSession = {
+        let configuration = URLSessionConfiguration.ephemeral
+        if !interceptors.isEmpty {
+            configuration.protocolClasses = interceptors + (configuration.protocolClasses ?? [])
+        }
+        configuration.urlCache = nil
+        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+        configuration.httpCookieStorage = nil
+        configuration.httpShouldSetCookies = false
+        configuration.timeoutIntervalForRequest = 20
+        configuration.timeoutIntervalForResource = 60
+        #if !canImport(FoundationNetworking)
+        configuration.waitsForConnectivity = false
+        #endif
+        return URLSession(configuration: configuration)
+    }()
+
     /// Installs the cache on `URLSession.shared` too.
     ///
     /// SwiftUI's `AsyncImage` always uses the shared session and offers no

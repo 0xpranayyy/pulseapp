@@ -400,8 +400,9 @@ as the in-app mark (`Supporting/render/odds.js`).
 
 ### Trading accounts
 
-Pulse is **social login only**: email, Apple or Google through Privy. There is no key import,
-no wallet app and no recovery phrase.
+Everyone signs in with email, Apple or Google through Privy, then trades from a new Pulse wallet
+or links the Polymarket account they already use. There is no wallet-app connection and Pulse
+never accepts a recovery phrase.
 
 - **Owner key.** Privy creates and holds the wallet's key and signs on request, without a
   prompt. Pulse never sees it.
@@ -413,6 +414,14 @@ no wallet app and no recovery phrase.
   on the phone. It can't withdraw, is sealed by the Secure Enclave, and is renewed by the owner
   before it expires. If it can't be set up, the owner signs orders instead and the next launch
   tries again. Signing out revokes it on-chain.
+- **Linked Polymarket account.** Existing traders export their key on polymarket.com and paste
+  it once, during onboarding or from Account. Pulse looks up the account (Deposit, Proxy or Safe
+  wallet), shows it for confirmation, seals the key with the Secure Enclave behind Face ID, and
+  then shows that account's real balance, positions, open orders and history. Deposit Wallet
+  accounts get a session key, so orders sign instantly; older Proxy and Safe accounts ask for
+  Face ID on each order and withdraw on polymarket.com. Unlinking or signing out deletes the key.
+- **Security.** See `SECURITY.md`: where each key lives, the relay's rules (sign-in first, a
+  32 KB body cap, an allowlist of contract calls, rate limits) and the December 2026 review.
 - **Funding.** Users send pUSD on Polygon to the address in the Deposit sheet (QR code and text).
 
 Every order carries Pulse's builder code

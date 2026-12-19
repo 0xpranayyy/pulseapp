@@ -100,7 +100,7 @@ struct VaultKeySigner: PulseCore.EthereumSigner {
             }.value
         } catch OwnerKeyVault.VaultError.invalidated {
             throw SignerError.signingFailed(
-                "Face ID changed on this iPhone, so your saved key was locked away. Sign out and import your Polymarket key again."
+                "Face ID changed on this iPhone, so your saved key was locked away. Unlink your Polymarket account in Account, then link it again."
             )
         } catch OwnerKeyVault.VaultError.cancelled {
             throw SignerError.signingFailed("Order cancelled.")

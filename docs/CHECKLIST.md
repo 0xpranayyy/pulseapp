@@ -127,8 +127,21 @@ passed against production hosts. Read-only: no credentials, no orders.
 
 - [x] Sign-in with email code, Google or Apple (Privy), with an embedded wallet
 - [x] Gas-free Deposit Wallet setup through the relay on first sign-in
-- [x] Social login only: key import, WalletConnect and recovery-phrase
-      handling removed
+- [x] Link an existing Polymarket account (Deposit, Proxy or Safe wallet):
+      key pasted once, account shown for confirmation, sealed by the Secure
+      Enclave behind Face ID, tied to the Pulse sign-in that linked it
+- [x] Linked accounts show their real balance, positions, open orders and
+      history; Deposit Wallets trade with a session key, older accounts sign
+      each order with Face ID
+- [x] Unlink from Account; signing out deletes the linked key
+- [x] Onboarding ends signed in, linked or set up, and ready to trade
+- [x] Activity opens on Open orders (left), History on the right
+- [x] Deposit and Withdraw buttons in Portfolio
+- [x] Relay hardened: sign-in before reading bodies, 32 KB cap, contract
+      call allowlist, ES256 pinned, Cloudflare rate limiter
+- [x] Signed requests never touch the disk cache
+- [ ] WalletConnect (needs a Reown project ID)
+- [ ] Withdraw and redeem from older Proxy and Safe accounts in the app
 - [x] Instant trading: the Privy owner authorizes a trade-only session key
       during setup and renews it; owner signs orders if that fails
 - [x] Session key revoked on-chain at sign-out

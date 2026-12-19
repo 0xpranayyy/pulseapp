@@ -5,13 +5,24 @@ it, and names the code that makes each answer true. The in-app page
 (`Pulse/Features/Auth/KeySafetyView.swift`) says the same things in plain
 words. If you change one, change the other.
 
-## One way in
+## Two ways to trade, one way in
 
-Pulse is social login only: email, Apple or Google through Privy
-(`PrivyAuth`). There is no private-key import, no wallet app connection and
-no recovery phrase, so there is nothing for a user to paste, write down or
-lose. Signing in again with the same account on a new phone brings the same
-wallet back.
+Everyone signs in with email, Apple or Google through Privy (`PrivyAuth`).
+Then either:
+
+- **A new Pulse wallet.** Privy's embedded wallet owns a Deposit Wallet
+  that Pulse sets up gas-free. There is nothing to paste, write down or
+  lose: signing in again on a new phone brings the same wallet back.
+- **A linked Polymarket account.** Someone who already trades on
+  polymarket.com exports the account's private key there and pastes it into
+  Pulse once (`LinkAccountView`, `SessionStore.inspectKey` /
+  `linkAccount`). Pulse looks up the account the key owns, shows it, and
+  links only after the user confirms it's theirs. The link is tied to the
+  Privy user that made it (`LinkedAccountRecord.pulseUser`): signing in as
+  someone else never picks it up.
+
+Pulse never accepts a recovery phrase (`looksLikeRecoveryPhrase` refuses
+one) and there is no wallet-app connection.
 
 ## Where each key lives
 
@@ -19,11 +30,24 @@ wallet back.
 |---|---|---|
 | Owner key | Owns the Deposit Wallet: sets it up, approves trading, authorizes and revokes the session key, signs withdrawals and redemptions | Privy's embedded wallet. Pulse never sees it; it asks Privy to sign a digest (`PrivySigner`). |
 | Session key | Signs orders only: CLOB scope, can't withdraw, expires after 4,315 hours (~180 days) (`SessionKeys`) | Generated on the phone, sealed to the Secure Enclave, stored in the Keychain (`SessionStore`, `SessionKeyStore`). |
+| Linked owner key | Owns a linked Polymarket account. Deposit Wallet accounts: authorizes the session key, signs withdrawals and redemptions. Older Proxy and Safe accounts: signs every order | Sealed to the Secure Enclave, then stored in a Keychain item that needs Face ID for the current enrolment on every read (`OwnerKeyVault`, `VaultKeySigner`). Deleted on unlink and sign-out. |
 | Exchange API credentials | Authenticate requests to the CLOB for the session key (or the owner, as a fallback) | Keychain, device-only. |
 
 The owner authorizes the session key during setup, without a prompt, and
 authorizes a new one before the old one expires. If authorization fails,
 the owner signs orders itself and the next launch tries again.
+
+### Handling the pasted key
+
+- The field is a `SecureField` with autocorrection off, so the keyboard
+  doesn't learn it, and it's marked privacy-sensitive.
+- Pasting clears the clipboard. The key is wiped from memory when the
+  screen closes, after linking, and when the app goes to the background.
+- The screen is covered while it's being recorded or mirrored and in the
+  app switcher.
+- The key is checked against the address the user confirmed before it's
+  stored, and it's never sent anywhere: only its public address is looked
+  up.
 
 ### The locks on stored keys
 
@@ -38,7 +62,9 @@ the owner signs orders itself and the next launch tries again.
 2. **Keychain attributes.** Everything is `…ThisDeviceOnly`: excluded from
    backups and never migrated to another device.
 3. **Face ID for withdrawals, always** (`SessionStore.withdraw`), whatever
-   the trade setting.
+   the trade setting. For a linked account the Face ID check is the vault
+   read itself (`.biometryCurrentSet`); enrolling a new face locks the key
+   away for good, and the user links again.
 4. **Optional Face ID per trade.** "Confirm trades with Face ID" (Profile,
    off by default) requires Face ID, Touch ID or the passcode before any
    order is signed (`SessionStore.signingContext`).
@@ -52,13 +78,57 @@ Only addresses, signatures and the Privy access token:
 - The CLOB gets signed orders.
 
 Private keys are never sent to anyone, including Pulse's own relay server.
+Signed requests (orders, balances, relay calls) use an ephemeral session
+with no cache and no cookies (`NetworkCache.privateSession`), so an
+account's private data is never written to the disk cache that market
+artwork and lists use.
 `KeySafetyTests.testSessionAuthorizationNeverSendsPrivateKeys` runs a real
 session-key authorization through a capturing network stub and fails if
 either private key appears in any request.
 
 The **Builder API credentials** live only in the relay worker's secrets
-(`server/pulse-relay`), never in the app or the repository. The relay
-refuses every request without a valid Privy access token for this app.
+(`server/pulse-relay`), never in the app or the repository.
+
+## The relay
+
+The relay pays gas on users' behalf, so it's built to pay only for Pulse's
+own users doing Pulse's own actions (`server/pulse-relay/src/index.ts`):
+
+- **Sign-in first.** Every relayer route needs a valid Privy access token
+  for this app (issuer, audience and ES256 pinned). It's checked before the
+  request body is read, so anonymous callers can't make it do any work.
+- **Six routes,** each with one method. Anything else is a 404.
+- **Bodies are capped** at 32 KB and must parse as the expected shape.
+- **Batches are allowlisted** (`ALLOWED_CALLS`): every call must be one of
+  pUSD `approve` or `transfer`, `setApprovalForAll` on Conditional Tokens or
+  the position manager, or `redeemPositions` on a collateral adapter, with
+  no POL sent, at most 24 calls. Deploys and batches must go through the
+  Deposit Wallet factory.
+- **Session keys** must be CLOB-scope only and expire within 181 days.
+- **Rate limit:** 20 writes a minute per user, through Cloudflare's rate
+  limiter and a per-instance window.
+- **Write requests drop the query string,** idempotency keys are
+  format-checked, and every response is `Cache-Control: no-store` and
+  `nosniff`.
+
+`server/pulse-relay/test/relay.test.ts` covers each rule.
+
+## Security review, December 2026
+
+Reviewed with the method of Cloudflare's security-audit skill (focused
+review of the relay and the app's key, linking, Keychain and network code;
+no code executed against live services). Found and fixed:
+
+| Finding | Impact | Fix |
+|---|---|---|
+| Relay read the full POST body before checking sign-in, with no size limit | Anonymous callers could make the worker read and buffer large bodies | Sign-in checked first; 32 KB cap from `Content-Length` and after reading |
+| Relay forwarded any calls in a Deposit Wallet batch | Any signed-in user could have the builder account pay gas for arbitrary calls from their own wallet | Target and function allowlist, no value, 24-call cap |
+| Access-token algorithm not pinned | Defence in depth against algorithm confusion | `algorithms: ['ES256']` |
+| Query strings forwarded on writes, idempotency key unchecked | Unvalidated input reaching the relayer under builder credentials | Writes drop the query; keys must match `[A-Za-z0-9_-]{1,128}` |
+| Signed requests used the shared disk cache | Orders and balances could be written to the app's cache folder | Ephemeral, cache-free session for signed requests |
+
+Not changed, by design: anyone with a Privy login can create one Deposit
+Wallet through the relay (that's sign-up); the rate limiter bounds it.
 
 ## Guards in the build
 
@@ -71,6 +141,9 @@ recovery phrase.
 - A compromised or jailbroken phone can't be fully trusted by any app.
 - Anyone who can sign in to the user's email, Apple or Google account can
   sign in to Pulse.
+- A linked key is the account's full owner key. It's as safe as the
+  phone's Secure Enclave and the user's Face ID, which is why every read
+  asks for Face ID and nothing else can open it.
 - A session key can't withdraw, but it can trade. If it is stolen while
   valid, it could place bad trades. Sealing, revocation on sign-out
   (`SessionStore.signOut`) and the optional Face ID setting exist for that
