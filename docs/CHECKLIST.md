@@ -226,6 +226,10 @@ passed against production hosts. Read-only: no credentials, no orders.
 
 - [x] Runs in the iOS 27.2 Simulator (iPhone 18 Pro): every screen opens,
       light and dark, captured by the `ios-screenshots` workflow
+- [x] Jitter and load audit (`ONLY=audit`): idle frames show no movement
+      beyond live dots and real price ticks; no content jumps while loading
+- [x] Finished games and ended markets show "awaiting the result" instead
+      of Buy buttons
 - [ ] Run on a real phone (needs TestFlight signing, below)
 - [x] TestFlight signing in Codemagic: App Store Connect key, certificate
       key, bundle ID, distribution certificate and profiles; signed IPA builds

@@ -78,6 +78,16 @@ public enum Format {
         return "\(Int(raw))¢"
     }
 
+    /// A price on a book that ticks in tenths of a cent: `99.1¢`, `0.5¢`,
+    /// and `83¢` when the tenth is zero. Order book rows use it so levels
+    /// a tenth apart don't all read `99¢`.
+    public static func preciseCents(_ value: Double?) -> String {
+        guard let value, value.isFinite else { return "—" }
+        let tenths = (value * 1000).rounded()
+        if tenths.truncatingRemainder(dividingBy: 10) == 0 { return "\(Int(tenths / 10))¢" }
+        return String(format: "%.1f¢", tenths / 10)
+    }
+
     /// `+4` / `−2` probability points. Deliberately *points*, not percent:
     /// a move from 50% to 54% is 4 points, not a 4% change.
     public static func probabilityChange(_ value: Double?) -> String {
