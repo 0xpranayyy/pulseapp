@@ -17,6 +17,7 @@ struct MarketDetailView: View {
     @State private var liveActivity = LiveActivityController()
     @State private var tradeRequest: TradeRequest?
     @State private var showsRules = false
+    @State private var toast: ResultToast?
     /// The event has no market to show (Gamma returned it without outcomes).
     @State private var isUnavailable = false
     /// The header has scrolled up under the navigation bar, so the bar
@@ -66,6 +67,7 @@ struct MarketDetailView: View {
         .background(ColourField(market: event.id))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
+        .resultToast($toast)
         // The Buy bar takes the bottom edge; the tab bar would cover it.
         .hidesAppChrome()
         .sheet(item: $tradeRequest) { request in
@@ -152,41 +154,40 @@ struct MarketDetailView: View {
                 }
             }
         }
-        if let model {
-            ToolbarItemGroup(placement: .topBarTrailing) {
-                Button {
-                    environment.watchlist.toggle(event.id)
-                    Haptics.toggle(environment.watchlist.contains(event.id),
-                                   enabled: environment.settings.hapticsEnabled)
-                } label: {
-                    Image(systemName: environment.watchlist.contains(event.id) ? "star.fill" : "star")
-                        .contentTransition(.symbolEffect(.replace))
-                }
-                .accessibilityLabel(environment.watchlist.contains(event.id)
-                                    ? "Remove from watchlist" : "Add to watchlist")
+        // Always present, from the first frame: items that appear once the
+        // market loads make the glass morph in, which reads as a bounce.
+        // Symbols get an explicit system font so each sits centred in its
+        // glass rather than on the app font's baseline.
+        ToolbarItemGroup(placement: .topBarTrailing) {
+            Button {
+                environment.watchlist.toggle(event.id)
+                Haptics.toggle(environment.watchlist.contains(event.id),
+                               enabled: environment.settings.hapticsEnabled)
+            } label: {
+                Image(systemName: environment.watchlist.contains(event.id) ? "star.fill" : "star")
+                    .font(.system(size: 17, weight: .medium))
+                    .contentTransition(.symbolEffect(.replace))
+            }
+            .accessibilityLabel(environment.watchlist.contains(event.id)
+                                ? "Remove from watchlist" : "Add to watchlist")
 
+            Menu {
                 Button {
                     toggleLiveActivity()
                 } label: {
-                    Image(systemName: liveActivity.isTracking ? "bolt.horizontal.fill" : "bolt.horizontal")
-                        .contentTransition(.symbolEffect(.replace))
+                    Label(liveActivity.isTracking ? "Stop tracking on Lock Screen" : "Track on Lock Screen",
+                          systemImage: "iphone.radiowaves.left.and.right")
                 }
-                .disabled(!liveActivity.isAvailable || model.activeTokenId == nil)
-                .accessibilityLabel(liveActivity.isTracking
-                                    ? "Stop tracking in Dynamic Island" : "Track in Dynamic Island")
-            }
-            ToolbarSpacer(.fixed, placement: .topBarTrailing)
-            ToolbarItem(placement: .topBarTrailing) {
-                Menu {
-                    Button("Rules & resolution", systemImage: "doc.text") { showsRules = true }
-                    if let url = shareURL {
-                        ShareLink(item: url) { Label("Share market", systemImage: "square.and.arrow.up") }
-                    }
-                } label: {
-                    Image(systemName: "ellipsis")
+                .disabled(model?.canTrade != true)
+                Button("Rules & resolution", systemImage: "doc.text") { showsRules = true }
+                if let url = shareURL {
+                    ShareLink(item: url) { Label("Share market", systemImage: "square.and.arrow.up") }
                 }
-                .accessibilityLabel("More")
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 17, weight: .medium))
             }
+            .accessibilityLabel("More")
         }
     }
 
@@ -940,6 +941,15 @@ struct MarketDetailView: View {
                 category: category,
                 tracksYes: model.isViewingYes
             )
+            // Say what happened: the Dynamic Island shows it on most phones,
+            // but not every phone has one, and a refusal was silent before.
+            toast = liveActivity.isTracking
+                ? ResultToast(kind: .collected, title: "Tracking on your Lock Screen",
+                              detail: "Until you leave this market")
+                : ResultToast(kind: .failed, title: "Couldn't start tracking",
+                              detail: liveActivity.isAvailable
+                                ? "Try again in a moment"
+                                : "Turn on Live Activities in Settings › Pulse")
         }
         Haptics.selection(enabled: environment.settings.hapticsEnabled)
     }
