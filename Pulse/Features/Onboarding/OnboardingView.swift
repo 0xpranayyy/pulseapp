@@ -10,12 +10,15 @@ import PulseCore
 /// * **One idea per screen**, with big answers you tap rather than read.
 /// * **A progress bar**, not page dots: it says how much is left, so the
 ///   flow feels short.
-/// * **Real from the first second.** The welcome shows markets trading on
-///   Polymarket right now, not an illustration of one.
+/// * **Real from the first second.** The welcome's hero is the Pulse mark
+///   split at the live odds of a market trading on Polymarket right now,
+///   turning to the next every few seconds (`LiveOddsHero`). Existing
+///   traders get a direct path from there: past the lessons, never past the
+///   risks.
 /// * **Personal before abstract.** "What are you into?" comes early, and it
 ///   is not decoration: Home leads with those categories afterwards.
-/// * **Do it, don't read it.** The price lesson is a bar you drag, and the
-///   next screen has you make a call and shows, in dollars, what it would
+/// * **Do it, don't read it.** One lesson page: drag the price and the mark
+///   splits with it, then make a call and see, in dollars, what it would
 ///   mean either way — a small win before any account exists.
 /// * **Honest, and never skipped.** Skip jumps to the risks rather than past
 ///   them; that button says "I understand", not "Let's go".
@@ -63,9 +66,10 @@ struct OnboardingView: View {
     @State private var showsDeposit = false
     /// The link sheet closed without linking: offer a Pulse wallet instead.
     @State private var linkAbandoned = false
+    @State private var heartbeatPlayed = false
 
     enum Step: Int, CaseIterable {
-        case welcome, interests, price, firstCall, honest, account, ready
+        case welcome, interests, lesson, honest, account, ready
     }
 
     enum AccountPath { case new, existing }
@@ -122,6 +126,17 @@ struct OnboardingView: View {
 
     private var topBar: some View {
         HStack(spacing: Layout.Space.m) {
+            if step == .welcome {
+                // The heartbeat is felt once, on the mark's first beat.
+                PulseWordmark(size: 24, ink: Ground.ink) { beat in
+                    guard beat == 1, !heartbeatPlayed else { return }
+                    heartbeatPlayed = true
+                    Haptics.heartbeat(enabled: haptics)
+                }
+                .frame(height: Layout.Size.iconButton)
+                .transition(.opacity)
+                Spacer()
+            } else {
             CircleIconButton(
                 systemName: "chevron.left",
                 tint: Ground.ink,
@@ -132,8 +147,8 @@ struct OnboardingView: View {
             .accessibilityHidden(step == .welcome || step == .ready)
 
             ProgressRail(progress: progress)
-                .opacity(step == .welcome ? 0 : 1)
-                .accessibilityHidden(step == .welcome)
+                .transition(.opacity)
+            }
 
             // Skip goes to the risks, not past them.
             Button("Skip") { move(to: .honest) }
@@ -158,10 +173,8 @@ struct OnboardingView: View {
                 WelcomePage(events: liveEvents, haptics: haptics)
             case .interests:
                 InterestsPage(selection: $interests, haptics: haptics)
-            case .price:
-                PricePage(price: $price, haptics: haptics)
-            case .firstCall:
-                FirstCallPage(price: price, call: $call, stake: $stake, haptics: haptics)
+            case .lesson:
+                LessonPage(price: $price, call: $call, stake: $stake, haptics: haptics)
             case .honest:
                 HonestPage()
             case .account:
@@ -198,15 +211,25 @@ struct OnboardingView: View {
             .buttonStyle(.primary)
             .disabled(!canContinue)
 
-            Text(footnote)
-                .font(Typography.caption)
-                .foregroundStyle(Ground.inkSecondary)
-                .multilineTextAlignment(.center)
-                .contentTransition(.opacity)
-                .animation(Motion.quick, value: footnote)
-                // Reserved whether or not it is filled, so the button does
-                // not shift between steps.
-                .frame(minHeight: 16)
+            Group {
+                if step == .welcome {
+                    // Existing traders skip the lessons, never the risks.
+                    Button("I already trade on Polymarket") {
+                        path = .existing
+                        move(to: .honest)
+                    }
+                    .buttonStyle(.text(Ground.ink, font: Typography.subheadlineMedium))
+                } else {
+                    Text(footnote)
+                        .font(Typography.caption)
+                        .foregroundStyle(Ground.inkSecondary)
+                        .multilineTextAlignment(.center)
+                        .contentTransition(.opacity)
+                        .animation(Motion.quick, value: footnote)
+                }
+            }
+            // The same height on every step, so the button never shifts.
+            .frame(height: 22)
         }
         .padding(.horizontal, Layout.gutter)
         .padding(.top, Layout.Space.m)
@@ -217,8 +240,7 @@ struct OnboardingView: View {
         switch step {
         case .welcome: "Get started"
         case .interests: interests.isEmpty ? "Pick at least one" : "Continue"
-        case .price: "Next"
-        case .firstCall: call == nil ? "Make a call first" : "Continue"
+        case .lesson: call == nil ? "Make a call first" : "Continue"
         case .honest: "I understand"
         case .account:
             switch path {
@@ -232,10 +254,9 @@ struct OnboardingView: View {
 
     private var footnote: String {
         switch step {
-        case .welcome: "About a minute. No account needed to look around."
+        case .welcome: " "
         case .interests: interests.isEmpty ? " " : "\(interests.count) picked. Home will lead with \(interests.count == 1 ? "it" : "these")."
-        case .price: " "
-        case .firstCall: "Practice only. Nothing is bought."
+        case .lesson: "Practice only. Nothing is bought."
         case .honest: "Next, your account. Browsing never needs one."
         case .account: path == .existing ? "You'll sign in to Pulse, then link your Polymarket account." : "Apple, Google or email. No password, no seed phrase."
         case .ready: environment.session.canTrade ? "Your account is ready." : "Setup carries on in the background if you go ahead."
@@ -245,7 +266,7 @@ struct OnboardingView: View {
     private var canContinue: Bool {
         switch step {
         case .interests: !interests.isEmpty
-        case .firstCall: call != nil
+        case .lesson: call != nil
         case .account: path != nil
         default: true
         }
@@ -304,16 +325,21 @@ struct OnboardingView: View {
             .filter { interests.contains($0) }
     }
 
-    /// The most-traded open markets with a live price, for the welcome.
+    /// Today's featured markets still in play, priced from the book, for
+    /// the welcome's hero.
     private func loadLiveMarkets() async {
         guard liveEvents.isEmpty else { return }
-        let events = (try? await environment.gamma.events(limit: 24, sort: .volume24hr)) ?? []
-        let usable = events.filter { event in
-            guard let p = event.primaryMarket?.yesProbability else { return false }
-            // A question still in play reads better than a foregone one.
-            return p >= 0.03 && p <= 0.97
-        }
-        withAnimation(Motion.standard) { liveEvents = Array(usable.prefix(12)) }
+        let featured = (try? await environment.gamma.events(limit: 16, sort: .volume24hr, featured: true)) ?? []
+        let picks = featured
+            .filter { !$0.isSideListing && !$0.isSettled() && !$0.openMarkets.isEmpty }
+            .filter { event in
+                // A question still in play reads better than a foregone one.
+                guard let p = LiveOddsHero.lead(event)?.probability else { return false }
+                return p >= 0.05 && p <= 0.95
+            }
+            .prefix(8)
+        let prices = await environment.clob.quotes(tokenIds: picks.flatMap(\.displayedTokenIds))
+        withAnimation(Motion.standard) { liveEvents = picks.map { $0.withLivePrices(prices) } }
     }
 }
 
@@ -444,188 +470,71 @@ private struct WelcomePage: View {
     let events: [Event]
     let haptics: Bool
 
-    @State private var heartbeatPlayed = false
+    @State private var shown = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(spacing: 0) {
             Spacer(minLength: Layout.Space.l)
 
-            // The heartbeat is felt once, on the mark's first beat.
-            PulseWordmark(size: 52, ink: Ground.ink) { beat in
-                guard beat == 1, !heartbeatPlayed else { return }
-                heartbeatPlayed = true
-                Haptics.heartbeat(enabled: haptics)
-            }
+            LiveLabel()
+                .reveal(shown, delay: 0)
+                .padding(.bottom, Layout.Space.xl)
+
+            // The logo, reading a real market: the first thing anyone sees
+            // is a price.
+            LiveOddsHero(events: events, markSize: 196)
+                .reveal(shown, delay: 0.08)
 
             Spacer(minLength: Layout.Space.xl)
 
-            if !events.isEmpty {
-                LiveMarkets(events: events)
-                    .transition(.opacity)
-                Spacer(minLength: Layout.Space.xl)
+            VStack(spacing: Layout.Space.m) {
+                Text("Trade what you think\nwill happen.")
+                    .font(Typography.hero)
+                    .tracking(Typography.heroTracking)
+                    .foregroundStyle(Ground.ink)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                Text("Elections, sport, crypto, the news. Every price is what people are paying for an answer.")
+                    .font(Typography.body)
+                    .foregroundStyle(Ground.inkSecondary)
+                    .multilineTextAlignment(.center)
+                    .lineSpacing(3)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-
-            PageHeading(
-                eyebrow: nil,
-                title: "Trade what you think will happen.",
-                message: "Elections, sport, crypto, the news. Every price is set by people putting money behind what they believe."
-            )
+            .reveal(shown, delay: 0.16)
             .padding(.bottom, Layout.Space.l)
         }
+        .frame(maxWidth: .infinity)
+        .onAppear { shown = true }
     }
 }
 
-/// Markets trading right now, drifting past in two rows.
-///
-/// Content, not controls, so the chips are solid grey, not glass. Under
-/// Reduce Motion the rows hold still and scroll by hand.
-private struct LiveMarkets: View {
-    let events: [Event]
-
+/// "Live on Polymarket", with a dot that keeps pulsing.
+private struct LiveLabel: View {
     @State private var pulse = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var rows: ([Event], [Event]) {
-        let first = events.enumerated().filter { $0.offset.isMultiple(of: 2) }.map(\.element)
-        let second = events.enumerated().filter { !$0.offset.isMultiple(of: 2) }.map(\.element)
-        return (first, second)
-    }
-
     var body: some View {
-        VStack(alignment: .leading, spacing: Layout.Space.m) {
-            HStack(spacing: Layout.Space.s) {
-                // Live in ink: green is kept for Yes.
-                Circle()
-                    .fill(Brand.accent)
-                    .frame(width: 7, height: 7)
-                    .background(
-                        Circle()
-                            .fill(Brand.accent.opacity(0.4))
-                            .scaleEffect(pulse && !reduceMotion ? 2.6 : 1)
-                            .opacity(pulse && !reduceMotion ? 0 : 1)
-                            .animation(pulse ? .easeOut(duration: 1.6).repeatForever(autoreverses: false) : nil, value: pulse)
-                    )
-                Text("Live on Polymarket")
-                    .overlineStyle()
-                    .foregroundStyle(Ground.inkSecondary)
-            }
-            .onAppear { pulse = true }
-
-            VStack(spacing: Layout.Space.s) {
-                Marquee(speed: 22) { chips(rows.0) }
-                Marquee(speed: 16, reversed: true) { chips(rows.1) }
-            }
-            // Bleeds to the screen edges, fading out at both.
-            .padding(.horizontal, -Layout.gutter)
-            .mask(
-                LinearGradient(
-                    stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.08),
-                            .init(color: .black, location: 0.92), .init(color: .clear, location: 1)],
-                    startPoint: .leading, endPoint: .trailing
-                )
-                .padding(.horizontal, -Layout.gutter)
-            )
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Live on Polymarket")
-        .accessibilityValue(events.prefix(3).map(spokenSummary).joined(separator: ". "))
-    }
-
-    private func chips(_ events: [Event]) -> some View {
-        HStack(spacing: Layout.Space.s) {
-            ForEach(events, id: \.id) { event in
-                MarketChip(event: event)
-            }
-        }
-    }
-
-    private func spokenSummary(_ event: Event) -> String {
-        let market = event.primaryMarket
-        let name = event.isMultiOutcome ? "\(market?.displayTitle ?? ""), \(event.displayTitle)" : event.displayTitle
-        return "\(name), \(Format.probability(market?.yesProbability))"
-    }
-}
-
-private struct MarketChip: View {
-    let event: Event
-
-    var body: some View {
-        let market = event.primaryMarket
         HStack(spacing: Layout.Space.s) {
             Circle()
-                .fill(Ground.inkSecondary)
-                .frame(width: 6, height: 6)
-            if event.isMultiOutcome, let leader = market?.displayTitle {
-                // The front-runner, then the question it leads.
-                Text(leader)
-                    .font(Typography.subheadlineMedium)
-                    .foregroundStyle(Ground.ink)
-                    .lineLimit(1)
-                Text(event.displayTitle)
-                    .font(Typography.subheadline)
-                    .foregroundStyle(Ground.inkSecondary)
-                    .lineLimit(1)
-                    .frame(maxWidth: 150, alignment: .leading)
-            } else {
-                Text(event.displayTitle)
-                    .font(Typography.subheadlineMedium)
-                    .foregroundStyle(Ground.ink)
-                    .lineLimit(1)
-                    .frame(maxWidth: 210, alignment: .leading)
-            }
-            Text(Format.probability(market?.yesProbability))
-                .font(Typography.probabilitySmall)
-                .foregroundStyle(Ground.ink)
+                .fill(Brand.accent)
+                .frame(width: 7, height: 7)
+                .background(
+                    Circle()
+                        .fill(Brand.accent.opacity(0.4))
+                        .scaleEffect(pulse && !reduceMotion ? 2.6 : 1)
+                        .opacity(pulse && !reduceMotion ? 0 : 1)
+                        .animation(pulse ? .easeOut(duration: 1.6).repeatForever(autoreverses: false) : nil, value: pulse)
+                )
+            Text("Live on Polymarket")
+                .font(Typography.subheadlineMedium)
+                .foregroundStyle(Ground.inkSecondary)
         }
         .padding(.horizontal, Layout.Space.m)
-        .frame(height: 38)
+        .frame(height: 32)
         .background(Capsule().fill(Ground.panel))
-        .fixedSize()
-    }
-}
-
-/// Content drifting sideways forever: two copies side by side, the pair
-/// shifted by exactly one copy's width so the seam never shows.
-private struct Marquee<Content: View>: View {
-    /// Points per second.
-    var speed: Double
-    var reversed = false
-    @ViewBuilder let content: () -> Content
-
-    @State private var copyWidth: CGFloat = 0
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    private let gap = Layout.Space.s
-
-    var body: some View {
-        if reduceMotion {
-            ScrollView(.horizontal) {
-                content().padding(.horizontal, Layout.gutter)
-            }
-            .scrollIndicators(.hidden)
-        } else {
-            TimelineView(.animation(paused: copyWidth == 0)) { timeline in
-                let travel = copyWidth > 0
-                    ? CGFloat((timeline.date.timeIntervalSinceReferenceDate * speed)
-                        .truncatingRemainder(dividingBy: Double(copyWidth)))
-                    : 0
-                HStack(spacing: gap) {
-                    content()
-                        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
-                            copyWidth = width + gap
-                        }
-                    content()
-                }
-                .fixedSize()
-                .offset(x: reversed ? travel - copyWidth : -travel)
-            }
-            // minWidth 0 makes the frame take the width it is offered. With
-            // maxWidth alone it took the row's full, several-screens width,
-            // and the whole welcome page grew to match: the mark and heading
-            // slid off-screen and the button ran past both edges.
-            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
-            .clipped()
-            .allowsHitTesting(false)
-        }
+        .onAppear { pulse = true }
     }
 }
 
@@ -644,7 +553,7 @@ private struct InterestsPage: View {
         PageScroll {
             VStack(alignment: .leading, spacing: Layout.Space.xl) {
                 PageHeading(
-                    eyebrow: "Step 1 of 6",
+                    eyebrow: "Step 1 of 5",
                     title: "What are you into?",
                     message: "Pick as many as you like. Home will lead with them."
                 )
@@ -675,39 +584,43 @@ private struct InterestsPage: View {
     }
 }
 
-/// A big answer you tap. Unselected, a white tile with the category's icon
-/// in its colour; selected, it fills with the category's deep shade and the
-/// empty ring becomes a check.
+/// A big answer you tap: the category's icon at the top, its name at the
+/// foot. Unselected, a grey tile; selected, it fills with ink, the icon
+/// fills in and a check lands in the corner.
 private struct InterestTile: View {
     let category: ExploreViewModel.Category
     let isSelected: Bool
     let action: () -> Void
 
     private var shape: RoundedRectangle {
-        RoundedRectangle(cornerRadius: Layout.Radius.medium, style: .continuous)
+        RoundedRectangle(cornerRadius: Layout.Radius.large, style: .continuous)
     }
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: Layout.Space.m) {
-                Image(systemName: category.icon)
-                    .font(.system(size: 20, weight: .medium))
-                    .foregroundStyle(isSelected ? .white : Ground.ink)
-                    .symbolEffect(.bounce, value: isSelected)
-                    .frame(width: 28)
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(alignment: .top) {
+                    Image(systemName: category.icon)
+                        .font(.system(size: 24, weight: .medium))
+                        .symbolVariant(isSelected ? .fill : .none)
+                        .contentTransition(.symbolEffect(.replace))
+                        .symbolEffect(.bounce, value: isSelected)
+                        .frame(height: 28)
+                    Spacer(minLength: 0)
+                    if isSelected {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 20, weight: .medium))
+                            .transition(.scale(scale: 0.4).combined(with: .opacity))
+                    }
+                }
+                Spacer(minLength: Layout.Space.m)
                 Text(category.title)
                     .font(Typography.headline)
-                    .foregroundStyle(isSelected ? .white : Ground.ink)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                Spacer(minLength: 0)
-                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 18, weight: .medium))
-                    .foregroundStyle(isSelected ? .white : Ground.ink.opacity(0.25))
-                    .contentTransition(.symbolEffect(.replace))
             }
-            .padding(.horizontal, Layout.Space.l)
-            .frame(minHeight: 64)
+            .foregroundStyle(isSelected ? Color.white : Ground.ink)
+            .padding(Layout.Space.l)
+            .frame(maxWidth: .infinity, minHeight: 104, alignment: .leading)
             .background(shape.fill(isSelected ? Ground.ink : Ground.panel))
             .contentShape(shape)
         }
@@ -719,81 +632,6 @@ private struct InterestTile: View {
 }
 
 // MARK: - 3 · Price is probability
-
-/// Drag the price and watch what a share costs and pays.
-private struct PricePage: View {
-    @Binding var price: Double
-    let haptics: Bool
-
-    private var cents: Int { Int((price * 100).rounded()) }
-
-    var body: some View {
-        PageScroll {
-            VStack(alignment: .leading, spacing: Layout.Space.xl) {
-                PageHeading(
-                    eyebrow: "Step 2 of 6",
-                    title: "Price is probability.",
-                    message: "A Yes share at \(cents)¢ means traders put the chance at about \(cents)%. Drag the bar to try another price."
-                )
-
-                VStack(alignment: .leading, spacing: Layout.Space.l) {
-                    HStack(alignment: .firstTextBaseline) {
-                        Text("Will it rain tomorrow?")
-                            .font(Typography.headline)
-                        Spacer()
-                        Text("Example")
-                            .overlineStyle()
-                            .foregroundStyle(Ground.inkSecondary)
-                    }
-
-                    HStack(alignment: .firstTextBaseline, spacing: Layout.Space.s) {
-                        Text("\(cents)%")
-                            .font(Typography.probabilityHero)
-                            .tracking(Typography.heroTracking)
-                            .contentTransition(.numericText(value: price))
-                            .animation(Motion.value, value: cents)
-                        Text("chance of rain")
-                            .font(Typography.subheadlineMedium)
-                            .foregroundStyle(Ground.inkSecondary)
-                    }
-
-                    PriceDial(price: $price, haptics: haptics)
-
-                    DottedRule()
-
-                    HStack(alignment: .top, spacing: Layout.Space.m) {
-                        figure("A Yes share", Format.cents(price))
-                        figure("Pays if it rains", "$1.00")
-                        figure("Profit a share", Format.cents(1 - price), tint: Brand.yesInk)
-                    }
-                }
-                .lessonCard()
-
-                Label("Yes and No add up to about $1, since one of them pays out. Fees aren't shown here.",
-                      systemImage: "info.circle")
-                    .font(Typography.footnote)
-                    .foregroundStyle(Ground.inkSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-    }
-
-    private func figure(_ label: String, _ value: String, tint: Color = Ground.ink) -> some View {
-        VStack(alignment: .leading, spacing: Layout.Space.xxs) {
-            Text(label)
-                .overlineStyle()
-                .foregroundStyle(Ground.inkSecondary)
-                .lineLimit(2)
-                .fixedSize(horizontal: false, vertical: true)
-            Text(value)
-                .font(Typography.currency)
-                .foregroundStyle(tint)
-                .contentTransition(.numericText())
-                .animation(Motion.value, value: value)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
 
 /// The tug from the app, made draggable: the knot is the price.
 ///
@@ -900,11 +738,12 @@ private struct PriceDial: View {
     }
 }
 
-// MARK: - 4 · First call
-
-/// Make a call and see straight away, in dollars, what it would mean.
-private struct FirstCallPage: View {
-    let price: Double
+/// Price is probability, learned by doing: drag the odds and watch the
+/// mark split with them, then back a side and see in dollars what it would
+/// mean either way. One page, so the lesson and the first win are the same
+/// moment.
+private struct LessonPage: View {
+    @Binding var price: Double
     @Binding var call: Bool?
     @Binding var stake: Double
     let haptics: Bool
@@ -919,15 +758,38 @@ private struct FirstCallPage: View {
         PageScroll {
             VStack(alignment: .leading, spacing: Layout.Space.xl) {
                 PageHeading(
-                    eyebrow: "Step 3 of 6",
-                    title: "Make your first call.",
-                    message: "Same question, at \(Format.cents(price)). Back the side you believe."
+                    eyebrow: "Step 2 of 5",
+                    title: "Price is probability.",
+                    message: "A Yes share at \(Format.cents(price)) means traders put the chance at about \(Int((price * 100).rounded()))%. Drag to try another, then back a side."
                 )
 
                 VStack(alignment: .leading, spacing: Layout.Space.l) {
-                    Text("Will it rain tomorrow?")
-                        .font(Typography.title3)
-                    TugBar(probability: price, size: .card)
+                    HStack(alignment: .firstTextBaseline) {
+                        Text("Will it rain tomorrow?")
+                            .font(Typography.headline)
+                        Spacer()
+                        Text("Example")
+                            .font(Typography.captionMedium)
+                            .foregroundStyle(Ground.inkSecondary)
+                    }
+
+                    // The mark is the price: its ink side is the chance.
+                    HStack(spacing: Layout.Space.l) {
+                        PulseMark(size: 76, ink: Ground.ink, split: CGFloat(price))
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text("\(Int((price * 100).rounded()))%")
+                                .font(Typography.probabilityHero)
+                                .tracking(Typography.heroTracking)
+                                .contentTransition(.numericText(value: price))
+                                .animation(Motion.value, value: price)
+                            Text("chance of rain")
+                                .font(Typography.subheadlineMedium)
+                                .foregroundStyle(Ground.inkSecondary)
+                        }
+                    }
+
+                    PriceDial(price: $price, haptics: haptics)
+
                     GlassEffectContainer(spacing: Layout.Space.s) {
                         HStack(spacing: Layout.Space.s) {
                             side(isYes: true)
@@ -1130,7 +992,7 @@ private struct Burst: View {
     private func fract(_ x: Double) -> Double { x - x.rounded(.down) }
 }
 
-// MARK: - 5 · Honest
+// MARK: - 4 · Honest
 
 private struct HonestPage: View {
     @State private var shown = false
@@ -1150,7 +1012,7 @@ private struct HonestPage: View {
         PageScroll {
             VStack(alignment: .leading, spacing: Layout.Space.xl) {
                 PageHeading(
-                    eyebrow: "Step 4 of 6",
+                    eyebrow: "Step 3 of 5",
                     title: "Before you trade.",
                     message: "This is real money. Four things worth knowing."
                 )
@@ -1194,7 +1056,7 @@ private struct HonestPage: View {
     }
 }
 
-// MARK: - 6 · Account
+// MARK: - 5 · Account
 
 /// New to Polymarket, or already trading there: two big answers, then
 /// sign-in (and, for existing traders, linking) without leaving the flow.
@@ -1212,7 +1074,7 @@ private struct AccountPage: View {
         PageScroll {
             VStack(alignment: .leading, spacing: Layout.Space.xl) {
                 PageHeading(
-                    eyebrow: "Step 5 of 6",
+                    eyebrow: "Step 4 of 5",
                     title: "Make it yours.",
                     message: "Sign in once and Pulse sets up everything trading needs. No password, no seed phrase."
                 )
@@ -1314,7 +1176,7 @@ private struct AccountPage: View {
     }
 }
 
-// MARK: - 7 · Ready
+// MARK: - 6 · Ready
 
 /// Setup, as it happens: each step ticks off as the session moves through
 /// it, then the account itself, with its real cash and positions.
@@ -1355,7 +1217,7 @@ private struct ReadyPage: View {
         PageScroll {
             VStack(alignment: .leading, spacing: Layout.Space.xl) {
                 PageHeading(
-                    eyebrow: "Step 6 of 6",
+                    eyebrow: "Step 5 of 5",
                     title: phase >= 4 ? "You're in." : "Setting up.",
                     message: phase >= 4
                         ? "Your account is connected and ready to trade."

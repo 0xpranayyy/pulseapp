@@ -348,10 +348,14 @@ struct HomeView: View {
     private static let tabIDs = ["home", "sports", "politics", "crypto", "economy", "culture", "tech",
                                  "world", "geopolitics", "science"]
 
+    /// Each section with the same icon it has in Search; the selected one
+    /// fills in.
     private var homeTabs: [PulseTabs<String>.Item] {
         Self.tabIDs.map { id in
-            .init(id: id, title: id == "home"
-                  ? "Home" : ExploreViewModel.Category.all.first { $0.id == id }?.title ?? id.capitalized)
+            let category = ExploreViewModel.Category.all.first { $0.id == id }
+            return .init(id: id,
+                         title: id == "home" ? "Home" : category?.title ?? id.capitalized,
+                         symbol: id == "home" ? "house" : category?.icon)
         }
     }
 

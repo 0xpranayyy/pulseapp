@@ -148,6 +148,8 @@ struct PulseTabs<ID: Hashable>: View {
     struct Item: Identifiable {
         let id: ID
         let title: String
+        /// An outline SF Symbol for the section. It fills in when selected.
+        var symbol: String? = nil
         var count: Int? = nil
     }
 
@@ -155,7 +157,9 @@ struct PulseTabs<ID: Hashable>: View {
     @Binding var selection: ID
     var hapticsEnabled = true
 
-    @Namespace private var marker
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Taps per tab, so only the tab just picked bounces.
+    @State private var bounces: [ID: Int] = [:]
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -180,13 +184,20 @@ struct PulseTabs<ID: Hashable>: View {
         return Button {
             guard !isSelected else { return }
             Haptics.selection(enabled: hapticsEnabled)
+            if !reduceMotion { bounces[item.id, default: 0] += 1 }
             withAnimation(.spring(response: 0.38, dampingFraction: 0.82)) { selection = item.id }
         } label: {
-            HStack(spacing: Layout.Space.s) {
-                if isSelected {
-                    PulseMark(size: 10)
-                        .matchedGeometryEffect(id: "marker", in: marker)
-                        .transition(.identity)
+            HStack(spacing: 6) {
+                if let symbol = item.symbol {
+                    Image(systemName: symbol)
+                        .font(.system(size: 15, weight: .medium))
+                        .symbolVariant(isSelected ? .fill : .none)
+                        .contentTransition(.symbolEffect(.replace.downUp))
+                        .symbolEffect(.bounce.up.byLayer, options: .nonRepeating,
+                                      value: bounces[item.id] ?? 0)
+                        .frame(width: 20, height: 20)
+                        .foregroundStyle(isSelected ? Brand.ink : Brand.inkTertiary)
+                        .accessibilityHidden(true)
                 }
                 Text(item.title)
                     .foregroundStyle(isSelected ? Brand.ink : Brand.inkTertiary)

@@ -186,8 +186,27 @@ struct LiveView: View {
         if model.games.isEmpty && model.state == .loading {
             return [.init(id: "all", title: "All")]
         }
-        return [.init(id: "all", title: "All", count: model.games.count)]
-            + model.families.map { .init(id: $0.family.rawValue, title: $0.family.title, count: $0.count) }
+        return [.init(id: "all", title: "All", symbol: "dot.radiowaves.left.and.right", count: model.games.count)]
+            + model.families.map {
+                .init(id: $0.family.rawValue, title: $0.family.title,
+                      symbol: Self.symbol(for: $0.family), count: $0.count)
+            }
+    }
+
+    /// The sport's own symbol, outline; it fills in when selected.
+    private static func symbol(for family: SportFamily) -> String {
+        switch family {
+        case .soccer: "soccerball"
+        case .basketball: "basketball"
+        case .football: "football"
+        case .tennis: "tennisball"
+        case .hockey: "hockey.puck"
+        case .baseball: "baseball"
+        case .cricket: "cricket.ball"
+        case .esports: "gamecontroller"
+        case .fighting: "figure.boxing"
+        case .other: "trophy"
+        }
     }
 }
 
