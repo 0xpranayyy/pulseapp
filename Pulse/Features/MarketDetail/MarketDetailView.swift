@@ -45,7 +45,10 @@ struct MarketDetailView: View {
     var body: some View {
         Group {
             if let model {
-                content(model)
+                // Everything that reads the live price is drawn in its own
+                // scope, so a tick redraws the parts that show it, never
+                // this view: its navigation bar stays perfectly still.
+                Observing { content(model) }
             } else if isUnavailable {
                 StateView(
                     icon: "questionmark.circle",
@@ -111,9 +114,18 @@ struct MarketDetailView: View {
                 await model?.refreshQuotes()
             }
         }
-        .onChange(of: model?.displayedProbability) { _, new in
-            guard let new, liveActivity.isTracking else { return }
-            liveActivity.update(probability: new, book: model?.book)
+        .background {
+            // Feeds the Live Activity from its own scope, for the same
+            // reason: reading the price here would redraw the whole page.
+            if let model {
+                Observing {
+                    Color.clear
+                        .onChange(of: model.displayedProbability) { _, new in
+                            guard let new, liveActivity.isTracking else { return }
+                            liveActivity.update(probability: new, book: model.book)
+                        }
+                }
+            }
         }
         .onDisappear {
             // Release the socket when leaving: keeping a subscription open per
@@ -129,13 +141,15 @@ struct MarketDetailView: View {
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .principal) {
-            if headerCollapsed, let compactPrice {
-                Text(compactPrice)
-                    .font(Typography.subheadlineMedium.monospacedDigit())
-                    .foregroundStyle(Brand.ink)
-                    .contentTransition(.numericText())
-                    .animation(Motion.value, value: compactPrice)
-                    .transition(.opacity.combined(with: .scale(scale: 0.9)))
+            Observing {
+                if headerCollapsed, let compactPrice {
+                    Text(compactPrice)
+                        .font(Typography.subheadlineMedium.monospacedDigit())
+                        .foregroundStyle(Brand.ink)
+                        .contentTransition(.numericText())
+                        .animation(Motion.value, value: compactPrice)
+                        .transition(.opacity.combined(with: .scale(scale: 0.9)))
+                }
             }
         }
         if let model {
@@ -194,17 +208,17 @@ struct MarketDetailView: View {
             // Sections breathe: the space between them does the work a box
             // would otherwise do.
             VStack(alignment: .leading, spacing: Layout.Space.xxl) {
-                header(model)
+                Observing { header(model) }
                 // The odds over time sit right under the number they explain.
-                chartSection(model)
+                Observing { chartSection(model) }
 
                 if !groups.isEmpty {
-                    marketsSection(model)
+                    Observing { marketsSection(model) }
                         .id("markets")
                 }
 
-                statsSection(model)
-                orderBookSection(model)
+                Observing { statsSection(model) }
+                Observing { orderBookSection(model) }
 
                 if !model.recentTrades.isEmpty {
                     recentTradesSection(model)
@@ -230,7 +244,7 @@ struct MarketDetailView: View {
         .scrollEdgeEffectStyle(.soft, for: [.top, .bottom])
         // A bar the content scrolls beneath, so the glass has something to
         // refract and the scroll-edge effect fades rows out under it.
-        .safeAreaBar(edge: .bottom) { tradeBar(model) }
+        .safeAreaBar(edge: .bottom) { Observing { tradeBar(model) } }
         .task {
             // Screenshot runs only: open scrolled to the markets.
             guard ScreenshotRoute.is("game-lines") else { return }
@@ -639,9 +653,10 @@ struct MarketDetailView: View {
                 .lineLimit(2)
                 .multilineTextAlignment(.leading)
             if let index = model.lineIndex(of: market) {
-                Capsule()
+                // The row's key on the chart: the legend's dot.
+                Circle()
                     .fill(Brand.series[index % Brand.series.count])
-                    .frame(width: 12, height: 3)
+                    .frame(width: 7, height: 7)
                     .accessibilityHidden(true)
             }
             Spacer(minLength: Layout.Space.s)
@@ -1015,6 +1030,14 @@ struct MarketDetailView: View {
 /// sides of one market. More are a race, measured from zero so the gaps
 /// between them are true. Lines are never green or red: those mean Yes
 /// and No, and a falling line is not "No".
+/// Draws its content in its own body, so whatever the content reads from
+/// an `@Observable` model is tracked here and redraws only this, not the
+/// view that contains it.
+struct Observing<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+    var body: some View { content() }
+}
+
 struct OddsChart: View {
     let lines: [OddsLine]
     /// The market on screen, drawn heavier when several are compared.
@@ -1130,7 +1153,10 @@ struct OddsChart: View {
                 }
             }
         }
-        .chartYScale(domain: domain)
+        // Room for the live dot's halo: it never touches the axis labels
+        // or gets cut off at 0% and 100%.
+        .chartYScale(domain: domain, range: .plotDimension(padding: 8))
+        .chartXScale(range: .plotDimension(startPadding: 0, endPadding: 10))
         .chartYAxis {
             AxisMarks(position: .trailing, values: .automatic(desiredCount: 4)) { value in
                 AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5))

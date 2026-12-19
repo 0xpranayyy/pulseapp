@@ -33,6 +33,8 @@ final class HomeViewModel {
     private let gamma: GammaService
     private let clob: ClobService
     private var loadTask: Task<Void, Never>?
+    /// Lists are still arriving after the first one showed.
+    private(set) var isFilling = false
 
     init(gamma: GammaService, clob: ClobService) {
         self.gamma = gamma
@@ -59,6 +61,13 @@ final class HomeViewModel {
         }
     }
 
+    /// The top stories alone, priced from the book before they first show.
+    private func repriceStories() async {
+        let prices = await clob.quotes(tokenIds: topStories.flatMap(\.displayedTokenIds))
+        guard !prices.isEmpty else { return }
+        topStories = topStories.map { $0.withLivePrices(prices) }
+    }
+
     /// Three fetches in flight at once: the busiest 100 markets (trending,
     /// movers and ending soon are all drawn from these), Polymarket's
     /// editorial picks, and games in progress. A fetch that fails leaves the
@@ -69,35 +78,65 @@ final class HomeViewModel {
 
         state = trending.isEmpty ? .loading : state
 
+        isFilling = true
         let task = Task {
-            let busiestTask = Task { try await gamma.events(limit: 100, sort: .volume24hr) }
-            let featuredTask = Task { try? await gamma.events(limit: 12, sort: .volume24hr, featured: true) }
-            let liveTask = Task { try? await gamma.events(limit: 40, sort: .volume24hr, live: true) }
+            defer { isFilling = false }
+            // Each list is shown the moment it arrives rather than when the
+            // slowest one does: the editorial picks (about 0.2MB) land in
+            // half a second and replace the skeleton, live games next, and
+            // the busiest 100 (about 2.4MB, games carry hundreds of lines)
+            // fill in trending, movers and ending soon after.
+            enum Arrival: Sendable {
+                case featured([Event]?)
+                case live([Event]?)
+                case busiest(Result<[Event], Error>)
+            }
+            var featured: [Event]?
+            var busiest: [Event]?
+            var busiestResult: Result<[Event], Error>?
 
-            let busiestResult = await busiestTask.result
-            let busiest = try? busiestResult.get()
-            let featured = await featuredTask.value
-            let games = await liveTask.value
+            await withTaskGroup(of: Arrival.self) { group in
+                group.addTask { [gamma] in .featured(try? await gamma.events(limit: 12, sort: .volume24hr, featured: true)) }
+                group.addTask { [gamma] in .live(try? await gamma.events(limit: 40, sort: .volume24hr, live: true)) }
+                group.addTask { [gamma] in
+                    do { return .busiest(.success(try await gamma.events(limit: 100, sort: .volume24hr))) }
+                    catch { return .busiest(.failure(error)) }
+                }
+                for await arrival in group {
+                    guard !Task.isCancelled else { return }
+                    switch arrival {
+                    case .featured(let events):
+                        featured = events
+                        if let events, !events.isEmpty {
+                            topStories = HomeFeed.topStories(featured: events, fallback: busiest ?? [])
+                            await repriceStories()
+                            state = .loaded
+                        }
+                    case .live(let games):
+                        if let games { live = HomeFeed.live(games) }
+                    case .busiest(let result):
+                        busiestResult = result
+                        busiest = try? result.get()
+                        if let busiest {
+                            let stories = HomeFeed.topStories(featured: featured ?? [], fallback: busiest)
+                            topStories = stories
+                            trending = HomeFeed.trending(busiest, excluding: Set(stories.map(\.id)))
+                            movers = HomeFeed.movers(busiest + (featured ?? []))
+                            endingSoon = HomeFeed.endingSoon(busiest + (featured ?? []))
+                            pool = busiest + (featured ?? [])
+                            state = .loaded
+                        }
+                    }
+                }
+            }
 
             guard !Task.isCancelled else { return }
-
-            if let busiest {
-                let stories = HomeFeed.topStories(featured: featured ?? [], fallback: busiest)
-                topStories = stories
-                trending = HomeFeed.trending(busiest, excluding: Set(stories.map(\.id)))
-                movers = HomeFeed.movers(busiest + (featured ?? []))
-                endingSoon = HomeFeed.endingSoon(busiest + (featured ?? []))
-                pool = busiest + (featured ?? [])
-            } else if let featured {
-                topStories = HomeFeed.topStories(featured: featured, fallback: [])
-            }
-            if let games { live = HomeFeed.live(games) }
 
             refreshFailed = busiest == nil && featured == nil && !trending.isEmpty
             if busiest != nil || featured != nil { lastUpdated = Date() }
             if trending.isEmpty && topStories.isEmpty {
                 var offline = false
-                if case .failure(let error) = busiestResult, case .offline? = error as? APIError {
+                if case .failure(let error)? = busiestResult, case .offline? = error as? APIError {
                     offline = true
                 }
                 state = .failed(offline ? "You're offline." : "Couldn't load markets. Pull to refresh.")
@@ -376,6 +415,19 @@ struct HomeView: View {
                     section("Watchlist", subtitle: nil) {
                         rows(model.watchlistEvents)
                     }
+                }
+
+                if model.trending.isEmpty && model.isFilling {
+                    // The busiest list is the heaviest; its rows hold their
+                    // place until it lands, so nothing jumps.
+                    VStack(spacing: 0) {
+                        ForEach(0..<4, id: \.self) { index in
+                            if index > 0 { DottedRule() }
+                            EventRowSkeleton(theme: theme)
+                        }
+                    }
+                    .padding(.horizontal, Layout.gutter)
+                    .transition(.opacity)
                 }
 
                 if !model.trending.isEmpty {
