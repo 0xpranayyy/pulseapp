@@ -68,6 +68,12 @@ struct OutcomePills: View {
     var compact: Bool = false
     let onSelect: (Bool) -> Void
 
+    /// Named sides take the chart's ink and violet; Yes and No keep green
+    /// and red.
+    private var twoSided: Bool {
+        [yesLabel.lowercased(), noLabel.lowercased()] != ["yes", "no"]
+    }
+
     var body: some View {
         GlassEffectContainer(spacing: Layout.Space.s) {
             HStack(spacing: Layout.Space.s) {
@@ -91,7 +97,8 @@ struct OutcomePills: View {
             }
         }
         .buttonStyle(.prominent(
-            isYes ? Brand.yes : Brand.no,
+            twoSided ? (isYes ? Brand.series[0] : Brand.series[1]) : (isYes ? Brand.yes : Brand.no),
+            ink: twoSided ? Brand.onAccent : .white,
             height: compact ? 36 : 44,
             font: compact ? Typography.captionMedium : Typography.buttonSmall
         ))
@@ -224,7 +231,7 @@ struct EventRow: View {
             }
 
             if !event.isMultiOutcome, let market = event.primaryMarket, let p = market.yesProbability {
-                TugBar(probability: p, size: .row)
+                TugBar(probability: p, size: .row, twoSided: market.isTwoSided)
             }
 
             if showsActions { actions }
@@ -256,7 +263,7 @@ struct EventRow: View {
                 ForEach(topLegs, id: \.id) { market in
                     VStack(spacing: Layout.Space.s) {
                         HStack(spacing: Layout.Space.s) {
-                            Text(market.displayTitle)
+                            Text(event.isGame ? MarketBoard.rowTitle(market, in: event) : market.displayTitle)
                                 .font(Typography.subheadlineMedium)
                                 .foregroundStyle(Brand.ink)
                                 .lineLimit(1)
@@ -268,11 +275,12 @@ struct EventRow: View {
                             }
                         }
                         HStack(spacing: Layout.Space.s) {
-                            TugBar(probability: market.yesProbability ?? 0.5, size: .row)
+                            TugBar(probability: market.yesProbability ?? 0.5, size: .row,
+                                   twoSided: market.isTwoSided)
                             if let onTapOutcome {
                                 OutcomePills(
-                                    yesLabel: "Yes",
-                                    noLabel: "No",
+                                    yesLabel: market.isTwoSided ? market.outcomeLabels[0] : "Yes",
+                                    noLabel: market.isTwoSided ? market.outcomeLabels[1] : "No",
                                     yesProbability: market.yesProbability,
                                     compact: true
                                 ) { isYes in onTapOutcome(market, isYes) }
@@ -282,9 +290,9 @@ struct EventRow: View {
                     }
                 }
 
-                if totalLegs > 3 {
+                if totalLegs > topLegs.count {
                     HStack(spacing: Layout.Space.xs) {
-                        Text("\(totalLegs - 3) more outcomes")
+                        Text("\(totalLegs - topLegs.count) more \(event.isGame ? "lines" : "outcomes")")
                         Image(systemName: "arrow.right")
                         Spacer()
                     }
