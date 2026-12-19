@@ -5,11 +5,12 @@ import PrivySDK
 
 /// Sign-in.
 ///
-/// The one screen that is about Pulse rather than a market, so it is loud:
-/// a solid violet field, one line of promise in big type, a real market
-/// cycling under it, and the ways in as big buttons at the thumb. Email is
-/// a quieter link that opens its field in place. The code step stays on
-/// the same field, so getting in feels like one place, not a form.
+/// Quiet, like the rest of Pulse: the page, the mark, one line of promise,
+/// and a short board of real markets where each one is drawn as the mark
+/// itself, split at its live odds. The logo is a market; the markets are the
+/// logo. The ways in sit at the thumb: Apple in ink, Google outlined, email
+/// as a link that opens its field in place. The code step stays on the same
+/// page, so getting in feels like one place, not a form.
 ///
 /// There is no password and no seed phrase to write down — Privy holds the
 /// wallet — so the screen can be about getting in rather than about warning
@@ -32,24 +33,22 @@ struct SignInView: View {
     /// The email field shows once asked for: Google and Apple come first.
     @State private var showsEmail = false
     @State private var showsLegal = false
-    /// Real markets for the card under the headline.
+    /// Real markets for the board under the headline.
     @State private var showcase: [Event] = []
-    @State private var showcaseIndex: Int?
+    /// Which three of them the board shows; it turns every few seconds.
+    @State private var boardStart = 0
+    @Environment(\.colorScheme) private var colorScheme
     @FocusState private var focus: Field?
 
     private enum Field { case email, code }
 
     private var auth: PrivyAuth { environment.auth }
 
-    /// White on the violet field throughout.
-    private let ink: Color = .white
-    /// The field: one solid violet, the brand's loudest colour, the same in
-    /// light and dark.
-    static let stage = Color.adaptive(light: "5B3DF0", dark: "4B30D9")
+    private let ink: Color = Brand.ink
 
     var body: some View {
         ZStack(alignment: .top) {
-            Self.stage.ignoresSafeArea()
+            Brand.canvas.ignoresSafeArea()
 
             VStack(spacing: 0) {
                 ScrollView {
@@ -114,12 +113,14 @@ struct SignInView: View {
             .prefix(5)
         let prices = await environment.clob.quotes(tokenIds: picks.flatMap(\.displayedTokenIds))
         withAnimation(Motion.standard) { showcase = picks.map { $0.withLivePrices(prices) } }
-        // Turn the card every few seconds, as a shop window does.
-        while !Task.isCancelled, showcase.count > 1 {
-            try? await Task.sleep(for: .seconds(3.6))
+        // Turn the board one market every few seconds: the oldest leaves at
+        // the top, the next rises in at the bottom and its mark swings from
+        // even to its price.
+        while !Task.isCancelled, showcase.count > 3 {
+            try? await Task.sleep(for: .seconds(3.4))
             guard !Task.isCancelled, !reduceMotion else { continue }
-            withAnimation(.smooth(duration: 0.6)) {
-                showcaseIndex = ((showcaseIndex ?? 0) + 1) % showcase.count
+            withAnimation(.spring(response: 0.6, dampingFraction: 0.86)) {
+                boardStart = (boardStart + 1) % showcase.count
             }
         }
     }
@@ -131,57 +132,64 @@ struct SignInView: View {
     @ViewBuilder
     private var scene: some View {
         if isAwaitingCode {
-            PulseMark(size: 52, ink: .white)
+            PulseMark(size: 52, beat: markBeat)
                 .padding(.top, 96)
                 .padding(.bottom, Layout.Space.l)
         } else {
-            VStack(spacing: Layout.Space.xl) {
-                PulseMark(size: 52, ink: .white)
-                    .padding(.top, 84)
-                Text("EVERY QUESTION\nHAS A PRICE")
-                    .font(BrandFont.display(.semibold, size: 46, relativeTo: .largeTitle))
-                    .tracking(-1.2)
-                    .lineSpacing(-6)
-                    .foregroundStyle(ink)
-                    .multilineTextAlignment(.center)
-                    .minimumScaleFactor(0.6)
-                    .lineLimit(2)
-                    .accessibilityAddTraits(.isHeader)
-                    .padding(.horizontal, Layout.gutter)
-                showcaseCards
-                    .padding(.top, Layout.Space.s)
+            VStack(alignment: .leading, spacing: Layout.Space.l) {
+                PulseMark(size: 44, beat: markBeat)
+                    .padding(.top, 88)
+                VStack(alignment: .leading, spacing: Layout.Space.s) {
+                    Text("Every question\nhas a price.")
+                        .font(BrandFont.display(.semibold, size: 40, relativeTo: .largeTitle))
+                        .tracking(-0.9)
+                        .foregroundStyle(ink)
+                        .minimumScaleFactor(0.7)
+                        .lineLimit(2)
+                        .accessibilityAddTraits(.isHeader)
+                    Text("Read the odds. Take a side.")
+                        .font(Typography.callout)
+                        .foregroundStyle(Brand.inkSecondary)
+                }
+                board
+                    .padding(.top, Layout.Space.m)
             }
-            .padding(.bottom, Layout.Space.xl)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, Layout.gutter)
+            .padding(.bottom, Layout.Space.l)
         }
     }
 
-    /// Real markets, one at a time, the next peeking in at each edge.
+    /// The mark beats with the board: once each time a market turns.
+    private var markBeat: Int { boardStart }
+
+    /// Three live markets, each drawn as the mark split at its odds.
     @ViewBuilder
-    private var showcaseCards: some View {
-        if showcase.isEmpty {
-            RoundedRectangle(cornerRadius: 28, style: .continuous)
-                .fill(.white.opacity(0.12))
-                .frame(height: 196)
-                .padding(.horizontal, Layout.gutter + 12)
-        } else {
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(spacing: Layout.Space.m) {
-                    ForEach(Array(showcase.enumerated()), id: \.element.id) { index, event in
-                        ShowcaseCard(event: event)
-                            .containerRelativeFrame(.horizontal) { width, _ in width - (Layout.gutter + 12) * 2 }
-                            .id(index)
-                    }
+    private var board: some View {
+        VStack(spacing: 0) {
+            if showcase.isEmpty {
+                ForEach(0..<3, id: \.self) { index in
+                    BoardRow.placeholder
+                    if index < 2 { DottedRule() }
                 }
-                .scrollTargetLayout()
+            } else {
+                let rows = (0..<min(3, showcase.count)).map { showcase[(boardStart + $0) % showcase.count] }
+                ForEach(Array(rows.enumerated()), id: \.element.id) { index, event in
+                    VStack(spacing: 0) {
+                        BoardRow(event: event)
+                        if index < rows.count - 1 { DottedRule() }
+                    }
+                    .transition(.asymmetric(
+                        insertion: .move(edge: .bottom).combined(with: .opacity),
+                        removal: .move(edge: .top).combined(with: .opacity)
+                    ))
+                }
             }
-            .contentMargins(.horizontal, Layout.gutter + 12, for: .scrollContent)
-            .scrollTargetBehavior(.viewAligned)
-            .scrollPosition(id: $showcaseIndex)
-            .scrollClipDisabled()
-            .frame(height: 196)
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel("Markets on Pulse now")
         }
+        .frame(height: BoardRow.height * 3, alignment: .top)
+        .clipped()
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Markets on Pulse now")
     }
 
     private var isAwaitingCode: Bool { visibleCodeDestination != nil }
@@ -228,11 +236,10 @@ struct SignInView: View {
 
     private var entryStep: some View {
         VStack(spacing: Layout.Space.m) {
-            googleButton
-
-            AppleSignInButton(cornerRadius: 28) {
+            AppleSignInButton(cornerRadius: 28, dark: colorScheme == .dark) {
                 Task { await auth.signIn(with: .apple) }
             }
+            .id(colorScheme)
             .frame(height: 56)
             .disabled(auth.state == .working || !auth.isConfigured)
             .opacity(auth.state == .working || !auth.isConfigured ? 0.5 : 1)
@@ -244,22 +251,24 @@ struct SignInView: View {
                         Task { await auth.sendCode(to: email) }
                     } label: {
                         if auth.state == .working {
-                            ProgressView().tint(Self.stage)
+                            ProgressView().tint(Brand.onAccent)
                         } else {
                             Text("Send code")
                         }
                     }
-                    .buttonStyle(.prominent(.white, ink: Self.stage, height: 56))
+                    .buttonStyle(.prominent(Brand.ink, ink: Brand.onAccent, height: 56))
                     .disabled(!isEmailPlausible || auth.state == .working)
                     .buttonLoading(auth.state == .working)
                 }
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             } else {
+                googleButton
+
                 Button("Continue with email") {
                     withAnimation(Motion.standard) { showsEmail = true }
                     focus = .email
                 }
-                .buttonStyle(.text(ink.opacity(0.9), font: Typography.headline))
+                .buttonStyle(.text(Brand.inkSecondary, font: Typography.headline))
                 .frame(minHeight: 44)
             }
 
@@ -272,21 +281,26 @@ struct SignInView: View {
         }
     }
 
-    /// Google, in white: the brightest thing on the field, the first way in.
+    /// Google, outlined under Apple's solid button: the second way in.
     private var googleButton: some View {
         Button {
             Task { await auth.signIn(with: .google) }
         } label: {
             HStack(spacing: Layout.Space.s) {
                 Text("G")
-                    .font(.system(size: 19, weight: .bold, design: .rounded))
-                    .foregroundStyle(Self.stage)
+                    .font(.system(size: 19, weight: .semibold, design: .rounded))
                 Text("Continue with Google")
             }
+            .font(Typography.headline)
+            .foregroundStyle(Brand.ink)
+            .frame(maxWidth: .infinity, minHeight: 56)
+            .background(Capsule().fill(Brand.canvas))
+            .overlay(Capsule().strokeBorder(Brand.hairline, lineWidth: 1))
+            .contentShape(Capsule())
         }
-        // Fixed ink: the field is violet whatever the phone's appearance.
-        .buttonStyle(.prominent(.white, ink: Color(white: 0.07), height: 56, font: Typography.headline))
+        .buttonStyle(PressableStyle())
         .disabled(auth.state == .working || !auth.isConfigured)
+        .opacity(auth.state == .working || !auth.isConfigured ? 0.5 : 1)
     }
 
     /// The terms, one tap away, and the protection explainer.
@@ -294,7 +308,7 @@ struct SignInView: View {
         VStack(spacing: Layout.Space.s) {
             Button { showsLegal = true } label: {
                 Text("Prediction markets carry risk. By continuing you accept the risks and terms. \(Text("Review").foregroundStyle(ink).underline())")
-                    .foregroundStyle(ink.opacity(0.7))
+                    .foregroundStyle(Brand.inkTertiary)
                     .font(Typography.footnote)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
@@ -302,7 +316,7 @@ struct SignInView: View {
             .buttonStyle(.plain)
             .accessibilityHint("Opens legal and risks")
             Button("How is my account protected?") { showsKeySafety = true }
-                .buttonStyle(.text(ink.opacity(0.85), font: Typography.captionMedium))
+                .buttonStyle(.text(Brand.inkSecondary, font: Typography.captionMedium))
         }
     }
 
@@ -328,13 +342,13 @@ struct SignInView: View {
         HStack(spacing: Layout.Space.s) {
             Image(systemName: "envelope")
                 .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(ink.opacity(0.7))
+                .foregroundStyle(Brand.inkTertiary)
                 .accessibilityHidden(true)
             TextField("", text: $email, prompt: Text("you@example.com")
-                .foregroundColor(ink.opacity(0.55)))
+                .foregroundColor(Brand.inkTertiary))
                 .font(Typography.bodyMedium)
                 .foregroundStyle(ink)
-                .tint(.white)
+                .tint(Brand.ink)
                 .keyboardType(.emailAddress)
                 .textContentType(.emailAddress)
                 .textInputAutocapitalization(.never)
@@ -345,14 +359,14 @@ struct SignInView: View {
         }
         .padding(.horizontal, Layout.Space.l)
         .frame(minHeight: 56)
-        // A translucent white well on the violet; focus draws a white rim.
+        // A soft grey well; focus draws an ink rim.
         .background(
             RoundedRectangle(cornerRadius: Layout.Radius.medium, style: .continuous)
-                .fill(.white.opacity(0.14))
+                .fill(Brand.card)
         )
         .overlay(
             RoundedRectangle(cornerRadius: Layout.Radius.medium, style: .continuous)
-                .strokeBorder(.white.opacity(focus == .email ? 0.9 : 0.18), lineWidth: focus == .email ? 1.5 : 1)
+                .strokeBorder(Brand.ink.opacity(focus == .email ? 1 : 0), lineWidth: 1.5)
         )
         .animation(Motion.quick, value: focus)
         .accessibilityLabel("Email address")
@@ -370,14 +384,14 @@ struct SignInView: View {
     /// the capsule next to it.
     private struct AppleSignInButton: UIViewRepresentable {
         let cornerRadius: CGFloat
+        /// Black on the light page, white on the dark one, as Apple asks.
+        let dark: Bool
         let action: () -> Void
 
         func makeUIView(context: Context) -> ASAuthorizationAppleIDButton {
             let button = ASAuthorizationAppleIDButton(
                 authorizationButtonType: .continue,
-                // White on the violet field, as Apple's guidelines ask for
-                // on a dark or coloured background.
-                authorizationButtonStyle: .white
+                authorizationButtonStyle: dark ? .white : .black
             )
             button.cornerRadius = cornerRadius
             button.addTarget(
@@ -407,7 +421,7 @@ struct SignInView: View {
         VStack(spacing: Layout.Space.l) {
             heading("Enter the code.", "Sent to \(destination).")
 
-            CodeField(code: $code, ink: ink, fill: .white.opacity(0.14), rim: .white, length: 6)
+            CodeField(code: $code, ink: ink, length: 6)
                 .focused($focus, equals: .code)
                 .modifier(Shake(trigger: codeRejections))
                 .opacity(auth.state == .working ? 0.6 : 1)
@@ -583,99 +597,70 @@ private struct Shake: ViewModifier {
 
 /// A real market on the sign-in field: its question, when or what it is,
 /// and its two or three answers with what a dollar pays and the chance.
-private struct ShowcaseCard: View {
+/// One market on the sign-in board: the mark split at its odds, the
+/// question, and the leading side's chance.
+private struct BoardRow: View {
     let event: Event
+    static let height: CGFloat = 76
 
-    private struct Line: Hashable {
-        let label: String
-        let probability: Double
-        let logo: URL?
-    }
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Starts even and swings to the price once shown, the way the opening
+    /// mark settles.
+    @State private var split: CGFloat = 0.5
 
-    private var lines: [Line] {
-        let sides = event.gameSides
-        if !sides.isEmpty {
-            return sides.prefix(3).map { Line(label: $0.label, probability: $0.probability, logo: $0.team?.logoURL) }
+    /// The leading side: a game's favourite, else the top outcome or Yes.
+    private var lead: (label: String, probability: Double)? {
+        if let side = event.gameSides.filter({ $0.kind != .draw }).max(by: { $0.probability < $1.probability }) {
+            return (side.label, side.probability)
         }
-        let top = event.topOutcomes(2)
-        if top.count == 1, let only = top.first, only.label == "Yes" {
-            return [Line(label: "Yes", probability: only.probability, logo: nil),
-                    Line(label: "No", probability: 1 - only.probability, logo: nil)]
-        }
-        return top.map { Line(label: $0.label, probability: $0.probability, logo: nil) }
-    }
-
-    private var meta: String {
-        var parts: [String] = []
-        if event.isGame, let start = PolyDate.parse(event.startTime) ?? PolyDate.parse(event.startDate) {
-            parts.append(start.formatted(.dateTime.day().month(.abbreviated).hour().minute()))
-        } else {
-            parts.append(event.category.title)
-        }
-        if let volume = event.volume24h ?? event.volumeTotal {
-            parts.append("\(Format.compactCurrency(volume)) today")
-        }
-        return parts.joined(separator: " · ")
+        if let top = event.topOutcomes(1).first { return (top.label, top.probability) }
+        return nil
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Layout.Space.m) {
+        HStack(spacing: Layout.Space.m) {
+            PulseMark(size: 40, split: split)
             VStack(alignment: .leading, spacing: Layout.Space.xxs) {
                 Text(event.displayTitle)
-                    .font(Typography.headline)
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
-                Text(meta)
-                    .font(Typography.subheadline)
-                    .foregroundStyle(.white.opacity(0.7))
-                    .lineLimit(1)
-            }
-            VStack(spacing: Layout.Space.s) {
-                ForEach(lines, id: \.self) { line in
-                    HStack(spacing: Layout.Space.m) {
-                        if let logo = line.logo {
-                            RemoteImage(url: logo, size: CGSize(width: 28, height: 28), contentMode: .fit) {
-                                Circle().fill(.white.opacity(0.15))
-                            }
-                            .frame(width: 28, height: 28)
-                        }
-                        VStack(alignment: .leading, spacing: Layout.Space.xs) {
-                            Text(line.label)
-                                .font(Typography.bodyMedium)
-                                .foregroundStyle(.white)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.85)
-                            HStack(spacing: Layout.Space.s) {
-                                ChanceBar(probability: line.probability, tint: .white.opacity(0.75))
-                                    .frame(width: 72)
-                                Text(Format.payout(line.probability))
-                                    .font(Typography.caption.monospacedDigit())
-                                    .foregroundStyle(.white.opacity(0.7))
-                            }
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        Text(Format.probability(line.probability))
-                            .font(Typography.headline.monospacedDigit())
-                            .foregroundStyle(.white)
-                            .frame(width: 64, height: 38)
-                            .background(
-                                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                    .fill(.white.opacity(0.16))
-                            )
-                    }
+                    .font(Typography.bodyMedium)
+                    .foregroundStyle(Brand.ink)
+                    .lineLimit(2)
+                if let lead, lead.label != "Yes" {
+                    Text(lead.label)
+                        .font(Typography.subheadline)
+                        .foregroundStyle(Brand.inkTertiary)
+                        .lineLimit(1)
                 }
             }
+            Spacer(minLength: Layout.Space.s)
+            if let lead {
+                Text(Format.probability(lead.probability))
+                    .font(Typography.probability.monospacedDigit())
+                    .foregroundStyle(Brand.ink)
+            }
         }
-        .padding(Layout.Space.l + 2)
-        .frame(maxWidth: .infinity, minHeight: 196, maxHeight: 196, alignment: .topLeading)
-        .background(
-            RoundedRectangle(cornerRadius: 28, style: .continuous)
-                .fill(.white.opacity(0.12))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 28, style: .continuous)
-                .strokeBorder(.white.opacity(0.22), lineWidth: 1)
-        )
+        .frame(height: Self.height)
+        .onAppear {
+            guard let lead else { return }
+            let target = CGFloat(min(max(lead.probability, 0.04), 0.96))
+            if reduceMotion { split = target; return }
+            withAnimation(.spring(response: 0.7, dampingFraction: 0.6).delay(0.15)) { split = target }
+        }
         .accessibilityElement(children: .combine)
+    }
+
+    /// A grey row of the same height while the markets load.
+    static var placeholder: some View {
+        HStack(spacing: Layout.Space.m) {
+            Circle().fill(Brand.card).frame(width: 40, height: 40)
+            VStack(alignment: .leading, spacing: Layout.Space.s) {
+                Capsule().fill(Brand.card).frame(width: 180, height: 12)
+                Capsule().fill(Brand.card).frame(width: 96, height: 10)
+            }
+            Spacer()
+            Capsule().fill(Brand.card).frame(width: 44, height: 16)
+        }
+        .frame(height: height)
+        .accessibilityHidden(true)
     }
 }

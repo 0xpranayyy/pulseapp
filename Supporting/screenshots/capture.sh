@@ -149,7 +149,7 @@ if [ "${ONLY:-}" = profile ]; then
   exit 0
 fi
 
-# ONLY=shell: the front of the app: Home, Live, the drawer, Settings,
+# ONLY=shell: the front of the app: Home, Live, the account sheet, Settings,
 # sign-in and a game, light and dark.
 if [ "${ONLY:-}" = shell ]; then
   for mode in light dark; do

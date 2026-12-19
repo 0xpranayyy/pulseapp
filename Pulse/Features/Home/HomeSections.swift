@@ -102,33 +102,30 @@ struct LiveGameCard: View {
                         .lineLimit(1)
                 }
             }
-            .font(Typography.subheadline)
+            .font(Typography.caption)
 
-            DottedRule()
-
-            VStack(spacing: Layout.Space.s + 2) {
-                if teams.count == 2 {
+            if teams.count == 2 {
+                VStack(spacing: Layout.Space.s) {
                     ForEach(Array(teams.enumerated()), id: \.offset) { index, team in
                         teamLine(team, index: index)
                     }
-                } else {
-                    Text(event.displayTitle)
-                        .font(Typography.bodyMedium)
-                        .foregroundStyle(Brand.ink)
-                        .lineLimit(2)
-                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
+                Spacer(minLength: 0)
+                if sides.count == 2 { TugBar(left: sides[0].probability, right: sides[1].probability) }
+            } else {
+                Text(event.displayTitle)
+                    .font(Typography.bodyMedium)
+                    .foregroundStyle(Brand.ink)
+                    .lineLimit(3)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Spacer(minLength: 0)
             }
         }
         .padding(Layout.Space.l)
-        .railCardFrame(width: 212, height: 132)
+        .railCardFrame(width: 220, height: 156)
         .background(
-            RoundedRectangle(cornerRadius: Layout.Radius.medium + 2, style: .continuous)
-                .fill(Brand.canvas)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: Layout.Radius.medium + 2, style: .continuous)
-                .strokeBorder(Brand.hairline.opacity(0.8), lineWidth: 1)
+            RoundedRectangle(cornerRadius: Layout.Radius.card, style: .continuous)
+                .fill(Brand.card)
         )
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
@@ -136,10 +133,9 @@ struct LiveGameCard: View {
 
     private func teamLine(_ team: Team, index: Int) -> some View {
         let short = (team.abbreviation?.uppercased()).flatMap { $0.count <= 4 ? $0 : nil } ?? team.displayName
-        let side = sides.first { $0.kind == .team(index) }
         return HStack(spacing: Layout.Space.s + 2) {
             RemoteImage(url: team.logoURL, size: CGSize(width: 24, height: 24), contentMode: .fit) {
-                Circle().fill(Brand.card)
+                Circle().fill(Brand.canvas)
             }
             .frame(width: 24, height: 24)
             .accessibilityHidden(true)
@@ -151,69 +147,92 @@ struct LiveGameCard: View {
             Spacer(minLength: 4)
             if event.isLiveGame, let scores = event.scores, index < scores.count {
                 Text(scores[index])
-                    .font(Typography.bodyMedium.monospacedDigit())
+                    .font(Typography.headline.monospacedDigit())
                     .foregroundStyle(Brand.ink)
                     .contentTransition(.numericText())
-            } else if let side {
-                OddsText(probability: side.probability)
-                    .font(Typography.bodyMedium.monospacedDigit())
-                    .foregroundStyle(Brand.ink)
             }
         }
     }
 }
 
-// MARK: - Popular
+/// Two sides of a game pulling on one line: ink for the first, lilac for
+/// the second, split where the market prices them, with each chance at its
+/// own end. The mark's split, stretched into a bar.
+struct TugBar: View {
+    let left: Double
+    let right: Double
 
-/// A market as a small card: its question cut to one line, its picture,
-/// then its two likeliest answers with their prices.
+    private var share: Double {
+        let total = left + right
+        return total > 0 ? min(max(left / total, 0.04), 0.96) : 0.5
+    }
+
+    var body: some View {
+        VStack(spacing: Layout.Space.xs + 2) {
+            GeometryReader { geo in
+                let gap: CGFloat = 3
+                let width = geo.size.width - gap
+                HStack(spacing: gap) {
+                    Capsule().fill(Brand.ink).frame(width: width * share)
+                    Capsule().fill(Brand.markLilac)
+                }
+            }
+            .frame(height: 6)
+            HStack {
+                OddsText(probability: left)
+                    .foregroundStyle(Brand.ink)
+                Spacer()
+                OddsText(probability: right)
+                    .foregroundStyle(Brand.inkSecondary)
+            }
+            .font(Typography.subheadlineMedium.monospacedDigit())
+        }
+        .animation(Motion.value, value: share)
+    }
+}
+
+// MARK: - Most traded
+
+/// A market as a small card drawn as the mark itself: the mark split at
+/// its leading chance, that chance, then the question.
 struct PopularCard: View {
     let event: Event
 
-    private var lines: [(label: String, probability: Double)] {
-        let top = event.topOutcomes(2)
-        if top.count == 1, let only = top.first, only.label == "Yes" {
-            return [("Yes", only.probability), ("No", 1 - only.probability)]
-        }
-        return top.map { ($0.label, $0.probability) }
+    private var lead: (label: String, probability: Double)? {
+        guard let top = event.topOutcomes(1).first else { return nil }
+        return (top.label, top.probability)
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Layout.Space.m) {
-            HStack(spacing: Layout.Space.s) {
-                Text(event.displayTitle)
-                    .font(Typography.bodyMedium)
-                    .foregroundStyle(Brand.inkSecondary)
-                    .lineLimit(1)
-                Spacer(minLength: 0)
-                MarketArt(url: event.imageURL, category: event.category, fallbackText: event.displayTitle,
-                          size: 28, cornerRadius: 7)
-            }
-            DottedRule()
-            VStack(spacing: Layout.Space.s + 2) {
-                ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
-                    HStack(spacing: Layout.Space.s) {
-                        Text(line.label)
-                            .font(Typography.bodyMedium)
-                            .foregroundStyle(Brand.ink)
+            HStack(alignment: .center, spacing: Layout.Space.s + 2) {
+                PulseMark(size: 30, split: CGFloat(min(max(lead?.probability ?? 0.5, 0.04), 0.96)))
+                if let lead {
+                    OddsText(probability: lead.probability)
+                        .font(Typography.probabilityLarge)
+                        .foregroundStyle(Brand.ink)
+                    if lead.label != "Yes" {
+                        Text(lead.label)
+                            .font(Typography.subheadline)
+                            .foregroundStyle(Brand.inkTertiary)
                             .lineLimit(1)
-                        Spacer(minLength: 4)
-                        OddsText(probability: line.probability)
-                            .font(Typography.bodyMedium.monospacedDigit())
-                            .foregroundStyle(Brand.ink)
                     }
                 }
+                Spacer(minLength: 0)
             }
+            Spacer(minLength: 0)
+            Text(event.displayTitle)
+                .font(Typography.bodyMedium)
+                .foregroundStyle(Brand.ink)
+                .lineLimit(3)
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(Layout.Space.l)
-        .railCardFrame(width: 212, height: 132)
+        .railCardFrame(width: 220, height: 156)
         .background(
-            RoundedRectangle(cornerRadius: Layout.Radius.medium + 2, style: .continuous)
-                .fill(Brand.canvas)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: Layout.Radius.medium + 2, style: .continuous)
-                .strokeBorder(Brand.hairline.opacity(0.8), lineWidth: 1)
+            RoundedRectangle(cornerRadius: Layout.Radius.card, style: .continuous)
+                .fill(Brand.card)
         )
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
@@ -310,14 +329,14 @@ struct TopStoryCard: View {
                         OddsText(probability: quote.probability)
                     }
                 }
-                .buttonStyle(ChunkyStyle(tone: .yes, height: 48, font: Typography.probability))
+                .buttonStyle(OddsKeyStyle(probability: quote.probability, tone: .yes, height: 48))
                 Button { buy(quote.market, false) } label: {
                     HStack(spacing: Layout.Space.xs) {
                         Text("No").font(Typography.button)
                         OddsText(probability: 1 - quote.probability)
                     }
                 }
-                .buttonStyle(ChunkyStyle(tone: .no, height: 48, font: Typography.probability))
+                .buttonStyle(OddsKeyStyle(probability: 1 - quote.probability, tone: .no, height: 48))
             }
         }
     }

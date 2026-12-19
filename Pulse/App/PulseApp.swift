@@ -105,10 +105,10 @@ struct RootView: View {
     /// The app settles to full size as the opening clears.
     @State private var settled = ScreenshotRoute.current != nil && !ScreenshotRoute.is("opening")
 
-    /// A sheet the drawer opened.
-    @State private var drawerSheet: DrawerDestination? = Self.initialSheet
+    /// A sheet the account opened.
+    @State private var drawerSheet: AccountDestination? = Self.initialSheet
 
-    private static var initialSheet: DrawerDestination? {
+    private static var initialSheet: AccountDestination? {
         switch ScreenshotRoute.current {
         case "profile": .settings
         case "watchlist": .watchlist
@@ -150,61 +150,18 @@ struct RootView: View {
             .statusBarHidden(showsSplash && SplashView.systemColorScheme.map { $0 != colorScheme } == true)
     }
 
-    /// The app, with the account drawer behind it: the app slides aside and
-    /// rounds its corners, and a tap or a swipe back closes it.
+    /// The tabs, with the account as a sheet over them. Leaving the account
+    /// for one of its places closes it first, then opens the place.
     private var shell: some View {
-        GeometryReader { geo in
-            let width = min(330, geo.size.width * 0.82)
-            let open = chrome.showsDrawer
-            ZStack(alignment: .leading) {
-                if open || drawerShown {
-                    AccountDrawer(
-                        open: { destination in
-                            chrome.closeDrawer()
-                            drawerSheet = destination
-                        },
-                        goTo: { tab in
-                            chrome.closeDrawer()
-                            selection = tab
-                        },
-                        deposit: {
-                            chrome.closeDrawer()
-                            chrome.showsDeposit = true
-                        }
-                    )
-                    .padding(.top, geo.safeAreaInsets.top)
-                    .padding(.bottom, geo.safeAreaInsets.bottom)
-                    .frame(width: width)
-                    .offset(x: open ? 0 : -width * 0.25)
-                    .opacity(open ? 1 : 0)
-                }
-
-                tabs
-                    .clipShape(RoundedRectangle(cornerRadius: open ? 44 : 0, style: .continuous))
-                    .shadow(color: .black.opacity(open ? 0.12 : 0), radius: 24, x: -4)
-                    .offset(x: open ? width : 0)
-                    .overlay {
-                        if open {
-                            Color.black.opacity(0.001)
-                                .onTapGesture { chrome.closeDrawer() }
-                                .gesture(DragGesture(minimumDistance: 12).onEnded { value in
-                                    if value.translation.width < -40 { chrome.closeDrawer() }
-                                })
-                                .offset(x: width)
-                                .accessibilityLabel("Close account drawer")
-                                .accessibilityAddTraits(.isButton)
-                        }
-                    }
-            }
-            .ignoresSafeArea()
-            .onChange(of: open) { _, isOpen in
-                if isOpen { drawerShown = true } else {
-                    Task {
-                        try? await Task.sleep(for: .seconds(0.45))
-                        if !chrome.showsDrawer { drawerShown = false }
-                    }
-                }
-            }
+        tabs
+        .sheet(isPresented: Binding(get: { chrome.showsAccount }, set: { chrome.showsAccount = $0 })) {
+            AccountSheet(
+                open: { destination in leaveAccount { drawerSheet = destination } },
+                goTo: { tab in leaveAccount { selection = tab } },
+                deposit: { leaveAccount { chrome.showsDeposit = true } }
+            )
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
         }
         .sheet(item: $drawerSheet) { destination in
             switch destination {
@@ -233,15 +190,22 @@ struct RootView: View {
             }
         }
         .task {
-            if ScreenshotRoute.is("drawer") {
+            if ScreenshotRoute.is("drawer") || ScreenshotRoute.is("account") {
                 try? await Task.sleep(for: .seconds(1))
-                chrome.openDrawer()
+                chrome.openAccount()
             }
         }
     }
 
-    /// Keeps the drawer drawn while it slides shut.
-    @State private var drawerShown = false
+    /// Closes the account, then does what was picked there once the sheet
+    /// has gone, so two sheets never fight over the screen.
+    private func leaveAccount(_ then: @escaping () -> Void) {
+        chrome.showsAccount = false
+        Task {
+            try? await Task.sleep(for: .seconds(0.35))
+            then()
+        }
+    }
 
     private var tabs: some View {
         TabView(selection: selectionBinding) {
@@ -336,18 +300,12 @@ final class AppChrome {
     private(set) var reselections: [AppTab: Int] = [:]
     func reselect(_ tab: AppTab) { reselections[tab, default: 0] += 1 }
 
-    /// The account drawer, opened from the avatar on Home and Live.
-    var showsDrawer = false
-    /// The Deposit sheet, from the pill on Home and Live or the drawer.
+    /// The account sheet, opened from the capsule on Home and Live.
+    var showsAccount = false
+    /// The Deposit sheet, from the account.
     var showsDeposit = false
 
-    func openDrawer() {
-        withAnimation(.spring(response: 0.42, dampingFraction: 0.86)) { showsDrawer = true }
-    }
-
-    func closeDrawer() {
-        withAnimation(.spring(response: 0.38, dampingFraction: 0.9)) { showsDrawer = false }
-    }
+    func openAccount() { showsAccount = true }
 }
 
 extension View {

@@ -160,7 +160,7 @@ struct LiveView: View {
                             .tracking(Typography.displayTracking)
                             .foregroundStyle(Brand.ink)
                     }
-                    UnderlineTabs(
+                    PulseTabs(
                         items: tabs(model),
                         selection: Binding(
                             get: { model.family?.rawValue ?? "all" },
@@ -171,7 +171,6 @@ struct LiveView: View {
                                 proxy.scrollTo("live.top", anchor: .top)
                             }
                         ),
-                        countTint: Brand.noInk,
                         hapticsEnabled: environment.settings.hapticsEnabled
                     )
                 }
@@ -183,7 +182,7 @@ struct LiveView: View {
         }
     }
 
-    private func tabs(_ model: LiveViewModel) -> [UnderlineTabs<String>.Item] {
+    private func tabs(_ model: LiveViewModel) -> [PulseTabs<String>.Item] {
         if model.games.isEmpty && model.state == .loading {
             return [.init(id: "all", title: "All")]
         }
@@ -283,21 +282,17 @@ struct LiveGameBlock: View {
         if case .team(let i) = side.kind { teamIndex = i }
         return HStack(spacing: Layout.Space.m) {
             badge(side)
-            VStack(alignment: .leading, spacing: Layout.Space.xs + 2) {
-                Text(isDraw ? "Draw" : side.label)
-                    .font(Typography.bodyMedium)
-                    .foregroundStyle(Brand.ink)
-                    .lineLimit(1)
-                ChanceBar(probability: side.probability, tint: isDraw ? Brand.hairline : Brand.ink)
-                    .frame(maxWidth: 150, alignment: .leading)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            Text(isDraw ? "Draw" : side.label)
+                .font(Typography.bodyMedium)
+                .foregroundStyle(isDraw ? Brand.inkSecondary : Brand.ink)
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
 
             if let teamIndex, event.isLiveGame { score(teamIndex) }
 
             Button { onBuy(side) } label: { OddsText(probability: side.probability) }
-                .buttonStyle(ChunkyStyle(tone: isDraw ? .draw : .side, height: 44))
-                .frame(width: 88)
+                .buttonStyle(OddsKeyStyle(probability: side.probability, tone: isDraw ? .draw : .side, height: 44))
+                .frame(width: 92)
                 .accessibilityLabel("Buy \(isDraw ? "draw" : side.label), \(Format.probability(side.probability))")
         }
     }
