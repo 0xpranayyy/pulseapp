@@ -146,7 +146,7 @@ final class TradeViewModel {
     /// numbers that were reviewed.
     func refreshBook() async {
         guard phase == .editing, let fresh = try? await clob.book(tokenId: request.tokenId),
-              phase == .editing, fresh != book else { return }
+              phase == .editing, !fresh.hasSameLevels(as: book) else { return }
         book = fresh
         recalculate()
     }

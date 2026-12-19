@@ -50,14 +50,25 @@ final class HomeViewModel {
         let tokens = shown.flatMap(\.displayedTokenIds) + movers.compactMap(\.market.yesTokenId)
         let prices = await clob.quotes(tokenIds: tokens)
         guard !prices.isEmpty, !Task.isCancelled else { return }
+        // Only the lists whose prices actually moved are set: setting an
+        // unchanged list still redraws everything that reads it.
+        let next = (
+            topStories.map { $0.withLivePrices(prices) },
+            live.map { $0.withLivePrices(prices) },
+            trending.map { $0.withLivePrices(prices) },
+            endingSoon.map { $0.withLivePrices(prices) },
+            watchlistEvents.map { $0.withLivePrices(prices) },
+            forYou.map { $0.withLivePrices(prices) },
+            movers.map { $0.withLivePrices(prices) }
+        )
         withAnimation(Motion.value) {
-            topStories = topStories.map { $0.withLivePrices(prices) }
-            live = live.map { $0.withLivePrices(prices) }
-            trending = trending.map { $0.withLivePrices(prices) }
-            endingSoon = endingSoon.map { $0.withLivePrices(prices) }
-            watchlistEvents = watchlistEvents.map { $0.withLivePrices(prices) }
-            forYou = forYou.map { $0.withLivePrices(prices) }
-            movers = movers.map { $0.withLivePrices(prices) }
+            if next.0 != topStories { topStories = next.0 }
+            if next.1 != live { live = next.1 }
+            if next.2 != trending { trending = next.2 }
+            if next.3 != endingSoon { endingSoon = next.3 }
+            if next.4 != watchlistEvents { watchlistEvents = next.4 }
+            if next.5 != forYou { forYou = next.5 }
+            if next.6 != movers { movers = next.6 }
         }
     }
 
@@ -65,7 +76,8 @@ final class HomeViewModel {
     private func repriceStories() async {
         let prices = await clob.quotes(tokenIds: topStories.flatMap(\.displayedTokenIds))
         guard !prices.isEmpty else { return }
-        topStories = topStories.map { $0.withLivePrices(prices) }
+        let next = topStories.map { $0.withLivePrices(prices) }
+        if next != topStories { topStories = next }
     }
 
     /// Three fetches in flight at once: the busiest 100 markets (trending,
@@ -156,7 +168,8 @@ final class HomeViewModel {
     func refreshLive() async {
         guard let games = try? await gamma.events(limit: 40, sort: .volume24hr, live: true) else { return }
         let prices = await clob.quotes(tokenIds: games.flatMap(\.displayedTokenIds))
-        withAnimation(Motion.standard) { live = HomeFeed.live(games).map { $0.withLivePrices(prices) } }
+        let next = HomeFeed.live(games).map { $0.withLivePrices(prices) }
+        if next != live { withAnimation(Motion.standard) { live = next } }
     }
 
     /// Up to three interests, six markets each, fetched together. A failed

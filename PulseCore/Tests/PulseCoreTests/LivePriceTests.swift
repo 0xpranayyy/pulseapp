@@ -85,3 +85,19 @@ final class OrderFillTests: XCTestCase {
         XCTAssertNil(try response(#"{"success":true,"makingAmount":"","takingAmount":"0"}"#).makingAmount)
     }
 }
+
+final class OrderBookLevelsTests: XCTestCase {
+    func testSameLevelsIgnoresTimestampAndHash() {
+        let levels = (bids: [OrderBookLevel(price: 0.41, size: 100)], asks: [OrderBookLevel(price: 0.43, size: 50)])
+        let first = OrderBook(timestamp: "1", hash: "a", bids: levels.bids, asks: levels.asks)
+        let second = OrderBook(timestamp: "2", hash: "b", bids: levels.bids, asks: levels.asks)
+        XCTAssertNotEqual(first, second)
+        XCTAssertTrue(first.hasSameLevels(as: second))
+    }
+
+    func testDifferentSizeIsADifferentBook() {
+        let first = OrderBook(bids: [OrderBookLevel(price: 0.41, size: 100)], asks: [])
+        let second = OrderBook(bids: [OrderBookLevel(price: 0.41, size: 90)], asks: [])
+        XCTAssertFalse(first.hasSameLevels(as: second))
+    }
+}
