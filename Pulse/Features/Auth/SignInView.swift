@@ -272,6 +272,13 @@ struct SignInView: View {
                 .frame(minHeight: 44)
             }
 
+            Text("Already trade on Polymarket? Sign in, then link your account to bring its balance and positions.")
+                .font(Typography.footnote)
+                .foregroundStyle(Brand.inkSecondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, Layout.Space.xs)
+
             legalLine
                 .padding(.top, Layout.Space.xs)
 

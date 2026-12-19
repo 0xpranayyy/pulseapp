@@ -97,6 +97,10 @@ struct PortfolioView: View {
     @State private var redeeming: String?
     @State private var redeemError: String?
     @State private var toast: ResultToast?
+    @State private var showsWithdraw = false
+    @State private var withdrawNote: String?
+    @State private var showsSignIn = false
+    @Environment(AppChrome.self) private var chrome: AppChrome?
 
     var body: some View {
         NavigationStack {
@@ -114,6 +118,8 @@ struct PortfolioView: View {
             .tabScreen("Portfolio")
         }
         .resultToast($toast)
+        .sheet(isPresented: $showsWithdraw) { WithdrawView() }
+        .sheet(isPresented: $showsSignIn) { SignInView() }
         // Keyed on the account, so connecting or switching accounts reloads
         // at once instead of showing the signed-out result until a refresh.
         .task(id: environment.session.address) {
@@ -125,14 +131,17 @@ struct PortfolioView: View {
     }
 
     private var signedOut: some View {
-        VStack {
+        VStack(spacing: Layout.Space.l) {
             StateView(
                 icon: "briefcase",
                 title: "Not signed in",
-                message: "Sign in from Profile to see your positions.",
+                message: "Sign in to see your positions, or link the Polymarket account you already trade with.",
                 ink: theme.onField
             )
             .padding(.top, Layout.Space.xxl)
+            Button("Sign in") { showsSignIn = true }
+                .buttonStyle(.primary)
+                .padding(.horizontal, Layout.gutter)
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -249,6 +258,42 @@ struct PortfolioView: View {
         }
     }
 
+    /// Cash beside the two things you do with it: money in, money out.
+    private var moneyBar: some View {
+        VStack(alignment: .leading, spacing: Layout.Space.s) {
+            HStack(alignment: .firstTextBaseline, spacing: Layout.Space.xs) {
+                Text(environment.session.availableBalance.map { Format.currency($0) } ?? "—")
+                    .font(Typography.bodyMedium.monospacedDigit())
+                    .foregroundStyle(ink)
+                    .contentTransition(.numericText())
+                Text("cash to trade")
+                    .font(Typography.subheadline)
+                    .foregroundStyle(Brand.inkTertiary)
+            }
+            HStack(spacing: Layout.Space.m) {
+                Button {
+                    Haptics.selection(enabled: environment.settings.hapticsEnabled)
+                    chrome?.showsDeposit = true
+                } label: { Label("Deposit", systemImage: "plus") }
+                    .buttonStyle(.prominent(Brand.ink, ink: Brand.onAccent, height: 48, font: Typography.buttonSmall))
+                Button {
+                    Haptics.selection(enabled: environment.settings.hapticsEnabled)
+                    if let reason = environment.session.withdrawUnavailableReason {
+                        withdrawNote = reason
+                    } else {
+                        showsWithdraw = true
+                    }
+                } label: { Label("Withdraw", systemImage: "arrow.up.right") }
+                    .buttonStyle(.clearGlass(height: 48, font: Typography.buttonSmall))
+            }
+            if let withdrawNote {
+                InlineNotice(message: withdrawNote, kind: .info)
+                    .transition(.opacity)
+            }
+        }
+        .animation(Motion.quick, value: withdrawNote)
+    }
+
     /// The headline figure.
     ///
     /// "If all correct" is labelled as a ceiling rather than shown bare:
@@ -285,6 +330,8 @@ struct PortfolioView: View {
                 }
             }
             .padding(.top, Layout.Space.xs)
+
+            moneyBar
 
             // Properties, the way a database page lists them: quiet labels,
             // figures aligned, nothing decorative.

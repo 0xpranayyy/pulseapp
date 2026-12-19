@@ -7,7 +7,7 @@ import UIKit
 
 /// Where the account sheet can take you, besides the tabs.
 enum AccountDestination: String, Identifiable {
-    case settings, watchlist, keySafety, legal, signIn
+    case settings, watchlist, keySafety, legal, signIn, link
     var id: String { rawValue }
 }
 
@@ -24,6 +24,7 @@ struct AccountSheet: View {
     let deposit: () -> Void
 
     @State private var confirmingSignOut = false
+    @State private var confirmingUnlink = false
     @State private var beat = 0
 
     private var session: SessionStore { environment.session }
@@ -40,6 +41,14 @@ struct AccountSheet: View {
                     divider
                     row("Activity", icon: "clock") { goTo(.activity) }
                     divider
+                    if signedIn {
+                        if session.isLinked {
+                            row("Unlink Polymarket account", icon: "link", chevron: false) { confirmingUnlink = true }
+                        } else {
+                            row("Link a Polymarket account", icon: "link") { open(.link) }
+                        }
+                        divider
+                    }
                     row("Settings", icon: "gearshape") { open(.settings) }
                     divider
                     row("Account security", icon: "lock.shield") { open(.keySafety) }
@@ -62,6 +71,12 @@ struct AccountSheet: View {
         .task {
             try? await Task.sleep(for: .seconds(0.35))
             beat += 1
+        }
+        .confirmationDialog("Unlink your Polymarket account?", isPresented: $confirmingUnlink, titleVisibility: .visible) {
+            Button("Unlink", role: .destructive) { Task { await session.unlinkAccount() } }
+            Button("Keep it linked", role: .cancel) {}
+        } message: {
+            Text("Its key is deleted from this iPhone. The account and its funds stay on Polymarket, and you can link it again.")
         }
         .confirmationDialog("Sign out?", isPresented: $confirmingSignOut, titleVisibility: .visible) {
             Button("Sign out", role: .destructive) { Task { await session.signOut() } }
@@ -89,9 +104,10 @@ struct AccountSheet: View {
                         legend(Brand.ink, session.availableBalance, "cash")
                         legend(Brand.markLilac, session.portfolioValue, "in positions")
                     }
-                    Text(EthereumAddress.short(EthereumAddress.checksummed(address)))
-                        .font(Typography.caption.monospaced())
+                    Text(accountLine(address))
+                        .font(Typography.caption)
                         .foregroundStyle(Brand.inkTertiary)
+                        .lineLimit(1)
                         .padding(.top, Layout.Space.xxs)
                 } else {
                     Text("Guest")
@@ -106,6 +122,14 @@ struct AccountSheet: View {
             Spacer(minLength: 0)
         }
         .accessibilityElement(children: .combine)
+    }
+
+    /// "Polymarket · @name · 0x12…ab" for a linked account, else the address.
+    private func accountLine(_ address: String) -> String {
+        let short = EthereumAddress.short(EthereumAddress.checksummed(address))
+        guard session.isLinked else { return "Pulse wallet · \(short)" }
+        if let name = session.profile?.displayName { return "Polymarket · \(name) · \(short)" }
+        return "Polymarket · \(short)"
     }
 
     private var total: Double? {
