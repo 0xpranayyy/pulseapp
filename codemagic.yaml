@@ -4,15 +4,139 @@
 # certificate key is a secure variable in the `appstore_credentials` group.
 
 workflows:
+  # Compiles the app, widgets and watch app for the iPhone Simulator with
+  # signing off. Needs no Apple credentials, so it shows build errors before
+  # TestFlight signing is set up. Started by hand or through the API.
+  ios-compile-check:
+    name: Pulse · compile check
+    instance_type: mac_mini_m2
+    max_build_duration: 45
+    environment:
+      xcode: latest
+    scripts:
+      - name: Xcode and SDKs
+        script: |
+          xcodebuild -version
+          xcodebuild -showsdks | grep -i ios || true
+      - name: Resolve packages
+        script: |
+          set -o pipefail
+          xcodebuild -resolvePackageDependencies -project Pulse.xcodeproj -scheme Pulse 2>&1 | tail -40
+      - name: Build for the simulator
+        script: |
+          set -o pipefail
+          mkdir -p build_logs
+          xcodebuild build \
+            -project Pulse.xcodeproj \
+            -scheme Pulse \
+            -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' \
+            -skipPackagePluginValidation \
+            -skipMacroValidation \
+            -IDEBuildingContinueBuildingAfterErrors=YES \
+            SWIFT_COMPILATION_MODE=wholemodule \
+            CODE_SIGNING_ALLOWED=NO \
+            2>&1 | tee build_logs/xcodebuild.log | grep -E "error:|warning: .*\.swift|\*\* BUILD" || true
+          # Every error, with file and line, at the end of the log.
+          echo "---- errors ----"
+          grep -E "^/.*error:" build_logs/xcodebuild.log | sort -u | head -200 || true
+          grep -q "\*\* BUILD SUCCEEDED \*\*" build_logs/xcodebuild.log
+    artifacts:
+      - build_logs/*.log
+
+  # Launches the Debug build in the Simulator on every screen, light and
+  # dark, and saves screenshots as artifacts. Needs no Apple credentials.
+  ios-screenshots:
+    name: Pulse · screenshots
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      xcode: latest
+    scripts:
+      - name: Build, launch and capture
+        script: OUT=shots Supporting/screenshots/capture.sh
+    artifacts:
+      - shots/*.png
+      - build_logs/*.log
+
+  # Reads TestFlight crash reports (the ones testers share from the crash
+  # prompt) through the App Store Connect API, so crashes can be fixed
+  # without anyone copying logs by hand. Builds nothing.
+  ios-crash-reports:
+    name: Pulse → TestFlight crash reports
+    instance_type: mac_mini_m2
+    max_build_duration: 15
+    integrations:
+      app_store_connect: hoyakerii-asc
+    environment:
+      vars:
+        BUNDLE_ID: com.pulse.polymarket
+    scripts:
+      - name: Fetch crash reports
+        script: |
+          set -e
+          mkdir -p crash-reports
+          PY=$(head -1 "$(command -v app-store-connect)" | sed 's/^#!//')
+          "$PY" - <<'PYEOF'
+          import os, json
+          from codemagic.apple.app_store_connect import AppStoreConnectApiClient, IssuerId, KeyIdentifier
+
+          def env(name):
+              value = os.environ[name]
+              if value.startswith("@file:"):
+                  return open(os.path.expanduser(value[6:])).read()
+              if value.startswith("@env:"):
+                  return os.environ[value[5:]]
+              return value
+
+          client = AppStoreConnectApiClient(
+              KeyIdentifier(env("APP_STORE_CONNECT_KEY_IDENTIFIER")),
+              IssuerId(env("APP_STORE_CONNECT_ISSUER_ID")),
+              env("APP_STORE_CONNECT_PRIVATE_KEY"),
+          )
+          api = client.API_URL
+          def get(path, **params):
+              r = client.session.get(f"{api}{path}", params=params)
+              print("GET", path, r.status_code)
+              return r.json() if r.status_code < 300 else {"error": r.text[:500]}
+
+          apps = get("/apps", **{"filter[bundleId]": os.environ["BUNDLE_ID"]})
+          app_id = apps["data"][0]["id"]
+          subs = get(f"/apps/{app_id}/betaFeedbackCrashSubmissions", limit=50, sort="-createdDate")
+          print(json.dumps({"crash_submissions": len(subs.get("data", [])), "error": subs.get("error")}))
+          for s in subs.get("data", []):
+              a = s["attributes"]
+              keep = {k: a.get(k) for k in ("createdDate", "comment", "deviceModel", "osVersion",
+                                            "appPlatform", "devicePlatform", "buildBundleId",
+                                            "architecture", "connectionType", "batteryPercentage")}
+              print("SUBMISSION", s["id"], json.dumps(keep))
+              log = get(f"/betaFeedbackCrashSubmissions/{s['id']}/crashLog")
+              text = (log.get("data") or {}).get("attributes", {}).get("logText") or json.dumps(log)[:800]
+              open(f"crash-reports/{a.get('createdDate','x').replace(':','-')}-{s['id']}.txt", "w").write(
+                  json.dumps(keep, indent=1) + "\n\n" + text)
+          # Builds, for matching a crash to its build number.
+          builds = get("/builds", **{"filter[app]": app_id, "sort": "-uploadedDate", "limit": 10})
+          for b in builds.get("data", []):
+              print("BUILD", b["id"], b["attributes"].get("version"), b["attributes"].get("uploadedDate"))
+              diag = get(f"/builds/{b['id']}/diagnosticSignatures", limit=20)
+              for d in diag.get("data", []):
+                  print("  DIAG", json.dumps(d["attributes"]))
+          PYEOF
+          ls -la crash-reports
+          for f in crash-reports/*.txt; do [ -f "$f" ] && { echo "===== $f"; head -c 12000 "$f"; echo; }; done || true
+    artifacts:
+      - crash-reports/*.txt
+
   ios-testflight:
     name: Pulse → TestFlight
     instance_type: mac_mini_m2
     max_build_duration: 60
 
     integrations:
-      # Must match the name given to the App Store Connect API key in
-      # Codemagic → Team settings → Integrations → Developer Portal.
-      app_store_connect: Pulse ASC
+      # The team's App Store Connect API key, as named in Codemagic → Team
+      # settings → Integrations → Developer Portal. One key serves every app
+      # on the Apple account; it was first added for hoyakerii.
+      app_store_connect: hoyakerii-asc
 
     environment:
       xcode: latest
@@ -23,7 +147,8 @@ workflows:
         XCODE_PROJECT: Pulse.xcodeproj
         XCODE_SCHEME: Pulse
         # The app's numeric Apple ID from App Store Connect → App Information. Not a secret.
-        APP_STORE_APPLE_ID: ""
+        # The app's Apple ID is looked up by bundle ID at build time (see "Set build number").
+        # Codemagic rejects an empty value here, so there is no APP_STORE_APPLE_ID variable.
 
     triggering:
       events:
@@ -38,6 +163,60 @@ workflows:
     scripts:
       - name: Set up keychain
         script: keychain initialize
+
+      # The app's entitlements include Sign in with Apple, so its App ID needs
+      # that capability. Enabling it once leaves older profiles without the
+      # entitlement; delete them so the next step makes fresh ones.
+      - name: Enable Sign in with Apple
+        script: |
+          set -e
+          BID=$(app-store-connect bundle-ids list --bundle-id-identifier "$BUNDLE_ID" \
+            --strict-match-identifier --platform IOS --json \
+            | python3 -c 'import sys,json; print(json.load(sys.stdin)[0]["id"])')
+          if app-store-connect bundle-ids capabilities "$BID" --json | grep -q APPLE_ID_AUTH; then
+            echo "Sign in with Apple is already on for $BUNDLE_ID"
+          else
+            # Apple wants the "primary App ID" setting with this capability,
+            # which the CLI command doesn't send; post it with the CLI's own
+            # API client and credentials.
+            PY=$(head -1 "$(command -v app-store-connect)" | sed 's/^#!//')
+            "$PY" - "$BID" <<'PYEOF'
+          import os, sys
+          from codemagic.apple.app_store_connect import AppStoreConnectApiClient, IssuerId, KeyIdentifier
+
+          def env(name):
+              value = os.environ[name]
+              if value.startswith("@file:"):
+                  return open(os.path.expanduser(value[6:])).read()
+              if value.startswith("@env:"):
+                  return os.environ[value[5:]]
+              return value
+
+          client = AppStoreConnectApiClient(
+              KeyIdentifier(env("APP_STORE_CONNECT_KEY_IDENTIFIER")),
+              IssuerId(env("APP_STORE_CONNECT_ISSUER_ID")),
+              env("APP_STORE_CONNECT_PRIVATE_KEY"),
+          )
+          payload = {"data": {
+              "type": "bundleIdCapabilities",
+              "attributes": {
+                  "capabilityType": "APPLE_ID_AUTH",
+                  "settings": [{"key": "APPLE_ID_AUTH_APP_CONSENT",
+                                "options": [{"key": "PRIMARY_APP_CONSENT"}]}],
+              },
+              "relationships": {"bundleId": {"data": {"type": "bundleIds", "id": sys.argv[1]}}},
+          }}
+          response = client.session.post(f"{client.API_URL}/bundleIdCapabilities", json=payload)
+          print("Enable Sign in with Apple:", response.status_code)
+          if response.status_code >= 300:
+              print(response.text)
+              sys.exit(1)
+          PYEOF
+            for p in $(app-store-connect bundle-ids profiles --bundle-ids "$BID" --type IOS_APP_STORE --json \
+                | python3 -c 'import sys,json; [print(x["id"]) for x in json.load(sys.stdin)]'); do
+              app-store-connect profiles delete "$p" --ignore-not-found
+            done
+          fi
 
       - name: Fetch signing files (app, widgets, watch)
         script: |
@@ -60,8 +239,11 @@ workflows:
         script: |
           set -e
           LATEST=""
-          if [ -n "$APP_STORE_APPLE_ID" ]; then
-            LATEST=$(app-store-connect get-latest-testflight-build-number "$APP_STORE_APPLE_ID" 2>/dev/null || true)
+          APPLE_ID=$(app-store-connect apps list --bundle-id-identifier "$BUNDLE_ID" --json 2>/dev/null \
+            | python3 -c 'import sys,json; a=json.load(sys.stdin); print(a[0]["id"] if a else "")' 2>/dev/null || true)
+          echo "App Store Connect Apple ID: ${APPLE_ID:-not found}"
+          if [ -n "$APPLE_ID" ]; then
+            LATEST=$(app-store-connect get-latest-testflight-build-number "$APPLE_ID" 2>/dev/null || true)
           fi
           if [[ "$LATEST" =~ ^[0-9]+$ ]]; then
             NEXT=$((LATEST + 1))
@@ -86,4 +268,7 @@ workflows:
     publishing:
       app_store_connect:
         auth: integration
-        submit_to_testflight: true
+        # Builds go to internal testers as soon as Apple processes them. Submitting to external
+        # beta review needs Test Information filled in on App Store Connect first (feedback email,
+        # review contact), so it stays off until that is done.
+        submit_to_testflight: false

@@ -21,9 +21,39 @@ export interface Env {
   POLYMARKET_BUILDER_PASSPHRASE: string;
   PRIVY_APP_ID: string;
   RELAYER_URL: string;
+  /** Cloudflare rate-limiting binding (`[[ratelimits]]` in wrangler.toml). Optional in tests. */
+  WRITES?: RateLimiter;
+  /** Reads (status polls) per signed-in user. */
+  READS?: RateLimiter;
+  /** Requests per IP before the token is checked, so floods stay cheap. */
+  CALLERS?: RateLimiter;
 }
 
+type RateLimiter = { limit(options: { key: string }): Promise<{ success: boolean }> };
+
 export const DEPOSIT_WALLET_FACTORY = '0x00000000000fb5c9adea0298d729a0cb3823cc07';
+
+/**
+ * The only contracts a relayed Deposit Wallet batch may call, and the only
+ * functions on them: the approvals Pulse sets once, withdrawals of pUSD and
+ * redemptions of resolved markets. Mirrors `ContractCall` in PulseCore.
+ * Without this, any signed-in user could have the builder account pay gas
+ * for arbitrary calls from their own wallet.
+ */
+export const ALLOWED_CALLS: Record<string, readonly string[]> = {
+  // pUSD: approve, transfer
+  '0xc011a7e12a19f7b1f670d46f03b03f3342e82dfb': ['0x095ea7b3', '0xa9059cbb'],
+  // Conditional Tokens and the position manager: setApprovalForAll
+  '0x4d97dcd97ec945f40cf65f87097ace5ea0476045': ['0xa22cb465'],
+  '0x006f54f7f9a22e0000cc2ab60031000000ae9fef': ['0xa22cb465'],
+  // Collateral adapters: redeemPositions
+  '0xada100db00ca00073811820692005400218fce1f': ['0x01b7037c'],
+  '0xada2005600dec949baf300f4c6120000bdb6eaab': ['0x01b7037c'],
+};
+
+/** Largest request body the relay reads. Pulse's biggest batch is about 4 KB. */
+export const MAX_BODY_BYTES = 32 * 1024;
+const MAX_CALLS = 24;
 
 /** Relayer paths the app may call, and how. */
 const ROUTES: Record<string, 'GET' | 'POST'> = {
@@ -59,27 +89,34 @@ export default {
       return json({ error: 'relay is not configured' }, 503);
     }
 
-    // Existing Polymarket users connecting their own account are not Privy
-    // users, so session-key routes accept them unauthenticated: the relayer
-    // only acts on a valid signature from the wallet's owner, and the body is
-    // limited to the CLOB scope and the documented lifetime. Everything else
-    // needs a signed-in Pulse user.
-    //
-    // The same holds for a `WALLET` batch (withdrawals, redemptions): it runs
-    // only with the owner's signature over it. Deploying a wallet
-    // (`WALLET-CREATE`) carries no owner signature, so it stays Pulse-only.
-    const body = method === 'POST' ? await request.text() : undefined;
-    const privyUser = await authenticate(request, env);
-    if (!privyUser && !isOwnerSignedRoute(relayerPath) && !isOwnerSignedBatch(relayerPath, body)) {
-      return json({ error: 'unauthorized' }, 401);
-    }
-    const user = privyUser ?? `ip:${request.headers.get('CF-Connecting-IP') ?? 'unknown'}`;
+    // Per IP, before any work: a flood of junk tokens is turned away
+    // without a signature check each.
+    const ip = request.headers.get('CF-Connecting-IP') ?? 'unknown';
+    if (!(await limited(env.CALLERS, `ip:${ip}`))) return json({ error: 'too many requests' }, 429);
 
-    if (body !== undefined) {
+    // Every route needs a signed-in Pulse user (a valid Privy access token
+    // for this app), so the builder key only ever pays for Pulse's own
+    // users. Checked before the body is read, so anonymous callers cost
+    // nothing beyond the token check.
+    const user = await authenticate(request, env);
+    if (!user) return json({ error: 'unauthorized' }, 401);
+
+    let body: string | undefined;
+    if (method === 'POST') {
+      const declared = Number(request.headers.get('Content-Length') ?? '0');
+      if (declared > MAX_BODY_BYTES) return json({ error: 'body too large' }, 413);
+      body = await request.text();
+      if (body.length > MAX_BODY_BYTES) return json({ error: 'body too large' }, 413);
+
       const problem = relayerPath === '/submit' ? validateSubmit(body) : validateSessionSigner(relayerPath, body);
       if (problem) return json({ error: problem }, 400);
-      if (!allow(user)) return json({ error: 'too many requests' }, 429);
+      if (!(await allowWrite(user, env))) return json({ error: 'too many requests' }, 429);
+    } else if (!(await limited(env.READS, user))) {
+      return json({ error: 'too many requests' }, 429);
     }
+
+    // Reads take the relayer's documented query parameters; writes take none.
+    const search = method === 'GET' && url.search.length <= 512 ? url.search : '';
 
     const headers = await builderHeaders(
       {
@@ -92,8 +129,9 @@ export default {
       body,
     );
 
-    const idempotencyKey = request.headers.get('Idempotency-Key');
-    const upstream = await fetch(`${env.RELAYER_URL}${relayerPath}${url.search}`, {
+    const rawKey = request.headers.get('Idempotency-Key');
+    const idempotencyKey = rawKey && /^[A-Za-z0-9_-]{1,128}$/.test(rawKey) ? rawKey : undefined;
+    const upstream = await fetch(`${env.RELAYER_URL}${relayerPath}${search}`, {
       method,
       headers: {
         ...headers,
@@ -105,31 +143,15 @@ export default {
 
     return new Response(upstream.body, {
       status: upstream.status,
-      headers: { 'Content-Type': upstream.headers.get('Content-Type') ?? 'application/json' },
+      headers: {
+        ...SECURITY_HEADERS,
+        'Content-Type': upstream.headers.get('Content-Type') ?? 'application/json',
+      },
     });
   },
 };
 
 // MARK: Auth
-
-/** A `/submit` of a `WALLET` batch, which runs only with the owner's signature. */
-export function isOwnerSignedBatch(path: string, body: string | undefined): boolean {
-  if (path !== '/submit' || body === undefined) return false;
-  try {
-    const parsed = JSON.parse(body) as Record<string, unknown>;
-    return parsed.type === 'WALLET' && typeof parsed.signature === 'string';
-  } catch {
-    return false;
-  }
-}
-
-/** Routes whose effect depends on the wallet owner's own signature. */
-export function isOwnerSignedRoute(path: string): boolean {
-  return path === '/v1/session-signers/authorizations'
-    || path === '/v1/session-signers/revocations'
-    || path === '/v1/account/transactions/params'
-    || (path.startsWith('/v1/account/transactions/') && TRANSACTION_STATUS.test(path));
-}
 
 let jwks: ReturnType<typeof createRemoteJWKSet> | undefined;
 
@@ -143,7 +165,13 @@ async function authenticate(request: Request, env: Env): Promise<string | undefi
     new URL(`https://auth.privy.io/api/v1/apps/${env.PRIVY_APP_ID}/jwks.json`),
   );
   try {
-    const { payload } = await jwtVerify(token, jwks, { issuer: 'privy.io', audience: env.PRIVY_APP_ID });
+    // Privy signs access tokens with ES256; pinning it rules out algorithm
+    // confusion whatever the key set later holds.
+    const { payload } = await jwtVerify(token, jwks, {
+      issuer: 'privy.io',
+      audience: env.PRIVY_APP_ID,
+      algorithms: ['ES256'],
+    });
     return typeof payload.sub === 'string' ? payload.sub : undefined;
   } catch {
     return undefined;
@@ -175,8 +203,28 @@ export function validateSubmit(body: string): string | undefined {
   if (request.type === 'WALLET') {
     const params = request.depositWalletParams as Record<string, unknown> | undefined;
     if (!params || !Array.isArray(params.calls) || params.calls.length === 0) return 'missing batch calls';
-    if (typeof request.signature !== 'string') return 'missing owner signature';
+    if (params.calls.length > MAX_CALLS) return 'too many calls';
+    for (const call of params.calls as unknown[]) {
+      const problem = validateCall(call);
+      if (problem) return problem;
+    }
+    if (typeof request.signature !== 'string' || !/^0x[0-9a-fA-F]+$/.test(request.signature)) {
+      return 'missing owner signature';
+    }
   }
+  return undefined;
+}
+
+/** One call of a batch: a Pulse function on a Pulse contract, sending no POL. */
+export function validateCall(call: unknown): string | undefined {
+  if (typeof call !== 'object' || call === null) return 'invalid call';
+  const { target, value, data } = call as Record<string, unknown>;
+  if (typeof target !== 'string' || typeof data !== 'string') return 'invalid call';
+  const allowed = ALLOWED_CALLS[target.toLowerCase()];
+  if (!allowed) return 'call target is not allowed';
+  if (!/^0x[0-9a-fA-F]{8}(?:[0-9a-fA-F]{2})*$/.test(data)) return 'invalid call data';
+  if (!allowed.includes(data.slice(0, 10).toLowerCase())) return 'call is not allowed';
+  if (value !== undefined && value !== '0' && value !== 0) return 'calls cannot send value';
   return undefined;
 }
 
@@ -222,8 +270,40 @@ export function validateSessionSigner(path: string, body: string, now: number = 
  */
 const recent = new Map<string, number[]>();
 
+/**
+ * The Cloudflare rate limiter when it's bound (shared across instances in a
+ * location), and the per-instance window either way.
+ */
+async function allowWrite(user: string, env: Env): Promise<boolean> {
+  if (env.WRITES) {
+    try {
+      const { success } = await env.WRITES.limit({ key: user });
+      if (!success) return false;
+    } catch {
+      // A limiter outage falls back to the in-memory window below.
+    }
+  }
+  return allow(user);
+}
+
+/** A Cloudflare limiter when bound; open when not (tests) or on its outage. */
+async function limited(limiter: RateLimiter | undefined, key: string): Promise<boolean> {
+  if (!limiter) return true;
+  try {
+    return (await limiter.limit({ key })).success;
+  } catch {
+    return true;
+  }
+}
+
 export function allow(user: string, now: number = Date.now()): boolean {
   const windowStart = now - 60_000;
+  // Keep the per-instance map bounded: drop users idle for a minute.
+  if (recent.size > 5_000) {
+    for (const [key, times] of recent) {
+      if (!times.some((t) => t > windowStart)) recent.delete(key);
+    }
+  }
   const hits = (recent.get(user) ?? []).filter((t) => t > windowStart);
   if (hits.length >= 20) {
     recent.set(user, hits);
@@ -234,6 +314,14 @@ export function allow(user: string, now: number = Date.now()): boolean {
   return true;
 }
 
+const SECURITY_HEADERS = {
+  'Cache-Control': 'no-store',
+  'X-Content-Type-Options': 'nosniff',
+} as const;
+
 function json(value: unknown, status = 200): Response {
-  return new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json' } });
+  return new Response(JSON.stringify(value), {
+    status,
+    headers: { ...SECURITY_HEADERS, 'Content-Type': 'application/json' },
+  });
 }

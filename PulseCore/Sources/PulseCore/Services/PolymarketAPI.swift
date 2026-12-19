@@ -13,11 +13,20 @@ public enum PolymarketHost {
     public static let userSocket = URL(string: "wss://ws-subscriptions-clob.polymarket.com/ws/user")!
 }
 
-/// App-level configuration, including the optional builder code.
+/// App-level configuration, including the builder code.
 public struct PulseConfiguration: Sendable {
-    /// A registered builder code (`bytes32`) that attributes orders to this
-    /// app. Obtained from polymarket.com → Settings → Builders.
-    /// When nil, orders carry the zero value and earn no attribution.
+    /// Pulse's builder code: the `bytes32` from polymarket.com → Settings →
+    /// Builders that is signed into every order, so each trade placed
+    /// through Pulse is attributed to Pulse's builder profile (volume,
+    /// leaderboard and builder fees).
+    ///
+    /// Compiled in, not only read from Info.plist, so a build whose
+    /// xcconfig was not applied still attributes every order. It is a
+    /// public identifier, not a secret.
+    public static let pulseBuilderCode = "0xbf6c25151535c7ab13e362497953bb4dbd848abe07222e53bb075c936c179377"
+
+    /// The builder code signed into orders. `nil` (tests only) means none,
+    /// and `TradingService` then refuses to submit.
     public let builderCode: String?
 
     /// Privy app and client identifiers. Both are public values that ship in
@@ -30,12 +39,12 @@ public struct PulseConfiguration: Sendable {
     public let relayURL: URL?
 
     public init(
-        builderCode: String? = nil,
+        builderCode: String? = PulseConfiguration.pulseBuilderCode,
         privyAppId: String? = nil,
         privyClientId: String? = nil,
         relayURL: URL? = nil
     ) {
-        self.builderCode = builderCode
+        self.builderCode = builderCode?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         self.privyAppId = privyAppId
         self.privyClientId = privyClientId
         self.relayURL = relayURL
@@ -43,14 +52,32 @@ public struct PulseConfiguration: Sendable {
 
     public static let `default` = PulseConfiguration()
 
-    /// The value to place in an order's `builder` field.
+    /// The value to place in an order's `builder` field: the builder code
+    /// when it is a valid `bytes32`, otherwise zero (which `TradingService`
+    /// will not submit).
     public var builderField: String {
-        guard let builderCode,
-              let data = Data(hexString: builderCode),
-              data.count == 32 else {
+        guard let builderCode, Self.isValidBuilderCode(builderCode) else {
             return PolymarketOrder.zeroBytes32
         }
         return builderCode
+    }
+
+    /// Whether orders will carry a real builder code.
+    public var attributesOrders: Bool { builderField != PolymarketOrder.zeroBytes32 }
+
+    /// `0x` and 64 hex digits, not all zero.
+    public static func isValidBuilderCode(_ code: String) -> Bool {
+        guard code.hasPrefix("0x") || code.hasPrefix("0X"),
+              let data = Data(hexString: code), data.count == 32 else { return false }
+        return data.contains { $0 != 0 }
+    }
+
+    /// The builder code to use given the value an app bundle carries:
+    /// that value when it is a valid code, otherwise Pulse's own. An unset
+    /// or mistyped build setting can never silently drop attribution.
+    public static func resolveBuilderCode(bundleValue: String?) -> String {
+        let trimmed = bundleValue?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
+        return isValidBuilderCode(trimmed) ? trimmed : pulseBuilderCode
     }
 }
 
@@ -99,7 +126,9 @@ public actor GammaService {
         tagSlug: String? = nil,
         closed: Bool? = false,
         active: Bool? = true,
-        minVolume: Double? = nil
+        minVolume: Double? = nil,
+        featured: Bool? = nil,
+        live: Bool? = nil
     ) async throws -> [Event] {
         var query: [String: String?] = [
             "limit": String(limit),
@@ -112,6 +141,9 @@ public actor GammaService {
         if let active { query["active"] = active ? "true" : "false" }
         if let tagSlug, !tagSlug.isEmpty { query["tag_slug"] = tagSlug }
         if let minVolume { query["volume_num_min"] = String(minVolume) }
+        // Polymarket's editorial picks, and games in progress.
+        if let featured { query["featured"] = featured ? "true" : "false" }
+        if let live { query["live"] = live ? "true" : "false" }
         // Ending-soon must exclude already-expired events.
         if sort == .endDate {
             query["end_date_min"] = ISO8601DateFormatter().string(from: Date())
@@ -120,6 +152,23 @@ public actor GammaService {
         return try await client.get(
             "/events", query: query, as: [Event].self, freshness: .list
         )
+    }
+
+    /// The sub-topics Polymarket files under a category, in Polymarket's
+    /// own order, with empty ones left out: NBA, NFL and EPL under Sports;
+    /// Fed rates and inflation under Economy.
+    public func relatedTags(slug: String) async throws -> [Tag] {
+        let tags = try await client.get(
+            "/tags/slug/\(slug)/related-tags/tags",
+            query: ["omit_empty": "true", "status": "active"],
+            as: [Tag].self, freshness: .list
+        )
+        var seen = Set<String>()
+        return tags.filter { tag in
+            guard let slug = tag.slug, !slug.isEmpty, tag.title != nil,
+                  seen.insert(slug).inserted else { return false }
+            return true
+        }
     }
 
     public func event(id: String) async throws -> Event? {
@@ -201,6 +250,12 @@ public actor GammaService {
         return response.events ?? []
     }
 
+    /// Every league Polymarket covers, with its full name and icon.
+    /// Effectively static: fetched once a session.
+    public func sports() async throws -> [SportLeague] {
+        try await client.get("/sports", query: [:], as: [SportLeague].self, freshness: .reference)
+    }
+
     public func tags(limit: Int = 60) async throws -> [Tag] {
         try await client.get(
             "/tags",
@@ -216,8 +271,8 @@ public actor GammaService {
 /// Prices, books and order management.
 ///
 /// Every request here is `.live`: a cached order book is a wrong order book,
-/// and a trade sized against one loses money. Only `prices-history`, which
-/// is immutable apart from its newest point, is allowed to come from cache.
+/// and a trade sized against one loses money. (Price history, which may
+/// come from cache, moved to the Data API: see `DataService.priceHistory`.)
 public actor ClobService {
     private let client: HTTPClient
     private let authenticator: ClobAuthenticator
@@ -272,6 +327,60 @@ public actor ClobService {
         try await client.get("/spread", query: ["token_id": tokenId], as: SpreadResponse.self).spread
     }
 
+    /// Live displayed prices for many outcome tokens at once: token id to
+    /// price, by Polymarket's rule (`LivePrice.display`).
+    ///
+    /// Three batch calls instead of one request per token: midpoints and
+    /// spreads together, then last trades for the few books wider than
+    /// 10¢. Chunked so no body grows unbounded; a chunk that fails is left
+    /// out, so the caller keeps its older figure for those tokens.
+    public func quotes(tokenIds: [String]) async -> [String: Double] {
+        let unique = Array(Set(tokenIds.filter { !$0.isEmpty }))
+        guard !unique.isEmpty else { return [:] }
+        let chunks = stride(from: 0, to: unique.count, by: Self.quoteChunk).map {
+            Array(unique[$0..<min($0 + Self.quoteChunk, unique.count)])
+        }
+        return await withTaskGroup(of: [String: Double].self) { group in
+            for chunk in chunks {
+                group.addTask { await self.quoteChunk(chunk) }
+            }
+            var all: [String: Double] = [:]
+            for await part in group { all.merge(part) { new, _ in new } }
+            return all
+        }
+    }
+
+    static let quoteChunk = 200
+
+    private func quoteChunk(_ tokens: [String]) async -> [String: Double] {
+        let body = try? JSONSerialization.data(withJSONObject: tokens.map { ["token_id": $0] })
+        async let mids = try? client.send(
+            HTTPRequest(method: .post, path: "/midpoints", body: body), as: [String: LenientDouble].self)
+        async let spreads = try? client.send(
+            HTTPRequest(method: .post, path: "/spreads", body: body), as: [String: LenientDouble].self)
+        let (midMap, spreadMap) = await (mids ?? [:], spreads ?? [:])
+
+        let wide = tokens.filter { (spreadMap[$0]?.value ?? 0) > LivePrice.maxDisplaySpread + 1e-9 }
+        var lasts: [String: Double] = [:]
+        if !wide.isEmpty {
+            let wideBody = try? JSONSerialization.data(withJSONObject: wide.map { ["token_id": $0] })
+            let trades = (try? await client.send(
+                HTTPRequest(method: .post, path: "/last-trades-prices", body: wideBody),
+                as: [LastTradeQuote].self
+            )) ?? []
+            for trade in trades { if let price = trade.price.value { lasts[trade.tokenId] = price } }
+        }
+
+        var result: [String: Double] = [:]
+        for token in tokens {
+            if let price = LivePrice.display(mid: midMap[token]?.value, spread: spreadMap[token]?.value,
+                                             last: lasts[token]) {
+                result[token] = price
+            }
+        }
+        return result
+    }
+
     public func tickSize(tokenId: String) async throws -> Double {
         try await client.get(
             "/tick-size",
@@ -280,31 +389,29 @@ public actor ClobService {
         ).minimumTickSize
     }
 
-    /// Historical prices for the chart.
-    public func priceHistory(
-        tokenId: String,
-        interval: PriceHistoryInterval
-    ) async throws -> [PricePoint] {
-        let response = try await client.get(
-            "/prices-history",
-            query: [
-                "market": tokenId,
-                "interval": interval.rawValue,
-                "fidelity": String(interval.fidelity)
-            ],
-            as: PriceHistoryResponse.self,
-            freshness: .list
-        )
-        return response.history.sorted { $0.t < $1.t }
-    }
-
     // MARK: Authenticated
 
+    /// Every live order of the account, across pages.
+    ///
+    /// `GET /data/orders` answers `{limit, next_cursor, count, data}`; pages
+    /// continue until `next_cursor` is `"LTE="` (Polymarket's end marker),
+    /// even when a page is short. Capped so a misbehaving cursor can't loop.
     public func openOrders() async throws -> [OpenOrder] {
-        try await client.send(
-            HTTPRequest(path: "/data/orders", requiresAuth: true),
-            as: [OpenOrder].self
-        )
+        var orders: [OpenOrder] = []
+        var seen = Set<String>()
+        var cursor: String?
+        for _ in 0..<20 {
+            var query: [String: String?] = [:]
+            if let cursor { query["next_cursor"] = cursor }
+            let page = try await client.send(
+                HTTPRequest(path: "/data/orders", query: query, requiresAuth: true),
+                as: OpenOrdersPage.self
+            )
+            for order in page.data where seen.insert(order.id).inserted { orders.append(order) }
+            guard let next = page.nextCursor, !next.isEmpty, next != OpenOrdersPage.end, next != cursor else { break }
+            cursor = next
+        }
+        return orders
     }
 
     /// Submits a signed order.
@@ -407,7 +514,7 @@ public actor ClobService {
             schedule.platformRate = fd.r ?? 0
             schedule.platformExponent = fd.e ?? 1
         }
-        if let builderCode,
+        if let builderCode, PulseConfiguration.isValidBuilderCode(builderCode),
            let rates: BuilderRates = try? await client.send(HTTPRequest(path: "/fees/builder-fees/\(builderCode)", freshness: .list)),
            rates.enabled != false {
             schedule.builderTakerBps = rates.builder_taker_fee_rate_bps
@@ -468,6 +575,67 @@ public actor DataService {
 
     public init(client: HTTPClient = HTTPClient(baseURL: PolymarketHost.data)) {
         self.client = client
+    }
+
+    /// An outcome token's price history for the chart, oldest first.
+    ///
+    /// The CLOB's `/prices-history` is retired (it answers 410); this is
+    /// its replacement. The range is widened for short intervals (see
+    /// `PriceHistoryInterval.requestInterval`); fit the result to the range
+    /// on screen with `PriceSeries.fitted`. Immutable apart from the newest
+    /// point, so it may come from cache briefly.
+    ///
+    /// The series records a point only when the price moves, so a quiet
+    /// market can have none in a short window. Then the week (and failing
+    /// that, the full history) is read instead: its last point is the price
+    /// that held through the window, which `PriceSeries.fitted` carries
+    /// across as a flat line up to the live price. An empty chart would
+    /// suggest there is no price at all, which isn't true.
+    public func priceHistory(
+        tokenId: String,
+        interval: PriceHistoryInterval
+    ) async throws -> [PricePoint] {
+        let points = try await historyPage(tokenId: tokenId, interval: interval)
+        guard Self.needsEarlierPoint(points, interval: interval) else { return points }
+        for wider in [PriceHistoryInterval.oneWeek, .max] where wider != interval {
+            let earlier = (try? await historyPage(tokenId: tokenId, interval: wider)) ?? []
+            if !earlier.isEmpty {
+                let cutoff = points.first?.t ?? .max
+                return (earlier.filter { $0.t < cutoff } + points).sorted { $0.t < $1.t }
+            }
+        }
+        return points
+    }
+
+    private func historyPage(tokenId: String, interval: PriceHistoryInterval) async throws -> [PricePoint] {
+        let envelope = try await client.get(
+            "/v2/prices-history",
+            query: Self.priceHistoryQuery(tokenId: tokenId, interval: interval),
+            as: DataEnvelope<[PricePoint]>.self,
+            freshness: .list
+        )
+        return (envelope.data ?? []).sorted { $0.t < $1.t }
+    }
+
+    /// Whether the page lacks a price at or before the window's start, so the
+    /// line would start late or not at all.
+    static func needsEarlierPoint(_ points: [PricePoint], interval: PriceHistoryInterval,
+                                  now: Date = Date()) -> Bool {
+        guard let span = interval.span else { return points.isEmpty }
+        guard let first = points.first else { return true }
+        return first.t > Int(now.timeIntervalSince1970) - span
+    }
+
+    /// The query for `priceHistory`, apart so the parameters are testable.
+    static func priceHistoryQuery(
+        tokenId: String,
+        interval: PriceHistoryInterval
+    ) -> [String: String?] {
+        [
+            "token_id": tokenId,
+            "interval": interval.requestInterval.rawValue,
+            "bucket_seconds": String(interval.bucketSeconds)
+        ]
     }
 
     public func positions(

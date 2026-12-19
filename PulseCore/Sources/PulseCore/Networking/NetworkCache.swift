@@ -26,9 +26,17 @@ public enum NetworkCache {
         )
     }()
 
-    /// The session every service and `AsyncImage` should use.
+    /// URL protocols put in front of the network, for debug tooling (the
+    /// app's stress and offline modes). Set before `session` is first used;
+    /// empty in every shipping build.
+    nonisolated(unsafe) public static var interceptors: [AnyClass] = []
+
+    /// The session every service and the image pipeline use.
     public static let session: URLSession = {
         let configuration = URLSessionConfiguration.default
+        if !interceptors.isEmpty {
+            configuration.protocolClasses = interceptors + (configuration.protocolClasses ?? [])
+        }
         configuration.urlCache = shared
         configuration.requestCachePolicy = .useProtocolCachePolicy
         // A market list is worth waiting a few seconds for; a stuck request
@@ -43,6 +51,26 @@ public enum NetworkCache {
         // More than a handful of parallel requests to one host buys nothing
         // and makes rate limiting likelier.
         configuration.httpMaximumConnectionsPerHost = 6
+        return URLSession(configuration: configuration)
+    }()
+
+    /// The session for signed requests: orders, balances, positions with
+    /// credentials, and relay calls. No cache, no cookies, nothing written to
+    /// disk, so an account's private data never lands in the shared cache.
+    public static let privateSession: URLSession = {
+        let configuration = URLSessionConfiguration.ephemeral
+        if !interceptors.isEmpty {
+            configuration.protocolClasses = interceptors + (configuration.protocolClasses ?? [])
+        }
+        configuration.urlCache = nil
+        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+        configuration.httpCookieStorage = nil
+        configuration.httpShouldSetCookies = false
+        configuration.timeoutIntervalForRequest = 20
+        configuration.timeoutIntervalForResource = 60
+        #if !canImport(FoundationNetworking)
+        configuration.waitsForConnectivity = false
+        #endif
         return URLSession(configuration: configuration)
     }()
 

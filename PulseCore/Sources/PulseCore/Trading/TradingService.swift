@@ -27,6 +27,9 @@ public actor TradingService {
         case validation([OrderValidator.Issue])
         case notAuthenticated
         case missingTokenId
+        /// The order would carry no builder code. Every Pulse order is
+        /// attributed, so an unattributed one is never sent.
+        case missingBuilderCode
 
         public var userMessage: String {
             switch self {
@@ -36,6 +39,8 @@ public actor TradingService {
                 "Connect a wallet to trade."
             case .missingTokenId:
                 "This market has no tradable outcome."
+            case .missingBuilderCode:
+                "Pulse couldn't attach its builder code, so the order wasn't sent. Nothing was traded."
             }
         }
     }
@@ -236,6 +241,9 @@ public actor TradingService {
     /// no success path that is not an exchange acknowledgement.
     @discardableResult
     public func submit(_ prepared: PreparedOrder) async throws -> OrderPlacementResponse {
+        // Checked before the signer is even asked for: no unattributed
+        // order is ever signed.
+        guard configuration.attributesOrders else { throw TradingError.missingBuilderCode }
         let (signer, account) = try await signerProvider()
 
         let amounts = try OrderAmounts.make(

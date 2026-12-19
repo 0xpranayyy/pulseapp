@@ -59,10 +59,33 @@ public enum Format {
         return "\(Int(percent.rounded()))%"
     }
 
+    /// The other side of a two-sided line (Nuggets to Lakers, Under to
+    /// Over), rounded from the same figure so the pair always adds up to
+    /// 100%: 34.5% shows as 35% and 65%, never 35% and 66%.
+    public static func complementProbability(_ value: Double?) -> String {
+        guard let value, value.isFinite else { return "—" }
+        let percent = value * 100
+        if percent > 99, percent < 100 { return "<1%" }
+        if percent > 0, percent < 1 { return ">99%" }
+        return "\(100 - Int(percent.rounded()))%"
+    }
+
     /// `67.3%` where a single point matters, as on the trade sheet.
     public static func preciseProbability(_ value: Double?) -> String {
         guard let value, value.isFinite else { return "—" }
         return String(format: "%.1f%%", value * 100)
+    }
+
+    /// What a winning share pays back per dollar staked: a 27¢ share pays
+    /// $1, so "3.70x". Two decimals under 10x, one under 100x, none above.
+    public static func payout(_ probability: Double?) -> String {
+        guard let p = probability, p.isFinite, p > 0, p < 1 else { return "—" }
+        let multiple = 1 / p
+        switch multiple {
+        case ..<10: return String(format: "%.2fx", multiple)
+        case ..<100: return String(format: "%.1fx", multiple)
+        default: return String(format: "%.0fx", min(multiple, 999))
+        }
     }
 
     /// A raw market price in cents: `67¢`.
@@ -76,6 +99,16 @@ public enum Format {
             return "\(Int(min(99, max(1, raw))))¢"
         }
         return "\(Int(raw))¢"
+    }
+
+    /// A price on a book that ticks in tenths of a cent: `99.1¢`, `0.5¢`,
+    /// and `83¢` when the tenth is zero. Order book rows use it so levels
+    /// a tenth apart don't all read `99¢`.
+    public static func preciseCents(_ value: Double?) -> String {
+        guard let value, value.isFinite else { return "—" }
+        let tenths = (value * 1000).rounded()
+        if tenths.truncatingRemainder(dividingBy: 10) == 0 { return "\(Int(tenths / 10))¢" }
+        return String(format: "%.1f¢", tenths / 10)
     }
 
     /// `+4` / `−2` probability points. Deliberately *points*, not percent:
@@ -105,7 +138,28 @@ public enum Format {
         if value == value.rounded(), abs(value) < 1e9 {
             return sharesFormatter.string(from: NSNumber(value: value)) ?? String(Int(value))
         }
-        return String(format: "%.2f", value)
+        return sharesFractionFormatter.string(from: NSNumber(value: value)) ?? String(format: "%.2f", value)
+    }
+
+    /// Order book depth, short enough to line up in a column: `446`,
+    /// `6.02`, `5.3K`, `240.7K`, `2.8M`.
+    public static func compactShares(_ value: Double?) -> String {
+        guard let value, value.isFinite else { return "—" }
+        let magnitude = abs(value)
+        switch magnitude {
+        case 999_950...:
+            return "\(trimOne(value / 1_000_000))M"
+        case 1_000...:
+            return "\(trimOne(value / 1_000))K"
+        default:
+            return shares(value.rounded() == value || magnitude >= 100 ? value.rounded() : value)
+        }
+    }
+
+    /// One decimal, dropped when it is zero: `5.3`, `240.7`, `12`.
+    private static func trimOne(_ value: Double) -> String {
+        let rounded = (value * 10).rounded() / 10
+        return rounded == rounded.rounded() ? String(Int(rounded)) : String(format: "%.1f", rounded)
     }
 
     // MARK: Time
@@ -163,6 +217,16 @@ public enum Format {
         f.locale = Locale(identifier: "en_US")
         f.maximumFractionDigits = 2
         f.minimumFractionDigits = 2
+        return f
+    }()
+
+    private static let sharesFractionFormatter: NumberFormatter = {
+        let f = NumberFormatter()
+        f.numberStyle = .decimal
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.usesGroupingSeparator = true
+        f.minimumFractionDigits = 2
+        f.maximumFractionDigits = 2
         return f
     }()
 

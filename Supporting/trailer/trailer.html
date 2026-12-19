@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Pulse trailer</title>
+<style>
+@font-face { font-family: "Allo Display"; src: url("../render/fonts/AlloDisplay-SemiBold.woff2"); font-weight: 600; }
+@font-face { font-family: "Allo Text"; src: url("../render/fonts/AlloText-Regular.woff2"); font-weight: 400; }
+@font-face { font-family: "Allo Text"; src: url("../render/fonts/AlloText-Medium.woff2"); font-weight: 500; }
+
+:root { --ink: #F4F4F6; --lilac: #A797FF; --lilacLight: #B9A9FF; --yes: #16A34A; --no: #E5484D; }
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body { width: 1920px; height: 1080px; overflow: hidden; background: #050506; }
+#stage { position: absolute; inset: 0; overflow: hidden; background: #050506; }
+.layer { position: absolute; inset: 0; will-change: transform, opacity; }
+.center { display: flex; align-items: center; justify-content: center; }
+
+/* Type */
+.title { font-family: "Allo Display"; font-weight: 600; font-size: 104px; letter-spacing: -3px; color: var(--ink); white-space: nowrap; }
+.title span { display: inline-block; margin: 0 0.12em; }
+.caption { font-family: "Allo Display"; font-weight: 600; font-size: 70px; letter-spacing: -2.2px; line-height: 1.04; color: #111113; }
+.caption .l2 { color: #8E8E93; }
+.caption span { display: inline-block; margin-right: 0.22em; }
+
+/* Montage card */
+#card { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); text-align: center; }
+#card .cat { font-family: "Allo Text"; font-weight: 500; font-size: 28px; color: #8E8E93; letter-spacing: 0.5px; }
+#card .q { font-family: "Allo Display"; font-weight: 600; font-size: 62px; letter-spacing: -1.6px; color: var(--ink); margin-top: 18px; }
+#card .num { font-family: "Allo Display"; font-weight: 600; font-size: 230px; letter-spacing: -8px; color: var(--ink); line-height: 1; margin-top: 18px; font-variant-numeric: tabular-nums; }
+#card .side { font-family: "Allo Text"; font-weight: 500; font-size: 32px; color: #A1A1AA; margin-top: 10px; }
+#card .tug { position: relative; width: 720px; height: 12px; margin: 34px auto 0; }
+#card .tug i { position: absolute; top: 0; height: 12px; border-radius: 6px; }
+
+/* Phone */
+.phone { position: absolute; width: 334px; height: 700px; border-radius: 62px; background: #0B0B0D; padding: 12px;
+  box-shadow: 0 70px 140px rgba(17,17,19,0.22), 0 18px 40px rgba(17,17,19,0.16), inset 0 0 0 2px #2A2A2E; }
+.phone .screen { position: relative; width: 100%; height: 100%; border-radius: 50px; overflow: hidden; background: #fff; }
+.phone .screen img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.phone .island { position: absolute; top: 22px; left: 50%; width: 104px; height: 30px; margin-left: -52px; border-radius: 15px; background: #000; z-index: 20; }
+
+/* Bars, grain, vignette */
+.bar { position: absolute; left: 0; right: 0; height: 139px; background: #000; z-index: 50; }
+#barTop { top: 0; } #barBottom { bottom: 0; }
+#grain { position: absolute; inset: -64px; z-index: 40; pointer-events: none; mix-blend-mode: overlay; opacity: 0.09; }
+#vignette { position: absolute; inset: 0; z-index: 41; pointer-events: none;
+  background: radial-gradient(ellipse at center, rgba(0,0,0,0) 55%, rgba(0,0,0,0.55) 100%); }
+#flash { position: absolute; inset: 0; z-index: 45; background: #fff; opacity: 0; pointer-events: none; }
+#fade { position: absolute; inset: 0; z-index: 60; background: #000; opacity: 0; }
+
+#word { font-family: "Allo Display"; font-weight: 600; font-size: 230px; letter-spacing: -9px; color: var(--ink); line-height: 1; }
+#tagline { font-family: "Allo Text"; font-weight: 500; font-size: 44px; color: #A1A1AA; letter-spacing: -0.3px; }
+#soon { font-family: "Allo Text"; font-weight: 500; font-size: 26px; color: var(--ink); padding: 14px 30px; border-radius: 40px;
+  background: rgba(255,255,255,0.08); box-shadow: inset 0 0 0 1px rgba(255,255,255,0.16); backdrop-filter: blur(12px); }
+#footer { font-family: "Allo Text"; font-weight: 400; font-size: 19px; color: #6B6B70; }
+/* Ways in: the account card and the vault on the phone */
+#keyCard { position: absolute; width: 492px; white-space: nowrap; height: 116px; border-radius: 30px; background: rgba(255,255,255,0.86);
+  box-shadow: 0 40px 90px rgba(17,17,19,0.16), 0 10px 24px rgba(17,17,19,0.08), inset 0 0 0 1px rgba(17,17,19,0.06);
+  backdrop-filter: blur(18px); display: flex; align-items: center; gap: 22px; padding: 0 28px; opacity: 0; z-index: 30; }
+#keyCard .dot { width: 64px; height: 64px; border-radius: 32px; background: #111113; display: flex; align-items: center; justify-content: center; flex: none; }
+#keyCard .k1 { font-family: "Allo Display"; font-weight: 600; font-size: 30px; letter-spacing: -0.6px; color: #111113; }
+#keyCard .k2 { font-family: "Allo Text"; font-weight: 500; font-size: 22px; color: #8E8E93; margin-top: 4px; font-variant-numeric: tabular-nums; }
+#vault { position: absolute; inset: 0; z-index: 10; opacity: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  background: rgba(255,255,255,0.93); backdrop-filter: blur(16px); }
+#vault .v1 { font-family: "Allo Display"; font-weight: 600; font-size: 25px; letter-spacing: -0.5px; color: #111113; margin-top: 34px; }
+#vault .v2 { font-family: "Allo Text"; font-weight: 500; font-size: 16px; color: #8E8E93; margin-top: 6px; }
+#glow { position: absolute; width: 1100px; height: 1100px; border-radius: 50%; left: 780px; top: 2px; opacity: 0;
+  background: radial-gradient(circle, rgba(167,151,255,0.38) 0%, rgba(167,151,255,0.12) 38%, rgba(167,151,255,0) 68%); }
+.glare { position: absolute; inset: 0; border-radius: 62px; pointer-events: none; z-index: 5; mix-blend-mode: screen;
+  background: linear-gradient(115deg, rgba(255,255,255,0) 38%, rgba(255,255,255,0.20) 47%, rgba(255,255,255,0) 56%); background-size: 300% 100%; }
+.duoLabel { font-family: "Allo Display"; font-weight: 600; font-size: 64px; letter-spacing: -2px; position: absolute; top: 200px; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <!-- Backgrounds -->
+  <div class="layer" id="bgWhite" style="background:#fff; opacity:0"></div>
+  <div class="layer" id="bgSplit" style="opacity:0">
+    <div id="splitWhite" style="position:absolute;top:0;bottom:0;left:0;background:#fff"></div>
+  </div>
+
+  <!-- 1. Heartbeat trace -->
+  <svg class="layer" id="ecg" viewBox="0 0 1920 1080" width="1920" height="1080">
+    <defs>
+      <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
+        <feGaussianBlur stdDeviation="6" result="b"/>
+        <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+      </filter>
+      <linearGradient id="trail" x1="0" x2="1" y1="0" y2="0">
+        <stop offset="0" stop-color="#A797FF" stop-opacity="0"/>
+        <stop offset="1" stop-color="#F4F4F6" stop-opacity="1"/>
+      </linearGradient>
+    </defs>
+    <path id="ecgPath" fill="none" stroke="#F4F4F6" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" filter="url(#glow)"/>
+    <circle id="ecgHead" r="7" fill="#fff" filter="url(#glow)"/>
+  </svg>
+
+  <!-- 2. Titles -->
+  <div class="layer center"><div class="title" id="t1"></div></div>
+  <div class="layer center"><div class="title" id="t2"></div></div>
+  <svg class="layer" id="ripples2" viewBox="0 0 1920 1080" width="1920" height="1080"></svg>
+
+  <!-- 3. Montage -->
+  <svg class="layer" id="bgChart" viewBox="0 0 1920 1080" width="1920" height="1080">
+    <polyline id="bgLine" fill="none" stroke="#A797FF" stroke-width="3" stroke-opacity="0.22"/>
+  </svg>
+  <div class="layer" id="montage" style="opacity:0">
+    <div id="card">
+      <div class="cat"></div><div class="q"></div><div class="num"></div><div class="side"></div>
+      <div class="tug"><i class="y"></i><i class="n"></i></div>
+    </div>
+  </div>
+
+  <!-- 4–6. App -->
+  <div class="layer" id="appScene" style="opacity:0; perspective: 1900px;">
+    <div id="glow"></div>
+    <svg class="layer" id="waysRings" viewBox="0 0 1920 1080" width="1920" height="1080"></svg>
+    <div class="phone" id="phone"><div class="island"></div><div class="screen" id="screen">
+      <div id="vault">
+        <svg width="132" height="132" viewBox="0 0 132 132">
+          <g id="chip" fill="none" stroke="#111113" stroke-width="5" stroke-linecap="round">
+            <rect id="chipBody" x="26" y="26" width="80" height="80" rx="22" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1"/>
+            <path id="chipPins" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1"
+              d="M48 26V12M66 26V12M84 26V12M48 106v14M66 106v14M84 106v14M26 48H12M26 66H12M26 84H12M106 48h14M106 66h14M106 84h14"/>
+          </g>
+          <rect id="chipFill" x="28.5" y="28.5" width="75" height="75" rx="19.5" fill="#A797FF" opacity="0"/>
+          <g id="lock" transform="translate(66 70)">
+            <path id="shackle" d="M-11 -4v-8a11 11 0 0 1 22 0v8" fill="none" stroke="#111113" stroke-width="5" stroke-linecap="round"/>
+            <rect x="-16" y="-4" width="32" height="24" rx="7" fill="#111113"/>
+            <circle cx="0" cy="7" r="3.6" fill="#fff"/>
+          </g>
+        </svg>
+        <div class="v1">Locked to this iPhone</div>
+        <div class="v2">Opens only with Face ID</div>
+      </div>
+    </div><div class="glare"></div></div>
+    <div id="keyCard">
+      <div class="dot"><svg width="34" height="34" viewBox="0 0 34 34" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="11" cy="17" r="6.5"/><path d="M17.5 17H30M25 17v5M29.5 17v4"/></svg></div>
+      <div><div class="k1">Your Polymarket account</div><div class="k2">0x7f3a · · · c21e</div></div>
+    </div>
+    <div id="captions"></div>
+  </div>
+  <div class="layer" id="duoScene" style="opacity:0; perspective: 1900px;">
+    <div class="duoLabel" id="lblLight" style="color:#111113">Light.</div>
+    <div class="duoLabel" id="lblDark" style="color:#F4F4F6">Dark.</div>
+    <div class="phone" id="phoneL"><div class="island"></div><div class="screen"><img src="shots/light-market.jpg"></div><div class="glare"></div></div>
+    <div class="phone" id="phoneD" style="box-shadow: 0 70px 140px rgba(0,0,0,0.5), inset 0 0 0 2px #3A3A40"><div class="island"></div><div class="screen"><img src="shots/dark-home.jpg"></div><div class="glare"></div></div>
+  </div>
+
+  <!-- 7–8. Finale -->
+  <svg class="layer" id="ripples" viewBox="0 0 1920 1080" width="1920" height="1080"></svg>
+  <svg class="layer" id="markSvg" viewBox="0 0 1920 1080" width="1920" height="1080" style="opacity:0">
+    <defs>
+      <clipPath id="clipL"><rect id="clipLRect" x="0" y="0" width="0" height="1080"/></clipPath>
+      <clipPath id="clipR"><rect id="clipRRect" x="0" y="0" width="0" height="1080"/></clipPath>
+    </defs>
+    <circle id="markL" fill="#F4F4F6" clip-path="url(#clipL)"/>
+    <circle id="markR" fill="#A797FF" clip-path="url(#clipR)"/>
+  </svg>
+  <div class="layer" id="lockup" style="opacity:0">
+    <div id="wordWrap" style="position:absolute; overflow:hidden; padding: 0 20px 30px 0;"><div id="word">Pulse</div></div>
+  </div>
+  <div class="layer center" style="align-items:flex-start"><div id="tagline" style="position:absolute; top:690px; opacity:0">Markets, with a pulse.</div></div>
+  <div class="layer center" style="align-items:flex-start"><div id="soon" style="position:absolute; top:790px; opacity:0">Coming soon to iPhone</div></div>
+  <div class="layer center" style="align-items:flex-start"><div id="footer" style="position:absolute; top:1010px; opacity:0">Independent app built on Polymarket's public API. Not affiliated with Polymarket.</div></div>
+
+  <div id="flash"></div>
+  <canvas id="grain" width="2048" height="1208"></canvas>
+  <div id="vignette"></div>
+  <div class="bar" id="barTop"></div>
+  <div class="bar" id="barBottom"></div>
+  <div id="fade"></div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+const lerp = (a, b, p) => a + (b - a) * p;
+const prog = (t, a, b) => clamp((t - a) / (b - a));
+const easeOut = (p) => 1 - Math.pow(1 - p, 3);
+const easeIn = (p) => p * p * p;
+const easeInOut = (p) => p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
+const expoOut = (p) => p >= 1 ? 1 : 1 - Math.pow(2, -10 * p);
+const spring = (p) => p <= 0 ? 0 : 1 - Math.exp(-6.5 * p) * Math.cos(10.5 * p);
+const W = 1920, H = 1080, CY = 540;
+
+// ---------- 1. Heartbeat trace ----------
+const BEATS_X = [600, 1320];
+const gauss = (x, c, w) => Math.exp(-((x - c) * (x - c)) / (2 * w * w));
+function ecgY(x) {
+  let y = 0;
+  for (const c of BEATS_X) {
+    y += -16 * gauss(x, c - 78, 14);   // P
+    y += 14 * gauss(x, c - 16, 5);     // Q
+    y += -230 * gauss(x, c, 6.5);      // R
+    y += 62 * gauss(x, c + 17, 6);     // S
+    y += -34 * gauss(x, c + 96, 22);   // T
+  }
+  return CY + y;
+}
+const headX = (t) => -60 + (t - 0.015) * 514;
+function renderECG(t) {
+  const el = $("ecg");
+  const vis = t < 4.9;
+  el.style.opacity = vis ? (1 - prog(t, 3.9, 4.8)) : 0;
+  if (!vis) return;
+  const hx = Math.min(headX(t), 2000);
+  const pts = [];
+  const tailStart = Math.max(-60, hx - 1500);
+  for (let x = tailStart; x <= hx; x += 2) pts.push(`${x.toFixed(1)},${ecgY(x).toFixed(1)}`);
+  $("ecgPath").setAttribute("d", pts.length ? "M" + pts.join("L") : "");
+  $("ecgPath").setAttribute("stroke", "url(#trail)");
+  // the gradient follows the visible stretch
+  const g = document.getElementById("trail");
+  g.setAttribute("gradientUnits", "userSpaceOnUse");
+  g.setAttribute("x1", tailStart); g.setAttribute("x2", hx);
+  $("ecgHead").setAttribute("cx", hx);
+  $("ecgHead").setAttribute("cy", ecgY(hx));
+  $("ecgHead").style.opacity = hx < 1960 ? 1 : 0;
+}
+
+// ---------- word reveals ----------
+function setWords(el, text, extra = {}) {
+  el.innerHTML = "";
+  const spans = [];
+  text.split(" ").forEach((w, i) => {
+    const s = document.createElement("span");
+    s.textContent = w;
+    if (extra[i]) Object.assign(s.style, extra[i]);
+    el.appendChild(s); spans.push(s);
+  });
+  return spans;
+}
+function reveal(spans, t, start, stagger = 0.11, dur = 0.7, rise = 30) {
+  spans.forEach((s, i) => {
+    const p = easeOut(prog(t, start + i * stagger, start + i * stagger + dur));
+    s.style.opacity = p;
+    s.style.transform = `translateY(${(1 - p) * rise}px)`;
+    s.style.filter = `blur(${(1 - p) * 14}px)`;
+  });
+}
+
+// ---------- 2. Titles ----------
+const t1 = setWords($("t1"), "Every question has a price.");
+const t2 = setWords($("t2"), "Every price has a pulse.", { 4: { color: "#A797FF" } });
+function renderTitles(t) {
+  // Title 1
+  const a = $("t1");
+  const on1 = t > 4.9 && t < 8.8;
+  a.style.opacity = on1 ? 1 - prog(t, 8.2, 8.7) : 0;
+  if (on1) {
+    reveal(t1, t, 5.05);
+    a.style.transform = `scale(${lerp(1, 1.045, prog(t, 5, 8.7))})`;
+    a.style.filter = `blur(${prog(t, 8.2, 8.7) * 18}px)`;
+  }
+  // Title 2: the last word lands on its own beat
+  const b = $("t2");
+  const on2 = t > 8.9 && t < 13.0;
+  b.style.opacity = on2 ? 1 - prog(t, 12.4, 12.95) : 0;
+  if (on2) {
+    reveal(t2.slice(0, 4), t, 9.05);
+    const p = prog(t, 10.9, 11.6);
+    const w = t2[4];
+    w.style.opacity = p > 0 ? 1 : 0;
+    const sc = 1 + 0.55 * (1 - spring(p * 1.2));
+    w.style.transform = `scale(${p > 0 ? sc : 1.5})`;
+    w.style.filter = `blur(${(1 - easeOut(prog(t, 10.9, 11.15))) * 16}px) drop-shadow(0 0 ${30 * (1 - prog(t, 10.9, 12.4))}px rgba(167,151,255,0.9))`;
+    b.style.transform = `scale(${lerp(1, 1.04, prog(t, 9, 13))})`;
+    b.style.filter = `blur(${prog(t, 12.4, 12.95) * 18}px)`;
+  }
+  rings($("ripples2"), t, [10.9], 1240, 560, "#A797FF", 1.6, 700);
+}
+
+function rings(svg, t, starts, cx, cy, color, dur, maxR) {
+  let html = "";
+  for (const s of starts) {
+    for (let k = 0; k < 3; k++) {
+      const p = prog(t, s + k * 0.14, s + k * 0.14 + dur);
+      if (p <= 0 || p >= 1) continue;
+      const r = lerp(40, maxR, expoOut(p));
+      html += `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${color}" stroke-width="${lerp(3, 0.5, p)}" stroke-opacity="${(1 - p) * 0.55}"/>`;
+    }
+  }
+  svg.innerHTML = html;
+}
+
+// ---------- 3. Montage: real markets, one per two beats ----------
+const CARDS = [
+  { cat: "Economy", q: "Fed decision in January?", side: "25 bps increase", v: 83 },
+  { cat: "Crypto", q: "What price will Bitcoin hit on December 18?", side: "↑ 48,000", v: 1 },
+  { cat: "Sports", q: "Indiana vs. BYU", side: "BYU to win", v: 98 },
+  { cat: "Culture", q: "Elon Musk # tweets this week?", side: "115–139", v: 60 },
+  { cat: "Economy", q: "Fed decision in April?", side: "No change", v: 65 },
+  { cat: "Sports", q: "Lakers vs. Timberwolves", side: "Lakers", v: 99.6 },
+];
+const M0 = 13.0, BEAT = 0.6, PER = 2 * BEAT;
+let shownCard = -1;
+function fmtPct(v, done) {
+  if (done && v >= 99.5) return ">99%";
+  if (done && v < 1) return "<1%";
+  return Math.round(v) + "%";
+}
+// A random walk for the background chart, seeded so every frame agrees.
+let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const walk = []; { let y = 600; for (let i = 0; i < 420; i++) { y += (rnd() - 0.48) * 34; y = clamp(y, 260, 820); walk.push(y); } }
+function renderMontage(t) {
+  const m = $("montage"), bg = $("bgChart");
+  const on = t >= M0 - 0.2 && t < 20.6;
+  m.style.opacity = on ? (prog(t, M0 - 0.2, M0) * (1 - prog(t, 20.2, 20.45))) : 0;
+  bg.style.opacity = m.style.opacity;
+  if (!on) return;
+  const shift = (t - M0) * 160;
+  $("bgLine").setAttribute("points", walk.map((y, i) => `${i * 12 - shift},${y}`).join(" "));
+  const idx = clamp(Math.floor((t - M0) / PER), 0, CARDS.length - 1);
+  const c = CARDS[idx];
+  const card = $("card");
+  if (idx !== shownCard) {
+    card.querySelector(".cat").textContent = c.cat;
+    card.querySelector(".q").textContent = c.q;
+    card.querySelector(".side").textContent = c.side;
+    shownCard = idx;
+  }
+  const lt = t - (M0 + idx * PER);
+  const pin = easeOut(prog(lt, 0, 0.22));
+  const done = lt > 0.75;
+  const v = c.v * easeOut(prog(lt, 0.12, 0.75));
+  card.querySelector(".num").textContent = fmtPct(done ? c.v : v, done);
+  const sc = lerp(1.07, 1, pin) * lerp(1, 1.025, prog(lt, 0.2, PER));
+  card.style.transform = `translateY(-50%) scale(${sc})`;
+  card.style.opacity = pin * (1 - prog(lt, PER - 0.08, PER));
+  card.style.filter = `blur(${(1 - pin) * 10}px)`;
+  const tug = card.querySelector(".tug"); const yW = 720 * (v / 100);
+  const y = tug.querySelector(".y"), n = tug.querySelector(".n");
+  y.style.left = "0px"; y.style.width = Math.max(0, yW - 5) + "px"; y.style.background = "var(--yes)";
+  n.style.left = (yW + 5) + "px"; n.style.width = Math.max(0, 720 - yW - 5) + "px"; n.style.background = "var(--no)";
+}
+
+// ---------- 4. App on white ----------
+const SCREENS = [
+  { img: "light-home", c: ["Every market that matters,", "curated and live."] },
+  { img: "light-market", c: ["Odds straight from", "the order book."] },
+  { img: "light-game", c: ["Every game.", "Every line."] },
+  { img: "light-search", c: ["Fourteen categories.", "One search."] },
+  { img: "light-result-bought", c: ["One tap.", "Done."] },
+];
+const SCR_T = [21.0, 23.4, 25.8, 28.2, 30.6, 32.4];
+const screenEl = $("screen");
+const imgs = SCREENS.map((s) => { const i = new Image(); i.src = `shots/${s.img}.jpg`; screenEl.appendChild(i); return i; });
+const caps = SCREENS.map((s) => {
+  const d = document.createElement("div");
+  d.className = "caption";
+  d.style.position = "absolute"; d.style.left = "190px"; d.style.top = "404px";
+  const l1 = document.createElement("div"); const l2 = document.createElement("div"); l2.className = "l2";
+  d.appendChild(l1); d.appendChild(l2); $("captions").appendChild(d);
+  return { d, w1: setWords(l1, s.c[0]), w2: setWords(l2, s.c[1]) };
+});
+function placePhone(el, x, y, scale, ry, rx) {
+  el.style.left = (x - 167) + "px"; el.style.top = (y - 350) + "px";
+  el.style.transform = `scale(${scale}) rotateY(${ry}deg) rotateX(${rx}deg)`;
+  // light catches the glass as the phone turns
+  const g = el.querySelector(".glare");
+  if (g) g.style.backgroundPosition = `${clamp(50 + ry * 4.5 + x / 60, -20, 140)}% 0`;
+}
+function renderApp(t) {
+  const s = $("appScene");
+  const on = t > 20.2 && t < 42.6;
+  // white canvas cuts in on the beat; back again after the duo
+  const white = (t >= 20.4 && t < 32.5) || (t >= 35.9 && t < 42.6);
+  $("bgWhite").style.opacity = white ? (t >= 39 ? 1 - easeInOut(prog(t, 40.5, 41.5)) : 1) : 0;
+  s.style.opacity = on ? 1 : 0;
+  if (!on) return;
+  const phone = $("phone");
+  const inApp = t < 32.5;
+  const inSign = t >= 35.9;
+  phone.style.opacity = inApp || inSign ? 1 : 0;
+  if (inApp) {
+    const rise = expoOut(prog(t, 20.4, 21.8));
+    const drift = prog(t, 20.4, 32.4);
+    placePhone(phone, 1330, lerp(1300, 552, rise), 1.08, lerp(-24, -8, drift), lerp(10, 2, rise));
+    let k = 0; for (let i = 0; i < SCREENS.length; i++) if (t >= SCR_T[i]) k = i;
+    imgs.forEach((im, i) => {
+      const p = i === 0 ? 1 : easeInOut(prog(t, SCR_T[i] - 0.05, SCR_T[i] + 0.35));
+      const visible = i <= k + 1;
+      im.style.opacity = i <= k ? (i === k ? p : 1) : 0;
+      im.style.transform = i === k && i > 0 ? `translateY(${(1 - p) * 60}px)` : "none";
+      im.style.zIndex = i;
+      if (!visible) im.style.opacity = 0;
+    });
+    caps.forEach((c, i) => {
+      const a = SCR_T[i], b = SCR_T[i + 1];
+      const vis = t >= a - 0.1 && t < b;
+      c.d.style.opacity = vis ? 1 - prog(t, b - 0.3, b - 0.02) : 0;
+      if (vis) { reveal(c.w1, t, a + 0.05, 0.08, 0.55, 26); reveal(c.w2, t, a + 0.3, 0.08, 0.55, 26); }
+    });
+  } else if (!inSign) {
+    caps.forEach((c) => (c.d.style.opacity = 0));
+    signCap.d.style.opacity = 0;
+  } else {
+    caps.forEach((c) => (c.d.style.opacity = 0));
+    imgs.forEach((im) => (im.style.opacity = 0));
+    signImg.style.opacity = 1;
+    const p = expoOut(prog(t, 35.9, 37.0));
+    const out = easeInOut(prog(t, 39.2, 41.3));
+    placePhone(phone, lerp(1330, 960, out), lerp(lerp(1250, 552, p), 540, out), lerp(1.08, 0.1, out), lerp(-12, 0, out), lerp(6, 0, p));
+    phone.style.opacity = 1 - prog(t, 40.9, 41.5);
+    signCap.d.style.opacity = 0;
+  }
+}
+const signImg = new Image(); signImg.src = "shots/light-signin.jpg"; signImg.style.opacity = 0; signImg.style.zIndex = 9; screenEl.appendChild(signImg);
+const signCap = (() => {
+  const d = document.createElement("div"); d.className = "caption";
+  d.style.position = "absolute"; d.style.left = "190px"; d.style.top = "404px"; d.style.opacity = 0;
+  const l1 = document.createElement("div"); const l2 = document.createElement("div"); l2.className = "l2";
+  d.appendChild(l1); d.appendChild(l2); $("captions").appendChild(d);
+  return { d, w1: setWords(l1, "Sign in with Apple."), w2: setWords(l2, "No seed phrase. Ever.") };
+})();
+
+// ---------- 6. Ways in: Apple, Google, email; your Polymarket account; iOS security ----------
+// Runs on the film's own clock. While it plays the rest of the film is held
+// at the old sign-in frame (see OLD below), then carries on six seconds later.
+const WAYS = [35.9, 45.0];
+function wayCap(l1, l2, hi = {}) {
+  const d = document.createElement("div"); d.className = "caption";
+  d.style.position = "absolute"; d.style.left = "190px"; d.style.top = "404px"; d.style.opacity = 0;
+  const a = document.createElement("div"); const b = document.createElement("div"); b.className = "l2";
+  d.appendChild(a); d.appendChild(b); $("captions").appendChild(d);
+  return { d, w1: setWords(a, l1, hi), w2: setWords(b, l2) };
+}
+const WAY_CAPS = [
+  { c: wayCap("Apple. Google. Email.", "No seed phrase. Ever."), a: 36.2, b: 38.8 },
+  { c: wayCap("Already on Polymarket?", "Bring your account."), a: 38.95, b: 41.8 },
+  { c: wayCap("Your key stays here.", "Secure Enclave. Face ID."), a: 41.95, b: 45.0 },
+];
+function renderWays(t) {
+  const card = $("keyCard"), vault = $("vault"), glow = $("glow");
+  // the vault stays on the phone until the phone becomes the mark
+  const vp = easeOut(prog(t, 40.9, 41.7));
+  vault.style.opacity = t < 47.5 ? vp : 0;
+  signImg.style.filter = `blur(${lerp(0, 6, vp)}px)`;
+  const draw = easeInOut(prog(t, 41.2, 42.2));
+  $("chipBody").setAttribute("stroke-dashoffset", 1 - draw);
+  $("chipPins").setAttribute("stroke-dashoffset", 1 - easeInOut(prog(t, 41.6, 42.4)));
+  // the lock clicks shut on the beat, and the chip fills lilac
+  const click = prog(t, 42.55, 42.75);
+  $("shackle").setAttribute("transform", `translate(0 ${lerp(-7, 0, easeIn(click))})`);
+  const fill = spring(prog(t, 42.7, 43.6));
+  $("chipFill").setAttribute("opacity", Math.min(1, fill) * 0.95);
+  $("lock").setAttribute("transform", `translate(66 70) scale(${1 + 0.18 * (1 - spring(prog(t, 42.75, 43.5))) * (t >= 42.75 ? 1 : 0)})`);
+  const v1 = easeOut(prog(t, 42.9, 43.5)), v2 = easeOut(prog(t, 43.15, 43.75));
+  vault.querySelector(".v1").style.opacity = v1; vault.querySelector(".v1").style.transform = `translateY(${(1 - v1) * 10}px)`;
+  vault.querySelector(".v2").style.opacity = v2; vault.querySelector(".v2").style.transform = `translateY(${(1 - v2) * 10}px)`;
+  glow.style.opacity = t < 47.5 ? easeOut(prog(t, 42.6, 43.4)) * (1 - prog(t, 45.0, 46.4)) : 0;
+  glow.style.transform = `scale(${lerp(0.7, 1, easeOut(prog(t, 42.6, 44.0)))})`;
+
+  const on = t >= WAYS[0] && t < WAYS[1];
+  WAY_CAPS.forEach(({ c, a, b }) => {
+    const vis = on && t >= a - 0.1 && t < b;
+    c.d.style.opacity = vis ? 1 - prog(t, b - 0.3, b - 0.02) : 0;
+    if (vis) { reveal(c.w1, t, a + 0.05, 0.08, 0.55, 26); reveal(c.w2, t, a + 0.35, 0.08, 0.55, 26); }
+  });
+  rings($("waysRings"), t, [42.75], 1330, 545, "#A797FF", 1.4, 420);
+
+  // the account card: in under the caption, a beat, then into the phone
+  const cin = expoOut(prog(t, 39.35, 40.0));
+  const fly = easeInOut(prog(t, 40.45, 41.25));
+  card.style.opacity = on ? cin * (1 - prog(t, 41.0, 41.3)) : 0;
+  const cx0 = 190, cy0 = 640, cx1 = 1330 - 246, cy1 = 552 - 58;
+  const arc = Math.sin(fly * Math.PI) * -120;
+  card.style.left = lerp(cx0, cx1, fly) + "px";
+  card.style.top = (lerp(cy0, cy1, fly) + arc + (1 - cin) * 40) + "px";
+  card.style.transform = `scale(${lerp(1, 0.32, easeIn(fly))}) rotate(${lerp(0, -4, Math.sin(fly * Math.PI))}deg)`;
+  card.style.filter = `blur(${(1 - cin) * 10 + fly * fly * 4}px)`;
+  if (!on) return;
+
+  // the phone: risen as before, a slow float, turning toward the card as it comes
+  const rise = expoOut(prog(t, 35.9, 37.0));
+  const settle = 1 - prog(t, 44.3, 45.0);
+  const float = Math.sin((t - 35.9) * 1.6) * 7 * settle * rise;
+  const turn = easeInOut(prog(t, 39.3, 40.4)) * (1 - easeInOut(prog(t, 41.4, 42.6)));
+  const lean = easeInOut(prog(t, 41.6, 42.8)) * settle;
+  const phone = $("phone");
+  placePhone(phone, 1330, lerp(1250, 552, rise) + float, 1.08 + 0.04 * lean, lerp(-12, -4, turn) + 4 * lean, lerp(6, 0, rise));
+  phone.style.opacity = 1;
+  // a landing pulse as the card lands
+  const land = prog(t, 41.2, 41.7);
+  phone.style.transform += ` translateZ(0) scale(${1 + 0.025 * Math.sin(land * Math.PI)})`;
+}
+
+// ---------- 5. Light and dark ----------
+function renderDuo(t) {
+  const s = $("duoScene"), sp = $("bgSplit");
+  const on = t >= 32.4 && t < 36.0;
+  s.style.opacity = on ? 1 : 0; sp.style.opacity = on ? 1 : 0;
+  if (!on) return;
+  // the frame splits like the mark: even, then settles at 62
+  const p = spring(prog(t, 32.4, 33.6));
+  const split = lerp(1.0, 0.5, easeOut(prog(t, 32.4, 32.9))) + (0.12 * spring(prog(t, 33.0, 34.4)));
+  $("splitWhite").style.width = (W * split) + "px";
+  const cut = W * split;
+  const slide = easeOut(prog(t, 32.4, 33.4));
+  const lc = cut / 2, dc = cut + (W - cut) / 2;
+  placePhone($("phoneL"), lc + (1 - slide) * -600, 610, 0.84, 8, 2);
+  placePhone($("phoneD"), dc + (1 - slide) * 600, 610, 0.84, -8, 2);
+  const lL = $("lblLight"), lD = $("lblDark");
+  lL.style.left = (lc - lL.offsetWidth / 2) + "px"; lD.style.left = (dc - lD.offsetWidth / 2) + "px";
+  lL.style.top = lD.style.top = "168px";
+  const lp = easeOut(prog(t, 33.2, 33.9)), dp = easeOut(prog(t, 33.45, 34.15));
+  lL.style.opacity = lp; lD.style.opacity = dp;
+  lL.style.transform = `translateY(${(1 - lp) * 20}px)`; lD.style.transform = `translateY(${(1 - dp) * 20}px)`;
+  const out = prog(t, 35.6, 36.0);
+  s.style.opacity = 1 - out;
+}
+
+// ---------- 7–8. The mark and the lockup ----------
+const IMPACT = 43.2;
+function drawMark(cx, cy, d, split, gap = 0.042) {
+  const r = d / 2, left = cx - r, cut = left + d * split, half = d * gap / 2;
+  for (const id of ["markL", "markR"]) { const c = $(id); c.setAttribute("cx", cx); c.setAttribute("cy", cy); c.setAttribute("r", Math.max(0, r)); }
+  const L = $("clipLRect"), R = $("clipRRect");
+  L.setAttribute("x", left - 2); L.setAttribute("width", Math.max(0, cut - half - left + 2));
+  R.setAttribute("x", cut + half); R.setAttribute("width", Math.max(0, left + d - cut - half + 2));
+}
+function renderFinale(t) {
+  const mk = $("markSvg");
+  const on = t >= 41.4;
+  mk.style.opacity = on ? 1 : 0;
+  if (!on) { $("ripples").innerHTML = ""; return; }
+  // grows from the shrinking phone, even at 50/50, then prices at 62 on impact
+  const grow = easeOut(prog(t, 41.4, 42.6));
+  const d0 = lerp(24, 220, grow);
+  const pre = 1 + 0.05 * Math.sin(Math.max(0, t - 42.0) * 9) * (1 - prog(t, 42.0, IMPACT)); // breathing before the hit
+  const split = 0.5 + 0.12 * spring(prog(t, IMPACT, IMPACT + 1.3));
+  const punch = 1 + 0.12 * (1 - spring(prog(t, IMPACT, IMPACT + 0.9)));
+  const lock = easeInOut(prog(t, 44.0, 45.0));
+  const cx = lerp(960, 960 - 330, lock);
+  const d = d0 * pre * (t >= IMPACT ? punch : 1) * lerp(1, 0.86, lock);
+  drawMark(cx, lerp(540, 470, lock), d, split);
+  rings($("ripples"), t, [IMPACT], cx, lerp(540, 470, lock), "#A797FF", 1.8, 900);
+  // wordmark
+  const lu = $("lockup");
+  lu.style.opacity = t >= 44.3 ? 1 : 0;
+  const ww = $("wordWrap");
+  const wp = expoOut(prog(t, 44.35, 45.3));
+  ww.style.left = (cx + d / 2 + 54) + "px";
+  ww.style.top = (470 - 140) + "px";
+  ww.style.clipPath = `inset(0 ${(1 - wp) * 100}% 0 0)`;
+  $("word").style.transform = `translateX(${(1 - wp) * -60}px)`;
+  const tg = $("tagline"), so = $("soon"), ft = $("footer");
+  const tp = easeOut(prog(t, 45.4, 46.2)); tg.style.opacity = tp; tg.style.transform = `translateY(${(1 - tp) * 20}px)`; tg.style.filter = `blur(${(1 - tp) * 10}px)`;
+  const sp = easeOut(prog(t, 46.3, 47.0)); so.style.opacity = sp; so.style.transform = `translateY(${(1 - sp) * 16}px) scale(${lerp(0.94, 1, sp)})`;
+  ft.style.opacity = easeOut(prog(t, 46.9, 47.6)) * 0.9;
+}
+
+// ---------- Film: bars, flash, grain, fade ----------
+const grain = $("grain"), gctx = grain.getContext("2d");
+const tiles = [];
+for (let k = 0; k < 6; k++) {
+  const c = document.createElement("canvas"); c.width = c.height = 256;
+  const x = c.getContext("2d"); const im = x.createImageData(256, 256);
+  for (let i = 0; i < im.data.length; i += 4) { const v = (rnd() * 255) | 0; im.data[i] = im.data[i + 1] = im.data[i + 2] = v; im.data[i + 3] = 255; }
+  x.putImageData(im, 0, 0); tiles.push(c);
+}
+function renderFilm(t, frame) {
+  // letterbox opens to full frame on the impact
+  const open = easeInOut(prog(t, IMPACT, IMPACT + 1.0));
+  $("barTop").style.transform = `translateY(${-open * 140}px)`;
+  $("barBottom").style.transform = `translateY(${open * 140}px)`;
+  // flashes: the white cut, the impact
+  let f = 0;
+  f = Math.max(f, (1 - prog(t, 20.4, 20.75)) * (t >= 20.4 ? 0.9 : 0));
+  f = Math.max(f, (1 - prog(t, IMPACT, IMPACT + 0.5)) * (t >= IMPACT ? 0.55 : 0));
+  f = Math.max(f, (1 - prog(t, 5.0, 5.4)) * (t >= 5.0 ? 0.12 : 0));
+  $("flash").style.opacity = f;
+  const tile = tiles[frame % tiles.length];
+  const ox = (frame * 97) % 256, oy = (frame * 61) % 256;
+  gctx.save(); gctx.translate(-ox, -oy);
+  for (let y = 0; y < 1208 + 256; y += 256) for (let x = 0; x < 2048 + 256; x += 256) gctx.drawImage(tile, x, y);
+  gctx.restore();
+  // a touch more grain on white, where it reads less
+  $("grain").style.opacity = parseFloat($("bgWhite").style.opacity || 0) > 0.5 ? 0.06 : 0.1;
+  $("vignette").style.opacity = parseFloat($("bgWhite").style.opacity || 0) > 0.5 ? 0.35 : 1;
+  $("fade").style.opacity = Math.max(prog(t, 49.0, 50.0), 1 - prog(t, 0, 0.35));
+}
+
+const SHIFT = WAYS[1] - 39.0;
+const OLD = (t) => (t < WAYS[0] ? t : t < WAYS[1] ? 39.0 : t - SHIFT);
+window.render = (t, frame = 0) => {
+  const o = OLD(t);
+  renderECG(o); renderTitles(o); renderMontage(o); renderApp(o); renderDuo(o); renderFinale(o); renderFilm(o, frame);
+  renderWays(t);
+};
+window.ready = Promise.all([document.fonts.ready, ...[...document.images].map((i) => i.decode().catch(() => {}))]);
+</script>
+</body>
+</html>

@@ -105,8 +105,12 @@ final class LiveActivityController {
             updatedAt: now
         )
 
+        // ActivityKit's `Activity` isn't Sendable, but the system serialises
+        // updates to one activity, so handing it to the task is safe.
+        nonisolated(unsafe) let target = activity
+        let content = ActivityContent(state: state, staleDate: staleDate(from: now))
         Task {
-            await activity.update(ActivityContent(state: state, staleDate: staleDate(from: now)))
+            await target.update(content)
         }
         #endif
     }
@@ -119,10 +123,11 @@ final class LiveActivityController {
         isTracking = false
         startProbability = nil
 
+        nonisolated(unsafe) let ending = activity
         Task {
             // Dismiss immediately: a market the user has navigated away from
             // should not linger on their Lock Screen.
-            await activity.end(
+            await ending.end(
                 ActivityContent(state: current, staleDate: nil),
                 dismissalPolicy: .immediate
             )
