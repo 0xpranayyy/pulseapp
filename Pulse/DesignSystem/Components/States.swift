@@ -28,13 +28,18 @@ struct SkeletonBlock: View {
                         )
                         .frame(width: geometry.size.width * 0.6)
                         .offset(x: phase * geometry.size.width * 1.6)
+                        // Scoped to the sheen alone. A repeating animation
+                        // started with withAnimation in onAppear also
+                        // animates the block's own position whenever the
+                        // layout around it changes: placeholders drift.
+                        .animation(Motion.shimmer, value: phase)
                     }
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
             .onAppear {
                 guard !reduceMotion else { return }
-                withAnimation(Motion.shimmer) { phase = 1 }
+                phase = 1
             }
             .accessibilityHidden(true)
     }
@@ -114,6 +119,7 @@ struct MoodGlyph: View {
                          split: appeared ? mood.split : PulseMark.restingSplit)
             .rotationEffect(.degrees(mood == .hmm && appeared && !reduceMotion ? -9 : 0), anchor: .bottom)
             .scaleEffect(x: 1, y: breathe ? 1.045 : 1, anchor: .bottom)
+            .animation(breathe ? .easeInOut(duration: 2.6).repeatForever(autoreverses: true) : nil, value: breathe)
             // A failure shakes its head once, like a wrong password field.
             .keyframeAnimator(initialValue: 0.0, trigger: appeared) { content, x in
                 content.offset(x: x)
@@ -140,9 +146,7 @@ struct MoodGlyph: View {
                         beat += 1
                     }
                 case .zzz:
-                    withAnimation(.easeInOut(duration: 2.6).repeatForever(autoreverses: true)) {
-                        breathe = true
-                    }
+                    breathe = true
                 case .oops, .hmm:
                     break
                 }

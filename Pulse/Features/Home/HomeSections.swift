@@ -61,9 +61,12 @@ struct LiveDot: View {
             .fill(Brand.no)
             .frame(width: 7, height: 7)
             .opacity(dim ? 0.35 : 1)
+            // Scoped to the dot: started with withAnimation in onAppear,
+            // the repeat also animated the card's position in the scroll.
+            .animation(dim ? .easeInOut(duration: 0.9).repeatForever(autoreverses: true) : nil, value: dim)
             .onAppear {
                 guard !reduceMotion else { return }
-                withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) { dim = true }
+                dim = true
             }
             .accessibilityHidden(true)
     }

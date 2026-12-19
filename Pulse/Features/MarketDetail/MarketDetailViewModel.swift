@@ -12,7 +12,9 @@ final class MarketDetailViewModel {
     /// Live book for the currently selected outcome token.
     private(set) var book: OrderBook = .empty
     /// The chart's lines as fetched, for the range requested, leader first.
-    private var rawLines: [RawLine] = []
+    private var rawLines: [RawLine] = [] {
+        didSet { refitLines(now: true) }
+    }
     /// Bumped by every chart load, so a slow, older load can't overwrite a
     /// newer one (switching range twice quickly).
     @ObservationIgnored private var chartGeneration = 0
@@ -20,18 +22,47 @@ final class MarketDetailViewModel {
     /// The odds chart: one line per outcome being compared, each fitted to
     /// the range on screen, opened by its last earlier price and ending at
     /// its current one, so the lines follow live prices between fetches.
-    var lines: [OddsLine] {
-        let now = Date()
-        return rawLines.enumerated().map { index, line in
+    ///
+    /// Stored, and refitted at most twice a second, only when a line's
+    /// end visibly moves. Its right edge is "now" rounded down to 15
+    /// seconds: fitting to the exact second on every redraw slid the whole
+    /// chart, labels and all, sideways several times a second.
+    private(set) var lines: [OddsLine] = []
+    @ObservationIgnored private var lastFit = Date.distantPast
+    @ObservationIgnored private var refitScheduled = false
+
+    /// Refits now, or schedules one refit within half a second.
+    private func refitLines(now immediate: Bool = false) {
+        if !immediate {
+            guard !refitScheduled else { return }
+            let wait = 0.5 - Date().timeIntervalSince(lastFit)
+            if wait > 0 {
+                refitScheduled = true
+                Task { @MainActor [weak self] in
+                    try? await Task.sleep(for: .seconds(wait))
+                    guard let self else { return }
+                    refitScheduled = false
+                    refitLines(now: true)
+                }
+                return
+            }
+        }
+        lastFit = Date()
+        let edge = Date(timeIntervalSince1970: (Date().timeIntervalSince1970 / 15).rounded(.down) * 15)
+        let fitted = rawLines.enumerated().map { index, line in
             let points = line.invert ? line.raw.map { PricePoint(t: $0.t, p: 1 - $0.p) } : line.raw
+            // Rounded to a tenth of a cent: below that the line can't move
+            // a pixel, and the chart is left alone.
+            let current = current(of: line).map { ($0 * 1000).rounded() / 1000 }
             return OddsLine(
                 id: line.id,
                 marketId: line.marketId,
                 label: line.label,
                 colorIndex: index,
-                points: PriceSeries.fitted(points, span: interval.span, now: now, current: current(of: line))
+                points: PriceSeries.fitted(points, span: interval.span, now: edge, current: current)
             )
         }
+        if fitted != lines { lines = fitted }
     }
 
     /// The single line, for a plain Yes/No market.
@@ -204,6 +235,7 @@ final class MarketDetailViewModel {
         }
         guard next != liveYes else { return }
         withAnimation(Motion.value) { liveYes = next }
+        refitLines()
     }
 
     /// Streams the rows on screen as well as the market in view, so every
@@ -259,6 +291,7 @@ final class MarketDetailViewModel {
             book = try await clob.book(tokenId: tokenId)
             lastUpdate = Date()
             errorMessage = nil
+            refitLines()
         } catch let error as APIError where error == .cancelled {
             return
         } catch let error as APIError {
@@ -445,13 +478,16 @@ final class MarketDetailViewModel {
         for asset in touched where asset != tokenId {
             guard let marketId = marketByYesToken[asset], marketId != selectedMarket.id,
                   let price = tokenQuotes[asset]?.display else { continue }
-            if abs((nextLive[marketId] ?? -1) - price) >= 0.0005 { nextLive[marketId] = price }
+            // A fifth of a cent or more: smaller moves change no figure on
+            // screen, and redrawing for them only costs frames.
+            if abs((nextLive[marketId] ?? -1) - price) >= 0.002 { nextLive[marketId] = price }
         }
 
         if let nextBook, nextBook != book { book = nextBook }
         if let nextPrice, nextPrice != livePrice { livePrice = nextPrice }
         if nextLive != liveYes { withAnimation(Motion.value) { liveYes = nextLive } }
         if nextBook != nil || nextPrice != nil { lastUpdate = Date() }
+        if !touched.isEmpty { refitLines() }
         if needsMetadata { Task { await self.refreshMarketMetadata() } }
     }
 

@@ -247,7 +247,7 @@ struct HomeView: View {
         NavigationStack {
             Group {
                 if let model {
-                    content(model)
+                    Observing { content(model) }
                 } else {
                     ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
@@ -276,7 +276,9 @@ struct HomeView: View {
                 }
             }
             let opensTrade = ScreenshotRoute.is("trade") || ScreenshotRoute.result != nil
-            if ScreenshotRoute.is("market") || opensTrade,
+            let opensMarket = ScreenshotRoute.is("market") || ScreenshotRoute.is("market-lower")
+                || ScreenshotRoute.is("market-bottom")
+            if opensMarket || opensTrade,
                let event = model?.topStories.first ?? model?.trending.first {
                 route = MarketRoute(
                     event: event,
@@ -477,6 +479,12 @@ struct HomeView: View {
         .refreshable { await reload(force: true) }
         .onChange(of: chrome?.reselections[.home]) { _, _ in
             withAnimation(Motion.standard) { proxy.scrollTo(Anchor.top, anchor: .top) }
+        }
+        .task(id: model.trending.isEmpty) {
+            // Screenshot runs only: the lower sections of the feed.
+            guard !model.trending.isEmpty, let target = ScreenshotRoute.homeScroll else { return }
+            try? await Task.sleep(for: .seconds(3))
+            proxy.scrollTo(target == "bottom" ? Anchor.ending : Anchor.movers, anchor: .top)
         }
         }
     }

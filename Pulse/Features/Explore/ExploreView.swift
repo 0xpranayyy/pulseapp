@@ -304,7 +304,9 @@ struct ExploreView: View {
     private func content(_ model: ExploreViewModel) -> some View {
         @Bindable var model = model
 
-        results(model)
+        // The list redraws on its own as prices refresh; the search field,
+        // tabs and toolbar around it stay still.
+        Observing { results(model) }
             // Search is an ordinary tab now, so its field sits at the top
             // of the screen, always showing: this whole tab is search.
             .searchable(text: $model.query,

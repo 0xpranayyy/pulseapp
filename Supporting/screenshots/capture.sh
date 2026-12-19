@@ -84,6 +84,47 @@ shoot() { # appearance screen seconds
 xcrun simctl launch "$UDID" "$BUNDLE" -PulseScreen home > /dev/null
 sleep 20
 
+# ONLY=audit: every screen including the lower parts of Home and the market
+# page, in light and dark; bursts of shots of idle screens, to find anything
+# that moves when it shouldn't (diff the frames); and shots in the first
+# seconds after launch, to find layout that jumps as data lands.
+if [ "${ONLY:-}" = audit ]; then
+  for mode in light dark; do
+    for screen in home home-lower home-bottom search market market-lower market-bottom \
+                  game game-lines trade result-bought portfolio activity profile signin legal; do
+      shoot "$mode" "$screen" 14
+    done
+  done
+  xcrun simctl ui "$UDID" appearance light
+  for screen in market game home search; do
+    xcrun simctl terminate "$UDID" "$BUNDLE" > /dev/null 2>&1
+    xcrun simctl launch "$UDID" "$BUNDLE" -PulseScreen "$screen" > /dev/null
+    sleep 16
+    for i in $(seq -w 1 30); do
+      xcrun simctl io "$UDID" screenshot --type=png "$OUT/burst-$screen-$i.png" > /dev/null 2>&1
+    done
+    echo "ok      burst $screen"
+  done
+  for screen in home market search; do
+    xcrun simctl terminate "$UDID" "$BUNDLE" > /dev/null 2>&1
+    sleep 1
+    START=$(python3 -c 'import time; print(int(time.time()*1000))')
+    xcrun simctl launch "$UDID" "$BUNDLE" -PulseScreen "$screen" > /dev/null
+    for i in $(seq 1 24); do
+      NOW=$(python3 -c 'import time; print(int(time.time()*1000))')
+      xcrun simctl io "$UDID" screenshot --type=png "$OUT/load-$screen-$(printf %05d $((NOW - START))).png" > /dev/null 2>&1
+    done
+    echo "ok      load $screen"
+  done
+  DATA=stress PREFIX="stress-"
+  for screen in home search market game trade; do shoot light "$screen" 10; done
+  xcrun simctl ui "$UDID" content_size accessibility-extra-extra-extra-large
+  PREFIX="stress-a11y-"
+  for screen in home search market trade; do shoot light "$screen" 10; done
+  xcrun simctl ui "$UDID" content_size large
+  exit 0
+fi
+
 # ONLY=market shoots the market screens alone, normal and stressed.
 if [ "${ONLY:-}" = market ]; then
   for mode in light dark; do
