@@ -311,6 +311,16 @@ struct ExploreView: View {
                 await model?.reload()
                 await chips
             }
+            // The audit run switches categories the way a thumb would, so
+            // its frames show whether anything above the list moves.
+            if ScreenshotRoute.is("search-switch"), let model {
+                let order = [5, 1, 3, 2, 7, 0].map { ExploreViewModel.Category.all[$0] }
+                for category in order {
+                    try? await Task.sleep(for: .seconds(2))
+                    withAnimation(Motion.standard) { model.category = category }
+                    await model.categoryChanged()
+                }
+            }
         }
         .task(id: model == nil) {
             // Odds every 10 seconds from the order book while Search is on
