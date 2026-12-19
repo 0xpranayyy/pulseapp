@@ -85,6 +85,7 @@ struct LinkAccountView: View {
     }
 
     private var content: some View {
+        ScrollViewReader { proxy in
         ScrollView {
             VStack(alignment: .leading, spacing: Layout.Space.l) {
                 header
@@ -119,6 +120,11 @@ struct LinkAccountView: View {
             .animation(reduceMotion ? nil : Motion.quick, value: error)
         }
         .scrollDismissesKeyboard(.interactively)
+        // The word being typed stays in view above the completions.
+        .onChange(of: focusedWord) { _, i in
+            guard let i else { return }
+            withAnimation(Motion.standard) { proxy.scrollTo("word-\(i)", anchor: .center) }
+        }
         // The completions ride just above the keyboard (the safe area
         // includes it), inside onboarding as well as the sheet.
         .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -132,6 +138,7 @@ struct LinkAccountView: View {
             }
         }
         .background(Brand.canvas.ignoresSafeArea())
+        }
         // Hidden from the app switcher's snapshot and from screen recording
         // or mirroring; what was typed is wiped when the app leaves.
         .overlay {
@@ -419,6 +426,7 @@ struct LinkAccountView: View {
                     state: cellState(i),
                     onSubmit: { advance(from: i) }
                 )
+                .id("word-\(i)")
             }
         }
     }
