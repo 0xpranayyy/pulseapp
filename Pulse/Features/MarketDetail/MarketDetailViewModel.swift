@@ -53,13 +53,13 @@ final class MarketDetailViewModel {
             let points = line.invert ? line.raw.map { PricePoint(t: $0.t, p: 1 - $0.p) } : line.raw
             // Rounded to a tenth of a cent: below that the line can't move
             // a pixel, and the chart is left alone.
-            let current = current(of: line).map { ($0 * 1000).rounded() / 1000 }
+            let latest = current(of: line).map { ($0 * 1000).rounded() / 1000 }
             return OddsLine(
                 id: line.id,
                 marketId: line.marketId,
                 label: line.label,
                 colorIndex: index,
-                points: PriceSeries.fitted(points, span: interval.span, now: edge, current: current)
+                points: PriceSeries.fitted(points, span: interval.span, now: edge, current: latest)
             )
         }
         if fitted != lines { lines = fitted }
