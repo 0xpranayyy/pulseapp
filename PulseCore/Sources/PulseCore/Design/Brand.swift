@@ -76,9 +76,9 @@ public enum Brand {
     /// Yes as a fill, under white text.
     public static let yes = Color.adaptive(light: "15803D", dark: "16A34A")
 
-    /// A switch that is on. Ink in light; in dark, ink is near-white and
-    /// would hide the white knob, so it takes the Yes green, as iOS does.
-    public static let switchOn = Color.adaptive(light: "111113", dark: "16A34A")
+    /// A switch that is on: green in both appearances, as iOS's own are,
+    /// so a setting reads the same in light and dark.
+    public static let switchOn = Color.adaptive(light: "16A34A", dark: "16A34A")
     /// Yes as text and lines on the canvas.
     public static let yesInk = Color.adaptive(light: "15803D", dark: "4ADE80")
     public static let yesTint = Color.adaptive(light: "E3F3E8", dark: "10291A")
