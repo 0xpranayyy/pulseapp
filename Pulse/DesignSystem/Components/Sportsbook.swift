@@ -238,8 +238,8 @@ struct TopBar<Title: View>: View {
     }
 }
 
-/// Your account in one glass capsule: a small mark split between cash and
-/// money in positions, then the cash. Signed out, it just says Sign in.
+/// Your account in one glass capsule: your picture (Polymarket photo or
+/// pattern avatar), then the cash. Signed out, it just says Sign in.
 struct AccountButton: View {
     @Environment(AppEnvironment.self) private var environment
     @Environment(AppChrome.self) private var chrome: AppChrome?
@@ -253,9 +253,8 @@ struct AccountButton: View {
         } label: {
             HStack(spacing: Layout.Space.s) {
                 if signedIn {
-                    PulseMark(size: 18, split: AccountSplit.share(
-                        cash: environment.session.availableBalance,
-                        positions: environment.session.portfolioValue))
+                    AccountAvatar(size: 26)
+                        .padding(.leading, -Layout.Space.xs)
                     Text(environment.session.availableBalance.map { Format.currency($0) } ?? "—")
                         .font(Typography.buttonSmall.monospacedDigit())
                         .contentTransition(.numericText())
@@ -274,6 +273,7 @@ struct AccountButton: View {
         }
         .buttonStyle(.plain)
         .glassEffect(.regular.interactive(), in: .capsule)
+        .task(id: environment.session.address) { await environment.session.loadProfileIfNeeded() }
         .accessibilityLabel(signedIn ? "Account, \(environment.session.availableBalance.map { Format.currency($0) } ?? "balance loading") available" : "Sign in")
     }
 }
