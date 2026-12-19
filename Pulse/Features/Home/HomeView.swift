@@ -6,7 +6,7 @@ import PulseCore
 @Observable
 final class HomeViewModel {
     enum LoadState: Equatable {
-        case idle, loading, loaded, failed(String)
+        case idle, loading, loaded, failed(ScreenProblem)
     }
 
     private(set) var state: LoadState = .idle
@@ -147,11 +147,15 @@ final class HomeViewModel {
             refreshFailed = busiest == nil && featured == nil && !trending.isEmpty
             if busiest != nil || featured != nil { lastUpdated = Date() }
             if trending.isEmpty && topStories.isEmpty {
-                var offline = false
-                if case .failure(let error)? = busiestResult, case .offline? = error as? APIError {
-                    offline = true
+                if case .failure(let error)? = busiestResult {
+                    state = .failed(ScreenProblem(error, fallback: "Couldn't load markets. Pull down to try again."))
+                } else {
+                    // Both feeds answered, with nothing open to show.
+                    state = .failed(ScreenProblem(
+                        title: "No open markets right now",
+                        message: "Polymarket isn't listing anything we can show. Pull down to check again.",
+                        icon: "tray", isCalm: true))
                 }
-                state = .failed(offline ? "You're offline." : "Couldn't load markets. Pull to refresh.")
             } else {
                 state = .loaded
             }
@@ -457,8 +461,8 @@ struct HomeView: View {
                             }
                         )
                     }
-                } else if case .failed(let message) = model.state, model.trending.isEmpty {
-                    StateView.error(message, ink: theme.onField) {
+                } else if case .failed(let problem) = model.state, model.trending.isEmpty {
+                    StateView.problem(problem, ink: theme.onField) {
                         Task { await reload(force: true) }
                     }
                     .padding(.top, Layout.Space.xxl)

@@ -7,7 +7,7 @@ import PulseCore
 @MainActor
 @Observable
 final class CategoryFeedModel {
-    enum State: Equatable { case loading, loaded, failed(String) }
+    enum State: Equatable { case loading, loaded, failed(ScreenProblem) }
 
     private(set) var events: [Event] = []
     private(set) var state: State = .loading
@@ -32,9 +32,8 @@ final class CategoryFeedModel {
             state = .loaded
         } catch {
             guard events.isEmpty else { return }
-            var offline = false
-            if case .offline? = error as? APIError { offline = true }
-            state = .failed(offline ? "You're offline." : "Couldn't load markets. Pull to refresh.")
+            if case .cancelled? = error as? APIError { return }
+            state = .failed(ScreenProblem(error, fallback: "Couldn't load these markets. Pull down to try again."))
         }
     }
 
@@ -87,8 +86,8 @@ struct CategoryFeed: View {
         switch model.state {
         case .loading where model.events.isEmpty:
             skeleton
-        case .failed(let message) where model.events.isEmpty:
-            StateView.error(message) { Task { await model.load() } }
+        case .failed(let problem) where model.events.isEmpty:
+            StateView.problem(problem) { Task { await model.load() } }
                 .padding(.top, Layout.Space.xxl)
         default:
             if model.events.isEmpty {
