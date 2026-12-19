@@ -3,303 +3,364 @@ import PulseCore
 
 /// Profile and settings.
 ///
-/// A page of properties, the way a good workspace tool lays out settings:
-/// the account as one summary panel, then quiet sentence-case labels over
-/// rows that sit on the page with dotted rules between, each named by a
-/// thin ink icon. Built by hand rather than from `Form`, so the rows share
-/// the app's own type instead of the system's grouped-list grey.
+/// Laid out the way iOS Settings is, because that is what people already
+/// read fluently: the account first, as the one rich card, then short
+/// sentence-case labels over grouped cards. Every row has the same anatomy:
+/// a small neutral icon tile, a label, and one control or value on the
+/// right. Switches are green in both appearances, like the system's; the
+/// page adds no other colour. Choices with a handful of options are menus
+/// on the row, not sliders or swatches, so every row is the same height.
 struct ProfileView: View {
     @HotReloadObserver private var hotReload
-    private var theme: Palette.Theme { Palette.Tabs.profile }
     @Environment(AppEnvironment.self) private var environment
     @State private var showsConnect = ScreenshotRoute.is("signin")
     @State private var showsKeySafety = ScreenshotRoute.is("keysafety")
     @State private var showsLegal = ScreenshotRoute.is("legal")
+    @State private var showsWatchlist = ScreenshotRoute.is("watchlist")
     @State private var showsWithdraw = false
     @State private var confirmingDisconnect = false
     /// "Copied" shows on the button for a moment after copying.
     @State private var copiedAt: Date?
     @State private var stats: UserStats?
 
-    private var ink: Color { theme.onField }
+    private var ink: Color { Brand.ink }
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: Layout.Space.xl) {
-                    walletSection
+                    accountCard
                     if environment.session.address != nil { statsSection }
+                    marketsSection
                     tradingSection
-                    appearanceSection
+                    appSection
                     aboutSection
+                    if environment.session.address != nil { signOutSection }
+                    footer
                 }
                 .padding(.horizontal, Layout.gutter)
                 .padding(.top, Layout.Space.s)
                 .padding(.bottom, Layout.Size.tabBarClearance)
             }
             .tabScreen("Profile")
+            .navigationDestination(isPresented: $showsWatchlist) { WatchlistView() }
             .sheet(isPresented: $showsConnect) { SignInView() }
-            // Reload whenever the account changes (sign-in, connect, switch).
+            .sheet(isPresented: $showsKeySafety) { KeySafetyView() }
+            .sheet(isPresented: $showsLegal) { LegalView() }
+            .sheet(isPresented: $showsWithdraw) { WithdrawView() }
+            .confirmationDialog("Sign out?", isPresented: $confirmingDisconnect, titleVisibility: .visible) {
+                Button("Sign out", role: .destructive) {
+                    Task { await environment.session.signOut() }
+                }
+                Button("Stay signed in", role: .cancel) {}
+            } message: {
+                Text("Your wallet and positions stay as they are. Signing back in with the same account restores them.")
+            }
+            // Reload whenever the account changes (sign-in, switch).
             .task(id: environment.session.address) { await loadStats() }
+            // The screenshot run stars a few busy markets so the page has rows.
+            .task {
+                guard ScreenshotRoute.is("watchlist"), environment.watchlist.count == 0 else { return }
+                let events = (try? await environment.gamma.events(limit: 5, sort: .volume24hr, tagSlug: nil)) ?? []
+                for event in events.reversed() { environment.watchlist.toggle(event.id) }
+            }
         }
     }
 
     // MARK: Building blocks
 
-    private func sectionLabel(_ text: String) -> some View {
-        Text(text)
-            .overlineStyle()
-            .foregroundStyle(Brand.inkTertiary)
+    /// A short label over a card.
+    private func group<Content: View>(
+        _ title: String?,
+        footnote: String? = nil,
+        @ViewBuilder _ content: () -> Content
+    ) -> some View {
+        VStack(alignment: .leading, spacing: Layout.Space.s) {
+            if let title {
+                Text(title)
+                    .font(Typography.subheadlineMedium)
+                    .foregroundStyle(Brand.inkTertiary)
+                    .padding(.leading, Layout.Space.xs)
+                    .accessibilityAddTraits(.isHeader)
+            }
+            VStack(spacing: 0) { content() }
+                .background(
+                    RoundedRectangle(cornerRadius: Layout.Radius.medium, style: .continuous)
+                        .fill(Brand.card)
+                )
+            if let footnote {
+                Text(footnote)
+                    .font(Typography.caption)
+                    .foregroundStyle(Brand.inkTertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, Layout.Space.xs)
+            }
+        }
     }
 
-    /// Settings rows sit on the page between dotted rules.
-    private func panel<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
-        VStack(spacing: 0) { content() }
-    }
-
-    /// The account is the one summary on this page, so it alone gets the
-    /// soft grey panel.
-    private func summaryPanel<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
-        VStack(spacing: 0) { content() }
-            .background(
-                RoundedRectangle(cornerRadius: Layout.Radius.card, style: .continuous)
-                    .fill(Brand.card)
-            )
-    }
-
+    /// One row: icon tile, label, and whatever sits on the right.
     private func row<Trailing: View>(
         _ title: String,
-        icon: String? = nil,
+        icon: String,
         @ViewBuilder trailing: () -> Trailing
     ) -> some View {
         HStack(spacing: Layout.Space.m) {
-            // Line icons in ink, no coloured tiles: the page adds no colour.
-            if let icon {
-                Image(systemName: icon)
-                    .font(.system(size: 16, weight: .medium))
-                    .symbolVariant(.none)
-                    .foregroundStyle(ink)
-                    .frame(width: 28, height: 28)
-                    .accessibilityHidden(true)
-            }
+            IconTile(systemName: icon)
             Text(title)
                 .font(Typography.bodyMedium)
                 .foregroundStyle(ink)
-            Spacer(minLength: Layout.Space.m)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+            Spacer(minLength: Layout.Space.s)
             trailing()
         }
+        .padding(.horizontal, Layout.Space.l)
         .frame(minHeight: 54)
         .contentShape(Rectangle())
     }
 
-    /// Starts under the row's title, so the icons hang in a clean column.
-    private var divider: some View {
-        DottedRule()
-            .padding(.leading, 28 + Layout.Space.m)
+    private func toggleRow(_ title: String, icon: String, isOn: Binding<Bool>) -> some View {
+        row(title, icon: icon) {
+            Toggle(title, isOn: isOn)
+                .labelsHidden()
+                .tint(Brand.switchOn)
+        }
     }
 
-    private func footnote(_ text: String) -> some View {
-        Text(text)
-            .font(Typography.caption)
-            .foregroundStyle(Brand.inkTertiary)
-            .fixedSize(horizontal: false, vertical: true)
-    }
-
-    // MARK: Wallet
-
-    @ViewBuilder
-    private var walletSection: some View {
-        VStack(alignment: .leading, spacing: Layout.Space.s) {
-            sectionLabel("Account")
-
-            summaryPanel {
-                switch environment.session.state {
-                case .signedOut:
-                    HStack(alignment: .top, spacing: Layout.Space.s) {
-                    VStack(alignment: .leading, spacing: Layout.Space.s) {
-                        Text("Not signed in")
-                            .font(Typography.title3)
-                            .foregroundStyle(ink)
-                        Text("Sign in to trade")
-                            .font(Typography.footnote)
+    /// A row that opens something: a value, if any, and a chevron.
+    private func linkRow(_ title: String, icon: String, value: String? = nil, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            row(title, icon: icon) {
+                HStack(spacing: Layout.Space.s) {
+                    if let value {
+                        Text(value)
+                            .font(Typography.callout.monospacedDigit())
                             .foregroundStyle(Brand.inkSecondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Button("Sign in") { showsConnect = true }
-                            .buttonStyle(.prominent(Brand.accent, ink: Brand.onAccent, height: 46, fullWidth: false, font: Typography.buttonSmall))
-                            .padding(.top, Layout.Space.xs)
+                            .contentTransition(.numericText())
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    MoodGlyph(mood: .hello, size: 56)
-                    }
-                    .padding(Layout.Space.l)
-
-                case .connecting:
-                    progressRow("Connecting…")
-
-                case .settingUp(let step):
-                    // One-time setup, done for the user by Polymarket's
-                    // relayer: no gas, no prompts.
-                    VStack(alignment: .leading, spacing: Layout.Space.xs) {
-                        progressRow(step.label).padding(.bottom, -Layout.Space.s)
-                        Text("Free · under a minute")
-                            .font(Typography.caption)
-                            .foregroundStyle(Brand.inkSecondary)
-                            .padding([.horizontal, .bottom], Layout.Space.l)
-                    }
-
-                case .walletOnly(let address), .ready(let address):
-                    VStack(alignment: .leading, spacing: Layout.Space.l) {
-                        // Whose wallet, and whether it can trade.
-                        HStack(alignment: .center, spacing: Layout.Space.m) {
-                            // The mark is already a circle: it stands in for
-                            // an avatar without a second circle around it.
-                            PulseMark(size: 40)
-                                .accessibilityHidden(true)
-                            VStack(alignment: .leading, spacing: Layout.Space.xxs) {
-                                Text(EthereumAddress.short(EthereumAddress.checksummed(address)))
-                                    .font(Typography.currency)
-                                    .foregroundStyle(ink)
-                                Text("Trading wallet · Polygon")
-                                    .font(Typography.footnote)
-                                    .foregroundStyle(Brand.inkTertiary)
-                            }
-                            Spacer(minLength: 0)
-                            statusChip
-                        }
-
-                        // The balance is the headline.
-                        if let balance = environment.session.availableBalance {
-                            VStack(alignment: .leading, spacing: Layout.Space.xxs) {
-                                Text(Format.currency(balance))
-                                    .font(Typography.display.monospacedDigit())
-                                    .foregroundStyle(ink)
-                                    .numericValue(balance)
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.6)
-                                Group {
-                                    if let value = environment.session.portfolioValue, value > 0 {
-                                        Text("available to trade · \(Format.currency(value)) in positions")
-                                    } else {
-                                        Text("available to trade")
-                                    }
-                                }
-                                .font(Typography.footnote)
-                                .foregroundStyle(Brand.inkSecondary)
-                            }
-                            .accessibilityElement(children: .combine)
-                        }
-
-                        if let error = environment.session.lastError {
-                            HStack(alignment: .top, spacing: Layout.Space.s) {
-                                Image(systemName: "exclamationmark.circle")
-                                    .foregroundStyle(Palette.caution)
-                                Text(error)
-                                    .font(Typography.footnote)
-                                    .foregroundStyle(ink)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
-                            Button("Try again") {
-                                Task { await environment.session.retrySetup() }
-                            }
-                            .buttonStyle(.clearGlass(height: 44, fullWidth: false, font: Typography.buttonSmall))
-                        }
-
-                        instantTrading
-
-                        // Funds go to the trading wallet itself.
-                        Text("Deposit pUSD on Polygon")
-                            .font(Typography.caption)
-                            .foregroundStyle(Brand.inkSecondary)
-                            .fixedSize(horizontal: false, vertical: true)
-
-                        HStack(spacing: Layout.Space.s) {
-                            Button {
-                                #if canImport(UIKit)
-                                UIPasteboard.general.string =
-                                    EthereumAddress.checksummed(address)
-                                #endif
-                                Haptics.success(enabled: environment.settings.hapticsEnabled)
-                                let stamp = Date()
-                                withAnimation(Motion.quick) { copiedAt = stamp }
-                                Task {
-                                    try? await Task.sleep(for: .seconds(1.6))
-                                    if copiedAt == stamp {
-                                        withAnimation(Motion.quick) { copiedAt = nil }
-                                    }
-                                }
-                            } label: {
-                                Label(copiedAt == nil ? "Copy address" : "Copied",
-                                      systemImage: copiedAt == nil ? "doc.on.doc" : "checkmark")
-                                    .contentTransition(.symbolEffect(.replace))
-                            }
-                            .buttonStyle(.pill(.secondary, tint: ink))
-
-                            if environment.session.canWithdraw {
-                                Button { showsWithdraw = true } label: {
-                                    Label("Withdraw", systemImage: "arrow.up.right")
-                                }
-                                .buttonStyle(.pill(.secondary, tint: ink))
-                                .sheet(isPresented: $showsWithdraw) { WithdrawView() }
-                            }
-
-                            Spacer(minLength: 0)
-
-                            Button("Sign out") { confirmingDisconnect = true }
-                                .buttonStyle(.pill(.quiet, tint: Brand.inkSecondary))
-                        }
-                        .font(Typography.footnote)
-                    }
-                    .padding(Layout.Space.l)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Brand.inkTertiary)
                 }
             }
-
-            footnote("Polygon network · pUSD settlement")
         }
-        .confirmationDialog(
-            "Sign out?",
-            isPresented: $confirmingDisconnect,
-            titleVisibility: .visible
-        ) {
-            Button("Sign out", role: .destructive) {
-                Task { await environment.session.signOut() }
-            }
-            Button("Stay signed in", role: .cancel) {}
-        } message: {
-            Text("""
-                Your wallet and positions stay exactly as they are — signing \
-                back in with the same account restores them.
-                """)
-        }
+        .buttonStyle(RowPressStyle())
     }
 
-    /// Instant trading: a trade-only session key signs orders on this
-    /// iPhone, so they don't wait on the wallet for each one.
-    @ViewBuilder
-    private var instantTrading: some View {
-        let session = environment.session
-        if session.hasInstantTrading {
-            HStack(alignment: .top, spacing: Layout.Space.s) {
-                Image(systemName: "bolt").foregroundStyle(ink)
-                VStack(alignment: .leading, spacing: Layout.Space.xxs) {
-                    Text("Instant trading is on")
-                        .font(Typography.subheadlineMedium)
-                        .foregroundStyle(ink)
-                    Text("Trade only · can't withdraw")
-                        .font(Typography.caption)
+    /// A row whose value is chosen from a short menu.
+    private func menuRow<Value: Hashable>(
+        _ title: String,
+        icon: String,
+        selection: Binding<Value>,
+        options: [Value],
+        label: @escaping (Value) -> String
+    ) -> some View {
+        row(title, icon: icon) {
+            Menu {
+                Picker(title, selection: selection) {
+                    ForEach(options, id: \.self) { Text(label($0)).tag($0) }
+                }
+            } label: {
+                HStack(spacing: Layout.Space.xs) {
+                    Text(label(selection.wrappedValue))
+                        .font(Typography.callout.monospacedDigit())
                         .foregroundStyle(Brand.inkSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(Brand.inkTertiary)
                 }
+                .padding(.vertical, Layout.Space.s)
+                .contentShape(Rectangle())
             }
+            .accessibilityLabel(title)
+            .accessibilityValue(label(selection.wrappedValue))
         }
     }
 
-    private func progressRow(_ text: String) -> some View {
-        HStack(spacing: Layout.Space.s) {
+    /// Hairline between rows, starting under the label so the tiles
+    /// stand in a clean column.
+    private var separator: some View {
+        Rectangle()
+            .fill(Brand.hairline.opacity(0.7))
+            .frame(height: 0.5)
+            .padding(.leading, Layout.Space.l + IconTile.size + Layout.Space.m)
+    }
+
+    // MARK: Account
+
+    @ViewBuilder
+    private var accountCard: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            switch environment.session.state {
+            case .signedOut:
+                signedOutCard
+            case .connecting:
+                progressRow("Connecting…", detail: nil)
+            case .settingUp(let step):
+                // One-time setup, done for the user by Polymarket's relayer:
+                // no gas, no prompts.
+                progressRow(step.label, detail: "Free · under a minute")
+            case .walletOnly(let address), .ready(let address):
+                signedInCard(address)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: Layout.Radius.card, style: .continuous)
+                .fill(Brand.card)
+        )
+    }
+
+    private var signedOutCard: some View {
+        VStack(spacing: Layout.Space.m) {
+            MoodGlyph(mood: .hello, size: 72)
+            VStack(spacing: Layout.Space.xs) {
+                Text("Sign in to Pulse")
+                    .font(Typography.title2)
+                    .foregroundStyle(ink)
+                Text("Trade any market in seconds. No seed phrase.")
+                    .font(Typography.footnote)
+                    .foregroundStyle(Brand.inkSecondary)
+                    .multilineTextAlignment(.center)
+            }
+            Button("Sign in") { showsConnect = true }
+                .buttonStyle(.primary)
+                .padding(.top, Layout.Space.xs)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(Layout.Space.l)
+        .padding(.top, Layout.Space.s)
+    }
+
+    private func signedInCard(_ address: String) -> some View {
+        VStack(alignment: .leading, spacing: Layout.Space.l) {
+            // Whose wallet, and whether it can trade.
+            HStack(spacing: Layout.Space.m) {
+                // The mark is already a circle: it stands in for an avatar.
+                PulseMark(size: 44).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: Layout.Space.xxs) {
+                    Text(EthereumAddress.short(EthereumAddress.checksummed(address)))
+                        .font(Typography.currency)
+                        .foregroundStyle(ink)
+                    Text("Polygon · pUSD")
+                        .font(Typography.caption)
+                        .foregroundStyle(Brand.inkTertiary)
+                }
+                Spacer(minLength: 0)
+                statusChip
+            }
+
+            // Money: what's free to trade, and what's at work.
+            HStack(alignment: .firstTextBaseline, spacing: Layout.Space.l) {
+                figure("Available", environment.session.availableBalance, large: true)
+                if let value = environment.session.portfolioValue, value > 0 {
+                    figure("In positions", value, large: false)
+                }
+                Spacer(minLength: 0)
+            }
+
+            if environment.session.hasInstantTrading {
+                Label("Instant trading on · trade only, can't withdraw", systemImage: "bolt")
+                    .font(Typography.caption)
+                    .foregroundStyle(Brand.inkSecondary)
+            }
+
+            if let error = environment.session.lastError {
+                HStack(alignment: .top, spacing: Layout.Space.s) {
+                    Image(systemName: "exclamationmark.circle").foregroundStyle(Palette.caution)
+                    VStack(alignment: .leading, spacing: Layout.Space.s) {
+                        Text(error)
+                            .font(Typography.footnote)
+                            .foregroundStyle(ink)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Button("Try again") { Task { await environment.session.retrySetup() } }
+                            .font(Typography.buttonSmall)
+                            .foregroundStyle(ink)
+                    }
+                }
+            }
+
+            // Two equal actions: money in, money out.
+            HStack(spacing: Layout.Space.s) {
+                actionTile(
+                    copiedAt == nil ? "Deposit" : "Address copied",
+                    icon: copiedAt == nil ? "arrow.down.left" : "checkmark"
+                ) { copy(address) }
+                if environment.session.canWithdraw {
+                    actionTile("Withdraw", icon: "arrow.up.right") { showsWithdraw = true }
+                }
+            }
+            Text("Deposit pUSD on Polygon to this address.")
+                .font(Typography.caption)
+                .foregroundStyle(Brand.inkTertiary)
+                .padding(.top, -Layout.Space.s)
+        }
+        .padding(Layout.Space.l)
+    }
+
+    private func figure(_ label: String, _ amount: Double?, large: Bool) -> some View {
+        VStack(alignment: .leading, spacing: Layout.Space.xxs) {
+            Text(amount.map { Format.currency($0) } ?? "—")
+                .font(large ? Typography.display.monospacedDigit() : Typography.title2.monospacedDigit())
+                .foregroundStyle(large ? ink : Brand.inkSecondary)
+                .numericValue(amount ?? 0)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+            Text(label)
+                .font(Typography.caption)
+                .foregroundStyle(Brand.inkTertiary)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func actionTile(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: Layout.Space.s) {
+                Image(systemName: icon)
+                    .font(.system(size: 15, weight: .semibold))
+                    .contentTransition(.symbolEffect(.replace))
+                Text(title)
+                    .font(Typography.buttonSmall)
+                    .contentTransition(.opacity)
+                    .lineLimit(1)
+            }
+            .foregroundStyle(ink)
+            .frame(maxWidth: .infinity, minHeight: 48)
+            .background(
+                RoundedRectangle(cornerRadius: Layout.Radius.small, style: .continuous)
+                    .fill(Brand.canvas)
+            )
+        }
+        .buttonStyle(PressableStyle())
+    }
+
+    private func copy(_ address: String) {
+        #if canImport(UIKit)
+        UIPasteboard.general.string = EthereumAddress.checksummed(address)
+        #endif
+        Haptics.success(enabled: environment.settings.hapticsEnabled)
+        let stamp = Date()
+        withAnimation(Motion.quick) { copiedAt = stamp }
+        Task {
+            try? await Task.sleep(for: .seconds(1.6))
+            if copiedAt == stamp { withAnimation(Motion.quick) { copiedAt = nil } }
+        }
+    }
+
+    private func progressRow(_ text: String, detail: String?) -> some View {
+        HStack(spacing: Layout.Space.m) {
             ProgressView().tint(ink)
-            Text(text)
-                .font(Typography.body)
-                .foregroundStyle(Brand.inkSecondary)
-            Spacer()
+            VStack(alignment: .leading, spacing: Layout.Space.xxs) {
+                Text(text)
+                    .font(Typography.bodyMedium)
+                    .foregroundStyle(ink)
+                if let detail {
+                    Text(detail)
+                        .font(Typography.caption)
+                        .foregroundStyle(Brand.inkTertiary)
+                }
+            }
+            Spacer(minLength: 0)
         }
         .padding(Layout.Space.l)
     }
@@ -307,190 +368,136 @@ struct ProfileView: View {
     /// A dot and a word, not a badge: green only when it can trade.
     private var statusChip: some View {
         let ready = environment.session.canTrade
-        return HStack(spacing: Layout.Space.s) {
+        return HStack(spacing: Layout.Space.xs) {
             Circle()
                 .fill(ready ? Brand.yes : Palette.caution)
                 .frame(width: 7, height: 7)
             Text(ready ? "Ready" : "Not ready")
-                .font(Typography.footnote)
+                .font(Typography.caption)
                 .foregroundStyle(Brand.inkSecondary)
         }
+        .padding(.horizontal, Layout.Space.s)
+        .padding(.vertical, Layout.Space.xs)
+        .background(Capsule().fill(Brand.canvas))
         .accessibilityElement(children: .combine)
     }
 
-    // MARK: Stats
+    // MARK: Sections
 
     @ViewBuilder
     private var statsSection: some View {
         if let stats, let pnl = stats.allTimePnl {
-            VStack(alignment: .leading, spacing: Layout.Space.s) {
-                sectionLabel("Lifetime")
-                VStack(spacing: 0) {
-                    DottedRule()
-                    HStack(spacing: Layout.Space.l) {
-                        StatTile(label: "Trades", value: "\(stats.trades ?? 0)", ink: ink)
-                        StatTile(
-                            label: "Volume",
-                            value: Format.compactCurrency(pnl.volume),
-                            ink: ink
-                        )
-                        StatTile(
-                            label: "Realised",
-                            value: Format.currency(pnl.realizedPnl ?? 0, showSign: true),
-                            ink: ink,
-                            tint: (pnl.realizedPnl ?? 0) >= 0 ? Brand.yesInk : Brand.noInk
-                        )
-                    }
-                    .padding(.vertical, Layout.Space.l)
-                    DottedRule()
+            group("Lifetime") {
+                HStack(spacing: 0) {
+                    stat("Trades", "\(stats.trades ?? 0)")
+                    statDivider
+                    stat("Volume", Format.compactCurrency(pnl.volume))
+                    statDivider
+                    stat(
+                        "Realised",
+                        Format.currency(pnl.realizedPnl ?? 0, showSign: true),
+                        tint: (pnl.realizedPnl ?? 0) >= 0 ? Brand.yesInk : Brand.noInk
+                    )
                 }
+                .padding(.vertical, Layout.Space.l)
             }
         }
     }
 
-    // MARK: Settings
+    private func stat(_ label: String, _ value: String, tint: Color? = nil) -> some View {
+        VStack(spacing: Layout.Space.xxs) {
+            Text(value)
+                .font(Typography.currency)
+                .foregroundStyle(tint ?? ink)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+            Text(label)
+                .font(Typography.caption)
+                .foregroundStyle(Brand.inkTertiary)
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var statDivider: some View {
+        Rectangle().fill(Brand.hairline.opacity(0.7)).frame(width: 0.5, height: 32)
+    }
+
+    private var marketsSection: some View {
+        let count = environment.watchlist.count
+        return group("Your markets") {
+            linkRow("Watchlist", icon: "star", value: count == 0 ? "None yet" : "\(count)") {
+                showsWatchlist = true
+            }
+        }
+    }
+
+    private static let impactOptions: [Double] = [0.01, 0.02, 0.03, 0.05, 0.10, 0.15, 0.25]
 
     private var tradingSection: some View {
         @Bindable var settings = environment.settings
-        return VStack(alignment: .leading, spacing: Layout.Space.s) {
-            sectionLabel("Trading")
-            panel {
-                row("Confirm before trading", icon: "checkmark.shield") {
-                    Toggle("Confirm before trading", isOn: $settings.confirmBeforeTrading)
-                        .labelsHidden()
-                        .tint(Brand.switchOn)
-                }
-                divider
-                row("Haptic feedback", icon: "iphone.radiowaves.left.and.right") {
-                    Toggle("Haptic feedback", isOn: $settings.hapticsEnabled)
-                        .labelsHidden()
-                        .tint(Brand.switchOn)
-                        // Switched on, it answers straight away, so you
-                        // know what you turned on.
-                        .onChange(of: settings.hapticsEnabled) { _, isOn in
-                            if isOn { Haptics.toggle(true, enabled: true) }
-                        }
-                }
-                divider
-                // Extra protection if someone gets hold of an unlocked phone.
-                row("Confirm trades with Face ID", icon: "faceid") {
-                    Toggle("Confirm trades with Face ID", isOn: $settings.confirmTradesWithFaceID)
-                        .labelsHidden()
-                        .tint(Brand.switchOn)
-                }
-                divider
-                VStack(alignment: .leading, spacing: Layout.Space.xs) {
-                    HStack {
-                        Text("Max price impact")
-                            .font(Typography.bodyMedium)
-                            .foregroundStyle(ink)
-                        Spacer()
-                        Text(Format.percentChange(settings.slippageLimit))
-                            .font(Typography.currency)
-                            .foregroundStyle(ink)
-                    }
-                    Slider(value: $settings.slippageLimit, in: 0.01...0.25, step: 0.01)
-                        .tint(theme.control)
-                        .accessibilityLabel("Max price impact")
-                        .accessibilityValue(Format.percentChange(settings.slippageLimit))
-                }
-                .padding(.vertical, Layout.Space.m)
-            }
-            footnote("""
-                Market orders are blocked when walking the book would move the \
-                price by more than this. Lower is safer on thin markets.
-                """)
+        // Keep a value set before the menu existed choosable.
+        let options = Array(Set(Self.impactOptions + [settings.slippageLimit])).sorted()
+        return group("Trading", footnote: "Market orders stop if filling them would move the price by more than the max price impact.") {
+            toggleRow("Review before trading", icon: "checkmark.shield", isOn: $settings.confirmBeforeTrading)
+            separator
+            toggleRow("Confirm with Face ID", icon: "faceid", isOn: $settings.confirmTradesWithFaceID)
+            separator
+            menuRow("Max price impact", icon: "gauge.with.dots.needle.33percent", selection: $settings.slippageLimit,
+                    options: options) { "\(Int(($0 * 100).rounded()))%" }
         }
     }
 
-    /// System, light or dark. Every colour in Pulse has both forms, so
-    /// this is a real choice rather than a filter over one palette.
-    private var appearanceSection: some View {
+    private var appSection: some View {
         @Bindable var settings = environment.settings
-        return VStack(alignment: .leading, spacing: Layout.Space.s) {
-            sectionLabel("Appearance")
-            HStack(spacing: Layout.Space.s) {
-                ForEach(SettingsStore.Appearance.allCases) { option in
-                    appearanceTile(option, selected: settings.appearance == option) {
-                        withAnimation(Motion.standard) { settings.appearance = option }
-                    }
+        return group("App") {
+            toggleRow("Haptics", icon: "hand.tap", isOn: $settings.hapticsEnabled)
+                // Switched on, it answers straight away.
+                .onChange(of: settings.hapticsEnabled) { _, isOn in
+                    if isOn { Haptics.toggle(true, enabled: true) }
                 }
-            }
-            .haptic(Haptics.selection(enabled:), on: settings.appearance)
+            separator
+            menuRow("Appearance", icon: "circle.lefthalf.filled", selection: $settings.appearance,
+                    options: SettingsStore.Appearance.allCases) { $0.displayName }
+                .haptic(Haptics.selection(enabled:), on: settings.appearance)
         }
-    }
-
-    /// A miniature of the canvas in that appearance, with a ring when chosen.
-    private func appearanceTile(
-        _ option: SettingsStore.Appearance, selected: Bool, action: @escaping () -> Void
-    ) -> some View {
-        let scheme: ColorScheme? = switch option {
-        case .system: nil
-        case .light: .light
-        case .dark: .dark
-        }
-        return Button(action: action) {
-            VStack(spacing: Layout.Space.s) {
-                ZStack {
-                    if let scheme {
-                        AppearanceSwatch().environment(\.colorScheme, scheme)
-                    } else {
-                        // System: light and dark, split on the diagonal.
-                        ZStack {
-                            AppearanceSwatch().environment(\.colorScheme, .light)
-                            AppearanceSwatch().environment(\.colorScheme, .dark)
-                                .mask(DiagonalHalf())
-                        }
-                    }
-                }
-                .frame(height: 74)
-                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .strokeBorder(selected ? Brand.accent : Brand.hairline, lineWidth: selected ? 2 : 1)
-                )
-
-                Text(option.displayName)
-                    .font(Typography.subheadlineMedium)
-                    .foregroundStyle(selected ? ink : Brand.inkSecondary)
-            }
-            .frame(maxWidth: .infinity)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(PressableStyle())
-        .accessibilityLabel(option.displayName)
-        .accessibilityAddTraits(selected ? [.isSelected] : [])
     }
 
     private var aboutSection: some View {
-        VStack(alignment: .leading, spacing: Layout.Space.s) {
-            sectionLabel("About")
-            panel {
-                Button { showsKeySafety = true } label: {
-                    row("How your account is protected", icon: "lock.shield") {
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(Brand.inkTertiary)
-                    }
-                }
-                .sheet(isPresented: $showsKeySafety) { KeySafetyView() }
-                divider
-                Button { showsLegal = true } label: {
-                    row("Legal and risks", icon: "doc.text") {
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(Brand.inkTertiary)
-                    }
-                }
-                .sheet(isPresented: $showsLegal) { LegalView() }
-                divider
-                row("Version", icon: "info.circle") {
-                    Text(Self.appVersion)
-                        .font(Typography.callout)
-                        .foregroundStyle(Brand.inkSecondary)
-                }
-            }
+        group("About") {
+            linkRow("How your account is protected", icon: "lock.shield") { showsKeySafety = true }
+            separator
+            linkRow("Legal and risks", icon: "doc.text") { showsLegal = true }
         }
+    }
+
+    private var signOutSection: some View {
+        group(nil) {
+            Button { confirmingDisconnect = true } label: {
+                Text("Sign out")
+                    .font(Typography.bodyMedium)
+                    .foregroundStyle(Brand.noInk)
+                    .frame(maxWidth: .infinity, minHeight: 54)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(RowPressStyle())
+        }
+    }
+
+    /// The mark, the version, and who made it.
+    private var footer: some View {
+        VStack(spacing: Layout.Space.xs) {
+            PulseMark(size: 20).opacity(0.9)
+            Text("Pulse \(Self.appVersion)")
+                .font(Typography.caption)
+                .foregroundStyle(Brand.inkTertiary)
+            Text("Independent · built on Polymarket's public API")
+                .font(Typography.caption)
+                .foregroundStyle(Brand.inkTertiary)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.top, Layout.Space.s)
+        .accessibilityElement(children: .combine)
     }
 
     private static var appVersion: String {
@@ -508,38 +515,31 @@ struct ProfileView: View {
     }
 }
 
-/// A tiny canvas: a title bar, a card and a split tug, in whatever colour
-/// scheme the environment says.
-private struct AppearanceSwatch: View {
+/// A row's icon: a small neutral tile with a line glyph, the same for
+/// every row so the column reads as one.
+private struct IconTile: View {
+    static let size: CGFloat = 30
+    let systemName: String
+
     var body: some View {
-        ZStack(alignment: .topLeading) {
-            Brand.canvas
-            VStack(alignment: .leading, spacing: Layout.Space.xs) {
-                Capsule().fill(Brand.ink).frame(width: 34, height: 5)
-                VStack(alignment: .leading, spacing: Layout.Space.xs) {
-                    Capsule().fill(Brand.inkTertiary).frame(width: 40, height: 4)
-                    HStack(spacing: Layout.Space.xxs) {
-                        Capsule().fill(Brand.yes)
-                        Capsule().fill(Brand.no).frame(width: 18)
-                    }
-                    .frame(height: 5)
-                }
-                .padding(Layout.Space.s)
-                .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Brand.card))
-            }
-            .padding(Layout.Space.s)
-        }
+        Image(systemName: systemName)
+            .font(.system(size: 14, weight: .medium))
+            .symbolVariant(.none)
+            .foregroundStyle(Brand.ink)
+            .frame(width: Self.size, height: Self.size)
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(Brand.canvas)
+            )
+            .accessibilityHidden(true)
     }
 }
 
-/// The lower-right half of a rectangle.
-private struct DiagonalHalf: Shape {
-    func path(in rect: CGRect) -> Path {
-        Path { p in
-            p.move(to: CGPoint(x: rect.maxX, y: rect.minY))
-            p.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
-            p.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
-            p.closeSubpath()
-        }
+/// A whole row darkens slightly while pressed, like a system list row.
+private struct RowPressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .background(Brand.ink.opacity(configuration.isPressed ? 0.06 : 0))
+            .animation(.easeOut(duration: configuration.isPressed ? 0.05 : 0.25), value: configuration.isPressed)
     }
 }

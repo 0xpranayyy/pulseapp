@@ -141,6 +141,14 @@ if [ "${ONLY:-}" = audit ]; then
   exit 0
 fi
 
+# ONLY=profile: Profile and the watchlist page, light and dark.
+if [ "${ONLY:-}" = profile ]; then
+  for mode in light dark; do
+    for screen in profile watchlist; do shoot "$mode" "$screen" 14; done
+  done
+  exit 0
+fi
+
 # ONLY=tabs: the tab icon effects alone, light and dark.
 if [ "${ONLY:-}" = tabs ]; then
   for mode in light dark; do

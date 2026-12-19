@@ -12,6 +12,7 @@ import Foundation
 /// `onboarding-1` … `onboarding-5`, `home`, `search`, `portfolio`,
 /// `search-switch` (Search, changing category every 2 seconds),
 /// `tabmotion` (stepping through the tabs, for their icon effects),
+/// `watchlist` (Profile's watchlist page, seeded with busy markets),
 /// `activity`, `profile`, `signin`, `keysafety`, `legal`, `market`, `game`
 /// (the busiest game), `game-lines` (the same, scrolled to its markets),
 /// `trade`, `result-bought`, `result-sold`, `result-placed`, `result-failed`
@@ -57,7 +58,7 @@ enum ScreenshotRoute {
         case "tabmotion": .home
         case "portfolio": .portfolio
         case "activity": .activity
-        case "profile", "signin", "keysafety", "legal": .profile
+        case "profile", "signin", "keysafety", "legal", "watchlist": .profile
         default: nil
         }
     }

@@ -673,6 +673,8 @@ private struct StoredCredentials: Codable {
 @MainActor
 @Observable
 final class WatchlistStore {
+    /// Newest star first, which is the order the Watchlist page shows.
+    private(set) var orderedIds: [String] = []
     private(set) var eventIds: Set<String> = []
     private let defaultsKey = "pulse.watchlist.eventIds"
     private let defaults: UserDefaults
@@ -680,15 +682,25 @@ final class WatchlistStore {
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         if let stored = defaults.array(forKey: defaultsKey) as? [String] {
-            eventIds = Set(stored)
+            var seen = Set<String>()
+            orderedIds = stored.filter { seen.insert($0).inserted }
+            eventIds = seen
         }
     }
+
+    var count: Int { orderedIds.count }
 
     func contains(_ id: String) -> Bool { eventIds.contains(id) }
 
     func toggle(_ id: String) {
-        if eventIds.contains(id) { eventIds.remove(id) } else { eventIds.insert(id) }
-        defaults.set(Array(eventIds), forKey: defaultsKey)
+        if eventIds.contains(id) {
+            eventIds.remove(id)
+            orderedIds.removeAll { $0 == id }
+        } else {
+            eventIds.insert(id)
+            orderedIds.insert(id, at: 0)
+        }
+        defaults.set(orderedIds, forKey: defaultsKey)
     }
 }
 

@@ -84,7 +84,7 @@ final class HomeViewModel {
     /// movers and ending soon are all drawn from these), Polymarket's
     /// editorial picks, and games in progress. A fetch that fails leaves the
     /// sections it feeds as they were.
-    func load(watchlistIds: Set<String>, interests: [String] = [], force: Bool = false) async {
+    func load(watchlistIds: [String], interests: [String] = [], force: Bool = false) async {
         if case .loaded = state, !force { return }
         loadTask?.cancel()
 
@@ -204,16 +204,17 @@ final class HomeViewModel {
         forYou = Array(merged.prefix(8))
     }
 
-    func loadWatchlist(ids: Set<String>) async {
+    func loadWatchlist(ids: [String]) async {
         guard !ids.isEmpty else {
             watchlistEvents = []
             return
         }
         // Prefer events already in hand to avoid refetching.
-        let cached = (pool + live).filter { ids.contains($0.id) }
+        let wanted = Set(ids)
+        let cached = (pool + live).filter { wanted.contains($0.id) }
         var byId = Dictionary(cached.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
 
-        let missing = ids.subtracting(byId.keys)
+        let missing = ids.filter { byId[$0] == nil }
         if !missing.isEmpty {
             await withTaskGroup(of: Event?.self) { group in
                 for id in missing.prefix(20) {
@@ -244,6 +245,7 @@ struct HomeView: View {
     @Environment(AppChrome.self) private var chrome: AppChrome?
     @State private var model: HomeViewModel?
     @State private var route: MarketRoute?
+    @State private var showsWatchlist = false
 
     private var theme: Palette.Theme { Palette.Tabs.fallback }
 
@@ -266,6 +268,7 @@ struct HomeView: View {
                 }
             }
             .tabScreen("Markets")
+            .navigationDestination(isPresented: $showsWatchlist) { WatchlistView() }
             .navigationDestination(item: $route) { route in
                 MarketDetailView(
                     event: route.event,
@@ -316,6 +319,10 @@ struct HomeView: View {
                 }
             }
         }
+        // A star added or removed anywhere shows here at once.
+        .onChange(of: environment.watchlist.orderedIds) { _, ids in
+            Task { await model?.loadWatchlist(ids: ids) }
+        }
         .onChange(of: environment.settings.interests) { _, interests in
             Task { await model?.loadForYou(interests: interests) }
         }
@@ -323,7 +330,7 @@ struct HomeView: View {
 
     private func reload(force: Bool) async {
         await model?.load(
-            watchlistIds: environment.watchlist.eventIds,
+            watchlistIds: environment.watchlist.orderedIds,
             interests: environment.settings.interests,
             force: force
         )
@@ -424,8 +431,9 @@ struct HomeView: View {
                 }
 
                 if !model.watchlistEvents.isEmpty {
-                    section("Watchlist", subtitle: nil) {
-                        rows(model.watchlistEvents)
+                    // The newest few; the whole list is a page of its own.
+                    section("Watchlist", subtitle: nil, seeAll: model.watchlistEvents.count > 3 ? { showsWatchlist = true } : nil) {
+                        rows(Array(model.watchlistEvents.prefix(3)))
                     }
                 }
 
@@ -541,11 +549,19 @@ struct HomeView: View {
         _ title: String,
         subtitle: String?,
         id: String? = nil,
+        seeAll: (() -> Void)? = nil,
         @ViewBuilder content: () -> Content
     ) -> some View {
         VStack(alignment: .leading, spacing: Layout.Space.m) {
-            SectionHeader(title: title, subtitle: subtitle, ink: theme.onField)
-                .padding(.horizontal, Layout.gutter)
+            SectionHeader(title: title, subtitle: subtitle, ink: theme.onField) {
+                if let seeAll {
+                    Button("See all", action: seeAll)
+                        .font(Typography.subheadlineMedium)
+                        .foregroundStyle(Brand.inkSecondary)
+                        .buttonStyle(PressableStyle())
+                }
+            }
+            .padding(.horizontal, Layout.gutter)
             content()
         }
         .id(id ?? title)
