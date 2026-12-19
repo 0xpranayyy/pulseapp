@@ -188,3 +188,28 @@ signature, nothing stored. The node sees which public wallet address is
 asked about, which is already public on-chain. The exchange's own figure
 is the fallback (`ChainBalances.swift`, `SessionStore.refreshBalances`).
 
+## Audit, December 2026
+
+Checked and fixed in this pass:
+
+- **Secrets in logs.** A reply Pulse couldn't parse used to carry its first
+  300 characters into the error, and errors are logged. If that reply was the
+  CLOB credential response, its API secret and passphrase would have reached
+  the device log. Errors now name only the type and the failing field
+  (`HTTPClient.decodingSummary`), never a value.
+- **Withdrawals to contracts.** Sending pUSD to the pUSD token, USDC, an
+  exchange or any other Polymarket contract is refused: those are not wallets
+  and funds sent there are lost (`PolymarketContracts.nonWallets`).
+- **Relay floods.** Every request is now limited per IP *before* the Privy
+  token is checked (240 a minute), reads are limited per user (120 a minute)
+  alongside the existing write limit (20 a minute), and the per-instance
+  counters stay bounded.
+
+Checked and already sound: keys bound to this device and the Secure Enclave,
+the linked owner key behind the current Face ID enrolment, screenshot and
+stress-data hooks compiled out of Release, hot reload simulator-only, no
+`print` or secret in `UserDefaults`, withdraw address checks (format,
+checksum, zero address, own wallet) with a full-address review and Face ID,
+the relay's route and call allowlists, ES256-pinned Privy tokens, and the
+builder code required on every order.
+

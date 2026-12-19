@@ -17,3 +17,18 @@ name = "WRITES"
 type = "ratelimit"
 namespace_id = "1001"
 simple = { limit = 20, period = 60 }
+
+# Status polls per signed-in user (session-key setup polls once a second).
+[[unsafe.bindings]]
+name = "READS"
+type = "ratelimit"
+namespace_id = "1002"
+simple = { limit = 120, period = 60 }
+
+# Every request per IP, checked before the token, so floods stay cheap.
+[[unsafe.bindings]]
+name = "CALLERS"
+type = "ratelimit"
+namespace_id = "1003"
+simple = { limit = 240, period = 60 }
+
