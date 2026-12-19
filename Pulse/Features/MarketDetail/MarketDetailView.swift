@@ -219,6 +219,7 @@ struct MarketDetailView: View {
 
                 Observing { statsSection(model) }
                 Observing { orderBookSection(model) }
+                    .id("book")
 
                 if !model.recentTrades.isEmpty {
                     recentTradesSection(model)
@@ -236,6 +237,7 @@ struct MarketDetailView: View {
 
                 RiskNotice()
                     .padding(.horizontal, Layout.gutter)
+                    .id("bottom")
             }
             .padding(.bottom, Layout.Space.xl)
         }
@@ -246,10 +248,17 @@ struct MarketDetailView: View {
         // refract and the scroll-edge effect fades rows out under it.
         .safeAreaBar(edge: .bottom) { Observing { tradeBar(model) } }
         .task {
-            // Screenshot runs only: open scrolled to the markets.
-            guard ScreenshotRoute.is("game-lines") else { return }
-            try? await Task.sleep(for: .seconds(2))
-            proxy.scrollTo("markets", anchor: .top)
+            // Screenshot runs only: open scrolled to the markets, the
+            // order book, or the bottom of the page.
+            let target: (id: String, anchor: UnitPoint)? = switch ScreenshotRoute.current {
+            case "game-lines": ("markets", .top)
+            case "market-lower": ("book", .top)
+            case "market-bottom": ("bottom", .bottom)
+            default: nil
+            }
+            guard let target else { return }
+            try? await Task.sleep(for: .seconds(3))
+            proxy.scrollTo(target.id, anchor: target.anchor)
         }
         }
     }
@@ -1030,14 +1039,6 @@ struct MarketDetailView: View {
 /// sides of one market. More are a race, measured from zero so the gaps
 /// between them are true. Lines are never green or red: those mean Yes
 /// and No, and a falling line is not "No".
-/// Draws its content in its own body, so whatever the content reads from
-/// an `@Observable` model is tracked here and redraws only this, not the
-/// view that contains it.
-struct Observing<Content: View>: View {
-    @ViewBuilder let content: () -> Content
-    var body: some View { content() }
-}
-
 struct OddsChart: View {
     let lines: [OddsLine]
     /// The market on screen, drawn heavier when several are compared.

@@ -423,14 +423,13 @@ private struct LiveMarkets: View {
                             .fill(Brand.accent.opacity(0.4))
                             .scaleEffect(pulse && !reduceMotion ? 2.6 : 1)
                             .opacity(pulse && !reduceMotion ? 0 : 1)
+                            .animation(pulse ? .easeOut(duration: 1.6).repeatForever(autoreverses: false) : nil, value: pulse)
                     )
                 Text("Live on Polymarket")
                     .overlineStyle()
                     .foregroundStyle(Ground.inkSecondary)
             }
-            .onAppear {
-                withAnimation(.easeOut(duration: 1.6).repeatForever(autoreverses: false)) { pulse = true }
-            }
+            .onAppear { pulse = true }
 
             VStack(spacing: Layout.Space.s) {
                 Marquee(speed: 22) { chips(rows.0) }

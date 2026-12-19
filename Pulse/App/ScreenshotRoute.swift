@@ -32,6 +32,13 @@ enum ScreenshotRoute {
         return number - 1
     }
 
+    /// How far down Home to scroll: "lower" (movers) or "bottom" (ending
+    /// soon), for `home-lower` and `home-bottom`.
+    static var homeScroll: String? {
+        guard let current, current.hasPrefix("home-") else { return nil }
+        return String(current.dropFirst("home-".count))
+    }
+
     /// The trade result to show, for `result-…`.
     static var result: String? {
         guard let current, current.hasPrefix("result-") else { return nil }
@@ -41,7 +48,8 @@ enum ScreenshotRoute {
     /// The tab a screen lives on.
     static var tab: AppTab? {
         switch current {
-        case "home", "market", "game", "game-lines", "trade": .home
+        case "home", "market", "game", "game-lines", "trade",
+             "home-lower", "home-bottom", "market-lower", "market-bottom": .home
         case let screen? where screen.hasPrefix("result-"): .home
         case "search": .explore
         case "portfolio": .portfolio
