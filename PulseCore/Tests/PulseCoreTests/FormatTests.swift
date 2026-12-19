@@ -38,6 +38,9 @@ final class FormatTests: XCTestCase {
     func testCentsAndPrecision() {
         XCTAssertEqual(Format.cents(0.67), "67¢")
         XCTAssertEqual(Format.cents(nil), "—")
+        XCTAssertEqual(Format.preciseCents(0.991), "99.1¢")
+        XCTAssertEqual(Format.preciseCents(0.83), "83¢")
+        XCTAssertEqual(Format.preciseCents(0.005), "0.5¢")
         XCTAssertEqual(Format.preciseProbability(0.6734), "67.3%")
     }
 

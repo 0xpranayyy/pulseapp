@@ -310,6 +310,15 @@ screen beside the design it replaced.
   long team names, an absurd order book. `-PulseData offline` fails every
   request. The screenshot workflow photographs both, and the stress screens
   at the largest accessibility text size.
+* **Nothing moves unless it means something.** `ONLY=audit` on the
+  screenshot workflow photographs every screen scrolled top, middle and
+  bottom, then 30 idle frames each of Home, Search, a market and a game,
+  and a timed sequence of each loading. Comparing the idle frames catches
+  jitter (only the live dots and real price ticks may change); the load
+  frames catch content jumping as it arrives. Lists, order books and chart
+  lines are only set when a value actually changed, and each screen
+  observes its prices in its own scope, so a price tick never redraws the
+  navigation bar.
 * **Icons are line icons in ink.** Settings, activity and safety rows use
   thin outlined symbols on soft grey, never coloured tiles; filled symbols
   are kept for state (a starred market, a selected option).

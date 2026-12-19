@@ -1413,7 +1413,7 @@ struct OrderBookView: View {
 
                     HStack {
                         if alignment == .trailing { Spacer(minLength: 0) }
-                        Text(Format.cents(level.price))
+                        Text(Format.preciseCents(level.price))
                             .font(Typography.tabularMedium)
                             .foregroundStyle(tint)
                         Spacer(minLength: Layout.Space.s)
