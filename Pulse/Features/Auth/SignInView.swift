@@ -105,10 +105,10 @@ struct SignInView: View {
     /// A few of today's busiest markets, priced from the book, for the card.
     private func loadShowcase() async {
         guard showcase.isEmpty else { return }
-        let featured = (try? await environment.gamma.events(limit: 12, sort: .volume24hr, featured: true)) ?? []
+        let featured = (try? await environment.gamma.events(limit: 20, sort: .volume24hr, featured: true)) ?? []
         let picks = featured
             .filter { !$0.isSideListing && !$0.isSettled() && !$0.openMarkets.isEmpty }
-            .prefix(6)
+            .prefix(12)
         let prices = await environment.clob.quotes(tokenIds: picks.flatMap(\.displayedTokenIds))
         withAnimation(Motion.standard) { showcase = picks.map { $0.withLivePrices(prices) } }
     }
@@ -125,7 +125,7 @@ struct SignInView: View {
                 .padding(.bottom, Layout.Space.l)
         } else {
             VStack(spacing: Layout.Space.xl) {
-                LiveOddsHero(events: Array(showcase.prefix(6)), markSize: 128)
+                LiveOddsHero(events: showcase, markSize: 128)
                     .padding(.top, 64)
                 VStack(spacing: Layout.Space.s) {
                     Text("Every question has a price.")

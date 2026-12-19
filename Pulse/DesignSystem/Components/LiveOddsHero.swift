@@ -22,7 +22,18 @@ struct LiveOddsHero: View {
     @State private var index = 0
     @State private var split: CGFloat = 0.5
 
-    private var current: Event? { events.isEmpty ? nil : events[index % events.count] }
+    /// Markets whose lead is a real contest, so the mark reads as a split,
+    /// not a sliver: long shots and foregone answers are left out, unless
+    /// that leaves nothing.
+    private var shown: [Event] {
+        let contested = events.filter { event in
+            guard let p = Self.lead(event)?.probability else { return false }
+            return p >= 0.25 && p <= 0.85
+        }
+        return contested.isEmpty ? events : contested
+    }
+
+    private var current: Event? { shown.isEmpty ? nil : shown[index % shown.count] }
     private var lead: (label: String?, probability: Double)? { current.flatMap(Self.lead) }
 
     private var textAlignment: TextAlignment {
@@ -81,16 +92,17 @@ struct LiveOddsHero: View {
     /// Settles on the first market, then turns to the next every `dwell`
     /// seconds. Splits are clamped so a 1% market still shows a sliver.
     private func turn() async {
-        guard !events.isEmpty else { split = 0.5; return }
+        let count = shown.count
+        guard count > 0 else { split = 0.5; return }
         index = 0
         try? await Task.sleep(for: .seconds(0.25))
         settle()
-        guard !reduceMotion, events.count > 1 else { return }
+        guard !reduceMotion, count > 1 else { return }
         while !Task.isCancelled {
             try? await Task.sleep(for: .seconds(dwell))
             guard !Task.isCancelled else { return }
             withAnimation(.spring(response: 0.5, dampingFraction: 0.86)) {
-                index = (index + 1) % events.count
+                index = (index + 1) % count
             }
             settle()
         }
