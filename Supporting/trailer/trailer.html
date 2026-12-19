@@ -36,7 +36,7 @@ html, body { width: 1920px; height: 1080px; overflow: hidden; background: #05050
   box-shadow: 0 70px 140px rgba(17,17,19,0.22), 0 18px 40px rgba(17,17,19,0.16), inset 0 0 0 2px #2A2A2E; }
 .phone .screen { position: relative; width: 100%; height: 100%; border-radius: 50px; overflow: hidden; background: #fff; }
 .phone .screen img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.phone .island { position: absolute; top: 22px; left: 50%; width: 104px; height: 30px; margin-left: -52px; border-radius: 15px; background: #000; z-index: 3; }
+.phone .island { position: absolute; top: 22px; left: 50%; width: 104px; height: 30px; margin-left: -52px; border-radius: 15px; background: #000; z-index: 20; }
 
 /* Bars, grain, vignette */
 .bar { position: absolute; left: 0; right: 0; height: 139px; background: #000; z-index: 50; }
@@ -52,6 +52,21 @@ html, body { width: 1920px; height: 1080px; overflow: hidden; background: #05050
 #soon { font-family: "Allo Text"; font-weight: 500; font-size: 26px; color: var(--ink); padding: 14px 30px; border-radius: 40px;
   background: rgba(255,255,255,0.08); box-shadow: inset 0 0 0 1px rgba(255,255,255,0.16); backdrop-filter: blur(12px); }
 #footer { font-family: "Allo Text"; font-weight: 400; font-size: 19px; color: #6B6B70; }
+/* Ways in: the account card and the vault on the phone */
+#keyCard { position: absolute; width: 492px; white-space: nowrap; height: 116px; border-radius: 30px; background: rgba(255,255,255,0.86);
+  box-shadow: 0 40px 90px rgba(17,17,19,0.16), 0 10px 24px rgba(17,17,19,0.08), inset 0 0 0 1px rgba(17,17,19,0.06);
+  backdrop-filter: blur(18px); display: flex; align-items: center; gap: 22px; padding: 0 28px; opacity: 0; z-index: 30; }
+#keyCard .dot { width: 64px; height: 64px; border-radius: 32px; background: #111113; display: flex; align-items: center; justify-content: center; flex: none; }
+#keyCard .k1 { font-family: "Allo Display"; font-weight: 600; font-size: 30px; letter-spacing: -0.6px; color: #111113; }
+#keyCard .k2 { font-family: "Allo Text"; font-weight: 500; font-size: 22px; color: #8E8E93; margin-top: 4px; font-variant-numeric: tabular-nums; }
+#vault { position: absolute; inset: 0; z-index: 10; opacity: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  background: rgba(255,255,255,0.93); backdrop-filter: blur(16px); }
+#vault .v1 { font-family: "Allo Display"; font-weight: 600; font-size: 25px; letter-spacing: -0.5px; color: #111113; margin-top: 34px; }
+#vault .v2 { font-family: "Allo Text"; font-weight: 500; font-size: 16px; color: #8E8E93; margin-top: 6px; }
+#glow { position: absolute; width: 1100px; height: 1100px; border-radius: 50%; left: 780px; top: 2px; opacity: 0;
+  background: radial-gradient(circle, rgba(167,151,255,0.38) 0%, rgba(167,151,255,0.12) 38%, rgba(167,151,255,0) 68%); }
+.glare { position: absolute; inset: 0; border-radius: 62px; pointer-events: none; z-index: 5; mix-blend-mode: screen;
+  background: linear-gradient(115deg, rgba(255,255,255,0) 38%, rgba(255,255,255,0.20) 47%, rgba(255,255,255,0) 56%); background-size: 300% 100%; }
 .duoLabel { font-family: "Allo Display"; font-weight: 600; font-size: 64px; letter-spacing: -2px; position: absolute; top: 200px; }
 </style>
 </head>
@@ -97,14 +112,39 @@ html, body { width: 1920px; height: 1080px; overflow: hidden; background: #05050
 
   <!-- 4–6. App -->
   <div class="layer" id="appScene" style="opacity:0; perspective: 1900px;">
-    <div class="phone" id="phone"><div class="island"></div><div class="screen" id="screen"></div></div>
+    <div id="glow"></div>
+    <svg class="layer" id="waysRings" viewBox="0 0 1920 1080" width="1920" height="1080"></svg>
+    <div class="phone" id="phone"><div class="island"></div><div class="screen" id="screen">
+      <div id="vault">
+        <svg width="132" height="132" viewBox="0 0 132 132">
+          <g id="chip" fill="none" stroke="#111113" stroke-width="5" stroke-linecap="round">
+            <rect id="chipBody" x="26" y="26" width="80" height="80" rx="22" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1"/>
+            <path id="chipPins" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1"
+              d="M48 26V12M66 26V12M84 26V12M48 106v14M66 106v14M84 106v14M26 48H12M26 66H12M26 84H12M106 48h14M106 66h14M106 84h14"/>
+          </g>
+          <rect id="chipFill" x="28.5" y="28.5" width="75" height="75" rx="19.5" fill="#A797FF" opacity="0"/>
+          <g id="lock" transform="translate(66 70)">
+            <path id="shackle" d="M-11 -4v-8a11 11 0 0 1 22 0v8" fill="none" stroke="#111113" stroke-width="5" stroke-linecap="round"/>
+            <rect x="-16" y="-4" width="32" height="24" rx="7" fill="#111113"/>
+            <circle cx="0" cy="7" r="3.6" fill="#fff"/>
+          </g>
+        </svg>
+        <div class="v1">Locked to this iPhone</div>
+        <div class="v2">Opens only with Face ID</div>
+      </div>
+    </div><div class="glare"></div></div>
+    <div id="keyCard">
+      <div class="dot"><svg width="34" height="34" viewBox="0 0 34 34" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="11" cy="17" r="6.5"/><path d="M17.5 17H30M25 17v5M29.5 17v4"/></svg></div>
+      <div><div class="k1">Your Polymarket account</div><div class="k2">0x7f3a · · · c21e</div></div>
+    </div>
     <div id="captions"></div>
   </div>
   <div class="layer" id="duoScene" style="opacity:0; perspective: 1900px;">
     <div class="duoLabel" id="lblLight" style="color:#111113">Light.</div>
     <div class="duoLabel" id="lblDark" style="color:#F4F4F6">Dark.</div>
-    <div class="phone" id="phoneL"><div class="island"></div><div class="screen"><img src="shots/light-market.jpg"></div></div>
-    <div class="phone" id="phoneD" style="box-shadow: 0 70px 140px rgba(0,0,0,0.5), inset 0 0 0 2px #3A3A40"><div class="island"></div><div class="screen"><img src="shots/dark-home.jpg"></div></div>
+    <div class="phone" id="phoneL"><div class="island"></div><div class="screen"><img src="shots/light-market.jpg"></div><div class="glare"></div></div>
+    <div class="phone" id="phoneD" style="box-shadow: 0 70px 140px rgba(0,0,0,0.5), inset 0 0 0 2px #3A3A40"><div class="island"></div><div class="screen"><img src="shots/dark-home.jpg"></div><div class="glare"></div></div>
   </div>
 
   <!-- 7–8. Finale -->
@@ -317,6 +357,9 @@ const caps = SCREENS.map((s) => {
 function placePhone(el, x, y, scale, ry, rx) {
   el.style.left = (x - 167) + "px"; el.style.top = (y - 350) + "px";
   el.style.transform = `scale(${scale}) rotateY(${ry}deg) rotateX(${rx}deg)`;
+  // light catches the glass as the phone turns
+  const g = el.querySelector(".glare");
+  if (g) g.style.backgroundPosition = `${clamp(50 + ry * 4.5 + x / 60, -20, 140)}% 0`;
 }
 function renderApp(t) {
   const s = $("appScene");
@@ -360,8 +403,7 @@ function renderApp(t) {
     const out = easeInOut(prog(t, 39.2, 41.3));
     placePhone(phone, lerp(1330, 960, out), lerp(lerp(1250, 552, p), 540, out), lerp(1.08, 0.1, out), lerp(-12, 0, out), lerp(6, 0, p));
     phone.style.opacity = 1 - prog(t, 40.9, 41.5);
-    signCap.d.style.opacity = 1 - prog(t, 38.8, 39.3);
-    reveal(signCap.w1, t, 36.2, 0.08, 0.55, 26); reveal(signCap.w2, t, 36.55, 0.08, 0.55, 26);
+    signCap.d.style.opacity = 0;
   }
 }
 const signImg = new Image(); signImg.src = "shots/light-signin.jpg"; signImg.style.opacity = 0; signImg.style.zIndex = 9; screenEl.appendChild(signImg);
@@ -372,6 +414,77 @@ const signCap = (() => {
   d.appendChild(l1); d.appendChild(l2); $("captions").appendChild(d);
   return { d, w1: setWords(l1, "Sign in with Apple."), w2: setWords(l2, "No seed phrase. Ever.") };
 })();
+
+// ---------- 6. Ways in: Apple, Google, email; your Polymarket account; iOS security ----------
+// Runs on the film's own clock. While it plays the rest of the film is held
+// at the old sign-in frame (see OLD below), then carries on six seconds later.
+const WAYS = [35.9, 45.0];
+function wayCap(l1, l2, hi = {}) {
+  const d = document.createElement("div"); d.className = "caption";
+  d.style.position = "absolute"; d.style.left = "190px"; d.style.top = "404px"; d.style.opacity = 0;
+  const a = document.createElement("div"); const b = document.createElement("div"); b.className = "l2";
+  d.appendChild(a); d.appendChild(b); $("captions").appendChild(d);
+  return { d, w1: setWords(a, l1, hi), w2: setWords(b, l2) };
+}
+const WAY_CAPS = [
+  { c: wayCap("Apple. Google. Email.", "No seed phrase. Ever."), a: 36.2, b: 38.8 },
+  { c: wayCap("Already on Polymarket?", "Bring your account."), a: 38.95, b: 41.8 },
+  { c: wayCap("Your key stays here.", "Secure Enclave. Face ID."), a: 41.95, b: 45.0 },
+];
+function renderWays(t) {
+  const card = $("keyCard"), vault = $("vault"), glow = $("glow");
+  // the vault stays on the phone until the phone becomes the mark
+  const vp = easeOut(prog(t, 40.9, 41.7));
+  vault.style.opacity = t < 47.5 ? vp : 0;
+  signImg.style.filter = `blur(${lerp(0, 6, vp)}px)`;
+  const draw = easeInOut(prog(t, 41.2, 42.2));
+  $("chipBody").setAttribute("stroke-dashoffset", 1 - draw);
+  $("chipPins").setAttribute("stroke-dashoffset", 1 - easeInOut(prog(t, 41.6, 42.4)));
+  // the lock clicks shut on the beat, and the chip fills lilac
+  const click = prog(t, 42.55, 42.75);
+  $("shackle").setAttribute("transform", `translate(0 ${lerp(-7, 0, easeIn(click))})`);
+  const fill = spring(prog(t, 42.7, 43.6));
+  $("chipFill").setAttribute("opacity", Math.min(1, fill) * 0.95);
+  $("lock").setAttribute("transform", `translate(66 70) scale(${1 + 0.18 * (1 - spring(prog(t, 42.75, 43.5))) * (t >= 42.75 ? 1 : 0)})`);
+  const v1 = easeOut(prog(t, 42.9, 43.5)), v2 = easeOut(prog(t, 43.15, 43.75));
+  vault.querySelector(".v1").style.opacity = v1; vault.querySelector(".v1").style.transform = `translateY(${(1 - v1) * 10}px)`;
+  vault.querySelector(".v2").style.opacity = v2; vault.querySelector(".v2").style.transform = `translateY(${(1 - v2) * 10}px)`;
+  glow.style.opacity = t < 47.5 ? easeOut(prog(t, 42.6, 43.4)) * (1 - prog(t, 45.0, 46.4)) : 0;
+  glow.style.transform = `scale(${lerp(0.7, 1, easeOut(prog(t, 42.6, 44.0)))})`;
+
+  const on = t >= WAYS[0] && t < WAYS[1];
+  WAY_CAPS.forEach(({ c, a, b }) => {
+    const vis = on && t >= a - 0.1 && t < b;
+    c.d.style.opacity = vis ? 1 - prog(t, b - 0.3, b - 0.02) : 0;
+    if (vis) { reveal(c.w1, t, a + 0.05, 0.08, 0.55, 26); reveal(c.w2, t, a + 0.35, 0.08, 0.55, 26); }
+  });
+  rings($("waysRings"), t, [42.75], 1330, 545, "#A797FF", 1.4, 420);
+
+  // the account card: in under the caption, a beat, then into the phone
+  const cin = expoOut(prog(t, 39.35, 40.0));
+  const fly = easeInOut(prog(t, 40.45, 41.25));
+  card.style.opacity = on ? cin * (1 - prog(t, 41.0, 41.3)) : 0;
+  const cx0 = 190, cy0 = 640, cx1 = 1330 - 246, cy1 = 552 - 58;
+  const arc = Math.sin(fly * Math.PI) * -120;
+  card.style.left = lerp(cx0, cx1, fly) + "px";
+  card.style.top = (lerp(cy0, cy1, fly) + arc + (1 - cin) * 40) + "px";
+  card.style.transform = `scale(${lerp(1, 0.32, easeIn(fly))}) rotate(${lerp(0, -4, Math.sin(fly * Math.PI))}deg)`;
+  card.style.filter = `blur(${(1 - cin) * 10 + fly * fly * 4}px)`;
+  if (!on) return;
+
+  // the phone: risen as before, a slow float, turning toward the card as it comes
+  const rise = expoOut(prog(t, 35.9, 37.0));
+  const settle = 1 - prog(t, 44.3, 45.0);
+  const float = Math.sin((t - 35.9) * 1.6) * 7 * settle * rise;
+  const turn = easeInOut(prog(t, 39.3, 40.4)) * (1 - easeInOut(prog(t, 41.4, 42.6)));
+  const lean = easeInOut(prog(t, 41.6, 42.8)) * settle;
+  const phone = $("phone");
+  placePhone(phone, 1330, lerp(1250, 552, rise) + float, 1.08 + 0.04 * lean, lerp(-12, -4, turn) + 4 * lean, lerp(6, 0, rise));
+  phone.style.opacity = 1;
+  // a landing pulse as the card lands
+  const land = prog(t, 41.2, 41.7);
+  phone.style.transform += ` translateZ(0) scale(${1 + 0.025 * Math.sin(land * Math.PI)})`;
+}
 
 // ---------- 5. Light and dark ----------
 function renderDuo(t) {
@@ -469,8 +582,12 @@ function renderFilm(t, frame) {
   $("fade").style.opacity = Math.max(prog(t, 49.0, 50.0), 1 - prog(t, 0, 0.35));
 }
 
+const SHIFT = WAYS[1] - 39.0;
+const OLD = (t) => (t < WAYS[0] ? t : t < WAYS[1] ? 39.0 : t - SHIFT);
 window.render = (t, frame = 0) => {
-  renderECG(t); renderTitles(t); renderMontage(t); renderApp(t); renderDuo(t); renderFinale(t); renderFilm(t, frame);
+  const o = OLD(t);
+  renderECG(o); renderTitles(o); renderMontage(o); renderApp(o); renderDuo(o); renderFinale(o); renderFilm(o, frame);
+  renderWays(t);
 };
 window.ready = Promise.all([document.fonts.ready, ...[...document.images].map((i) => i.decode().catch(() => {}))]);
 </script>
