@@ -141,10 +141,20 @@ if [ "${ONLY:-}" = audit ]; then
   exit 0
 fi
 
-# ONLY=profile: Profile and the watchlist page, light and dark.
+# ONLY=profile: Settings and the watchlist page, light and dark.
 if [ "${ONLY:-}" = profile ]; then
   for mode in light dark; do
     for screen in profile watchlist; do shoot "$mode" "$screen" 14; done
+  done
+  exit 0
+fi
+
+# ONLY=shell: the front of the app: Home, Live, the drawer, Settings,
+# sign-in and a game, light and dark.
+if [ "${ONLY:-}" = shell ]; then
+  for mode in light dark; do
+    for screen in home live drawer profile signin search; do shoot "$mode" "$screen" 16; done
+    shoot "$mode" home-lower 18
   done
   exit 0
 fi
@@ -189,7 +199,7 @@ if [ "${ONLY:-}" != stress ]; then
 for n in 1 2 3 4 5; do shoot light "onboarding-$n" 7; done
 for mode in light dark; do
   shoot "$mode" splash 4
-  for screen in home search portfolio activity profile signin keysafety legal; do shoot "$mode" "$screen" 9; done
+  for screen in home live drawer search portfolio activity profile signin keysafety legal; do shoot "$mode" "$screen" 9; done
   shoot "$mode" market 14
   shoot "$mode" game 16
   shoot "$mode" game-lines 18

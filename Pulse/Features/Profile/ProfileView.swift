@@ -1,22 +1,24 @@
 import SwiftUI
 import PulseCore
 
-/// Profile and settings.
+/// Settings, opened from the account drawer.
 ///
-/// Laid out the way iOS Settings is, because that is what people already
-/// read fluently: the account first, as the one rich card, then short
-/// sentence-case labels over grouped cards. Every row has the same anatomy:
-/// a small neutral icon tile, a label, and one control or value on the
-/// right. Switches are green in both appearances, like the system's; the
-/// page adds no other colour. Choices with a handful of options are menus
-/// on the row, not sliders or swatches, so every row is the same height.
+/// The account first, as the one rich card; then plain rows on the page,
+/// in groups split by a hairline, the way a well-kept settings screen
+/// reads. Every row has the same anatomy: a line icon, a label, and one
+/// control or value with a chevron on the right. Switches are ink when
+/// on; the page adds no other colour. Choices with a handful of options
+/// are menus on the row, so every row is the same height.
 struct ProfileView: View {
+    /// Shown as a sheet from the drawer, with its own close button.
+    var isSheet = false
+    @Environment(\.dismiss) private var dismiss
     @HotReloadObserver private var hotReload
     @Environment(AppEnvironment.self) private var environment
-    @State private var showsConnect = ScreenshotRoute.is("signin")
-    @State private var showsKeySafety = ScreenshotRoute.is("keysafety")
-    @State private var showsLegal = ScreenshotRoute.is("legal")
-    @State private var showsWatchlist = ScreenshotRoute.is("watchlist")
+    @State private var showsConnect = false
+    @State private var showsKeySafety = false
+    @State private var showsLegal = false
+    @State private var showsWatchlist = false
     @State private var showsWithdraw = false
     @State private var confirmingDisconnect = false
     /// "Copied" shows on the button for a moment after copying.
@@ -28,21 +30,42 @@ struct ProfileView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: Layout.Space.xl) {
+                VStack(alignment: .leading, spacing: 0) {
                     accountCard
-                    if environment.session.address != nil { statsSection }
+                        .padding(.bottom, Layout.Space.l)
+                    if environment.session.address != nil, stats?.allTimePnl != nil {
+                        statsSection
+                        divider
+                    }
                     marketsSection
-                    tradingSection
+                    divider
                     appSection
+                    divider
+                    tradingSection
+                    divider
                     aboutSection
-                    if environment.session.address != nil { signOutSection }
+                    if environment.session.address != nil {
+                        divider
+                        signOutSection
+                    }
                     footer
+                        .padding(.top, Layout.Space.xl)
                 }
                 .padding(.horizontal, Layout.gutter)
                 .padding(.top, Layout.Space.s)
                 .padding(.bottom, Layout.Size.tabBarClearance)
             }
-            .tabScreen("Profile")
+            .background(ColourField())
+            .navigationTitle("Settings")
+            .navigationBarTitleDisplayMode(.large)
+            .toolbar {
+                if isSheet {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button { dismiss() } label: { Image(systemName: "xmark") }
+                            .accessibilityLabel("Close")
+                    }
+                }
+            }
             .navigationDestination(isPresented: $showsWatchlist) { WatchlistView() }
             .sheet(isPresented: $showsConnect) { SignInView() }
             .sheet(isPresented: $showsKeySafety) { KeySafetyView() }
@@ -58,44 +81,39 @@ struct ProfileView: View {
             }
             // Reload whenever the account changes (sign-in, switch).
             .task(id: environment.session.address) { await loadStats() }
-            // The screenshot run stars a few busy markets so the page has rows.
-            .task {
-                guard ScreenshotRoute.is("watchlist"), environment.watchlist.count == 0 else { return }
-                let events = (try? await environment.gamma.events(limit: 5, sort: .volume24hr, tagSlug: nil)) ?? []
-                for event in events.reversed() { environment.watchlist.toggle(event.id) }
-            }
         }
     }
 
     // MARK: Building blocks
 
-    /// A short label over a card.
+    /// Rows on the page, with a footnote under them when the rows need
+    /// one. Groups are split by `divider`, not boxed.
     private func group<Content: View>(
         _ title: String?,
         footnote: String? = nil,
         @ViewBuilder _ content: () -> Content
     ) -> some View {
-        VStack(alignment: .leading, spacing: Layout.Space.s) {
-            if let title {
-                Text(title)
-                    .font(Typography.subheadlineMedium)
-                    .foregroundStyle(Brand.inkTertiary)
-                    .padding(.leading, Layout.Space.xs)
-                    .accessibilityAddTraits(.isHeader)
-            }
-            VStack(spacing: 0) { content() }
-                .background(
-                    RoundedRectangle(cornerRadius: Layout.Radius.medium, style: .continuous)
-                        .fill(Brand.card)
-                )
+        VStack(alignment: .leading, spacing: 0) {
+            content()
             if let footnote {
                 Text(footnote)
                     .font(Typography.caption)
                     .foregroundStyle(Brand.inkTertiary)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, Layout.Space.xs)
+                    .padding(.leading, IconTile.size + Layout.Space.l)
+                    .padding(.bottom, Layout.Space.s)
             }
         }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(title ?? "")
+    }
+
+    /// A full-width hairline between groups.
+    private var divider: some View {
+        Rectangle()
+            .fill(Brand.hairline.opacity(0.6))
+            .frame(height: 0.5)
+            .padding(.vertical, Layout.Space.s)
     }
 
     /// One row: icon tile, label, and whatever sits on the right.
@@ -104,7 +122,7 @@ struct ProfileView: View {
         icon: String,
         @ViewBuilder trailing: () -> Trailing
     ) -> some View {
-        HStack(spacing: Layout.Space.m) {
+        HStack(spacing: Layout.Space.l) {
             IconTile(systemName: icon)
             Text(title)
                 .font(Typography.bodyMedium)
@@ -114,7 +132,6 @@ struct ProfileView: View {
             Spacer(minLength: Layout.Space.s)
             trailing()
         }
-        .padding(.horizontal, Layout.Space.l)
         .frame(minHeight: 54)
         .contentShape(Rectangle())
     }
@@ -123,7 +140,7 @@ struct ProfileView: View {
         row(title, icon: icon) {
             Toggle(title, isOn: isOn)
                 .labelsHidden()
-                .tint(Brand.switchOn)
+                .tint(Brand.ink)
         }
     }
 
@@ -165,8 +182,8 @@ struct ProfileView: View {
                     Text(label(selection.wrappedValue))
                         .font(Typography.callout.monospacedDigit())
                         .foregroundStyle(Brand.inkSecondary)
-                    Image(systemName: "chevron.up.chevron.down")
-                        .font(.system(size: 11, weight: .semibold))
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(Brand.inkTertiary)
                 }
                 .padding(.vertical, Layout.Space.s)
@@ -175,15 +192,6 @@ struct ProfileView: View {
             .accessibilityLabel(title)
             .accessibilityValue(label(selection.wrappedValue))
         }
-    }
-
-    /// Hairline between rows, starting under the label so the tiles
-    /// stand in a clean column.
-    private var separator: some View {
-        Rectangle()
-            .fill(Brand.hairline.opacity(0.7))
-            .frame(height: 0.5)
-            .padding(.leading, Layout.Space.l + IconTile.size + Layout.Space.m)
     }
 
     // MARK: Account
@@ -438,11 +446,9 @@ struct ProfileView: View {
         @Bindable var settings = environment.settings
         // Keep a value set before the menu existed choosable.
         let options = Array(Set(Self.impactOptions + [settings.slippageLimit])).sorted()
-        return group("Trading", footnote: "Market orders stop if filling them would move the price by more than the max price impact.") {
-            toggleRow("Review before trading", icon: "checkmark.shield", isOn: $settings.confirmBeforeTrading)
-            separator
+        return group("Trading", footnote: "Market orders stop if filling them would move the price by more than this.") {
+            toggleRow("Review before trading", icon: "checkmark.circle", isOn: $settings.confirmBeforeTrading)
             toggleRow("Confirm with Face ID", icon: "faceid", isOn: $settings.confirmTradesWithFaceID)
-            separator
             menuRow("Max price impact", icon: "gauge.with.dots.needle.33percent", selection: $settings.slippageLimit,
                     options: options) { "\(Int(($0 * 100).rounded()))%" }
         }
@@ -451,37 +457,43 @@ struct ProfileView: View {
     private var appSection: some View {
         @Bindable var settings = environment.settings
         return group("App") {
-            toggleRow("Haptics", icon: "hand.tap", isOn: $settings.hapticsEnabled)
+            menuRow("Theme", icon: "moon", selection: $settings.appearance,
+                    options: SettingsStore.Appearance.allCases) { $0.displayName }
+                .haptic(Haptics.selection(enabled:), on: settings.appearance)
+            menuRow("Odds format", icon: "chart.bar.xaxis", selection: $settings.oddsFormat,
+                    options: OddsFormat.allCases) { $0.displayName }
+                .haptic(Haptics.selection(enabled:), on: settings.oddsFormat)
+            toggleRow("Haptics", icon: "water.waves", isOn: $settings.hapticsEnabled)
                 // Switched on, it answers straight away.
                 .onChange(of: settings.hapticsEnabled) { _, isOn in
                     if isOn { Haptics.toggle(true, enabled: true) }
                 }
-            separator
-            menuRow("Appearance", icon: "circle.lefthalf.filled", selection: $settings.appearance,
-                    options: SettingsStore.Appearance.allCases) { $0.displayName }
-                .haptic(Haptics.selection(enabled:), on: settings.appearance)
         }
     }
 
     private var aboutSection: some View {
         group("About") {
-            linkRow("How your account is protected", icon: "lock.shield") { showsKeySafety = true }
-            separator
-            linkRow("Legal and risks", icon: "doc.text") { showsLegal = true }
+            linkRow("Account security", icon: "lock") { showsKeySafety = true }
+            linkRow("Legal and risks", icon: "shield") { showsLegal = true }
         }
     }
 
     private var signOutSection: some View {
-        group(nil) {
-            Button { confirmingDisconnect = true } label: {
+        Button { confirmingDisconnect = true } label: {
+            HStack(spacing: Layout.Space.l) {
+                Image(systemName: "rectangle.portrait.and.arrow.right")
+                    .font(.system(size: 19, weight: .regular))
+                    .frame(width: IconTile.size, height: IconTile.size)
+                    .accessibilityHidden(true)
                 Text("Sign out")
                     .font(Typography.bodyMedium)
-                    .foregroundStyle(Brand.noInk)
-                    .frame(maxWidth: .infinity, minHeight: 54)
-                    .contentShape(Rectangle())
+                Spacer(minLength: 0)
             }
-            .buttonStyle(RowPressStyle())
+            .foregroundStyle(Brand.noInk)
+            .frame(minHeight: 54)
+            .contentShape(Rectangle())
         }
+        .buttonStyle(RowPressStyle())
     }
 
     /// The mark, the version, and who made it.
@@ -515,22 +527,17 @@ struct ProfileView: View {
     }
 }
 
-/// A row's icon: a small neutral tile with a line glyph, the same for
-/// every row so the column reads as one.
+/// A row's icon: a line glyph in a fixed column, so labels line up.
 private struct IconTile: View {
-    static let size: CGFloat = 30
+    static let size: CGFloat = 24
     let systemName: String
 
     var body: some View {
         Image(systemName: systemName)
-            .font(.system(size: 14, weight: .medium))
+            .font(.system(size: 19, weight: .regular))
             .symbolVariant(.none)
             .foregroundStyle(Brand.ink)
             .frame(width: Self.size, height: Self.size)
-            .background(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(Brand.canvas)
-            )
             .accessibilityHidden(true)
     }
 }

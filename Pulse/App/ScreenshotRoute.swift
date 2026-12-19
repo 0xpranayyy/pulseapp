@@ -13,7 +13,8 @@ import Foundation
 /// `search-switch` (Search, changing category every 2 seconds),
 /// `tabmotion` (stepping through the tabs, for their icon effects),
 /// `watchlist` (Profile's watchlist page, seeded with busy markets),
-/// `activity`, `profile`, `signin`, `keysafety`, `legal`, `market`, `game`
+/// `activity`, `live`, `drawer` (Home with the account drawer open),
+/// `profile` (Settings), `signin`, `keysafety`, `legal`, `market`, `game`
 /// (the busiest game), `game-lines` (the same, scrolled to its markets),
 /// `trade`, `result-bought`, `result-sold`, `result-placed`, `result-failed`
 /// (the trade sheet showing that result, from a made-up order).
@@ -58,7 +59,8 @@ enum ScreenshotRoute {
         case "tabmotion": .home
         case "portfolio": .portfolio
         case "activity": .activity
-        case "profile", "signin", "keysafety", "legal", "watchlist": .profile
+        case "live": .live
+        case "profile", "signin", "keysafety", "legal", "watchlist", "drawer": .home
         default: nil
         }
     }

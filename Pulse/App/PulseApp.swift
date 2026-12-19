@@ -73,7 +73,7 @@ struct PulseApp: App {
 
 /// The app's tabs.
 enum AppTab: Hashable, CaseIterable {
-    case home, portfolio, activity, explore, profile
+    case home, portfolio, live, activity, explore
 }
 
 /// The app shell: the system tab bar, in Liquid Glass, icons only.
@@ -105,8 +105,22 @@ struct RootView: View {
     /// The app settles to full size as the opening clears.
     @State private var settled = ScreenshotRoute.current != nil && !ScreenshotRoute.is("opening")
 
+    /// A sheet the drawer opened.
+    @State private var drawerSheet: DrawerDestination? = Self.initialSheet
+
+    private static var initialSheet: DrawerDestination? {
+        switch ScreenshotRoute.current {
+        case "profile": .settings
+        case "watchlist": .watchlist
+        case "signin": .signIn
+        case "keysafety": .keySafety
+        case "legal": .legal
+        default: nil
+        }
+    }
+
     var body: some View {
-        tabs
+        shell
             .environment(\.isOpening, showsSplash)
             .scaleEffect(settled ? 1 : 0.965)
             // While the app settles in, its edges must show the canvas,
@@ -136,6 +150,99 @@ struct RootView: View {
             .statusBarHidden(showsSplash && SplashView.systemColorScheme.map { $0 != colorScheme } == true)
     }
 
+    /// The app, with the account drawer behind it: the app slides aside and
+    /// rounds its corners, and a tap or a swipe back closes it.
+    private var shell: some View {
+        GeometryReader { geo in
+            let width = min(330, geo.size.width * 0.82)
+            let open = chrome.showsDrawer
+            ZStack(alignment: .leading) {
+                if open || drawerShown {
+                    AccountDrawer(
+                        open: { destination in
+                            chrome.closeDrawer()
+                            drawerSheet = destination
+                        },
+                        goTo: { tab in
+                            chrome.closeDrawer()
+                            selection = tab
+                        },
+                        deposit: {
+                            chrome.closeDrawer()
+                            chrome.showsDeposit = true
+                        }
+                    )
+                    .padding(.top, geo.safeAreaInsets.top)
+                    .padding(.bottom, geo.safeAreaInsets.bottom)
+                    .frame(width: width)
+                    .offset(x: open ? 0 : -width * 0.25)
+                    .opacity(open ? 1 : 0)
+                }
+
+                tabs
+                    .clipShape(RoundedRectangle(cornerRadius: open ? 44 : 0, style: .continuous))
+                    .shadow(color: .black.opacity(open ? 0.12 : 0), radius: 24, x: -4)
+                    .offset(x: open ? width : 0)
+                    .overlay {
+                        if open {
+                            Color.black.opacity(0.001)
+                                .onTapGesture { chrome.closeDrawer() }
+                                .gesture(DragGesture(minimumDistance: 12).onEnded { value in
+                                    if value.translation.width < -40 { chrome.closeDrawer() }
+                                })
+                                .offset(x: width)
+                                .accessibilityLabel("Close account drawer")
+                                .accessibilityAddTraits(.isButton)
+                        }
+                    }
+            }
+            .ignoresSafeArea()
+            .onChange(of: open) { _, isOpen in
+                if isOpen { drawerShown = true } else {
+                    Task {
+                        try? await Task.sleep(for: .seconds(0.45))
+                        if !chrome.showsDrawer { drawerShown = false }
+                    }
+                }
+            }
+        }
+        .sheet(item: $drawerSheet) { destination in
+            switch destination {
+            case .settings: ProfileView(isSheet: true)
+            case .watchlist:
+                NavigationStack {
+                    WatchlistView()
+                        .toolbar {
+                            ToolbarItem(placement: .topBarTrailing) {
+                                Button { drawerSheet = nil } label: { Image(systemName: "xmark") }
+                                    .accessibilityLabel("Close")
+                            }
+                        }
+                }
+            case .keySafety: KeySafetyView()
+            case .legal: LegalView()
+            case .signIn: SignInView()
+            }
+        }
+        .sheet(isPresented: Binding(get: { chrome.showsDeposit }, set: { chrome.showsDeposit = $0 })) {
+            if let address = environment.session.address {
+                DepositSheet(address: address)
+                    .presentationDetents([.large])
+            } else {
+                SignInView()
+            }
+        }
+        .task {
+            if ScreenshotRoute.is("drawer") {
+                try? await Task.sleep(for: .seconds(1))
+                chrome.openDrawer()
+            }
+        }
+    }
+
+    /// Keeps the drawer drawn while it slides shut.
+    @State private var drawerShown = false
+
     private var tabs: some View {
         TabView(selection: selectionBinding) {
             Tab(value: AppTab.home) {
@@ -146,22 +253,22 @@ struct RootView: View {
             Tab(value: AppTab.portfolio) {
                 PortfolioView()
             } label: {
-                Image(systemName: "briefcase").accessibilityLabel("Portfolio")
+                tabIcon("briefcase", "Portfolio")
+            }
+            Tab(value: AppTab.live) {
+                LiveView()
+            } label: {
+                tabIcon("dot.radiowaves.left.and.right", "Live")
             }
             Tab(value: AppTab.activity) {
                 ActivityView()
             } label: {
-                Image(systemName: "clock").accessibilityLabel("Activity")
+                tabIcon("clock", "Activity")
             }
             Tab(value: AppTab.explore) {
                 ExploreView()
             } label: {
-                Image(systemName: "magnifyingglass").accessibilityLabel("Search")
-            }
-            Tab(value: AppTab.profile) {
-                ProfileView()
-            } label: {
-                Image(systemName: "line.3.horizontal").accessibilityLabel("Profile")
+                tabIcon("magnifyingglass", "Search")
             }
         }
         // Line icons in both states: the glass pill marks the selection, so
@@ -176,12 +283,13 @@ struct RootView: View {
         // The audit run steps through the tabs so its frames catch each effect.
         .task {
             guard ScreenshotRoute.is("tabmotion") else { return }
-            for tab in [AppTab.portfolio, .activity, .explore, .profile, .home] {
+            for tab in [AppTab.portfolio, .live, .activity, .explore, .home] {
                 try? await Task.sleep(for: .seconds(1.5))
                 selection = tab
             }
         }
         .environment(chrome)
+        .environment(\.oddsFormat, environment.settings.oddsFormat)
         .overlay {
             if !environment.settings.hasOnboarded {
                 OnboardingView {
@@ -193,6 +301,14 @@ struct RootView: View {
                 .zIndex(1)
             }
         }
+    }
+
+    /// A line icon. The bar asks for the filled variant of every symbol;
+    /// asking on the image itself is what keeps it a line.
+    private func tabIcon(_ symbol: String, _ name: String) -> some View {
+        Image(systemName: symbol)
+            .environment(\.symbolVariants, .none)
+            .accessibilityLabel(name)
     }
 
     /// Notices a tap on the tab that is already showing, so that screen can
@@ -219,6 +335,19 @@ final class AppChrome {
     /// screen scrolls back to the top, as in every iOS app.
     private(set) var reselections: [AppTab: Int] = [:]
     func reselect(_ tab: AppTab) { reselections[tab, default: 0] += 1 }
+
+    /// The account drawer, opened from the avatar on Home and Live.
+    var showsDrawer = false
+    /// The Deposit sheet, from the pill on Home and Live or the drawer.
+    var showsDeposit = false
+
+    func openDrawer() {
+        withAnimation(.spring(response: 0.42, dampingFraction: 0.86)) { showsDrawer = true }
+    }
+
+    func closeDrawer() {
+        withAnimation(.spring(response: 0.38, dampingFraction: 0.9)) { showsDrawer = false }
+    }
 }
 
 extension View {
