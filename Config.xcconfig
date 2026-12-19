@@ -23,11 +23,11 @@ PRODUCT_BUNDLE_IDENTIFIER = com.pulse.polymarket
 // or anywhere else in the app. It is a server-side credential: anything in the
 // bundle can be extracted from a distributed IPA, and that secret can mint
 // user tokens. The iOS SDK does not accept it and does not need it.
-PRIVY_APP_ID = cmwyzm1k300wz0gl7b5np4ucy
+PRIVY_APP_ID = cmsbwsnga00850djswm4pnpj7
 
 // Privy dashboard → your app → Settings → Clients → the iOS client's ID.
 // Looks like `client-WY...`. Not the same value as the app secret.
-PRIVY_CLIENT_ID = client-WY6fo7MV97WZyDBcTaf6jVzm8hQjxaT7BTryYhnrjzAC7
+PRIVY_CLIENT_ID = client-WY6cBKNDpjpyFFdxN9Yy43S3oLcH1RGZbdff1AsF3aVLt
 
 
 // Pulse relay server (server/pulse-relay): sets up each user's Polymarket
