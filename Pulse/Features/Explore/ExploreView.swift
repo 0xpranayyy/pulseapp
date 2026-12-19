@@ -96,6 +96,28 @@ final class ExploreViewModel {
         self.clob = clob
     }
 
+    /// Whether the selected category has sub-topics still on the way, so
+    /// the chip row holds its place instead of popping in.
+    var isLoadingSubtopics: Bool {
+        guard let slug = category.slug else { return false }
+        return subtopicCache[slug] == nil
+    }
+
+    /// Every category's sub-topics at once, in the background, so switching
+    /// tabs shows its chips on the first frame.
+    func prefetchSubtopics() async {
+        let slugs = Category.all.compactMap(\.slug).filter { subtopicCache[$0] == nil }
+        await withTaskGroup(of: (String, [Tag]).self) { group in
+            for slug in slugs {
+                group.addTask { [gamma] in (slug, (try? await gamma.relatedTags(slug: slug)) ?? []) }
+            }
+            for await (slug, tags) in group {
+                subtopicCache[slug] = tags
+                if category.slug == slug, subtopics != tags { subtopics = tags }
+            }
+        }
+    }
+
     /// A new category: clear its sub-topic, show the cached chips at once
     /// (or none), fetch them in the background, and reload the list.
     func categoryChanged() async {
@@ -285,7 +307,9 @@ struct ExploreView: View {
         .task {
             if model == nil {
                 model = ExploreViewModel(gamma: environment.gamma, clob: environment.clob)
+                async let chips: () = model?.prefetchSubtopics() ?? ()
                 await model?.reload()
+                await chips
             }
         }
         .task(id: model == nil) {
@@ -324,88 +348,53 @@ struct ExploreView: View {
                             Haptics.selection(enabled: environment.settings.hapticsEnabled)
                             Task { await model.categoryChanged() }
                         }
-                        if !model.subtopics.isEmpty {
-                            SubtopicChips(tags: model.subtopics, selection: $model.subtopic) {
-                                Haptics.selection(enabled: environment.settings.hapticsEnabled)
-                                Task { await model.reload() }
-                            }
-                            .padding(.vertical, Layout.Space.s)
-                            .transition(.move(edge: .top).combined(with: .opacity))
-                        }
                     }
                     .padding(.top, Layout.Space.xs)
-                    .animation(Motion.standard, value: model.subtopics)
                     .transition(.opacity)
                 }
             }
             .animation(Motion.standard, value: model.isSearching)
     }
 
-    @ViewBuilder
+    /// One scroll view for every state. Swapping between a loading, an empty
+    /// and a loaded scroll view re-attaches the large title each time, and
+    /// the whole header jumps; here only the content inside changes.
     private func results(_ model: ExploreViewModel) -> some View {
-        if model.isLoading && model.events.isEmpty {
-            FieldScroll {
-                ForEach(0..<6, id: \.self) { _ in EventRowSkeleton() }
-            }
-        } else if let error = model.errorMessage, model.events.isEmpty {
-            ScrollView {
-                StateView.error(error) { Task { await model.reload() } }
-                    .padding(.top, Layout.Space.xxxl)
-            }
-        } else if model.events.isEmpty && model.isSearching {
-            ScrollView {
-                StateView.noResults(query: model.query).padding(.top, Layout.Space.xxxl)
-            }
-        } else if model.events.isEmpty {
-            ScrollView {
-                StateView(
-                    icon: "tray",
-                    title: "Nothing here yet",
-                    message: "No open markets in this category right now."
-                )
-                .padding(.top, Layout.Space.xxxl)
-            }
-        } else {
-            list(model)
-        }
-    }
-
-    private func list(_ model: ExploreViewModel) -> some View {
-        ScrollViewReader { proxy in
+        @Bindable var model = model
+        return ScrollViewReader { proxy in
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 0) {
                 Color.clear.frame(height: 0).id(Self.topID)
 
-                if !model.isSearching {
-                    Text(model.listTitle)
-                        .font(Typography.caption)
-                        .foregroundStyle(Brand.inkTertiary)
-                        .contentTransition(.opacity)
-                }
-
-                ForEach(model.events) { event in
-                    if event.id != model.events.first?.id { DottedRule() }
-                    Button {
-                        route = MarketRoute(event: event, market: event.primaryMarket)
-                    } label: {
-                        EventRow(event: event) { market, isYes in
-                            route = MarketRoute(event: event, market: market, autoOpenOutcome: isYes)
+                // The chips scroll with the list, so the bar above never
+                // changes height; while they load, placeholders hold the row.
+                if !model.isSearching, model.category.slug != nil,
+                   !model.subtopics.isEmpty || model.isLoadingSubtopics {
+                    Group {
+                        if model.subtopics.isEmpty {
+                            SubtopicChips(tags: Self.placeholderTags, selection: .constant(nil)) {}
+                                .redacted(reason: .placeholder)
+                                .allowsHitTesting(false)
+                                .accessibilityHidden(true)
+                        } else {
+                            SubtopicChips(tags: model.subtopics, selection: $model.subtopic) {
+                                Haptics.selection(enabled: environment.settings.hapticsEnabled)
+                                Task { await model.reload() }
+                            }
                         }
                     }
-                    .buttonStyle(PressableStyle())
-                    .task { await model.loadMoreIfNeeded(currentItem: event) }
+                    .padding(.top, Layout.Space.s)
                 }
 
-                if model.isLoadingMore {
-                    ProgressView()
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, Layout.Space.l)
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    stateContent(model)
                 }
+                .padding(.horizontal, Layout.gutter)
+                .padding(.top, Layout.Space.m)
+                .padding(.bottom, Layout.Size.tabBarClearance)
             }
-            .padding(.horizontal, Layout.gutter)
-            .padding(.top, Layout.Space.m)
-            .padding(.bottom, Layout.Size.tabBarClearance)
         }
+        .scrollDismissesKeyboard(.immediately)
         .refreshable { await model.reload() }
         // A new category, sort or tab re-tap starts at the top, not wherever
         // the last list was scrolled to.
@@ -415,6 +404,62 @@ struct ExploreView: View {
         .onChange(of: chrome?.reselections[.explore]) { _, _ in
             withAnimation(Motion.standard) { proxy.scrollTo(Self.topID, anchor: .top) }
         }
+        }
+    }
+
+    private static let placeholderTags: [Tag] = ["Placeholder", "Topic", "Another one", "More"].enumerated().map {
+        Tag(id: "placeholder-\($0.offset)", label: $0.element, slug: "placeholder-\($0.offset)")
+    }
+
+    @ViewBuilder
+    private func stateContent(_ model: ExploreViewModel) -> some View {
+        if model.isLoading && model.events.isEmpty {
+            ForEach(0..<6, id: \.self) { index in
+                if index > 0 { DottedRule() }
+                EventRowSkeleton()
+            }
+        } else if let error = model.errorMessage, model.events.isEmpty {
+            StateView.error(error) { Task { await model.reload() } }
+                .padding(.top, Layout.Space.xxxl)
+                .frame(maxWidth: .infinity)
+        } else if model.events.isEmpty && model.isSearching {
+            StateView.noResults(query: model.query)
+                .padding(.top, Layout.Space.xxxl)
+                .frame(maxWidth: .infinity)
+        } else if model.events.isEmpty {
+            StateView(
+                icon: "tray",
+                title: "Nothing here yet",
+                message: "No open markets in this category right now."
+            )
+            .padding(.top, Layout.Space.xxxl)
+            .frame(maxWidth: .infinity)
+        } else {
+            if !model.isSearching {
+                Text(model.listTitle)
+                    .font(Typography.caption)
+                    .foregroundStyle(Brand.inkTertiary)
+                    .contentTransition(.opacity)
+            }
+
+            ForEach(model.events) { event in
+                if event.id != model.events.first?.id { DottedRule() }
+                Button {
+                    route = MarketRoute(event: event, market: event.primaryMarket)
+                } label: {
+                    EventRow(event: event) { market, isYes in
+                        route = MarketRoute(event: event, market: market, autoOpenOutcome: isYes)
+                    }
+                }
+                .buttonStyle(PressableStyle())
+                .task { await model.loadMoreIfNeeded(currentItem: event) }
+            }
+
+            if model.isLoadingMore {
+                ProgressView()
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, Layout.Space.l)
+            }
         }
     }
 }

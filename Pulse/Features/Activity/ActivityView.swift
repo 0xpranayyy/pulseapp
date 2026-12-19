@@ -176,13 +176,14 @@ struct ActivityView: View {
             .replacingOccurrences(of: "  ", with: " ")
     }
 
-    @ViewBuilder
+    /// One scroll view for every state and both scopes: swapping scroll
+    /// views re-attaches the large title and the header jumps.
     private func content(_ model: ActivityViewModel) -> some View {
         @Bindable var model = model
 
-        Group {
-            if model.isLoading && !model.hasContent {
-                FieldScroll {
+        return ScrollView {
+            VStack(spacing: Layout.Space.m) {
+                if model.isLoading && !model.hasContent {
                     // The shape of a row, so the list doesn't jump when it lands.
                     VStack(spacing: 0) {
                         ForEach(0..<7, id: \.self) { index in
@@ -190,20 +191,21 @@ struct ActivityView: View {
                             ActivityRowSkeleton()
                         }
                     }
-                }
-            } else if let error = model.errorMessage, !model.hasContent {
-                ScrollView {
+                } else if let error = model.errorMessage, !model.hasContent {
                     StateView.error(error) { Task { await model.load(force: true) } }
                         .padding(.top, Layout.Space.xxxl)
-                }
-                .refreshable { await model.load(force: true) }
-            } else {
-                switch model.scope {
-                case .history: history(model)
-                case .openOrders: orders(model)
+                } else {
+                    switch model.scope {
+                    case .history: history(model)
+                    case .openOrders: orders(model)
+                    }
                 }
             }
+            .padding(.horizontal, Layout.gutter)
+            .padding(.top, Layout.Space.s)
+            .padding(.bottom, Layout.Size.tabBarClearance)
         }
+        .refreshable { await model.load(force: true) }
         // The system's own segmented control: in glass, under the title,
         // the content scrolling beneath it.
         .safeAreaBar(edge: .top) {
@@ -223,97 +225,77 @@ struct ActivityView: View {
     @ViewBuilder
     private func history(_ model: ActivityViewModel) -> some View {
         if model.items.isEmpty {
-            ScrollView {
-                StateView(
-                    icon: "tray",
-                    title: "No activity yet",
-                    message: "Trades, merges and redemptions will appear here.",
-                    mood: .zzz
-                )
-                .padding(.top, Layout.Space.xxxl)
-            }
-            .refreshable { await model.load(force: true) }
+            StateView(
+                icon: "tray",
+                title: "No activity yet",
+                message: "Trades, merges and redemptions will appear here.",
+                mood: .zzz
+            )
+            .padding(.top, Layout.Space.xxxl)
         } else {
-            ScrollView {
-                VStack(spacing: Layout.Space.m) {
-                    if let error = model.errorMessage {
-                        InlineNotice(message: error, actionTitle: "Retry") {
-                            Task { await model.load(force: true) }
-                        }
-                    }
-                    // Rows on the page, dotted rules between: a log reads as
-                    // a list, not a stack of cards. Lazy, so paging still triggers
-                    // only as rows come into view.
-                    LazyVStack(spacing: 0) {
-                        ForEach(model.items) { item in
-                            ActivityRow(item: item, theme: theme)
-                                .task { await model.loadMoreIfNeeded(currentItem: item) }
-                            if item.id != model.items.last?.id {
-                                DottedRule()
-                                    .padding(.leading, 38 + Layout.Space.m)
-                            }
-                        }
-                    }
-                    if model.isLoadingMore {
-                        ProgressView().padding(.vertical, Layout.Space.l)
+            if let error = model.errorMessage {
+                InlineNotice(message: error, actionTitle: "Retry") {
+                    Task { await model.load(force: true) }
+                }
+            }
+            // Rows on the page, dotted rules between: a log reads as
+            // a list, not a stack of cards. Lazy, so paging still triggers
+            // only as rows come into view.
+            LazyVStack(spacing: 0) {
+                ForEach(model.items) { item in
+                    ActivityRow(item: item, theme: theme)
+                        .task { await model.loadMoreIfNeeded(currentItem: item) }
+                    if item.id != model.items.last?.id {
+                        DottedRule()
+                            .padding(.leading, 38 + Layout.Space.m)
                     }
                 }
-                .padding(.horizontal, Layout.gutter)
-                .padding(.top, Layout.Space.s)
-                .padding(.bottom, Layout.Size.tabBarClearance)
             }
-            .refreshable { await model.load(force: true) }
+            if model.isLoadingMore {
+                ProgressView().padding(.vertical, Layout.Space.l)
+            }
         }
     }
 
     @ViewBuilder
     private func orders(_ model: ActivityViewModel) -> some View {
         if model.openOrders.isEmpty {
-            ScrollView {
-                StateView(
-                    icon: "list.bullet.rectangle",
-                    title: "No open orders",
-                    message: "Limit orders resting on the book will appear here.",
-                    mood: .zzz
-                )
-                .padding(.top, Layout.Space.xxxl)
-            }
-            .refreshable { await model.load(force: true) }
+            StateView(
+                icon: "list.bullet.rectangle",
+                title: "No open orders",
+                message: "Limit orders resting on the book will appear here.",
+                mood: .zzz
+            )
+            .padding(.top, Layout.Space.xxxl)
         } else {
-            ScrollView {
-                LazyVStack(spacing: 0) {
-                    if let error = model.cancelError ?? model.errorMessage {
-                        InlineNotice(message: error, kind: .error)
-                            .transition(.opacity)
-                    }
-                    ForEach(model.openOrders) { order in
-                        if order.id != model.openOrders.first?.id { DottedRule() }
-                        OpenOrderRow(order: order, theme: theme) {
-                            Task {
-                                let cancelled = await model.cancel(order: order)
-                                if cancelled {
-                                    Haptics.toggle(false, enabled: environment.settings.hapticsEnabled)
-                                    toast = ResultToast(kind: .cancelled, title: "Order cancelled", detail: cancelDetail(order))
-                                } else {
-                                    Haptics.error(enabled: environment.settings.hapticsEnabled)
-                                }
+            LazyVStack(spacing: 0) {
+                if let error = model.cancelError ?? model.errorMessage {
+                    InlineNotice(message: error, kind: .error)
+                        .transition(.opacity)
+                }
+                ForEach(model.openOrders) { order in
+                    if order.id != model.openOrders.first?.id { DottedRule() }
+                    OpenOrderRow(order: order, theme: theme) {
+                        Task {
+                            let cancelled = await model.cancel(order: order)
+                            if cancelled {
+                                Haptics.toggle(false, enabled: environment.settings.hapticsEnabled)
+                                toast = ResultToast(kind: .cancelled, title: "Order cancelled", detail: cancelDetail(order))
+                            } else {
+                                Haptics.error(enabled: environment.settings.hapticsEnabled)
                             }
                         }
-                        // A cancelled order slides away to the left, the
-                        // rows below closing the gap behind it.
-                        .transition(.asymmetric(
-                            insertion: .opacity,
-                            removal: .move(edge: .leading).combined(with: .opacity)
-                        ))
                     }
+                    // A cancelled order slides away to the left, the
+                    // rows below closing the gap behind it.
+                    .transition(.asymmetric(
+                        insertion: .opacity,
+                        removal: .move(edge: .leading).combined(with: .opacity)
+                    ))
                 }
-                .animation(Motion.standard, value: model.cancelError)
-                .animation(Motion.standard, value: model.openOrders.map(\.id))
-                .padding(.horizontal, Layout.gutter)
-                .padding(.top, Layout.Space.s)
-                .padding(.bottom, Layout.Size.tabBarClearance)
             }
-            .refreshable { await model.load(force: true) }
+            .animation(Motion.standard, value: model.cancelError)
+            .animation(Motion.standard, value: model.openOrders.map(\.id))
         }
     }
 }
