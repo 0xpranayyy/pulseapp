@@ -213,8 +213,11 @@ passed against production hosts. Read-only: no credentials, no orders.
       format (percent, price, payout), haptics, trading safeguards, account
       security, legal and risks, sign out — flat rows, ink switches
 - [x] Watchlist page: every starred market, newest first, live prices
-- [x] Sign-in: the live hero centred over one line of promise; Apple,
-      Google, email in place, then the code on the same page; fits one screen
+- [x] Sign-in: its own scene, the account pass (draws a heartbeat, beats,
+      narrates the sign-in), then Apple, Google, email in place, then the
+      code on the same page; fits one screen
+- [x] Zoom transitions from every market card and row into the market page
+- [x] Portfolio value and P&L marked at live order-book prices every 10 s
 - [x] Withdraw pUSD to a Polygon address (Pulse wallets and wallet-app
       accounts; always asks for Face ID)
 - [x] Live Activity and Dynamic Island for a market
@@ -267,7 +270,7 @@ passed against production hosts. Read-only: no credentials, no orders.
 - [x] TestFlight signing in Codemagic: App Store Connect key, certificate
       key, bundle ID, distribution certificate and profiles; signed IPA builds
 - [x] App Store Connect app record for `com.pulse.polymarket`; version 1.0
-      (build 18, new onboarding, account linking and security fixes) uploaded to TestFlight for internal testers
+      (build 19, sign-in pass, zoom transitions, live-marked Portfolio) uploaded to TestFlight for internal testers
 - [ ] TestFlight Test Information (feedback email, review contact), needed
       before external testers
 - [ ] Deposits other than sending pUSD on Polygon to the wallet address:

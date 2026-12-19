@@ -110,7 +110,7 @@ struct SignInView: View {
             AccountPass(status: passStatus, isWorking: auth.state == .working)
                 .scaleEffect(isAwaitingCode ? 0.78 : 1, anchor: .top)
                 .frame(height: isAwaitingCode ? AccountPass.height * 0.78 : AccountPass.height, alignment: .top)
-                .padding(.top, isAwaitingCode ? 72 : 64)
+                .padding(.top, isAwaitingCode ? 72 : 88)
 
             if !isAwaitingCode {
                 VStack(spacing: Layout.Space.s) {
