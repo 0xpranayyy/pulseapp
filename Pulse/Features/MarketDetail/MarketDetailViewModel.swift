@@ -288,7 +288,8 @@ final class MarketDetailViewModel {
         isLoadingBook = true
         defer { isLoadingBook = false }
         do {
-            book = try await clob.book(tokenId: tokenId)
+            let fresh = try await clob.book(tokenId: tokenId)
+            if !fresh.hasSameLevels(as: book) || book.assetId != fresh.assetId { book = fresh }
             lastUpdate = Date()
             errorMessage = nil
             refitLines()
@@ -483,7 +484,7 @@ final class MarketDetailViewModel {
             if abs((nextLive[marketId] ?? -1) - price) >= 0.002 { nextLive[marketId] = price }
         }
 
-        if let nextBook, nextBook != book { book = nextBook }
+        if let nextBook, !nextBook.hasSameLevels(as: book) { book = nextBook }
         if let nextPrice, nextPrice != livePrice { livePrice = nextPrice }
         if nextLive != liveYes { withAnimation(Motion.value) { liveYes = nextLive } }
         if nextBook != nil || nextPrice != nil { lastUpdate = Date() }

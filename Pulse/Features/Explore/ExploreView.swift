@@ -124,9 +124,8 @@ final class ExploreViewModel {
     func refreshPrices() async {
         let prices = await clob.quotes(tokenIds: events.prefix(60).flatMap(\.displayedTokenIds))
         guard !prices.isEmpty, !Task.isCancelled else { return }
-        withAnimation(Motion.value) {
-            events = events.map { $0.withLivePrices(prices) }
-        }
+        let next = events.map { $0.withLivePrices(prices) }
+        if next != events { withAnimation(Motion.value) { events = next } }
     }
 
     var isSearching: Bool {

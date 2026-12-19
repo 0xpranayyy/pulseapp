@@ -78,6 +78,14 @@ public struct OrderBook: Codable, Hashable, Sendable {
         asks = rawAsks.filter { $0.size > 0 }.sorted { $0.price < $1.price }
     }
 
+    /// Whether two snapshots hold the same prices and sizes. The exchange
+    /// stamps every response with a new timestamp and hash, so `==` is
+    /// almost never true between two fetches; screens compare levels so an
+    /// unchanged book doesn't redraw them.
+    public func hasSameLevels(as other: OrderBook) -> Bool {
+        bids == other.bids && asks == other.asks
+    }
+
     public static let empty = OrderBook(bids: [], asks: [])
 
     public var bestBid: Double? { bids.first?.price }
