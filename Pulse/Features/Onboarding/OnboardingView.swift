@@ -335,7 +335,7 @@ struct OnboardingView: View {
             .filter { event in
                 // A question still in play reads better than a foregone one.
                 guard let p = LiveOddsHero.lead(event)?.probability else { return false }
-                return p >= 0.05 && p <= 0.95
+                return p >= 0.25 && p <= 0.85
             }
             .prefix(8)
         let prices = await environment.clob.quotes(tokenIds: picks.flatMap(\.displayedTokenIds))
@@ -521,11 +521,15 @@ private struct LiveLabel: View {
                 .fill(Brand.accent)
                 .frame(width: 7, height: 7)
                 .background(
+                    // The repeating animation covers the ring's scale and
+                    // fade only, so it never drags the ring along when the
+                    // label itself moves into place.
                     Circle()
                         .fill(Brand.accent.opacity(0.4))
-                        .scaleEffect(pulse && !reduceMotion ? 2.6 : 1)
-                        .opacity(pulse && !reduceMotion ? 0 : 1)
-                        .animation(pulse ? .easeOut(duration: 1.6).repeatForever(autoreverses: false) : nil, value: pulse)
+                        .animation(pulse ? .easeOut(duration: 1.6).repeatForever(autoreverses: false) : nil) {
+                            $0.scaleEffect(pulse && !reduceMotion ? 2.6 : 1)
+                                .opacity(pulse && !reduceMotion ? 0 : 1)
+                        }
                 )
             Text("Live on Polymarket")
                 .font(Typography.subheadlineMedium)
@@ -620,7 +624,7 @@ private struct InterestTile: View {
             }
             .foregroundStyle(isSelected ? Color.white : Ground.ink)
             .padding(Layout.Space.l)
-            .frame(maxWidth: .infinity, minHeight: 104, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: 96, alignment: .leading)
             .background(shape.fill(isSelected ? Ground.ink : Ground.panel))
             .contentShape(shape)
         }
