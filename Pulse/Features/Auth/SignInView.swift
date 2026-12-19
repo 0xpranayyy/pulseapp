@@ -5,10 +5,10 @@ import PrivySDK
 
 /// Sign-in.
 ///
-/// Quiet, like the rest of Pulse: the page, the mark, one line of promise,
-/// and a short board of real markets where each one is drawn as the mark
-/// itself, split at its live odds. The logo is a market; the markets are the
-/// logo. The ways in sit at the thumb: Apple in ink, Google outlined, email
+/// Quiet, like the rest of Pulse: the mark, large and centred, split at the
+/// live odds of a real market and turning to the next every few seconds
+/// (`LiveOddsHero`), then one line of promise. The logo is a market; the
+/// markets are the logo. The ways in sit at the thumb: Apple in ink, Google outlined, email
 /// as a link that opens its field in place. The code step stays on the same
 /// page, so getting in feels like one place, not a form.
 ///
@@ -33,10 +33,8 @@ struct SignInView: View {
     /// The email field shows once asked for: Google and Apple come first.
     @State private var showsEmail = false
     @State private var showsLegal = false
-    /// Real markets for the board under the headline.
+    /// Real markets for the hero over the headline.
     @State private var showcase: [Event] = []
-    /// Which three of them the board shows; it turns every few seconds.
-    @State private var boardStart = 0
     @Environment(\.colorScheme) private var colorScheme
     @FocusState private var focus: Field?
 
@@ -110,19 +108,9 @@ struct SignInView: View {
         let featured = (try? await environment.gamma.events(limit: 12, sort: .volume24hr, featured: true)) ?? []
         let picks = featured
             .filter { !$0.isSideListing && !$0.isSettled() && !$0.openMarkets.isEmpty }
-            .prefix(5)
+            .prefix(6)
         let prices = await environment.clob.quotes(tokenIds: picks.flatMap(\.displayedTokenIds))
         withAnimation(Motion.standard) { showcase = picks.map { $0.withLivePrices(prices) } }
-        // Turn the board one market every few seconds: the oldest leaves at
-        // the top, the next rises in at the bottom and its mark swings from
-        // even to its price.
-        while !Task.isCancelled, showcase.count > 3 {
-            try? await Task.sleep(for: .seconds(3.4))
-            guard !Task.isCancelled, !reduceMotion else { continue }
-            withAnimation(.spring(response: 0.6, dampingFraction: 0.86)) {
-                boardStart = (boardStart + 1) % showcase.count
-            }
-        }
     }
 
     // MARK: Scene
@@ -136,61 +124,31 @@ struct SignInView: View {
                 .padding(.top, 96)
                 .padding(.bottom, Layout.Space.l)
         } else {
-            VStack(alignment: .leading, spacing: Layout.Space.l) {
-                PulseMark(size: 44, beat: markBeat)
-                    .padding(.top, 72)
-                VStack(alignment: .leading, spacing: Layout.Space.s) {
-                    Text("Every question\nhas a price.")
-                        .font(BrandFont.display(.semibold, size: 36, relativeTo: .largeTitle))
-                        .tracking(-0.9)
+            VStack(spacing: Layout.Space.xl) {
+                LiveOddsHero(events: Array(showcase.prefix(6)), markSize: 128)
+                    .padding(.top, 64)
+                VStack(spacing: Layout.Space.s) {
+                    Text("Every question has a price.")
+                        .font(BrandFont.display(.semibold, size: 30, relativeTo: .largeTitle))
+                        .tracking(-0.6)
                         .foregroundStyle(ink)
-                        .minimumScaleFactor(0.7)
-                        .lineLimit(2)
+                        .multilineTextAlignment(.center)
+                        .minimumScaleFactor(0.8)
+                        .lineLimit(1)
                         .accessibilityAddTraits(.isHeader)
-                    Text("Read the odds. Take a side.")
+                    Text("One sign-in to trade. No password, no seed phrase.")
                         .font(Typography.callout)
                         .foregroundStyle(Brand.inkSecondary)
+                        .multilineTextAlignment(.center)
                 }
-                board
-                    .padding(.top, Layout.Space.m)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity)
             .padding(.horizontal, Layout.gutter)
             .padding(.bottom, Layout.Space.s)
         }
     }
 
-    /// The mark beats with the board: once each time a market turns.
-    private var markBeat: Int { boardStart }
-
-    /// Three live markets, each drawn as the mark split at its odds.
-    @ViewBuilder
-    private var board: some View {
-        VStack(spacing: 0) {
-            if showcase.isEmpty {
-                ForEach(0..<3, id: \.self) { index in
-                    BoardRow.placeholder
-                    if index < 2 { DottedRule() }
-                }
-            } else {
-                let rows = (0..<min(3, showcase.count)).map { showcase[(boardStart + $0) % showcase.count] }
-                ForEach(Array(rows.enumerated()), id: \.element.id) { index, event in
-                    VStack(spacing: 0) {
-                        BoardRow(event: event)
-                        if index < rows.count - 1 { DottedRule() }
-                    }
-                    .transition(.asymmetric(
-                        insertion: .move(edge: .bottom).combined(with: .opacity),
-                        removal: .move(edge: .top).combined(with: .opacity)
-                    ))
-                }
-            }
-        }
-        .frame(height: BoardRow.height * 3, alignment: .top)
-        .clipped()
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Markets on Pulse now")
-    }
+    private var markBeat: Int { 0 }
 
     private var isAwaitingCode: Bool { visibleCodeDestination != nil }
 
@@ -611,74 +569,3 @@ private struct Shake: ViewModifier {
     }
 }
 
-// MARK: - Showcase card
-
-/// A real market on the sign-in field: its question, when or what it is,
-/// and its two or three answers with what a dollar pays and the chance.
-/// One market on the sign-in board: the mark split at its odds, the
-/// question, and the leading side's chance.
-private struct BoardRow: View {
-    let event: Event
-    static let height: CGFloat = 68
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// Starts even and swings to the price once shown, the way the opening
-    /// mark settles.
-    @State private var split: CGFloat = 0.5
-
-    /// The leading side: a game's favourite, else the top outcome or Yes.
-    private var lead: (label: String, probability: Double)? {
-        if let side = event.gameSides.filter({ $0.kind != .draw }).max(by: { $0.probability < $1.probability }) {
-            return (side.label, side.probability)
-        }
-        if let top = event.topOutcomes(1).first { return (top.label, top.probability) }
-        return nil
-    }
-
-    var body: some View {
-        HStack(spacing: Layout.Space.m) {
-            PulseMark(size: 40, split: split)
-            VStack(alignment: .leading, spacing: Layout.Space.xxs) {
-                Text(event.displayTitle)
-                    .font(Typography.bodyMedium)
-                    .foregroundStyle(Brand.ink)
-                    .lineLimit(2)
-                if let lead, lead.label != "Yes" {
-                    Text(lead.label)
-                        .font(Typography.subheadline)
-                        .foregroundStyle(Brand.inkTertiary)
-                        .lineLimit(1)
-                }
-            }
-            Spacer(minLength: Layout.Space.s)
-            if let lead {
-                Text(Format.probability(lead.probability))
-                    .font(Typography.probability.monospacedDigit())
-                    .foregroundStyle(Brand.ink)
-            }
-        }
-        .frame(height: Self.height)
-        .onAppear {
-            guard let lead else { return }
-            let target = CGFloat(min(max(lead.probability, 0.04), 0.96))
-            if reduceMotion { split = target; return }
-            withAnimation(.spring(response: 0.7, dampingFraction: 0.6).delay(0.15)) { split = target }
-        }
-        .accessibilityElement(children: .combine)
-    }
-
-    /// A grey row of the same height while the markets load.
-    static var placeholder: some View {
-        HStack(spacing: Layout.Space.m) {
-            Circle().fill(Brand.card).frame(width: 40, height: 40)
-            VStack(alignment: .leading, spacing: Layout.Space.s) {
-                Capsule().fill(Brand.card).frame(width: 180, height: 12)
-                Capsule().fill(Brand.card).frame(width: 96, height: 10)
-            }
-            Spacer()
-            Capsule().fill(Brand.card).frame(width: 44, height: 16)
-        }
-        .frame(height: height)
-        .accessibilityHidden(true)
-    }
-}
