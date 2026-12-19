@@ -183,7 +183,7 @@ fi
 # phrase, and the protection page.
 if [ "${ONLY:-}" = link ]; then
   for mode in light dark; do
-    for screen in link-key link-phrase link-phrase-full keysafety; do shoot "$mode" "$screen" 10; done
+    for screen in link-key link-phrase link-phrase-full keysafety avatars; do shoot "$mode" "$screen" 10; done
   done
   exit 0
 fi

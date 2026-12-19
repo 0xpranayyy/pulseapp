@@ -608,6 +608,21 @@ final class SessionStore {
         await connectExchange(owner, signer: ownerSigner, refreshAllowances: false)
     }
 
+    /// Looks up the Polymarket profile (name, photo) of the account in use,
+    /// when there isn't one yet, so a Pulse wallet that has a profile on
+    /// polymarket.com gets its photo too. Quiet on failure.
+    func loadProfileIfNeeded() async {
+        guard profile == nil, let account else { return }
+        let owner = account.signerKind == .owner ? account.signer : auth.state.address
+        for address in [owner, account.wallet].compactMap({ $0 }) {
+            if let found = try? await gamma.publicProfile(address: address) {
+                guard self.account?.wallet == account.wallet, profile == nil else { return }
+                profile = found
+                return
+            }
+        }
+    }
+
     /// Gives up on linking during onboarding: set up a Pulse wallet instead.
     func cancelLink() async {
         guard awaitingLink else { return }
@@ -1092,6 +1107,23 @@ final class SettingsStore {
         didSet { defaults.set(interests, forKey: "pulse.interests") }
     }
 
+    /// Each account's chosen picture (`AvatarChoice.stored`), by address.
+    private(set) var avatarChoices: [String: String] {
+        didSet { defaults.set(avatarChoices, forKey: "pulse.avatars") }
+    }
+
+    /// The picture an account shows: what it chose, else its Polymarket
+    /// photo if it has one, else its first pattern.
+    func avatarChoice(for address: String, hasPhoto: Bool) -> AvatarChoice {
+        let chosen = AvatarChoice(stored: avatarChoices[address.lowercased()])
+        if chosen == .photo && !hasPhoto { return .pattern(0) }
+        return chosen ?? (hasPhoto ? .photo : .pattern(0))
+    }
+
+    func setAvatarChoice(_ choice: AvatarChoice, for address: String) {
+        avatarChoices[address.lowercased()] = choice.stored
+    }
+
     private let defaults: UserDefaults
 
     init(defaults: UserDefaults = .standard) {
@@ -1106,6 +1138,7 @@ final class SettingsStore {
         self.hasOnboarded = defaults.bool(forKey: "pulse.hasOnboarded")
         self.interests = defaults.stringArray(forKey: "pulse.interests") ?? []
         self.confirmTradesWithFaceID = defaults.bool(forKey: "pulse.confirmTradesWithFaceID")
+        self.avatarChoices = defaults.dictionary(forKey: "pulse.avatars") as? [String: String] ?? [:]
         // Screenshot runs (Debug only) show onboarding or skip it, whatever
         // was stored. Set here, so `didSet` doesn't save it.
         if let screen = ScreenshotRoute.current {

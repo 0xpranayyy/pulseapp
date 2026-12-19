@@ -116,6 +116,7 @@ struct RootView: View {
         case "keysafety": .keySafety
         case "legal": .legal
         case "link", "link-key", "link-phrase", "link-phrase-full": .link
+        case "avatars": .avatars
         default: nil
         }
     }
@@ -181,6 +182,7 @@ struct RootView: View {
             case .legal: LegalView()
             case .signIn: SignInView()
             case .link: LinkAccountView()
+            case .avatars: AvatarPicker()
             }
         }
         .sheet(isPresented: Binding(get: { chrome.showsDeposit }, set: { chrome.showsDeposit = $0 })) {

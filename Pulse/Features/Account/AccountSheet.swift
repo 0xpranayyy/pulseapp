@@ -7,15 +7,15 @@ import UIKit
 
 /// Where the account sheet can take you, besides the tabs.
 enum AccountDestination: String, Identifiable {
-    case settings, watchlist, keySafety, legal, signIn, link
+    case settings, watchlist, keySafety, legal, signIn, link, avatars
     var id: String { rawValue }
 }
 
 /// The account, from the capsule at the top of Home and Live.
 ///
-/// It leads with the one picture that is Pulse's own: the mark, split
-/// between your cash (ink) and what you hold in positions (lilac), with the
-/// total over it. Then the two things you do with money, and a short list of
+/// It leads with your picture (your Polymarket photo, or a pattern avatar
+/// made for your account; tap it to choose) and the total, split into cash
+/// and what you hold in positions. Then the two things you do with money, and a short list of
 /// places. Signed out, the same layout asks you in.
 struct AccountSheet: View {
     @Environment(AppEnvironment.self) private var environment
@@ -26,6 +26,7 @@ struct AccountSheet: View {
     @State private var confirmingSignOut = false
     @State private var confirmingUnlink = false
     @State private var beat = 0
+    @State private var choosesAvatar = false
 
     private var session: SessionStore { environment.session }
     private var signedIn: Bool { session.address != nil }
@@ -90,9 +91,29 @@ struct AccountSheet: View {
 
     private var summary: some View {
         HStack(alignment: .center, spacing: Layout.Space.l) {
-            PulseMark(size: 64, beat: beat,
-                      split: signedIn ? AccountSplit.share(cash: session.availableBalance, positions: session.portfolioValue)
-                                      : PulseMark.restingSplit)
+            if signedIn {
+                // Your picture; tap to choose another.
+                Button {
+                    Haptics.selection(enabled: environment.settings.hapticsEnabled)
+                    choosesAvatar = true
+                } label: {
+                    AccountAvatar(size: 64)
+                        .overlay(alignment: .bottomTrailing) {
+                            Image(systemName: "pencil")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(Brand.onAccent)
+                                .frame(width: 22, height: 22)
+                                .background(Circle().fill(Brand.ink))
+                                .overlay(Circle().strokeBorder(Brand.canvas, lineWidth: 2))
+                                .offset(x: 2, y: 2)
+                        }
+                }
+                .buttonStyle(PressableStyle())
+                .accessibilityLabel("Change your picture")
+                .sheet(isPresented: $choosesAvatar) { AvatarPicker() }
+            } else {
+                PulseMark(size: 64, beat: beat)
+            }
             VStack(alignment: .leading, spacing: Layout.Space.xxs) {
                 if let address = session.address {
                     Text(total.map { Format.currency($0) } ?? "—")
@@ -121,7 +142,7 @@ struct AccountSheet: View {
             }
             Spacer(minLength: 0)
         }
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
     }
 
     /// "Polymarket · @name · 0x12…ab" for a linked account, else the address.
