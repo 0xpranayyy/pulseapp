@@ -1,6 +1,6 @@
 """The Pulse trailer score, synthesised from nothing so there is nothing to license.
 
-    python3 score.py out.wav
+    python3 score.py out.wav [cues.json]
 
 Heartbeats open it, a pad and a 100 BPM pulse carry the montage and the app,
 a riser cuts to silence, and the mark lands on a boom and a bright chord.
@@ -14,7 +14,8 @@ from pathlib import Path
 import numpy as np
 
 SR = 48_000
-CUES = json.loads((Path(__file__).parent / "cues.json").read_text())
+CUES_PATH = Path(sys.argv[2]) if len(sys.argv) > 2 else Path(__file__).parent / "cues.json"
+CUES = json.loads(CUES_PATH.read_text())
 DUR = CUES["duration"]
 N = int(SR * DUR)
 L = np.zeros(N)
@@ -156,12 +157,12 @@ def riser(t0, t1, gain=0.3):
 # 1. heartbeats in the dark
 for b in CUES["beats"]:
     heartbeat(b, 1.0)
-pad([33, 45], 0.2, 4.9, gain=0.035, attack=2.5, release=1.0, bright=0.6)  # low A drone
+pad([33, 45], 0.2, CUES["titleBoom"] - 0.1, gain=0.035, attack=2.5, release=1.0, bright=0.6)  # low A drone
 
 # 2. titles
 boom(CUES["titleBoom"], 0.75)
-pad([45, 52, 55, 59, 60], 4.8, 13.2, gain=0.032, attack=1.8, release=1.4, bright=0.8)  # Am9
-whoosh(8.95, 0.7, 0.12)
+pad([45, 52, 55, 59, 60], CUES["titleBoom"] - 0.2, CUES["montage"][0] + 0.2, gain=0.032, attack=1.8, release=1.4, bright=0.8)  # Am9
+whoosh(CUES["title2"] - 0.05, 0.7, 0.12)
 heartbeat(CUES["pulseWord"] - 0.02, 0.85)
 chime(CUES["pulseWord"], (76, 83, 88), 0.09)
 
