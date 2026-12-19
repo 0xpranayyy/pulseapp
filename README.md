@@ -19,7 +19,7 @@ screenshots as build artifacts (`Supporting/screenshots/capture.sh`; screens
 open through the Debug-only `-PulseScreen` launch argument in
 `Pulse/App/ScreenshotRoute.swift`). Every screen opens in the iOS 27.2
 Simulator on an iPhone 18 Pro (`docs/app-light.png`, `docs/app-dark.png`).
-Version 1.0 (build 18) is uploaded to TestFlight by the `ios-testflight` workflow.
+Version 1.0 (build 19) is uploaded to TestFlight by the `ios-testflight` workflow.
 
 Also verified, by a Swift 6.2 toolchain on Linux:
 
@@ -172,8 +172,8 @@ Setup status (2026-12-18): **working.** Pulse is added to Codemagic; the workflo
 team's App Store Connect key (`hoyakerii-asc`); `CERTIFICATE_PRIVATE_KEY` is a secure variable in
 the `appstore_credentials` group; the bundle ID `com.pulse.polymarket`, an Apple Distribution
 certificate and the App Store profiles exist; the app record exists (Apple ID 6849231860); the
-App ID has Sign in with Apple (the workflow turns it on and replaces older profiles). Build 18,
-with the new onboarding, account linking and the security fixes, is uploaded for internal testers. External beta review is off
+App ID has Sign in with Apple (the workflow turns it on and replaces older profiles). Build 19,
+with its own sign-in pass, zoom transitions into markets and live-marked Portfolio, is uploaded for internal testers. External beta review is off
 (`submit_to_testflight: false`) until Test Information is filled in on App Store Connect.
 
 Apple rejects a build at upload or during processing (by email only) unless: every app in the
@@ -359,7 +359,15 @@ screen beside the design it replaced.
 * **The live hero** (`LiveOddsHero`): the mark, large, split at the odds of
   a real featured market and turning to the next every few seconds, with
   the chance, what it's the chance of and the question beneath. It opens
-  onboarding and sign-in, so the first thing anyone sees is a price.
+  onboarding, so the first thing anyone sees is a price.
+* **Sign-in** is its own scene: the account pass (`AccountPass`), a solid
+  ink card that rises in, draws a heartbeat, beats with the mark and
+  narrates the sign-in on its last line (ready, code sent, signing in,
+  you're in). On the code step it stays, smaller.
+* **Transitions:** market pages zoom out of the card or row that opened
+  them and pull down to close (`MarketZoom`); onboarding pages and Home's
+  sections push a short distance the way you moved, the old page fading
+  faster so two pages never read as one.
 * **Onboarding** is a welcome and five steps on the white page with a
   progress rail: interests (big tiles that fill with ink), one hands-on
   lesson (drag the price and the mark splits with it, then back a side and
