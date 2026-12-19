@@ -253,7 +253,9 @@ public enum PriceHistoryInterval: String, CaseIterable, Sendable {
         switch self {
         case .oneHour: 60
         case .sixHours: 300
-        case .oneDay: 600
+        // Five-minute buckets are kept for 60 days; ten-minute ones are
+        // not a stored width and can come back empty.
+        case .oneDay: 300
         case .oneWeek: 3_600
         case .oneMonth: 10_800
         case .max: 43_200

@@ -103,7 +103,7 @@ final class LiveSmokeTests: XCTestCase {
         let gamma = GammaService()
         let clob = ClobService(authenticator: ClobAuthenticator())
         let events = try await gamma.events(limit: 10, sort: .volume24hr)
-        let tokens = Array(events.flatMap(\.yesTokenIds).prefix(40))
+        let tokens = Array(events.flatMap(\.displayedTokenIds).prefix(40))
         try XCTSkipIf(tokens.count < 5, "too few live markets right now")
 
         let quotes = await clob.quotes(tokenIds: tokens)
