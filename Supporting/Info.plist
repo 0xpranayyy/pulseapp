@@ -41,6 +41,8 @@
 	<string>$(PRIVY_CLIENT_ID)</string>
 	<key>PulseRelayURL</key>
 	<string>$(PULSE_RELAY_URL)</string>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Pulse uses Face ID to confirm withdrawals, and trades when you turn that on.</string>
 	<key>UIAppFonts</key>
