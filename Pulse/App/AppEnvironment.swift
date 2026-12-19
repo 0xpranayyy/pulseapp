@@ -465,7 +465,7 @@ final class SessionStore {
 
     /// How many accounts of a recovery phrase are searched: wallet apps put
     /// a user's accounts at the first few indexes.
-    static let phraseAccountsSearched: UInt32 = 10
+    nonisolated static let phraseAccountsSearched: UInt32 = 10
 
     /// Finds the Polymarket accounts a recovery phrase holds.
     ///
