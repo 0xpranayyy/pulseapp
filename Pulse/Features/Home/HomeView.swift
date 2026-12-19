@@ -282,8 +282,10 @@ struct HomeView: View {
                     initialMarket: route.market,
                     autoOpenOutcome: route.autoOpenOutcome
                 )
+                .marketZoomDestination(fallback: route.event.id)
             }
         }
+        .marketZoomHost()
         .task {
             environment.leagues.load()
             if model == nil { model = HomeViewModel(gamma: environment.gamma, clob: environment.clob) }

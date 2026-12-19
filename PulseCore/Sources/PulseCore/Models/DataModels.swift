@@ -85,14 +85,14 @@ public struct Position: Decodable, Identifiable, Hashable, Sendable {
     public let entryCostUsdc: Double
     public let entryFeesUsdc: Double
     public let totalCostUsdc: Double
-    public let currentPrice: Double
-    public let currentValue: Double
+    public private(set) var currentPrice: Double
+    public private(set) var currentValue: Double
     public let totalSize: Double
 
     public let realizedPnl: Double
-    public let unrealizedPnl: Double
-    public let totalPnl: Double
-    public let percentPnl: Double
+    public private(set) var unrealizedPnl: Double
+    public private(set) var totalPnl: Double
+    public private(set) var percentPnl: Double
     public let percentRealizedPnl: Double
 
     public let status: String?
@@ -189,6 +189,27 @@ public struct Position: Decodable, Identifiable, Hashable, Sendable {
         endDate = try c.decodeIfPresent(String.self, forKey: .endDate)
         lastEventAt = try c.decodeIfPresent(LenientInt.self, forKey: .lastEventAt)?.value
         firstEntryAt = try c.decodeIfPresent(LenientInt.self, forKey: .firstEntryAt)?.value
+    }
+
+    /// The same position marked at a live order-book price instead of the
+    /// Data API's, which lags the book by up to a minute.
+    ///
+    /// Only the mark moves: value, unrealized and total P&L shift by
+    /// `(price - currentPrice) × size`, and the percentage is re-derived
+    /// against entry cost the way the API states it (percent, not a
+    /// fraction). Realized figures, cost and size are untouched. Settled
+    /// positions and nonsense prices are returned as they are.
+    public func repriced(at price: Double) -> Position {
+        guard !redeemable, currentSize > 0, price.isFinite, (0...1).contains(price),
+              abs(price - currentPrice) > 1e-9 else { return self }
+        var next = self
+        let delta = (price - currentPrice) * currentSize
+        next.currentPrice = price
+        next.currentValue = currentSize * price
+        next.unrealizedPnl = unrealizedPnl + delta
+        next.totalPnl = totalPnl + delta
+        if entryCostUsdc > 0 { next.percentPnl = next.unrealizedPnl / entryCostUsdc * 100 }
+        return next
     }
 
     /// What the position would pay out if this outcome resolves true:

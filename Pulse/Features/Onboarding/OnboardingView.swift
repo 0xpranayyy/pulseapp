@@ -185,9 +185,14 @@ struct OnboardingView: View {
             }
         }
         .id(step)
+        // A short push, not a full-width slide: the new page comes in from
+        // 48pt away as the old one leaves faster and a shorter way, so the
+        // two never cross as a double image and nothing renders off screen.
         .transition(reduceMotion ? .opacity : .asymmetric(
-            insertion: .move(edge: forward ? .trailing : .leading).combined(with: .opacity),
-            removal: .move(edge: forward ? .leading : .trailing).combined(with: .opacity)
+            insertion: .offset(x: forward ? 48 : -48)
+                .combined(with: .opacity.animation(.easeOut(duration: 0.3).delay(0.06))),
+            removal: .offset(x: forward ? -24 : 24)
+                .combined(with: .opacity.animation(.easeIn(duration: 0.16)))
         ))
         .padding(.horizontal, Layout.gutter)
     }
@@ -458,9 +463,10 @@ private struct Reveal: ViewModifier {
     func body(content: Content) -> some View {
         content
             .opacity(shown || reduceMotion ? 1 : 0)
-            .offset(y: shown || reduceMotion ? 0 : 14)
-            .blur(radius: shown || reduceMotion ? 0 : 6)
-            .animation(reduceMotion ? nil : Motion.standard.delay(delay), value: shown)
+            .offset(y: shown || reduceMotion ? 0 : 12)
+            // No blur: it renders every revealed element offscreen for each
+            // frame, which is where the first page used to drop frames.
+            .animation(reduceMotion ? nil : .smooth(duration: 0.45).delay(delay), value: shown)
     }
 }
 

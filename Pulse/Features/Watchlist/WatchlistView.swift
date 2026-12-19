@@ -79,8 +79,10 @@ struct WatchlistView: View {
         .navigationTitle("Watchlist")
         .navigationBarTitleDisplayMode(.large)
         .scrollEdgeEffectStyle(.soft, for: .top)
+        .marketZoomScope("watchlist")
         .navigationDestination(item: $route) { route in
             MarketDetailView(event: route.event, initialMarket: route.market, autoOpenOutcome: route.autoOpenOutcome)
+                .marketZoomDestination(fallback: route.event.id)
         }
         .task {
             // The screenshot run stars a few busy markets so the page has rows.

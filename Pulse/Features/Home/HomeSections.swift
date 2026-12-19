@@ -80,7 +80,9 @@ struct LiveGameCard: View {
     private var teams: [Team] { Array((event.teams ?? []).prefix(2)) }
     private var sides: [GameSide] { event.gameSides.filter { $0.kind != .draw } }
 
-    var body: some View {
+    var body: some View { zoomed.marketZoomSource("LiveGameCard/\(event.id)") }
+
+    @ViewBuilder private var zoomed: some View {
         VStack(alignment: .leading, spacing: Layout.Space.m) {
             HStack(spacing: Layout.Space.xs + 2) {
                 if event.isLiveGame {
@@ -203,7 +205,9 @@ struct PopularCard: View {
         return (top.label, top.probability)
     }
 
-    var body: some View {
+    var body: some View { zoomed.marketZoomSource("PopularCard/\(event.id)") }
+
+    @ViewBuilder private var zoomed: some View {
         VStack(alignment: .leading, spacing: Layout.Space.m) {
             HStack(alignment: .center, spacing: Layout.Space.s + 2) {
                 PulseMark(size: 30, split: CGFloat(min(max(lead?.probability ?? 0.5, 0.04), 0.96)))
@@ -252,7 +256,9 @@ struct TopStoryCard: View {
     private var outcomes: [OutcomeQuote] { event.topOutcomes(3) }
     private var isBinary: Bool { outcomes.count == 1 && outcomes.first?.label == "Yes" }
 
-    var body: some View {
+    var body: some View { zoomed.marketZoomSource("TopStoryCard/\(event.id)") }
+
+    @ViewBuilder private var zoomed: some View {
         VStack(alignment: .leading, spacing: Layout.Space.l) {
             Button(action: onOpen) {
                 VStack(alignment: .leading, spacing: Layout.Space.l) {
@@ -392,7 +398,9 @@ struct MoverCard: View {
 
     private var isMulti: Bool { mover.event.isMultiOutcome }
 
-    var body: some View {
+    var body: some View { zoomed.marketZoomSource("MoverCard/\(mover.event.id)") }
+
+    @ViewBuilder private var zoomed: some View {
         VStack(alignment: .leading, spacing: Layout.Space.s) {
             HStack(alignment: .center) {
                 MarketArt(url: mover.event.imageURL, category: mover.event.category,

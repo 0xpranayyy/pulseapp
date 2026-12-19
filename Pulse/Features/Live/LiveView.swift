@@ -95,8 +95,10 @@ struct LiveView: View {
             .navigationDestination(item: $route) { route in
                 MarketDetailView(event: route.event, initialMarket: route.market,
                                  autoOpenOutcome: route.autoOpenOutcome)
+                .marketZoomDestination(fallback: route.event.id)
             }
         }
+        .marketZoomHost()
         .task {
             environment.leagues.load()
             if model == nil { model = LiveViewModel(gamma: environment.gamma, clob: environment.clob) }
@@ -231,7 +233,9 @@ struct LiveGameBlock: View {
         max(0, (event.markets ?? []).filter { $0.closed != true }.count - Set(sides.map(\.market.id)).count)
     }
 
-    var body: some View {
+    var body: some View { zoomed.marketZoomSource("LiveGameBlock/\(event.id)") }
+
+    @ViewBuilder private var zoomed: some View {
         VStack(alignment: .leading, spacing: Layout.Space.m) {
             Button(action: onOpen) {
                 VStack(alignment: .leading, spacing: Layout.Space.xs) {

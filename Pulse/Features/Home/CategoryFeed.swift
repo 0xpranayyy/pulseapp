@@ -151,9 +151,11 @@ struct CategoryPage: View {
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.large)
             .scrollEdgeEffectStyle(.soft, for: .top)
+            .marketZoomScope("category")
             .navigationDestination(item: $route) { route in
                 MarketDetailView(event: route.event, initialMarket: route.market,
                                  autoOpenOutcome: route.autoOpenOutcome)
+                .marketZoomDestination(fallback: route.event.id)
             }
     }
 }
