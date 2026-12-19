@@ -141,6 +141,21 @@ if [ "${ONLY:-}" = audit ]; then
   exit 0
 fi
 
+# ONLY=tabs: the tab icon effects alone, light and dark.
+if [ "${ONLY:-}" = tabs ]; then
+  for mode in light dark; do
+    xcrun simctl ui "$UDID" appearance "$mode"
+    xcrun simctl terminate "$UDID" "$BUNDLE" > /dev/null 2>&1
+    xcrun simctl launch "$UDID" "$BUNDLE" -PulseScreen tabmotion > /dev/null
+    sleep 1.2
+    for i in $(seq -w 1 60); do
+      xcrun simctl io "$UDID" screenshot --type=png "$OUT/tabs-$mode-$i.png" > /dev/null 2>&1
+    done
+    echo "ok      tab motion $mode"
+  done
+  exit 0
+fi
+
 # ONLY=market shoots the market screens alone, normal and stressed.
 if [ "${ONLY:-}" = market ]; then
   for mode in light dark; do
