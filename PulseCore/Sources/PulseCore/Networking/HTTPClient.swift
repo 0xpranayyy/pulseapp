@@ -199,7 +199,7 @@ public actor HTTPClient {
         let urlRequest = try await buildURLRequest(request)
 
         do {
-            let (data, response) = try await session.data(for: urlRequest)
+            let (data, response) = try await session(for: request, urlRequest).data(for: urlRequest)
             guard let http = response as? HTTPURLResponse else {
                 throw APIError.transport("Non-HTTP response")
             }
@@ -229,6 +229,16 @@ public actor HTTPClient {
         } catch {
             throw APIError.transport(error.localizedDescription)
         }
+    }
+
+    /// Signed requests skip the shared cache. A session passed in by a test
+    /// is used as is.
+    private func session(for request: HTTPRequest, _ urlRequest: URLRequest) -> URLSession {
+        guard session === NetworkCache.session else { return session }
+        let isPrivate = request.requiresAuth
+            || urlRequest.value(forHTTPHeaderField: "Authorization") != nil
+            || urlRequest.value(forHTTPHeaderField: "POLY_ADDRESS") != nil
+        return isPrivate ? NetworkCache.privateSession : session
     }
 
     private func buildURLRequest(_ request: HTTPRequest) async throws -> URLRequest {

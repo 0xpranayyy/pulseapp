@@ -18,7 +18,7 @@ struct KeySafetyView: View {
                         Text("How your account is protected")
                             .font(Typography.title)
                             .foregroundStyle(Brand.ink)
-                        Text("You sign in with email, Apple or Google. There's no password, key or recovery phrase to keep safe.")
+                        Text("You sign in with email, Apple or Google. A new Pulse wallet has no password, key or recovery phrase to keep safe.")
                             .font(Typography.callout)
                             .foregroundStyle(Brand.inkSecondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -36,14 +36,18 @@ struct KeySafetyView: View {
                     card("faceid", "Withdrawals",
                          "Money only leaves your account when your wallet signs it, after Face ID or your passcode.")
 
+                    card("link", "A linked Polymarket account",
+                         "If you link the account you already trade with, its key is sealed by this iPhone's Secure Enclave and opens only with your Face ID. It never leaves the phone, isn't backed up, and Pulse's servers never see it.")
+
                     VStack(alignment: .leading, spacing: Layout.Space.s) {
                         Text("Good to know")
                             .font(Typography.title3)
                             .foregroundStyle(Brand.ink)
                         limit("Anyone who can sign in to your email, Apple or Google account can sign in to Pulse. Keep those secure.")
                         limit("A trade-only key can still place trades. Turn on Confirm trades with Face ID in Profile for extra safety.")
-                        limit("Signing out removes the trade-only key from this iPhone and switches it off.")
-                        limit("Pulse will never ask for a key or recovery phrase.")
+                        limit("Signing out or unlinking removes the trade-only key and any linked key from this iPhone, and switches the trade-only key off.")
+                        limit("Older Polymarket accounts can't use a trade-only key, so each of their orders asks for Face ID.")
+                        limit("Pulse only asks for a key when you choose to link an account, and never for a recovery phrase.")
                     }
                     .padding(Layout.Space.l)
                     .background(

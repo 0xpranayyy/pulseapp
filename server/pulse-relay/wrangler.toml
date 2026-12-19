@@ -9,3 +9,11 @@ compatibility_date = "2024-11-27"
 #   npx wrangler secret put POLYMARKET_BUILDER_PASSPHRASE
 PRIVY_APP_ID = "cmwyzm1k300wz0gl7b5np4ucy"
 RELAYER_URL = "https://relayer-v2.polymarket.com"
+
+# Writes per signed-in user, shared by every worker instance in a location.
+# The worker also keeps its own per-instance window.
+[[unsafe.bindings]]
+name = "WRITES"
+type = "ratelimit"
+namespace_id = "1001"
+simple = { limit = 20, period = 60 }

@@ -1,7 +1,7 @@
 import { createHmac } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { builderHeaders, builderSignature } from '../src/hmac';
-import worker, { allow, routeMethod, validateSessionSigner, validateSubmit } from '../src/index';
+import worker, { allow, routeMethod, validateCall, validateSessionSigner, validateSubmit } from '../src/index';
 
 // A made-up secret in the URL-safe base64 alphabet Polymarket issues.
 const secret = 'c2VjcmV0LWZvci10ZXN0cy1vbmx5LW5vdC1yZWFs_-A=';
@@ -36,13 +36,34 @@ describe('builder signature', () => {
 describe('submit validation', () => {
   const factory = '0x00000000000Fb5C9ADea0298D729A0CB3823Cc07';
   const from = '0x7E5F4552091A69125d5DfCb7b8C2659029395Bdf';
+  const pUSD = '0xC011a7E12a19f7B1f670d46F03B03f3342E82DFB';
+  const approve = `0x095ea7b3${'00'.repeat(32)}${'ff'.repeat(32)}`;
 
   it('accepts a deploy and a batch addressed to the factory', () => {
     expect(validateSubmit(JSON.stringify({ type: 'WALLET-CREATE', from, to: factory }))).toBeUndefined();
     expect(validateSubmit(JSON.stringify({
       type: 'WALLET', from, to: factory, signature: '0x00',
-      depositWalletParams: { calls: [{ target: factory, value: '0', data: '0x' }] },
+      depositWalletParams: { calls: [{ target: pUSD, value: '0', data: approve }] },
     }))).toBeUndefined();
+  });
+
+  it('allows only Pulse functions on Pulse contracts in a batch', () => {
+    expect(validateCall({ target: pUSD, value: '0', data: approve })).toBeUndefined();
+    expect(validateCall({ target: pUSD.toLowerCase(), value: '0', data: `0xa9059cbb${'00'.repeat(64)}` })).toBeUndefined();
+    expect(validateCall({ target: '0x4D97DCd97eC945f40cF65F87097ACe5EA0476045', value: '0', data: `0xa22cb465${'00'.repeat(64)}` })).toBeUndefined();
+    expect(validateCall({ target: '0xAdA100Db00Ca00073811820692005400218FcE1f', value: '0', data: `0x01b7037c${'00'.repeat(32)}` })).toBeUndefined();
+
+    // Unknown contract, unknown function, value sent, malformed data.
+    expect(validateCall({ target: from, value: '0', data: approve })).toBeDefined();
+    expect(validateCall({ target: pUSD, value: '0', data: `0x23b872dd${'00'.repeat(96)}` })).toBeDefined();
+    expect(validateCall({ target: pUSD, value: '1', data: approve })).toBeDefined();
+    expect(validateCall({ target: pUSD, value: '0', data: '0x095e' })).toBeDefined();
+    expect(validateCall({ target: factory, value: '0', data: '0x' })).toBeDefined();
+  });
+
+  it('refuses oversized batches', () => {
+    const calls = Array.from({ length: 25 }, () => ({ target: pUSD, value: '0', data: approve }));
+    expect(validateSubmit(JSON.stringify({ type: 'WALLET', from, to: factory, signature: '0x00', depositWalletParams: { calls } }))).toBeDefined();
   });
 
   it('refuses anything else', () => {
@@ -125,6 +146,20 @@ describe('authentication', () => {
       );
       expect(response.status, `${method} ${path}`).toBe(401);
     }
+  });
+
+  it('refuses a huge body before reading it', async () => {
+    const response = await worker.fetch(
+      new Request('https://relay.test/relayer/submit', {
+        method: 'POST',
+        headers: { 'Content-Length': String(10 * 1024 * 1024) },
+        body: 'x',
+      }),
+      env,
+    );
+    // Without a login it never gets as far as the size check.
+    expect(response.status).toBe(401);
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
   });
 
   it('answers health without a login', async () => {
