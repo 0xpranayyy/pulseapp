@@ -179,6 +179,15 @@ if [ "${ONLY:-}" = accounts ]; then
   exit 0
 fi
 
+# ONLY=link: linking an existing account by private key or recovery
+# phrase, and the protection page.
+if [ "${ONLY:-}" = link ]; then
+  for mode in light dark; do
+    for screen in link-key link-phrase link-phrase-full keysafety; do shoot "$mode" "$screen" 10; done
+  done
+  exit 0
+fi
+
 # ONLY=tabs: the tab icon effects alone, light and dark.
 if [ "${ONLY:-}" = tabs ]; then
   for mode in light dark; do

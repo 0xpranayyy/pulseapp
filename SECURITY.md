@@ -21,8 +21,21 @@ Then either:
   Privy user that made it (`LinkedAccountRecord.pulseUser`): signing in as
   someone else never picks it up.
 
-Pulse never accepts a recovery phrase (`looksLikeRecoveryPhrase` refuses
-one) and there is no wallet-app connection.
+- **A linked wallet-app account, by recovery phrase.** Someone whose
+  Polymarket account belongs to a wallet app (MetaMask, Rainbow…) can enter
+  that app's recovery phrase instead (`SessionStore.inspectPhrase` /
+  `linkPhraseAccount`, `Mnemonic` in PulseCore). Pulse checks every word
+  against the official BIP-39 list and the phrase's checksum, derives the
+  seed (PBKDF2-HMAC-SHA512, 2048 rounds, optional passphrase) on a
+  background task, walks the first ten accounts of `m/44'/60'/0'/0/n`, and
+  looks up which own a Polymarket wallet. The user picks and confirms one;
+  **only that account's private key is kept**, vaulted exactly like a
+  pasted key. The phrase and seed are never stored, logged or sent: the
+  seed and every derived key are overwritten in memory as soon as they've
+  been used, the other accounts' keys are dropped, and the phrase is wiped
+  from the screen the moment the lookup finishes.
+
+There is no wallet-app connection.
 
 ## Where each key lives
 
@@ -37,7 +50,7 @@ The owner authorizes the session key during setup, without a prompt, and
 authorizes a new one before the old one expires. If authorization fails,
 the owner signs orders itself and the next launch tries again.
 
-### Handling the pasted key
+### Handling the pasted key or phrase
 
 - The field is a `SecureField` with autocorrection off, so the keyboard
   doesn't learn it, and it's marked privacy-sensitive.
@@ -48,6 +61,16 @@ the owner signs orders itself and the next launch tries again.
 - The key is checked against the address the user confirmed before it's
   stored, and it's never sent anywhere: only its public address is looked
   up.
+- Recovery phrase words are typed into a numbered grid with autocorrection
+  and predictions off. Completions come from the BIP-39 list inside Pulse,
+  never the keyboard, so the keyboard never learns the phrase. Words are
+  masked unless their cell has focus or "Hold to show" is pressed (a
+  glance, never a toggle left on). A phrase pasted or typed into the key
+  field is moved to the grid instead of being treated as a key.
+- Word-list and checksum checks run on the phone; a phrase with a typo is
+  never turned into keys. The BIP-39 list is embedded verbatim and a test
+  pins its SHA-256; derivation is tested against the official vectors and
+  a known wallet-app address.
 
 ### The locks on stored keys
 

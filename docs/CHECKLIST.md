@@ -130,6 +130,11 @@ passed against production hosts. Read-only: no credentials, no orders.
 - [x] Link an existing Polymarket account (Deposit, Proxy or Safe wallet):
       key pasted once, account shown for confirmation, sealed by the Secure
       Enclave behind Face ID, tied to the Pulse sign-in that linked it
+- [x] Link by recovery phrase (BIP-39, 12–24 words, optional passphrase):
+      masked word grid with completions from the official list, word and
+      checksum checks, first ten accounts of `m/44'/60'/0'/0/n` searched,
+      only the chosen account's key kept, phrase never stored — *verified,
+      official vectors + known MetaMask address*
 - [x] Linked accounts show their real balance, positions, open orders and
       history; Deposit Wallets trade with a session key, older accounts sign
       each order with Face ID
