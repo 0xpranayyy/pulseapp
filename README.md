@@ -291,15 +291,21 @@ screen beside the design it replaced.
 * **The tab bar** is the system's own, line icons only: Home (the mark),
   Portfolio, Live, Activity and Search. Search is a tab in the row, with
   its field pinned at the top of the screen.
-* **The account lives in a drawer** behind the app, opened from the avatar
-  at the top of Home and Live: balance, Portfolio, Activity, Watchlist,
-  Deposit, then Settings, account security and legal. Deposit is also a
-  pill in the same header and opens a sheet with a QR code.
-* **Prices you can press look pressable.** Outcome keys are solid with a
-  darker lip they sink into (`ChunkyStyle`): green Yes, red No, ink for a
-  side of a game, an outlined white key for the draw. A short bar under
-  each name is that side's chance. Settings → Odds format writes prices as
-  a chance (27%), a price (27¢) or a payout (3.70x).
+* **The mark is the data.** The live-odds mark is drawn at real odds
+  wherever a single split says something: each market on the sign-in
+  board, the Most traded cards on Home, and your account, split between
+  cash and positions. A two-sided game stretches it into a tug bar.
+* **The account is a capsule, then a sheet.** Home and Live carry a glass
+  capsule at the top right with your cash beside that split mark (Sign in
+  when signed out). It opens a sheet: your total, Deposit (a QR code) and
+  Portfolio, then Watchlist, Activity, Settings, account security and legal.
+* **Prices you can press are gauges** (`OddsKeyStyle`): a flat key that
+  fills from its leading edge as far as the outcome's chance, green for
+  Yes, red for No, ink for a side of a game, grey for the draw; pressing
+  deepens the fill. Settings → Odds format writes prices as a chance
+  (27%), a price (27¢) or a payout (3.70x).
+* **Section tabs** (`PulseTabs`) are words; the selected one is in ink and
+  wears a small mark that slides to the next as the selection moves.
 * **Seven sizes, one family** (`Typography`): 64 for the one figure a
   screen is about, 34 for headlines, 22 for a market's question, 20 for a
   row's probability, then 16, 14 and 12 for everything else. Medium is the
