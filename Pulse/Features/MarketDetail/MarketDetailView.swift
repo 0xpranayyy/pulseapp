@@ -487,6 +487,21 @@ struct MarketDetailView: View {
             Group {
                 if model.isLoadingHistory && lines.isEmpty {
                     SkeletonBlock(height: 220, cornerRadius: Layout.Radius.medium)
+                } else if let problem = model.historyProblem, lines.allSatisfy({ $0.points.count < 2 }) {
+                    VStack(spacing: Layout.Space.s) {
+                        Image(systemName: problem.icon)
+                            .font(.system(size: 22, weight: .medium))
+                            .foregroundStyle(Brand.inkTertiary)
+                        Text(problem.message)
+                            .font(Typography.subheadline)
+                            .foregroundStyle(Brand.inkSecondary)
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Button("Try again") { Task { await model.reloadHistory() } }
+                            .buttonStyle(.text(Brand.accent))
+                    }
+                    .padding(.horizontal, Layout.Space.l)
+                    .frame(maxWidth: .infinity, minHeight: 220)
                 } else if lines.allSatisfy({ $0.points.count < 2 }) {
                     VStack(spacing: Layout.Space.s) {
                         Image(systemName: "chart.xyaxis.line")
@@ -762,6 +777,7 @@ struct MarketDetailView: View {
             OrderBookView(book: model.book, theme: theme, isLoading: model.isLoadingBook,
                           outcomeLabel: model.outcomeLabel,
                           failed: model.bookFailed && !model.isAwaitingResult,
+                          failureMessage: model.errorMessage,
                           ended: model.isAwaitingResult,
                           onRetry: { Task { await model.refresh() } })
                 .padding(.horizontal, Layout.gutter)
@@ -1342,6 +1358,8 @@ struct OrderBookView: View {
     var outcomeLabel: String = "Yes"
     /// Loading failed, so an empty book means "unknown", not "no orders".
     var failed: Bool = false
+    /// Why, in a sentence, when there is a reason to give.
+    var failureMessage: String? = nil
     /// Trading has stopped, so an empty book is expected.
     var ended: Bool = false
     var onRetry: (() -> Void)?
@@ -1360,7 +1378,8 @@ struct OrderBookView: View {
                 ForEach(0..<4, id: \.self) { _ in SkeletonBlock(height: 18) }
             } else if failed {
                 VStack(spacing: Layout.Space.s) {
-                    Text("Couldn't load the order book.")
+                    Text(failureMessage ?? "Couldn't load the order book.")
+                        .multilineTextAlignment(.center)
                         .font(Typography.subheadline)
                         .foregroundStyle(theme.onField.opacity(0.68))
                     if let onRetry {

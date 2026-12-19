@@ -7,7 +7,7 @@ import PulseCore
 @MainActor
 @Observable
 final class LiveViewModel {
-    enum State: Equatable { case loading, loaded, failed(String) }
+    enum State: Equatable { case loading, loaded, failed(ScreenProblem) }
 
     private(set) var games: [Event] = []
     private(set) var state: State = .loading
@@ -50,9 +50,8 @@ final class LiveViewModel {
             }
         } catch {
             if games.isEmpty {
-                var offline = false
-                if case .offline? = error as? APIError { offline = true }
-                state = .failed(offline ? "You're offline." : "Couldn't load live games. Pull to refresh.")
+                if case .cancelled? = error as? APIError { return }
+                state = .failed(ScreenProblem(error, fallback: "Couldn't load live games. Pull down to try again."))
             }
         }
     }
@@ -125,8 +124,8 @@ struct LiveView: View {
                     switch model.state {
                     case .loading where model.games.isEmpty:
                         ForEach(0..<3, id: \.self) { _ in LiveGameSkeleton() }
-                    case .failed(let message) where model.games.isEmpty:
-                        StateView.error(message) { Task { await model.load() } }
+                    case .failed(let problem) where model.games.isEmpty:
+                        StateView.problem(problem) { Task { await model.load() } }
                             .padding(.top, Layout.Space.xxl)
                     default:
                         if model.shown.isEmpty {

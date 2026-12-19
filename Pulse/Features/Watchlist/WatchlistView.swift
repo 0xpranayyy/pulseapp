@@ -7,7 +7,10 @@ import PulseCore
 final class WatchlistViewModel {
     private(set) var events: [Event] = []
     private(set) var isLoading = false
-    private(set) var failed = false
+    /// Why nothing could be shown, when nothing could.
+    private(set) var problem: ScreenProblem?
+    /// Starred markets Polymarket no longer lists.
+    private(set) var delisted = 0
 
     private let gamma: GammaService
     private let clob: ClobService
@@ -26,17 +29,32 @@ final class WatchlistViewModel {
         let missing = ids.filter { cache[$0] == nil }
         if !missing.isEmpty {
             if events.isEmpty { isLoading = true }
-            await withTaskGroup(of: Event?.self) { group in
+            var firstError: Error?
+            var gone = 0
+            await withTaskGroup(of: Result<Event?, Error>.self) { group in
                 for id in missing {
-                    group.addTask { [gamma] in try? await gamma.event(id: id) }
+                    group.addTask { [gamma] in
+                        do { return .success(try await gamma.event(id: id)) } catch { return .failure(error) }
+                    }
                 }
-                for await event in group {
-                    if let event { cache[event.id] = event }
+                for await result in group {
+                    switch result {
+                    case .success(let event?): cache[event.id] = event
+                    case .success(nil): gone += 1
+                    case .failure(let error): firstError = firstError ?? error
+                    }
                 }
             }
+            delisted = gone
+            let shown = ids.contains { cache[$0] != nil }
+            problem = shown ? nil : firstError.map {
+                ScreenProblem($0, fallback: "Couldn't load your watchlist. Pull down to try again.")
+            } ?? (gone > 0 ? ScreenProblem(
+                title: "These markets are gone",
+                message: "Polymarket no longer lists the markets you starred.",
+                icon: "star.slash", isCalm: true) : nil)
         }
         let next = ids.compactMap { cache[$0] }
-        failed = next.isEmpty && !ids.isEmpty
         if next != events { withAnimation(Motion.standard) { events = next } }
         isLoading = false
     }
@@ -121,8 +139,8 @@ struct WatchlistView: View {
                 mood: .zzz
             )
             .padding(.top, Layout.Space.xxxl)
-        } else if let model, model.failed {
-            StateView.error("Couldn't load your watchlist.") {
+        } else if let model, let problem = model.problem, model.events.isEmpty {
+            StateView.problem(problem) {
                 Task { await model.load(ids: ids) }
             }
             .padding(.top, Layout.Space.xxxl)
