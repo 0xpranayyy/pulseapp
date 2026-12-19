@@ -119,7 +119,7 @@ passed against production hosts. Read-only: no credentials, no orders.
 - [x] Every route needs a signed-in Pulse user (Privy access token)
 - [x] Adds builder signature headers and forwards to the relayer
 - [x] Deployed to Cloudflare at `pulse-relay.pulse-markets.workers.dev`; `PULSE_RELAY_URL` points at it
-- [ ] Builder API secrets set on the worker (Cloudflare dashboard → pulse-relay → Variables and Secrets)
+- [x] Builder API key, secret and passphrase set on the worker as encrypted Cloudflare secrets (never in the app or repo)
 
 ## App — implemented, not yet run on a simulator
 
