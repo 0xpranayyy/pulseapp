@@ -164,6 +164,7 @@ if [ "${ONLY:-}" = onboarding ]; then
   for mode in light dark; do
     for n in 1 2 3 4 5 6; do shoot $mode "onboarding-$n" 9; done
     shoot $mode signin 12
+    shoot $mode home 14
   done
   exit 0
 fi
