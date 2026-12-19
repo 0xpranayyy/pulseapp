@@ -309,9 +309,20 @@ struct SignInView: View {
     }
 
     /// The terms, one tap away, and the protection explainer.
+    /// The legal sentence with its two links underlined, so they read as
+    /// tappable.
+    private static let legalText: AttributedString = {
+        var text = (try? AttributedString(markdown: "Prediction markets carry risk. By continuing you accept the [risks and terms](pulse-sheet://legal). · [How your account is protected](pulse-sheet://protection)"))
+            ?? AttributedString("Prediction markets carry risk. By continuing you accept the risks and terms.")
+        for run in text.runs where run.link != nil {
+            text[run.range].swiftUI.underlineStyle = Text.LineStyle(pattern: .solid)
+        }
+        return text
+    }()
+
     /// Two links in one sentence: each opens its own sheet.
     private var legalLine: some View {
-        Text("Prediction markets carry risk. By continuing you accept the [risks and terms](pulse-sheet://legal). [How your account is protected](pulse-sheet://protection)")
+        Text(Self.legalText)
             .font(Typography.footnote)
             .foregroundStyle(Brand.inkTertiary)
             .tint(ink)
