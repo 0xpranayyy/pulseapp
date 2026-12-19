@@ -159,6 +159,15 @@ if [ "${ONLY:-}" = shell ]; then
   exit 0
 fi
 
+# ONLY=onboarding: every onboarding step and sign-in, light and dark.
+if [ "${ONLY:-}" = onboarding ]; then
+  for mode in light dark; do
+    for n in 1 2 3 4 5 6 7; do shoot $mode "onboarding-$n" 9; done
+    shoot $mode signin 12
+  done
+  exit 0
+fi
+
 # ONLY=accounts: the account flow: onboarding's account and ready steps,
 # linking an existing Polymarket account, Activity and Portfolio.
 if [ "${ONLY:-}" = accounts ]; then
