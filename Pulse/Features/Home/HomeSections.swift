@@ -215,7 +215,7 @@ struct PopularCard: View {
                     OddsText(probability: lead.probability)
                         .font(Typography.probabilityLarge)
                         .foregroundStyle(Brand.ink)
-                    if lead.label != "Yes" {
+                    if lead.label != "Yes", !event.isLadder {
                         Text(lead.label)
                             .font(Typography.subheadline)
                             .foregroundStyle(Brand.inkTertiary)
@@ -416,7 +416,7 @@ struct MoverCard: View {
                 .lineLimit(isMulti ? 1 : 3)
                 .multilineTextAlignment(.leading)
             if isMulti {
-                Text(mover.event.displayTitle)
+                Text(mover.event.title(filling: mover.market.displayTitle))
                     .font(Typography.footnote)
                     .foregroundStyle(Brand.inkTertiary)
                     .lineLimit(2)

@@ -59,6 +59,17 @@ public enum Format {
         return "\(Int(percent.rounded()))%"
     }
 
+    /// The other side of a two-sided line (Nuggets to Lakers, Under to
+    /// Over), rounded from the same figure so the pair always adds up to
+    /// 100%: 34.5% shows as 35% and 65%, never 35% and 66%.
+    public static func complementProbability(_ value: Double?) -> String {
+        guard let value, value.isFinite else { return "—" }
+        let percent = value * 100
+        if percent > 99, percent < 100 { return "<1%" }
+        if percent > 0, percent < 1 { return ">99%" }
+        return "\(100 - Int(percent.rounded()))%"
+    }
+
     /// `67.3%` where a single point matters, as on the trade sheet.
     public static func preciseProbability(_ value: Double?) -> String {
         guard let value, value.isFinite else { return "—" }

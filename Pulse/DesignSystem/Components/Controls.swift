@@ -258,11 +258,14 @@ struct PriceTick: View {
     let probability: Double
     var font: Font = Typography.probability
     var ink: Color = Brand.ink
+    /// The figure to show, when it isn't simply `probability` rounded: the
+    /// far side of a two-sided line, which must add up to 100% with its pair.
+    var text: String? = nil
 
     @State private var flash: Color?
 
     var body: some View {
-        Text(Format.probability(probability))
+        Text(text ?? Format.probability(probability))
             .font(font)
             .foregroundStyle(ink)
             .contentTransition(.numericText(value: probability))

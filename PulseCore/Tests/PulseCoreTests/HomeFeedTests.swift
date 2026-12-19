@@ -39,6 +39,46 @@ final class HomeFeedTests: XCTestCase {
         """
     }
 
+    // MARK: Strike ladders
+
+    func testLadderLeadsWithTheClosestToEvenStrike() throws {
+        let ladder = try event("""
+            {"id": "L", "title": "Bitcoin above ___ on December 19?",
+             "markets": [\(market(id: "1", title: "38,000", yes: 0.999)),
+                         \(market(id: "2", title: "110,000", yes: 0.71)),
+                         \(market(id: "3", title: "115,000", yes: 0.46)),
+                         \(market(id: "4", title: "120,000", yes: 0.12))]}
+            """)
+        XCTAssertTrue(ladder.isLadder)
+        XCTAssertEqual(ladder.favourite?.label, "115,000")
+        XCTAssertEqual(ladder.topOutcomes(2).map(\.label), ["115,000", "110,000"])
+        XCTAssertEqual(ladder.displayTitle, "Bitcoin above 115,000 on December 19?")
+        XCTAssertEqual(ladder.title(filling: "38,000"), "Bitcoin above 38,000 on December 19?")
+        XCTAssertEqual(ladder.title(filling: nil), "Bitcoin above … on December 19?")
+    }
+
+    func testOrdinaryTitlesAreUntouched() throws {
+        let race = try event("""
+            {"id": "R", "title": "Fed decision in January?",
+             "markets": [\(market(id: "1", title: "No change", yes: 0.16)),
+                         \(market(id: "2", title: "25 bps increase", yes: 0.83))]}
+            """)
+        XCTAssertFalse(race.isLadder)
+        XCTAssertEqual(race.favourite?.label, "25 bps increase")
+        XCTAssertEqual(race.displayTitle, "Fed decision in January?")
+        XCTAssertEqual(race.title(filling: "anything"), "Fed decision in January?")
+    }
+
+    func testTwoSidedPairAlwaysAddsUpToOneHundred() {
+        XCTAssertEqual(Format.probability(0.345), "35%")
+        XCTAssertEqual(Format.complementProbability(0.345), "65%")
+        XCTAssertEqual(Format.probability(0.495), "50%")
+        XCTAssertEqual(Format.complementProbability(0.495), "50%")
+        XCTAssertEqual(Format.complementProbability(0.995), "<1%")
+        XCTAssertEqual(Format.complementProbability(0.004), ">99%")
+        XCTAssertEqual(Format.complementProbability(nil), "—")
+    }
+
     // MARK: Games
 
     func testLiveGameReadsScoreClockAndFavourite() throws {

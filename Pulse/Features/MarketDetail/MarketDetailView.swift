@@ -301,7 +301,8 @@ struct MarketDetailView: View {
             }
 
             VStack(alignment: .leading, spacing: Layout.Space.xs) {
-                Text(event.displayTitle)
+                // A ladder's page lists every strike, so its blank stays open.
+                Text(event.title(filling: nil))
                     .font(Typography.title)
                     .tracking(Typography.displayTracking)
                     .foregroundStyle(Brand.ink)
@@ -379,17 +380,20 @@ struct MarketDetailView: View {
         let first = model.selectedYes
         return VStack(spacing: Layout.Space.m) {
             HStack(alignment: .firstTextBaseline, spacing: Layout.Space.m) {
-                side(labels[0], first, color: Brand.series[0], alignment: .leading)
+                side(labels[0], first, text: Format.probability(first),
+                     color: Brand.series[0], alignment: .leading)
                 Spacer(minLength: 0)
-                side(labels[1], first.map { 1 - $0 }, color: Brand.series[1], alignment: .trailing)
+                side(labels[1], first.map { 1 - $0 }, text: Format.complementProbability(first),
+                     color: Brand.series[1], alignment: .trailing)
             }
             OddsTug(split: first ?? 0.5, height: 8)
         }
     }
 
-    private func side(_ label: String, _ chance: Double?, color: Color, alignment: HorizontalAlignment) -> some View {
+    private func side(_ label: String, _ chance: Double?, text: String, color: Color,
+                      alignment: HorizontalAlignment) -> some View {
         VStack(alignment: alignment, spacing: Layout.Space.xxs) {
-            Text(Format.probability(chance))
+            Text(text)
                 .font(Typography.probabilityHero)
                 .tracking(Typography.heroTracking)
                 .foregroundStyle(color)
@@ -712,7 +716,7 @@ struct MarketDetailView: View {
                     .lineLimit(1)
                 OddsTug(split: first ?? 0.5, height: 4)
                     .frame(minWidth: 40)
-                Text("\(Format.probability(first.map { 1 - $0 })) \(labels[1])")
+                Text("\(Format.complementProbability(first)) \(labels[1])")
                     .lineLimit(1)
             }
             .font(Typography.caption.monospacedDigit())
