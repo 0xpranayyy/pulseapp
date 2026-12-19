@@ -288,9 +288,18 @@ screen beside the design it replaced.
   ink is the one primary action. Adjacent glass shares a
   `GlassEffectContainer`; content scrolls
   under soft scroll-edge effects (`safeAreaBar`).
-* **The tab bar** is the system's own, icons only: Home (the mark),
-  Portfolio, Activity, Search and Profile. Search is a tab in the row, with
+* **The tab bar** is the system's own, line icons only: Home (the mark),
+  Portfolio, Live, Activity and Search. Search is a tab in the row, with
   its field pinned at the top of the screen.
+* **The account lives in a drawer** behind the app, opened from the avatar
+  at the top of Home and Live: balance, Portfolio, Activity, Watchlist,
+  Deposit, then Settings, account security and legal. Deposit is also a
+  pill in the same header and opens a sheet with a QR code.
+* **Prices you can press look pressable.** Outcome keys are solid with a
+  darker lip they sink into (`ChunkyStyle`): green Yes, red No, ink for a
+  side of a game, an outlined white key for the draw. A short bar under
+  each name is that side's chance. Settings → Odds format writes prices as
+  a chance (27%), a price (27¢) or a payout (3.70x).
 * **Seven sizes, one family** (`Typography`): 64 for the one figure a
   screen is about, 34 for headlines, 22 for a market's question, 20 for a
   row's probability, then 16, 14 and 12 for everything else. Medium is the
@@ -345,7 +354,7 @@ screen beside the design it replaced.
   dollars what it would mean, then the risks. Skip goes to the risks, never
   past them.
 * **Light and dark.** Every token in `Brand` has both forms, each checked
-  for 4.5:1 text contrast. Profile → Appearance picks System, Light or Dark.
+  for 4.5:1 text contrast. Settings → Theme picks System, Light or Dark.
   Onboarding is always light.
 * **Results** (`Pulse/DesignSystem/Components/Outcomes.swift`) say exactly
   what the exchange did: Bought, Sold, Order placed (resting on the book),
@@ -398,7 +407,7 @@ no wallet app and no recovery phrase.
   on the phone. It can't withdraw, is sealed by the Secure Enclave, and is renewed by the owner
   before it expires. If it can't be set up, the owner signs orders instead and the next launch
   tries again. Signing out revokes it on-chain.
-- **Funding.** Users send pUSD on Polygon to the address shown in Profile.
+- **Funding.** Users send pUSD on Polygon to the address in the Deposit sheet (QR code and text).
 
 Every order carries Pulse's builder code
 (`0xbf6c…9377`), signed into the order's `builder` field. The code is
