@@ -111,7 +111,7 @@ struct LiveGameCard: View {
                     }
                 }
                 Spacer(minLength: 0)
-                if sides.count == 2 { TugBar(left: sides[0].probability, right: sides[1].probability) }
+                if sides.count == 2 { SideTug(left: sides[0].probability, right: sides[1].probability) }
             } else {
                 Text(event.displayTitle)
                     .font(Typography.bodyMedium)
@@ -158,7 +158,7 @@ struct LiveGameCard: View {
 /// Two sides of a game pulling on one line: ink for the first, lilac for
 /// the second, split where the market prices them, with each chance at its
 /// own end. The mark's split, stretched into a bar.
-struct TugBar: View {
+struct SideTug: View {
     let left: Double
     let right: Double
 
