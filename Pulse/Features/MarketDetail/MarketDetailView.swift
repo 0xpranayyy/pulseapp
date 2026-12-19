@@ -285,13 +285,13 @@ struct MarketDetailView: View {
                 .foregroundStyle(Brand.inkTertiary)
                 Spacer(minLength: 0)
                 Group {
-                    if model.isPriceStale {
+                    if model.isPriceStale, model.canTrade {
                         Label("Delayed", systemImage: "clock.arrow.circlepath")
                             .font(Typography.captionMedium)
                             .foregroundStyle(Palette.caution)
                             .accessibilityLabel("Prices may be out of date")
                             .transition(.opacity)
-                    } else if model.socketState.isLive {
+                    } else if model.socketState.isLive, model.canTrade {
                         LiveBadge()
                             .transition(.opacity.combined(with: .scale(scale: 0.8)))
                     }
@@ -759,7 +759,9 @@ struct MarketDetailView: View {
             .padding(.horizontal, Layout.gutter)
 
             OrderBookView(book: model.book, theme: theme, isLoading: model.isLoadingBook,
-                          outcomeLabel: model.outcomeLabel, failed: model.bookFailed,
+                          outcomeLabel: model.outcomeLabel,
+                          failed: model.bookFailed && !model.isAwaitingResult,
+                          ended: model.isAwaitingResult,
                           onRetry: { Task { await model.refresh() } })
                 .padding(.horizontal, Layout.gutter)
         }
@@ -888,7 +890,9 @@ struct MarketDetailView: View {
                     Text(
                         model.selectedMarket.closed == true
                             ? "This market has closed."
-                            : "This market isn't accepting orders."
+                            : model.isAwaitingResult
+                                ? (model.event.ended == true ? "Game over · awaiting the result" : "Trading ended · awaiting the result")
+                                : "This market isn't accepting orders."
                     )
                     .font(Typography.subheadlineMedium)
                     .foregroundStyle(Brand.inkSecondary)
@@ -1328,6 +1332,8 @@ struct OrderBookView: View {
     var outcomeLabel: String = "Yes"
     /// Loading failed, so an empty book means "unknown", not "no orders".
     var failed: Bool = false
+    /// Trading has stopped, so an empty book is expected.
+    var ended: Bool = false
     var onRetry: (() -> Void)?
     var maxLevels: Int = 6
 
@@ -1355,7 +1361,7 @@ struct OrderBookView: View {
                 .frame(maxWidth: .infinity, alignment: .center)
                 .padding(.vertical, Layout.Space.s)
             } else if book.bids.isEmpty && book.asks.isEmpty {
-                Text("No resting orders.")
+                Text(ended ? "Trading has ended." : "No resting orders.")
                     .font(Typography.subheadline)
                     .foregroundStyle(theme.onField.opacity(0.68))
                     .frame(maxWidth: .infinity, alignment: .center)
@@ -1411,7 +1417,7 @@ struct OrderBookView: View {
                             .font(Typography.tabularMedium)
                             .foregroundStyle(tint)
                         Spacer(minLength: Layout.Space.s)
-                        Text(Format.shares(level.size))
+                        Text(Format.compactShares(level.size))
                             .font(Typography.tabular)
                             .foregroundStyle(theme.onField.opacity(0.68))
                         if alignment == .leading { Spacer(minLength: 0) }

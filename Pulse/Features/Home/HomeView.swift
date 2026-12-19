@@ -365,6 +365,13 @@ struct HomeView: View {
         }
     }
 
+    private static let placeholderJumps: [SectionJumpBar.Item] = [
+        .init(id: Anchor.live, title: "Live", count: 10, isLive: true),
+        .init(id: Anchor.trending, title: "Trending"),
+        .init(id: Anchor.movers, title: "Movers"),
+        .init(id: Anchor.ending, title: "Ending soon"),
+    ]
+
     private func jumpItems(_ model: HomeViewModel) -> [SectionJumpBar.Item] {
         var items: [SectionJumpBar.Item] = []
         if !model.live.isEmpty {
@@ -402,6 +409,15 @@ struct HomeView: View {
                         withAnimation(Motion.standard) { proxy.scrollTo(item.id, anchor: .top) }
                     }
                     .padding(.bottom, -Layout.Space.m)
+                } else if model.isFilling {
+                    // The chips need the busiest list, which lands after the
+                    // top stories: a placeholder row holds their height so
+                    // the page doesn't drop when they arrive.
+                    SectionJumpBar(items: Self.placeholderJumps) { _ in }
+                        .redacted(reason: .placeholder)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                        .padding(.bottom, -Layout.Space.m)
                 }
 
                 if !model.topStories.isEmpty {

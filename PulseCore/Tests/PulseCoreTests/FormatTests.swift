@@ -60,6 +60,14 @@ final class FormatTests: XCTestCase {
         XCTAssertEqual(Format.shares(100), "100")
         XCTAssertEqual(Format.shares(10.5), "10.50")
         XCTAssertEqual(Format.shares(nil), "—")
+        XCTAssertEqual(Format.shares(18425.06), "18,425.06")
+        XCTAssertEqual(Format.compactShares(446), "446")
+        XCTAssertEqual(Format.compactShares(6.02), "6.02")
+        XCTAssertEqual(Format.compactShares(5340), "5.3K")
+        XCTAssertEqual(Format.compactShares(240696.67), "240.7K")
+        XCTAssertEqual(Format.compactShares(2_770_354.9), "2.8M")
+        XCTAssertEqual(Format.compactShares(999_960), "1M")
+        XCTAssertEqual(Format.compactShares(12000), "12K")
     }
 
     func testTimeRemaining() {
