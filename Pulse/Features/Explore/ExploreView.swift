@@ -457,14 +457,11 @@ struct ExploreView: View {
 
             ForEach(model.events) { event in
                 if event.id != model.events.first?.id { DottedRule() }
-                Button {
-                    route = MarketRoute(event: event, market: event.primaryMarket)
-                } label: {
-                    EventRow(event: event) { market, isYes in
-                        route = MarketRoute(event: event, market: market, autoOpenOutcome: isYes)
-                    }
+                EventRow(event: event, onOpen: { selected in
+                    route = MarketRoute(event: event, market: selected)
+                }) { market, isYes in
+                    route = MarketRoute(event: event, market: market, autoOpenOutcome: isYes)
                 }
-                .buttonStyle(PressableStyle())
                 .task { await model.loadMoreIfNeeded(currentItem: event) }
             }
 

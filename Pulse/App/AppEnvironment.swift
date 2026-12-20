@@ -22,7 +22,6 @@ final class AppEnvironment {
     let data: DataService
     let clob: ClobService
     let authenticator: ClobAuthenticator
-    let marketSocket: MarketSocket
     let secretStore: any SecretStore
 
     private(set) var auth: PrivyAuth
@@ -45,7 +44,6 @@ final class AppEnvironment {
         self.gamma = GammaService()
         self.data = DataService()
         self.clob = ClobService(authenticator: authenticator, configuration: configuration)
-        self.marketSocket = MarketSocket()
         self.leagues = LeagueStore(gamma: self.gamma)
 
         self.watchlist = WatchlistStore()

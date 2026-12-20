@@ -456,7 +456,7 @@ struct TradeSheet: View {
             HStack(spacing: Layout.Space.m) {
                 labelledField("Price", suffix: "¢") {
                     TextField("0", text: $model.limitPriceText)
-                        .keyboardType(.numberPad)
+                        .keyboardType(.decimalPad)
                         .focused($focus, equals: .limitPrice)
                         .onChange(of: model.limitPriceText) { _, _ in model.recalculate() }
                 }
@@ -777,7 +777,7 @@ struct TradeSheet: View {
             VStack(spacing: Layout.Space.s) {
                 Button {
                     Haptics.impact(enabled: environment.settings.hapticsEnabled)
-                    Task { await model.submit() }
+                    model.submit()
                 } label: {
                     if model.phase == .submitting {
                         ProgressView().tint(model.side == .buy ? Color.white : Brand.onAccent)
@@ -786,7 +786,7 @@ struct TradeSheet: View {
                     }
                 }
                 .buttonStyle(primaryStyle(model))
-                .disabled(model.phase == .submitting)
+                .disabled(model.phase == .submitting || !model.isReady)
                 .buttonLoading(model.phase == .submitting)
 
                 Button("Back") { model.cancelConfirmation() }

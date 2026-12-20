@@ -100,7 +100,7 @@ public enum OrderValidator {
 
         if !context.isAuthenticated { issues.append(.notAuthenticated) }
         if !context.market.isTradable { issues.append(.marketNotTradable) }
-        guard amount > 0 else {
+        guard amount.isFinite, amount > 0 else {
             issues.append(.amountNotPositive)
             return issues
         }
@@ -152,7 +152,7 @@ public enum OrderValidator {
         if !context.isAuthenticated { issues.append(.notAuthenticated) }
         if !context.market.isTradable { issues.append(.marketNotTradable) }
 
-        guard shares > 0, price > 0 else {
+        guard shares.isFinite, price.isFinite, shares > 0, price > 0 else {
             issues.append(.amountNotPositive)
             return issues
         }
@@ -199,8 +199,18 @@ public enum OrderValidator {
         return abs(value - value.rounded()) < 1e-6
     }
 
-    /// Snaps a price to the nearest valid tick, which is what the trade sheet
-    /// does as the user types.
+    /// Seed the limit field in cents without rounding sub-cent ticks to 0 or 100.
+    public static func suggestedLimitCents(midpoint: Double, tick: Double) -> String? {
+        guard midpoint > 0, midpoint < 1, tick >= 0.0001, tick < 1 else { return nil }
+        let price = snapToTick(price: midpoint, tick: tick)
+        guard price > 0, price < 1 else { return nil }
+        var cents = Decimal(price) * 100
+        var rounded = Decimal()
+        NSDecimalRound(&rounded, &cents, 2, .plain)
+        return NSDecimalNumber(decimal: rounded).stringValue
+    }
+
+    /// Snaps a price to the nearest valid tick.
     public static func snapToTick(price: Double, tick: Double) -> Double {
         guard tick > 0 else { return price }
         var result = Decimal()

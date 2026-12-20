@@ -76,6 +76,8 @@ final class MarketDetailViewModel {
     /// Set when the chart couldn't load at all, so it says why instead of
     /// "no trades".
     private(set) var historyProblem: ScreenProblem?
+    @ObservationIgnored private var bookGeneration = 0
+    @ObservationIgnored private var isVisible = false
     private(set) var isLoadingBook = false
     private(set) var socketState: SocketState = .idle
     private(set) var errorMessage: String?
@@ -217,6 +219,7 @@ final class MarketDetailViewModel {
     // MARK: Loading
 
     func load() async {
+        isVisible = true
         // Stream as soon as the book is in, rather than after every section
         // (holders, related markets) has loaded: the price goes live in a
         // fraction of the time.
@@ -263,7 +266,7 @@ final class MarketDetailViewModel {
 
     /// The market in view, every charted line and the watched rows.
     private func subscribeAll() async {
-        guard let active = activeTokenId else { return }
+        guard isVisible, let active = activeTokenId else { return }
         let chart = MarketBoard.chartMarkets(for: event, selected: selectedMarket).compactMap(\.yesTokenId)
         await socket.subscribe(to: [active] + chart + watchedTokens)
     }
@@ -289,19 +292,32 @@ final class MarketDetailViewModel {
         let next = Set(MarketBoard.chartMarkets(for: event, selected: market).map(\.id))
         selectedMarket = market
         livePrice = nil
+        errorMessage = nil
+        lastUpdate = nil
+        holders = []
+        recentTrades = []
         // The same lines stay up while they reload; a different chart
         // starts from its skeleton rather than showing the old one.
         if previous != next || rawLines.count < 2 { rawLines = [] }
         book = .empty
+        async let holdersLoad: () = loadHolders()
+        async let tradesLoad: () = loadTrades()
         await loadBookAndHistory()
+        _ = await (holdersLoad, tradesLoad)
     }
 
     private func loadBook() async {
-        guard let tokenId = activeTokenId else { return }
+        bookGeneration += 1
+        let generation = bookGeneration
+        guard let tokenId = activeTokenId else {
+            isLoadingBook = false
+            return
+        }
         isLoadingBook = true
-        defer { isLoadingBook = false }
+        defer { if generation == bookGeneration { isLoadingBook = false } }
         do {
             let fresh = try await clob.book(tokenId: tokenId)
+            guard generation == bookGeneration, tokenId == activeTokenId else { return }
             if !fresh.hasSameLevels(as: book) || book.assetId != fresh.assetId { book = fresh }
             lastUpdate = Date()
             errorMessage = nil
@@ -309,8 +325,10 @@ final class MarketDetailViewModel {
         } catch let error as APIError where error == .cancelled {
             return
         } catch let error as APIError {
+            guard generation == bookGeneration, tokenId == activeTokenId else { return }
             errorMessage = error.userMessage
         } catch {
+            guard generation == bookGeneration, tokenId == activeTokenId else { return }
             errorMessage = "Couldn't load the order book."
         }
     }
@@ -347,7 +365,12 @@ final class MarketDetailViewModel {
             tokens = [token]
             plan = [RawLine(marketId: selectedMarket.id, label: outcomeLabel, invert: false, tracksActive: true)]
         }
-        guard !plan.isEmpty else { return }
+        guard !plan.isEmpty else {
+            isLoadingHistory = false
+            historyProblem = nil
+            rawLines = []
+            return
+        }
 
         isLoadingHistory = true
         defer { if generation == chartGeneration { isLoadingHistory = false } }
@@ -401,6 +424,7 @@ final class MarketDetailViewModel {
     private func loadHolders() async {
         guard let conditionId = selectedMarket.conditionId else { return }
         let groups = (try? await data.holders(conditionId: conditionId, limit: 10)) ?? []
+        guard conditionId == selectedMarket.conditionId else { return }
         // Holders for the outcome currently in view.
         let index = isViewingYes ? 0 : 1
         holders = groups
@@ -414,6 +438,7 @@ final class MarketDetailViewModel {
     private func loadTrades() async {
         guard let conditionId = selectedMarket.conditionId else { return }
         let page = try? await data.trades(conditionId: conditionId, limit: 15)
+        guard conditionId == selectedMarket.conditionId else { return }
         recentTrades = page?.items ?? []
     }
 
@@ -442,8 +467,9 @@ final class MarketDetailViewModel {
         await subscribeAll()
     }
 
-    func stopStreaming() async {
-        await socket.stop()
+    func stopStreaming() {
+        isVisible = false
+        Task { [socket] in await socket.stop() }
     }
 
     /// Socket messages waiting for the next frame's worth of updates.
@@ -522,7 +548,9 @@ final class MarketDetailViewModel {
     }
 
     private func refreshMarketMetadata() async {
-        guard let updated = try? await gamma.market(id: selectedMarket.id) else { return }
+        let id = selectedMarket.id
+        guard let updated = try? await gamma.market(id: id),
+              selectedMarket.id == id, updated.id == id else { return }
         selectedMarket = updated
     }
 }
