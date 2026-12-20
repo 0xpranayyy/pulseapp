@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(os)
+import os
+#endif
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
@@ -14,43 +17,78 @@ public enum APIError: Error, Sendable, Equatable {
     case rateLimited(retryAfter: TimeInterval?)
     case cancelled
     case offline
+    /// The request went out but no answer came back in time.
+    case timedOut
+    /// Polymarket's servers couldn't be reached at all (DNS, refused, lost).
+    case unreachable
     /// The server answered 200 but the payload signalled failure.
     case server(message: String)
 
     public var isRetryable: Bool {
         switch self {
-        case .transport, .offline: true
+        case .transport, .offline, .timedOut, .unreachable: true
         case .rateLimited: true
         case .http(let status, _): status >= 500 || status == 408 || status == 429
         default: false
         }
     }
 
+    /// One sentence for the person: what happened and what to do about it.
     public var userMessage: String {
         switch self {
         case .invalidURL:
-            "Couldn't build that request."
+            "Pulse couldn't build that request. Try again."
         case .transport:
-            "Network problem. Check your connection and try again."
+            "The connection dropped. Check your connection and try again."
         case .offline:
-            "You're offline."
+            "You're offline. Connect to Wi-Fi or mobile data and try again."
+        case .timedOut:
+            "Polymarket is taking too long to answer. Try again in a moment."
+        case .unreachable:
+            "Pulse can't reach Polymarket right now. Check your connection and try again."
         case .http(let status, _) where status == 404:
-            "Not found."
+            "That isn't available anymore."
         case .http(let status, _) where status >= 500:
-            "Polymarket is having trouble right now. Try again shortly."
-        case .http(let status, _):
-            "Request failed (\(status))."
+            "Polymarket is having trouble right now. Try again in a minute."
+        case .http(let status, let body):
+            Self.serverReason(body) ?? "Polymarket couldn't process that request (error \(status))."
         case .decoding:
-            "Received an unexpected response."
+            "Polymarket answered in a format Pulse couldn't read. Try again, and update Pulse if it keeps happening."
         case .unauthorized:
-            "You need to sign in to do that."
+            "Your connection to Polymarket expired. Pull down to reconnect."
         case .rateLimited:
-            "Too many requests. Give it a moment."
+            "Too many requests at once. Wait a few seconds and try again."
         case .cancelled:
             "Cancelled."
         case .server(let message):
             message
         }
+    }
+
+    /// A short heading for a full-screen error.
+    public var userTitle: String {
+        switch self {
+        case .offline: "You're offline"
+        case .timedOut: "Taking too long"
+        case .unreachable, .transport: "Can't reach Polymarket"
+        case .http(let status, _) where status >= 500: "Polymarket is having trouble"
+        case .http(let status, _) where status == 404: "Not available"
+        case .rateLimited: "One moment"
+        case .unauthorized: "Connection expired"
+        case .decoding: "Couldn't read the reply"
+        default: "Something went wrong"
+        }
+    }
+
+    /// Polymarket's own reason from an error body (`{"error": "…"}`), when
+    /// it is short and readable enough to show.
+    static func serverReason(_ body: String?) -> String? {
+        guard let body, let data = body.data(using: .utf8),
+              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        let reason = (object["error"] ?? object["errorMsg"] ?? object["message"]) as? String
+        guard let reason, !reason.isEmpty, reason.count <= 140 else { return nil }
+        let trimmed = reason.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.prefix(1).uppercased() + trimmed.dropFirst() + (trimmed.hasSuffix(".") ? "" : ".")
     }
 }
 
@@ -152,16 +190,49 @@ public actor HTTPClient {
         as type: T.Type = T.self
     ) async throws -> T {
         let data = try await data(for: request)
+        return try await Self.decode(T.self, from: data)
+    }
+
+    /// Decodes away from this actor. A nonisolated async function runs on
+    /// the shared concurrent pool, so the three feeds Home asks for at once
+    /// decode in parallel instead of queueing behind each other here, and a
+    /// large page never holds up a small one.
+    private nonisolated static func decode<T: Decodable & Sendable>(
+        _ type: T.Type, from data: Data
+    ) async throws -> T {
         do {
-            return try Self.jsonDecoder.decode(T.self, from: data)
+            return try jsonDecoder.decode(T.self, from: data)
         } catch {
-            let preview = String(data: data.prefix(300), encoding: .utf8) ?? "<binary>"
-            throw APIError.decoding("\(type): \(error.localizedDescription). Body: \(preview)")
+            #if canImport(os)
+            // The detail that the person-facing message leaves out, for the
+            // device console: which type, which field, what came back.
+            Logger(subsystem: "com.pulse.polymarket", category: "decoding")
+                .error("\(String(describing: type), privacy: .public): \(Self.decodingSummary(error), privacy: .public)")
+            #endif
+            // Never the body: an unreadable reply can still carry secrets
+            // (the CLOB's credential response holds the API secret and
+            // passphrase), and errors end up in logs.
+            throw APIError.decoding("\(type): \(Self.decodingSummary(error))")
         }
     }
 
     /// Performs the request, retrying transient failures with exponential
     /// backoff and honouring `Retry-After` on 429.
+    /// Which field failed and why, without any of the values.
+    nonisolated static func decodingSummary(_ error: Error) -> String {
+        guard let decoding = error as? DecodingError else { return "unreadable" }
+        func path(_ context: DecodingError.Context) -> String {
+            context.codingPath.map { $0.intValue.map { "[\($0)]" } ?? $0.stringValue }.joined(separator: ".")
+        }
+        switch decoding {
+        case .keyNotFound(let key, let c): return "missing \(key.stringValue) at \(path(c))"
+        case .typeMismatch(let type, let c): return "expected \(type) at \(path(c))"
+        case .valueNotFound(let type, let c): return "null \(type) at \(path(c))"
+        case .dataCorrupted(let c): return "not JSON at \(path(c))"
+        @unknown default: return "unreadable"
+        }
+    }
+
     public func data(for request: HTTPRequest) async throws -> Data {
         var attempt = 0
         while true {
@@ -189,7 +260,7 @@ public actor HTTPClient {
         let urlRequest = try await buildURLRequest(request)
 
         do {
-            let (data, response) = try await session.data(for: urlRequest)
+            let (data, response) = try await session(for: request, urlRequest).data(for: urlRequest)
             guard let http = response as? HTTPURLResponse else {
                 throw APIError.transport("Non-HTTP response")
             }
@@ -213,12 +284,25 @@ public actor HTTPClient {
         } catch let urlError as URLError {
             switch urlError.code {
             case .cancelled: throw APIError.cancelled
-            case .notConnectedToInternet, .dataNotAllowed: throw APIError.offline
+            case .notConnectedToInternet, .dataNotAllowed, .internationalRoamingOff: throw APIError.offline
+            case .timedOut: throw APIError.timedOut
+            case .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed, .networkConnectionLost,
+                 .secureConnectionFailed: throw APIError.unreachable
             default: throw APIError.transport(urlError.localizedDescription)
             }
         } catch {
             throw APIError.transport(error.localizedDescription)
         }
+    }
+
+    /// Signed requests skip the shared cache. A session passed in by a test
+    /// is used as is.
+    private func session(for request: HTTPRequest, _ urlRequest: URLRequest) -> URLSession {
+        guard session === NetworkCache.session else { return session }
+        let isPrivate = request.requiresAuth
+            || urlRequest.value(forHTTPHeaderField: "Authorization") != nil
+            || urlRequest.value(forHTTPHeaderField: "POLY_ADDRESS") != nil
+        return isPrivate ? NetworkCache.privateSession : session
     }
 
     private func buildURLRequest(_ request: HTTPRequest) async throws -> URLRequest {

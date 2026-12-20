@@ -14,6 +14,16 @@ struct TradeRequest: Identifiable, Hashable {
     var id: String { "\(market.id)-\(tokenId)-\(side.rawValue)" }
 }
 
+/// What an accepted order did, as the result screen tells it.
+struct TradeResult: Equatable {
+    let orderId: String?
+    let fill: OrderFill
+    let side: OrderSide
+    let price: Double
+    let shares: Double
+    let dollars: Double
+}
+
 @MainActor
 @Observable
 final class TradeViewModel {
@@ -27,7 +37,7 @@ final class TradeViewModel {
         case editing
         case confirming
         case submitting
-        case succeeded(orderId: String?)
+        case succeeded(TradeResult)
         case failed(String)
     }
 
@@ -130,6 +140,17 @@ final class TradeViewModel {
         recalculate()
     }
 
+    /// Re-reads the book while the order is being set up, so the quote,
+    /// payout and price impact track the market rather than the moment the
+    /// sheet opened. Only while editing: the review screen keeps the exact
+    /// numbers that were reviewed.
+    func refreshBook() async {
+        guard phase == .editing, let fresh = try? await clob.book(tokenId: request.tokenId),
+              phase == .editing, !fresh.hasSameLevels(as: book) else { return }
+        book = fresh
+        recalculate()
+    }
+
     private func loadHeldShares() async {
         guard let address = session.address else { return }
         let page = try? await data.positions(user: address, status: .open, limit: 100)
@@ -218,7 +239,17 @@ final class TradeViewModel {
 
         do {
             let response = try await trading.submit(prepared)
-            phase = .succeeded(orderId: response.orderId)
+            phase = .succeeded(TradeResult(
+                orderId: response.orderId,
+                fill: response.fill(isMarketOrder: prepared.isMarketOrder),
+                side: prepared.side,
+                price: prepared.price,
+                // The exchange's own figures for what matched, when it
+                // sends them; the quote's otherwise.
+                shares: (prepared.side == .buy ? response.takingAmount : response.makingAmount) ?? prepared.shares,
+                dollars: (prepared.side == .buy ? response.makingAmount : response.takingAmount)
+                    ?? (prepared.side == .buy ? prepared.totalCost : prepared.netProceeds)
+            ))
             await session.refreshBalances()
         } catch let error as TradingService.TradingError {
             phase = .failed(error.userMessage)
@@ -228,6 +259,25 @@ final class TradeViewModel {
             phase = .failed("The order couldn't be submitted.")
         }
     }
+
+    #if DEBUG
+    /// Shows a result from a made-up $10 order at the current price, for
+    /// the screenshot workflow (`result-bought` and so on). Debug only.
+    func showScreenshotResult(_ name: String) {
+        let price = 0.35
+        let side: OrderSide = name == "sold" ? .sell : .buy
+        let fill: OrderFill = switch name {
+        case "placed": .resting
+        default: .filled
+        }
+        if name == "failed" {
+            phase = .failed("Not enough pUSD for this order. Add funds and try again.")
+        } else {
+            phase = .succeeded(TradeResult(orderId: "0xscreenshot", fill: fill, side: side,
+                                           price: price, shares: 10 / price, dollars: 10))
+        }
+    }
+    #endif
 
     func reset() {
         isReviewing = false

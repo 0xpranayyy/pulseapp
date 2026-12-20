@@ -199,9 +199,18 @@ public actor MarketSocket {
     }
 
     /// Subscribes to a set of outcome tokens, replacing any previous set.
+    ///
+    /// The server reads only the first subscription message on a
+    /// connection; later ones are ignored. So a change to a live connection
+    /// goes as `subscribe` / `unsubscribe` operations for the difference,
+    /// which also keeps the tokens that stay from being re-sent their
+    /// whole book.
     public func subscribe(to assetIds: [String]) {
         let new = Set(assetIds.filter { !$0.isEmpty })
-        guard new != self.assetIds else { return }
+        let old = self.assetIds
+        // Same set and still connected: nothing to do. Same set after a
+        // stop (leaving a market and coming back) must connect again.
+        guard new != old || task == nil else { return }
         self.assetIds = new
 
         guard !new.isEmpty else {
@@ -212,8 +221,28 @@ public actor MarketSocket {
         if task == nil {
             connect()
         } else {
-            sendSubscription()
+            send(Self.update(.subscribe, Array(new.subtracting(old))))
+            send(Self.update(.unsubscribe, Array(old.subtracting(new))))
         }
+    }
+
+    enum Operation: String { case subscribe, unsubscribe }
+
+    /// A subscription change, or nil when there is nothing to change.
+    static func update(_ operation: Operation, _ assetIds: [String]) -> [String: Any]? {
+        guard !assetIds.isEmpty else { return nil }
+        return [
+            "operation": operation.rawValue,
+            "assets_ids": assetIds.sorted(),
+            "custom_feature_enabled": true,
+        ]
+    }
+
+    private func send(_ payload: [String: Any]?) {
+        guard let payload, let task,
+              let data = try? JSONSerialization.data(withJSONObject: payload),
+              let text = String(data: data, encoding: .utf8) else { return }
+        task.send(.string(text)) { _ in }
     }
 
     public func stop() {
@@ -224,6 +253,7 @@ public actor MarketSocket {
         pingLoop = nil
         task?.cancel(with: .goingAway, reason: nil)
         task = nil
+        assetIds = []
         state = .idle
     }
 
@@ -243,18 +273,16 @@ public actor MarketSocket {
         startPinging()
     }
 
+    /// The connection's first message: the whole set, with an initial
+    /// book for each.
     private func sendSubscription() {
-        guard let task else { return }
-        let payload: [String: Any] = [
-            "assets_ids": Array(assetIds),
+        send([
+            "assets_ids": Array(assetIds).sorted(),
             "type": "market",
+            "initial_dump": true,
             // Opt in to top-of-book and lifecycle events.
-            "custom_feature_enabled": true
-        ]
-        guard let data = try? JSONSerialization.data(withJSONObject: payload),
-              let text = String(data: data, encoding: .utf8) else { return }
-
-        task.send(.string(text)) { _ in }
+            "custom_feature_enabled": true,
+        ])
     }
 
     private func startReceiving() {

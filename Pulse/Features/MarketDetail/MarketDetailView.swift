@@ -17,28 +17,39 @@ struct MarketDetailView: View {
     @State private var liveActivity = LiveActivityController()
     @State private var tradeRequest: TradeRequest?
     @State private var showsRules = false
+    @State private var toast: ResultToast?
     /// The event has no market to show (Gamma returned it without outcomes).
     @State private var isUnavailable = false
-    /// The coloured header has scrolled up under the floating bar, so the
-    /// bar carries the live price instead.
+    /// The header has scrolled up under the navigation bar, so the bar
+    /// carries the live price instead.
     @State private var headerCollapsed = false
+    /// The event's markets in sections, worked out once: a game can carry
+    /// five hundred, and the price ticks ten times a second.
+    @State private var groups: [MarketGroup] = []
+    /// The section in view, for a game ("Game", "Spread", "Points").
+    @State private var groupID: String?
+    /// Sections showing every row rather than the first few.
+    @State private var expandedGroups: Set<String> = []
+    /// The moment under the finger on the chart, shared with its legend.
+    @State private var scrubDate: Date?
+
+    /// Rows a section shows before "Show all".
+    private static let collapsedRows = 5
 
     private static let scrollSpace = "market.scroll"
 
-    /// Navy on cream for the body of the screen; the category colour lives
-    /// only in the header panel.
+    /// Ink on the canvas for the body of the screen; the category colour
+    /// lives only in the header.
     private var theme: Palette.Theme { Palette.brand }
     private var category: MarketCategory { event.category }
-
-    /// Sorted once per screen rather than on every body pass.
-    private var sortedOutcomes: [Market] {
-        (event.markets ?? []).sorted { ($0.yesProbability ?? 0) > ($1.yesProbability ?? 0) }
-    }
 
     var body: some View {
         Group {
             if let model {
-                content(model)
+                // Everything that reads the live price is drawn in its own
+                // scope, so a tick redraws the parts that show it, never
+                // this view: its navigation bar stays perfectly still.
+                Observing { content(model) }
             } else if isUnavailable {
                 StateView(
                     icon: "questionmark.circle",
@@ -46,7 +57,7 @@ struct MarketDetailView: View {
                     message: "Polymarket isn't listing any outcomes for this market right now.",
                     actionTitle: "Go back",
                     action: { dismiss() },
-                    pip: .oops
+                    mood: .oops
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
@@ -54,8 +65,9 @@ struct MarketDetailView: View {
             }
         }
         .background(ColourField(market: event.id))
-        .toolbar(.hidden, for: .navigationBar)
-        .overlay(alignment: .top) { floatingBar }
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar { toolbar }
+        .resultToast($toast)
         // The Buy bar takes the bottom edge; the tab bar would cover it.
         .hidesAppChrome()
         .sheet(item: $tradeRequest) { request in
@@ -64,7 +76,6 @@ struct MarketDetailView: View {
                 // The sheet draws its own grabber and cancel control; the
                 // system indicator would be a second one.
                 .presentationDragIndicator(.hidden)
-                .presentationBackground(.clear)
         }
         .sheet(isPresented: $showsRules) {
             MarketRulesSheet(event: event, market: model?.selectedMarket)
@@ -73,7 +84,10 @@ struct MarketDetailView: View {
         }
         .task {
             if model == nil {
-                let market = initialMarket ?? event.primaryMarket
+                groups = MarketBoard.groups(for: event)
+                // A game opens on who wins, not on whichever line is
+                // priced near 99%.
+                let market = initialMarket ?? MarketBoard.headline(for: event)
                 guard let market else {
                     isUnavailable = true
                     return
@@ -93,9 +107,27 @@ struct MarketDetailView: View {
                 }
             }
         }
-        .onChange(of: model?.displayedProbability) { _, new in
-            guard let new, liveActivity.isTracking else { return }
-            liveActivity.update(probability: new, book: model?.book)
+        .task(id: model == nil) {
+            // Every row's odds from the order book every 10 seconds, on
+            // top of the socket streaming the ones on screen.
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(10))
+                guard !Task.isCancelled else { return }
+                await model?.refreshQuotes()
+            }
+        }
+        .background {
+            // Feeds the Live Activity from its own scope, for the same
+            // reason: reading the price here would redraw the whole page.
+            if let model {
+                Observing {
+                    Color.clear
+                        .onChange(of: model.displayedProbability) { _, new in
+                            guard let new, liveActivity.isTracking else { return }
+                            liveActivity.update(probability: new, book: model.book)
+                        }
+                }
+            }
         }
         .onDisappear {
             // Release the socket when leaving: keeping a subscription open per
@@ -105,21 +137,65 @@ struct MarketDetailView: View {
         }
     }
 
-    /// Back on the left, the market's controls on the right, floating over
-    /// the header panel.
-    private var floatingBar: some View {
-        FloatingTopBar(
-            title: headerCollapsed ? compactPrice : nil,
-            subtitle: nil,
-            tint: Brand.panel(category),
-            onBack: { dismiss() }
-        ) {
-            if let model { controlRow(model) }
+    /// The system navigation bar, in Liquid Glass: back on the left, the
+    /// market's controls grouped on the right, and — once the big number
+    /// has scrolled away — the live price in the middle.
+    @ToolbarContentBuilder
+    private var toolbar: some ToolbarContent {
+        ToolbarItem(placement: .principal) {
+            Observing {
+                if headerCollapsed, let compactPrice {
+                    Text(compactPrice)
+                        .font(Typography.subheadlineMedium.monospacedDigit())
+                        .foregroundStyle(Brand.ink)
+                        .contentTransition(.numericText())
+                        .animation(Motion.value, value: compactPrice)
+                        .transition(.opacity.combined(with: .scale(scale: 0.9)))
+                }
+            }
         }
-        .padding(.top, Layout.Space.s)
+        // Always present, from the first frame: items that appear once the
+        // market loads make the glass morph in, which reads as a bounce.
+        // Symbols get an explicit system font so each sits centred in its
+        // glass rather than on the app font's baseline.
+        ToolbarItemGroup(placement: .topBarTrailing) {
+            Button {
+                environment.watchlist.toggle(event.id)
+                Haptics.toggle(environment.watchlist.contains(event.id),
+                               enabled: environment.settings.hapticsEnabled)
+            } label: {
+                Image(systemName: environment.watchlist.contains(event.id) ? "star.fill" : "star")
+                    .font(.system(size: 17, weight: .medium))
+                    .contentTransition(.symbolEffect(.replace))
+            }
+            .accessibilityLabel(environment.watchlist.contains(event.id)
+                                ? "Remove from watchlist" : "Add to watchlist")
+
+            Menu {
+                Button {
+                    toggleLiveActivity()
+                } label: {
+                    Label(liveActivity.isTracking ? "Stop tracking on Lock Screen" : "Track on Lock Screen",
+                          systemImage: "iphone.radiowaves.left.and.right")
+                }
+                .disabled(model?.canTrade != true)
+                Button("Rules & resolution", systemImage: "doc.text") { showsRules = true }
+                if let url = shareURL {
+                    ShareLink(item: url) { Label("Share market", systemImage: "square.and.arrow.up") }
+                }
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 17, weight: .medium))
+            }
+            .accessibilityLabel("More")
+        }
     }
 
-    /// "64% Yes", for the floating bar once the header is out of view.
+    private var shareURL: URL? {
+        event.slug.flatMap { URL(string: "https://polymarket.com/event/\($0)") }
+    }
+
+    /// "64% Yes", for the navigation bar once the header is out of view.
     private var compactPrice: String? {
         guard let model, let p = model.displayedProbability else { return nil }
         return "\(Format.probability(p)) \(model.outcomeLabel)"
@@ -128,17 +204,23 @@ struct MarketDetailView: View {
     // MARK: Content
 
     private func content(_ model: MarketDetailViewModel) -> some View {
+        ScrollViewReader { proxy in
         ScrollView {
-            VStack(alignment: .leading, spacing: Layout.Space.l) {
-                header(model)
+            // Sections breathe: the space between them does the work a box
+            // would otherwise do.
+            VStack(alignment: .leading, spacing: Layout.Space.xxl) {
+                Observing { header(model) }
+                // The odds over time sit right under the number they explain.
+                Observing { chartSection(model) }
 
-                if event.isMultiOutcome {
-                    outcomePicker(model)
+                if !groups.isEmpty {
+                    Observing { marketsSection(model) }
+                        .id("markets")
                 }
 
-                chartSection(model)
-                statsSection(model)
-                orderBookSection(model)
+                Observing { statsSection(model) }
+                Observing { orderBookSection(model) }
+                    .id("book")
 
                 if !model.recentTrades.isEmpty {
                     recentTradesSection(model)
@@ -156,102 +238,106 @@ struct MarketDetailView: View {
 
                 RiskNotice()
                     .padding(.horizontal, Layout.gutter)
+                    .id("bottom")
             }
-            .padding(.bottom, 120)   // clearance for the trade bar
+            .padding(.bottom, Layout.Space.xl)
         }
         .coordinateSpace(.named(Self.scrollSpace))
-        .ignoresSafeArea(edges: .top)
         .refreshable { await model.refresh() }
-        .safeAreaInset(edge: .bottom) { tradeBar(model) }
+        .scrollEdgeEffectStyle(.soft, for: [.top, .bottom])
+        // A bar the content scrolls beneath, so the glass has something to
+        // refract and the scroll-edge effect fades rows out under it.
+        .safeAreaBar(edge: .bottom) { Observing { tradeBar(model) } }
+        .task {
+            // Screenshot runs only: open scrolled to the markets, the
+            // order book, or the bottom of the page.
+            let target: (id: String, anchor: UnitPoint)? = switch ScreenshotRoute.current {
+            case "game-lines": ("markets", .top)
+            case "market-lower": ("book", .top)
+            case "market-bottom": ("bottom", .bottom)
+            default: nil
+            }
+            guard let target else { return }
+            try? await Task.sleep(for: .seconds(3))
+            proxy.scrollTo(target.id, anchor: target.anchor)
+        }
+        }
     }
 
-    /// The market's own panel: its category colour, the question, the odds
-    /// as a number and as a tug. The one place on this screen where the
-    /// category colour fills a surface; everything below sits on calm cream
-    /// so the chart and the book do not compete with it.
+    /// The market, set in type on the page: a small picture and what is
+    /// trading, the question, then the one number that matters, large.
+    /// No stage behind it — the picture is the only colour, and the chart
+    /// below starts right where the number ends.
     private func header(_ model: MarketDetailViewModel) -> some View {
         VStack(alignment: .leading, spacing: Layout.Space.m) {
-            HStack(spacing: Layout.Space.s) {
+            HStack(spacing: Layout.Space.m) {
                 MarketArt(url: event.imageURL, category: category, fallbackText: event.displayTitle,
-                          size: 36, cornerRadius: 11)
-                Text(category.title.uppercased())
-                    .overlineStyle()
-                if let volume = model.selectedMarket.volumeTotal {
-                    Text("· \(Format.compactCurrency(volume))")
-                        .font(Typography.captionMedium)
+                          size: 34, cornerRadius: 9)
+                Group {
+                    // The whole event's volume: a game's moneyline alone
+                    // undersells what is traded on it.
+                    if let volume = event.volumeTotal ?? model.selectedMarket.volumeTotal {
+                        Text("\(Format.compactCurrency(volume)) traded")
+                    } else {
+                        Text(category.title)
+                    }
                 }
+                .font(Typography.footnote.monospacedDigit())
+                .foregroundStyle(Brand.inkTertiary)
                 Spacer(minLength: 0)
-                if model.isPriceStale {
-                    Text("Delayed")
-                        .font(Typography.captionMedium)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 4)
-                        .frame(minHeight: 26)
-                        .background(Capsule().fill(.white.opacity(0.2)))
-                        .accessibilityLabel("Prices may be out of date")
-                        .transition(.opacity)
-                } else if model.socketState.isLive {
-                    LiveBadge(onDark: false)
-                        .transition(.opacity.combined(with: .scale(scale: 0.8)))
+                Group {
+                    if model.isPriceStale, model.canTrade {
+                        Label("Delayed", systemImage: "clock.arrow.circlepath")
+                            .font(Typography.captionMedium)
+                            .foregroundStyle(Palette.caution)
+                            .accessibilityLabel("Prices may be out of date")
+                            .transition(.opacity)
+                    } else if model.socketState.isLive, model.canTrade {
+                        LiveBadge()
+                            .transition(.opacity.combined(with: .scale(scale: 0.8)))
+                    }
                 }
-            }
-            .animation(Motion.quick, value: model.socketState)
-
-            Text(event.displayTitle)
-                .font(Typography.title)
-                .fixedSize(horizontal: false, vertical: true)
-
-            if event.isMultiOutcome {
-                Text(model.selectedMarket.displayTitle)
-                    .font(Typography.subheadlineMedium)
-                    .opacity(0.85)
+                .animation(Motion.quick, value: model.socketState)
             }
 
-            HStack(alignment: .center, spacing: Layout.Space.m) {
-                // Fredoka's digits are proportional, so the number's width
-                // changes as it ticks. A hidden "100%" holds the space, so
-                // "chance of Yes" beside it stays put.
-                Text("100%")
-                    .font(Typography.probabilityHero)
-                    .hidden()
-                    .overlay(alignment: .leading) {
-                        Text(Format.probability(model.displayedProbability))
-                            .font(Typography.probabilityHero)
-                            .numericValue(model.displayedProbability)
-                            .fixedSize()
-                    }
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("chance of \(model.outcomeLabel)")
-                        .font(Typography.headline)
-                    if let change = model.selectedMarket.dayChange, abs(change) >= 0.005 {
-                        ChangeChip(change: change, suffix: "today", filled: true)
-                    }
+            VStack(alignment: .leading, spacing: Layout.Space.xs) {
+                // A ladder's page lists every strike, so its blank stays open.
+                Text(event.title(filling: nil))
+                    .font(Typography.title)
+                    .tracking(Typography.displayTracking)
+                    .foregroundStyle(Brand.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+
+                if event.isMultiOutcome {
+                    Text(MarketBoard.rowTitle(model.selectedMarket, in: event))
+                        .font(Typography.callout)
+                        .foregroundStyle(Brand.inkSecondary)
+                        .contentTransition(.opacity)
+                        .animation(Motion.quick, value: model.selectedMarket.id)
                 }
             }
 
-            if let p = model.displayedProbability {
-                VStack(spacing: 6) {
-                    HStack {
-                        Text("\(model.selectedMarket.outcomeLabels.first ?? "Yes") \(Format.cents(p))")
-                        Spacer()
-                        Text("\(model.selectedMarket.outcomeLabels.count > 1 ? model.selectedMarket.outcomeLabels[1] : "No") \(Format.cents(1 - p))")
-                    }
-                    .font(Typography.subheadlineMedium)
-                    TugBar(probability: p, size: .header, ringed: true)
+            if let teams = event.teams, teams.count == 2 {
+                scoreboard(teams)
+            }
+
+            Group {
+                if model.selectedMarket.isTwoSided {
+                    duel(model)
+                } else {
+                    figure(model)
                 }
             }
+            .padding(.top, Layout.Space.xs)
         }
-        .foregroundStyle(.white)
         .padding(.horizontal, Layout.gutter)
-        .padding(.top, 112)
-        .padding(.bottom, Layout.Space.xl)
+        // Below the navigation bar on every device, clear of its soft
+        // scroll-edge fade, which had dimmed the header's first line.
+        .padding(.top, Layout.Space.m)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            UnevenRoundedRectangle(bottomLeadingRadius: 34, bottomTrailingRadius: 34, style: .continuous)
-                .fill(Brand.panel(category))
-        )
         // Watches where the header's bottom edge is; once the big number
-        // has gone up under the floating bar, the bar shows the price.
+        // has gone up under the navigation bar, the bar shows the price.
         .background {
             GeometryReader { geometry in
                 let collapsed = geometry.frame(in: .named(Self.scrollSpace)).maxY < 150
@@ -263,178 +349,423 @@ struct MarketDetailView: View {
         }
     }
 
-    /// Watchlist, Dynamic Island, rules and share — white chunky circles on
-    /// the panel.
-    private func controlRow(_ model: MarketDetailViewModel) -> some View {
-        HStack(spacing: Layout.Space.s) {
-            CircleIconButton(
-                systemName: environment.watchlist.contains(event.id) ? "star.fill" : "star",
-                tint: Brand.panel(category),
-                accessibilityLabel: environment.watchlist.contains(event.id)
-                    ? "Remove from watchlist" : "Add to watchlist"
-            ) {
-                environment.watchlist.toggle(event.id)
-                Haptics.selection(enabled: environment.settings.hapticsEnabled)
-            }
-
-            CircleIconButton(
-                systemName: liveActivity.isTracking
-                    ? "bolt.horizontal.fill" : "bolt.horizontal",
-                tint: Brand.panel(category),
-                isOn: liveActivity.isTracking,
-                accessibilityLabel: liveActivity.isTracking
-                    ? "Stop tracking in Dynamic Island" : "Track in Dynamic Island"
-            ) {
-                toggleLiveActivity()
-            }
-            .opacity(liveActivity.isAvailable ? 1 : 0.45)
-            .disabled(!liveActivity.isAvailable)
-
-            CircleIconButton(
-                systemName: "doc.text",
-                tint: Brand.panel(category),
-                accessibilityLabel: "Rules and resolution"
-            ) {
-                showsRules = true
-            }
-
-            if let slug = event.slug,
-               let url = URL(string: "https://polymarket.com/event/\(slug)") {
-                ShareLink(item: url) {
-                    Image(systemName: "square.and.arrow.up")
-                        .font(.system(size: 16, weight: .bold))
-                        .foregroundStyle(Brand.panel(category))
-                        .frame(width: Layout.Size.iconButton, height: Layout.Size.iconButton)
-                        .contentShape(Circle())
+    /// One outcome's chance, large: the number the screen is about.
+    private func figure(_ model: MarketDetailViewModel) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: Layout.Space.m) {
+            // Tabular figures, so the number keeps its width as it ticks
+            // and the change beside it stays put.
+            Text(Format.probability(model.displayedProbability))
+                .font(Typography.probabilityHero)
+                .tracking(Typography.heroTracking)
+                .foregroundStyle(Brand.ink)
+                .numericValue(model.displayedProbability)
+                .fixedSize()
+            VStack(alignment: .leading, spacing: Layout.Space.xxs) {
+                Text("chance of \(model.outcomeLabel)")
+                    .font(Typography.subheadline)
+                    .foregroundStyle(Brand.inkSecondary)
+                if let change = model.selectedMarket.dayChange, abs(change) >= 0.005 {
+                    ChangeChip(change: change, suffix: "today")
                 }
-                .buttonStyle(.chunkyCircle())
-                .accessibilityLabel("Share market")
             }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    /// A line with two named sides (Lakers or Timberwolves, Over or
+    /// Under): both chances, large, over the tug between them. Each side
+    /// keeps its colour, the same as its line on the chart below.
+    private func duel(_ model: MarketDetailViewModel) -> some View {
+        let labels = model.selectedMarket.outcomeLabels
+        let first = model.selectedYes
+        return VStack(spacing: Layout.Space.m) {
+            HStack(alignment: .firstTextBaseline, spacing: Layout.Space.m) {
+                side(labels[0], first, text: Format.probability(first),
+                     color: Brand.series[0], alignment: .leading)
+                Spacer(minLength: 0)
+                side(labels[1], first.map { 1 - $0 }, text: Format.complementProbability(first),
+                     color: Brand.series[1], alignment: .trailing)
+            }
+            OddsTug(split: first ?? 0.5, height: 8)
         }
     }
 
-    private func outcomePicker(_ model: MarketDetailViewModel) -> some View {
-        VStack(alignment: .leading, spacing: Layout.Space.m) {
-            SectionHeader(title: "Outcomes")
-                .padding(.horizontal, Layout.gutter)
+    private func side(_ label: String, _ chance: Double?, text: String, color: Color,
+                      alignment: HorizontalAlignment) -> some View {
+        VStack(alignment: alignment, spacing: Layout.Space.xxs) {
+            Text(text)
+                .font(Typography.probabilityHero)
+                .tracking(Typography.heroTracking)
+                .foregroundStyle(color)
+                .numericValue(chance)
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+            Text(label)
+                .font(Typography.subheadline)
+                .foregroundStyle(Brand.inkSecondary)
+                .lineLimit(1)
+        }
+        .accessibilityElement(children: .combine)
+    }
 
-            VStack(spacing: Layout.Space.s) {
-                ForEach(sortedOutcomes, id: \.id) { market in
-                    Button {
-                        Task { await model.select(market: market) }
-                    } label: {
-                        HStack(spacing: Layout.Space.m) {
-                            Text(market.displayTitle)
-                                .font(Typography.subheadlineMedium)
-                                .foregroundStyle(theme.onField)
-                                .lineLimit(1)
-                            Spacer()
-                            Text(Format.probability(market.yesProbability))
-                                .font(Typography.subheadlineMedium.monospacedDigit())
-                                .foregroundStyle(theme.onField)
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(theme.onField.opacity(0.5))
-                        }
-                        .padding(Layout.Space.m)
-                        .background(
-                            RoundedRectangle(cornerRadius: Layout.Radius.medium, style: .continuous)
-                                .fill(market.id == model.selectedMarket.id ? Brand.yesTint : Brand.card)
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: Layout.Radius.medium, style: .continuous)
-                                .strokeBorder(market.id == model.selectedMarket.id ? Brand.yes : Brand.hairline,
-                                              lineWidth: 2)
-                        )
+    /// A game's two teams and where it stands: the score and clock while
+    /// it is on, the start time before.
+    private func scoreboard(_ teams: [Team]) -> some View {
+        let scores = event.scores
+        return HStack(spacing: Layout.Space.m) {
+            teamBadge(teams[0], alignment: .leading)
+            VStack(spacing: Layout.Space.xxs) {
+                if event.isLiveGame, let scores, scores.count == 2 {
+                    Text("\(scores[0]) – \(scores[1])")
+                        .font(Typography.probability)
+                        .foregroundStyle(Brand.ink)
+                        .contentTransition(.numericText())
+                    HStack(spacing: Layout.Space.xs) {
+                        LiveDot()
+                        Text(event.gameClock ?? "Live")
+                            .font(Typography.caption.monospacedDigit())
+                            .foregroundStyle(Brand.noInk)
                     }
-                    .buttonStyle(.plain)
+                } else if event.ended == true, let scores, scores.count == 2 {
+                    Text("\(scores[0]) – \(scores[1])")
+                        .font(Typography.probability)
+                        .foregroundStyle(Brand.ink)
+                    Text("Final")
+                        .font(Typography.caption)
+                        .foregroundStyle(Brand.inkTertiary)
+                } else if let start = PolyDate.parse(event.startTime) {
+                    Text(start.formatted(.dateTime.hour().minute()))
+                        .font(Typography.bodyMedium.monospacedDigit())
+                        .foregroundStyle(Brand.ink)
+                    Text(start.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)))
+                        .font(Typography.caption)
+                        .foregroundStyle(Brand.inkTertiary)
+                } else {
+                    Text("vs")
+                        .font(Typography.caption)
+                        .foregroundStyle(Brand.inkTertiary)
                 }
             }
-            .padding(.horizontal, Layout.gutter)
+            .fixedSize()
+            teamBadge(teams[1], alignment: .trailing)
         }
+        .padding(.vertical, Layout.Space.m)
+        .padding(.horizontal, Layout.Space.l)
+        .background(
+            RoundedRectangle(cornerRadius: Layout.Radius.medium, style: .continuous)
+                .fill(Brand.card)
+        )
+        .accessibilityElement(children: .combine)
+    }
+
+    private func teamBadge(_ team: Team, alignment: HorizontalAlignment) -> some View {
+        VStack(alignment: alignment, spacing: Layout.Space.xs) {
+            RemoteImage(url: team.logoURL, size: CGSize(width: 28, height: 28), contentMode: .fit) {
+                Circle().fill(Brand.hairline.opacity(0.5))
+            }
+            .frame(width: 28, height: 28)
+            .accessibilityHidden(true)
+            Text(team.displayName)
+                .font(Typography.subheadlineMedium)
+                .foregroundStyle(Brand.ink)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        .frame(maxWidth: .infinity, alignment: Alignment(horizontal: alignment, vertical: .center))
     }
 
     // MARK: Chart
 
+    /// The odds over time, right under the number they explain. Several
+    /// outcomes share one chart, a line each, the leader in ink; a
+    /// two-sided line draws both sides; a Yes/No market draws its one line
+    /// over where the range opened.
     private func chartSection(_ model: MarketDetailViewModel) -> some View {
-        VStack(alignment: .leading, spacing: Layout.Space.m) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: Layout.Space.s) {
-                    ForEach(PriceHistoryInterval.allCases, id: \.self) { interval in
-                        FilterChip(
-                            title: interval.displayName,
-                            isSelected: model.interval == interval,
-                            tint: Brand.panel(category)
-                        ) {
-                            model.interval = interval
-                            Haptics.selection(enabled: environment.settings.hapticsEnabled)
-                        }
-                    }
-                }
+        let lines = model.lines
+        let isRace = lines.count > 2 || (lines.count == 2 && !model.selectedMarket.isTwoSided)
+        return VStack(alignment: .leading, spacing: Layout.Space.l) {
+            if isRace {
+                legend(lines)
             }
 
             Group {
-                if model.isLoadingHistory && model.history.isEmpty {
-                    SkeletonBlock(height: 180, cornerRadius: Layout.Radius.medium)
-                } else if model.history.count < 2 {
-                    Text("Not enough price history yet.")
-                        .font(Typography.subheadline)
-                        .foregroundStyle(Brand.inkTertiary)
-                        .frame(maxWidth: .infinity, minHeight: 180)
+                if model.isLoadingHistory && lines.isEmpty {
+                    SkeletonBlock(height: 220, cornerRadius: Layout.Radius.medium)
+                } else if let problem = model.historyProblem, lines.allSatisfy({ $0.points.count < 2 }) {
+                    VStack(spacing: Layout.Space.s) {
+                        Image(systemName: problem.icon)
+                            .font(.system(size: 22, weight: .medium))
+                            .foregroundStyle(Brand.inkTertiary)
+                        Text(problem.message)
+                            .font(Typography.subheadline)
+                            .foregroundStyle(Brand.inkSecondary)
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Button("Try again") { Task { await model.reloadHistory() } }
+                            .buttonStyle(.text(Brand.accent))
+                    }
+                    .padding(.horizontal, Layout.Space.l)
+                    .frame(maxWidth: .infinity, minHeight: 220)
+                } else if lines.allSatisfy({ $0.points.count < 2 }) {
+                    VStack(spacing: Layout.Space.s) {
+                        Image(systemName: "chart.xyaxis.line")
+                            .font(.system(size: 22, weight: .medium))
+                            .foregroundStyle(Brand.inkTertiary)
+                        Text("No trades in this range yet")
+                            .font(Typography.subheadline)
+                            .foregroundStyle(Brand.inkTertiary)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 220)
                 } else {
-                    PriceChart(points: model.history, theme: theme, accent: Brand.panel(category))
-                        .frame(height: 180)
+                    OddsChart(
+                        lines: lines,
+                        highlighted: isRace ? model.selectedMarket.id : nil,
+                        selectedDate: $scrubDate
+                    )
+                    .frame(height: 220)
+                    .transition(.opacity)
+                }
+            }
+            .animation(Motion.quick, value: lines.map(\.id))
+
+            HStack(spacing: 0) {
+                ForEach(PriceHistoryInterval.allCases, id: \.self) { interval in
+                    FilterChip(
+                        title: interval.displayName,
+                        isSelected: model.interval == interval
+                    ) {
+                        model.interval = interval
+                        Haptics.selection(enabled: environment.settings.hapticsEnabled)
+                    }
+                    .frame(maxWidth: .infinity)
                 }
             }
         }
-        .padding(Layout.Space.l)
-        .chunkyCard()
-        // Pip watches the price from the top edge of the card. Watching, not
-        // pointing: it never leans toward a side.
-        .overlay(alignment: .topTrailing) {
-            Pip(pose: .peek, size: 92, shadow: nil)
-                .offset(x: -18, y: -64)
-                .allowsHitTesting(false)
-        }
-        .padding(.top, 34)
         .padding(.horizontal, Layout.gutter)
+    }
+
+    /// Who each line is, and its chance: now, or at the moment under the
+    /// finger while the chart is being scrubbed.
+    private func legend(_ lines: [OddsLine]) -> some View {
+        FlowLayout(spacing: Layout.Space.m, lineSpacing: Layout.Space.s) {
+            ForEach(lines) { line in
+                let value = scrubDate.flatMap { OddsChart.value(of: line, at: $0) } ?? line.current
+                HStack(spacing: Layout.Space.xs) {
+                    Circle()
+                        .fill(Brand.series[line.colorIndex % Brand.series.count])
+                        .frame(width: 8, height: 8)
+                    Text(line.label)
+                        .font(Typography.footnote)
+                        .foregroundStyle(Brand.inkSecondary)
+                        .lineLimit(1)
+                    Text(Format.probability(value))
+                        .font(Typography.footnote.weight(.medium).monospacedDigit())
+                        .foregroundStyle(Brand.ink)
+                        .contentTransition(.numericText())
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
+        .animation(Motion.quick, value: scrubDate)
+    }
+
+    // MARK: Markets
+
+    /// The event's other markets. A game's come in sections (the game at a
+    /// glance, spreads, totals, halves, player props) behind a row of
+    /// chips; an election's are one list, likeliest first. Either way the
+    /// first few show, and the rest wait behind "Show all".
+    private func marketsSection(_ model: MarketDetailViewModel) -> some View {
+        let group = groups.first { $0.id == groupID } ?? groups[0]
+        let expanded = expandedGroups.contains(group.id)
+        let rows = expanded ? group.markets : Array(group.markets.prefix(Self.collapsedRows))
+
+        return VStack(alignment: .leading, spacing: Layout.Space.m) {
+            if groups.count > 1 {
+                ScrollView(.horizontal) {
+                    HStack(spacing: Layout.Space.s) {
+                        ForEach(groups) { candidate in
+                            FilterChip(title: candidate.title, isSelected: candidate.id == group.id) {
+                                guard candidate.id != group.id else { return }
+                                withAnimation(Motion.quick) { groupID = candidate.id }
+                                Haptics.selection(enabled: environment.settings.hapticsEnabled)
+                            }
+                        }
+                    }
+                    .padding(.horizontal, Layout.gutter)
+                }
+                .scrollIndicators(.hidden)
+                .scrollClipDisabled()
+            } else {
+                SectionHeader(title: group.title)
+                    .padding(.horizontal, Layout.gutter)
+            }
+
+            LazyVStack(spacing: 0) {
+                ForEach(Array(rows.enumerated()), id: \.element.id) { index, market in
+                    if index > 0 { DottedRule() }
+                    marketRow(model, market)
+                }
+            }
+            .padding(.horizontal, Layout.gutter)
+            .id(group.id)
+            .transition(.opacity)
+            // The rows on screen stream from the socket, so their odds move
+            // with the book, not every 10 seconds.
+            .task(id: rows.map(\.id)) { await model.watch(rows) }
+
+            if group.markets.count > Self.collapsedRows {
+                Button {
+                    withAnimation(Motion.quick) {
+                        if expanded {
+                            expandedGroups.remove(group.id)
+                        } else {
+                            expandedGroups.insert(group.id)
+                        }
+                    }
+                    Haptics.selection(enabled: environment.settings.hapticsEnabled)
+                } label: {
+                    HStack(spacing: Layout.Space.xs) {
+                        Text(expanded ? "Show fewer" : "Show all \(group.markets.count)")
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 12, weight: .medium))
+                            .rotationEffect(.degrees(expanded ? 180 : 0))
+                    }
+                    .font(Typography.subheadlineMedium)
+                    .foregroundStyle(Brand.ink)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .background(Capsule().fill(Brand.card))
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(PressableStyle())
+                .padding(.horizontal, Layout.gutter)
+            }
+        }
+    }
+
+    /// Tapping a row makes it the market on screen: the number, the chart
+    /// and the Buy buttons below all follow.
+    private func marketRow(_ model: MarketDetailViewModel, _ market: Market) -> some View {
+        let isSelected = market.id == model.selectedMarket.id
+        return Button {
+            guard !isSelected else { return }
+            Task { await model.select(market: market) }
+            Haptics.selection(enabled: environment.settings.hapticsEnabled)
+        } label: {
+            HStack(alignment: market.isTwoSided ? .top : .center, spacing: Layout.Space.m) {
+                Image(systemName: isSelected ? "largecircle.fill.circle" : "circle")
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(isSelected ? Brand.ink : Brand.hairline)
+                    .contentTransition(.symbolEffect(.replace))
+                if market.isTwoSided {
+                    twoSidedRow(model, market, isSelected: isSelected)
+                } else {
+                    outcomeRow(model, market, isSelected: isSelected)
+                }
+            }
+            .padding(.vertical, Layout.Space.m)
+            .contentShape(Rectangle())
+            .animation(Motion.quick, value: isSelected)
+        }
+        .buttonStyle(PressableStyle())
+        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+    }
+
+    /// An outcome: its name, the swatch of its line if it is on the chart,
+    /// today's move and its chance.
+    private func outcomeRow(_ model: MarketDetailViewModel, _ market: Market, isSelected: Bool) -> some View {
+        let chance = model.chance(of: market)
+        return HStack(spacing: Layout.Space.s) {
+            Text(MarketBoard.rowTitle(market, in: event))
+                .font(isSelected ? Typography.bodyMedium : Typography.body)
+                .foregroundStyle(Brand.ink)
+                .lineLimit(2)
+                .multilineTextAlignment(.leading)
+            if let index = model.lineIndex(of: market) {
+                // The row's key on the chart: the legend's dot.
+                Circle()
+                    .fill(Brand.series[index % Brand.series.count])
+                    .frame(width: 7, height: 7)
+                    .accessibilityHidden(true)
+            }
+            Spacer(minLength: Layout.Space.s)
+            if let change = market.dayChange, abs(change) >= 0.01 {
+                ChangeChip(change: change)
+            }
+            Text(Format.probability(chance))
+                .font(Typography.probability)
+                .foregroundStyle(market.closed == true ? Brand.inkTertiary : Brand.ink)
+                .contentTransition(.numericText())
+                .frame(minWidth: 52, alignment: .trailing)
+        }
+    }
+
+    /// A line with two sides: its name, then both sides' chances either
+    /// side of a small tug.
+    private func twoSidedRow(_ model: MarketDetailViewModel, _ market: Market, isSelected: Bool) -> some View {
+        let labels = market.outcomeLabels
+        let first = model.chance(of: market)
+        return VStack(alignment: .leading, spacing: Layout.Space.s) {
+            Text(MarketBoard.rowTitle(market, in: event))
+                .font(isSelected ? Typography.bodyMedium : Typography.body)
+                .foregroundStyle(Brand.ink)
+                .lineLimit(2)
+                .multilineTextAlignment(.leading)
+            HStack(spacing: Layout.Space.s) {
+                Text("\(labels[0]) \(Format.probability(first))")
+                    .lineLimit(1)
+                OddsTug(split: first ?? 0.5, height: 4)
+                    .frame(minWidth: 40)
+                Text("\(Format.complementProbability(first)) \(labels[1])")
+                    .lineLimit(1)
+            }
+            .font(Typography.caption.monospacedDigit())
+            .foregroundStyle(Brand.inkSecondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     // MARK: Stats
 
+    /// The market's properties as plain rows, label left, figure right,
+    /// a dotted rule between each: read down, not across a grid.
     private func statsSection(_ model: MarketDetailViewModel) -> some View {
         let market = model.selectedMarket
-        return VStack(alignment: .leading, spacing: Layout.Space.m) {
+        let rows: [(String, String)] = [
+            ("Volume", Format.compactCurrency(market.volumeTotal)),
+            ("24h volume", Format.compactCurrency(market.volume24hr?.value)),
+            ("Liquidity", Format.compactCurrency(market.liquidityTotal)),
+            ("Spread", model.book.spread.map { Format.cents($0) } ?? "—"),
+            ("Closes", "\(Format.timeRemaining(until: market.resolvedEndDate)) · \(Format.date(market.resolvedEndDate))"),
+            ("Minimum order", "\(Format.shares(market.minimumOrderSize)) shares")
+        ]
+        return VStack(alignment: .leading, spacing: Layout.Space.xs) {
             SectionHeader(title: "Market")
-                .padding(.horizontal, Layout.gutter)
-
-            VStack(spacing: Layout.Space.m) {
-                HStack(spacing: Layout.Space.l) {
-                    StatTile(label: "Volume", value: Format.compactCurrency(market.volumeTotal))
-                    StatTile(label: "24h volume", value: Format.compactCurrency(market.volume24hr?.value))
-                    StatTile(label: "Liquidity", value: Format.compactCurrency(market.liquidityTotal))
-                }
-                Divider().background(theme.onField.opacity(0.18))
-                HStack(spacing: Layout.Space.l) {
-                    StatTile(
-                        label: "Spread",
-                        value: model.book.spread.map { Format.cents($0) } ?? "—"
-                    )
-                    StatTile(
-                        label: "Closes",
-                        value: Format.timeRemaining(until: market.resolvedEndDate),
-                        caption: Format.date(market.resolvedEndDate)
-                    )
-                    StatTile(
-                        label: "Min order",
-                        value: "\(Format.shares(market.minimumOrderSize)) sh"
-                    )
+            VStack(spacing: 0) {
+                ForEach(rows, id: \.0) { label, value in
+                    if label != rows.first?.0 { DottedRule() }
+                    propertyRow(label, value)
                 }
             }
-            .padding(Layout.Space.l)
-            .fieldPanel(theme, radius: Layout.Radius.large)
-            .padding(.horizontal, Layout.gutter)
         }
+        .padding(.horizontal, Layout.gutter)
+    }
+
+    private func propertyRow(_ label: String, _ value: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: Layout.Space.m) {
+            Text(label)
+                .font(Typography.callout)
+                .foregroundStyle(Brand.inkSecondary)
+            Spacer(minLength: Layout.Space.m)
+            Text(value)
+                .font(Typography.callout.monospacedDigit())
+                .foregroundStyle(Brand.ink)
+                .numericValue(value)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        .padding(.vertical, Layout.Space.m)
+        .accessibilityElement(children: .combine)
     }
 
     // MARK: Order book
@@ -448,50 +779,52 @@ struct MarketDetailView: View {
             .padding(.horizontal, Layout.gutter)
 
             OrderBookView(book: model.book, theme: theme, isLoading: model.isLoadingBook,
-                          outcomeLabel: model.outcomeLabel, failed: model.bookFailed,
+                          outcomeLabel: model.outcomeLabel,
+                          failed: model.bookFailed && !model.isAwaitingResult,
+                          failureMessage: model.errorMessage,
+                          ended: model.isAwaitingResult,
                           onRetry: { Task { await model.refresh() } })
                 .padding(.horizontal, Layout.gutter)
         }
     }
 
     private func recentTradesSection(_ model: MarketDetailViewModel) -> some View {
-        VStack(alignment: .leading, spacing: Layout.Space.m) {
+        let trades = Array(model.recentTrades.prefix(8))
+        return VStack(alignment: .leading, spacing: Layout.Space.xs) {
             SectionHeader(title: "Recent trades", subtitle: "Across all outcomes")
-                .padding(.horizontal, Layout.gutter)
-
-            VStack(spacing: Layout.Space.s) {
-                ForEach(model.recentTrades.prefix(8)) { trade in
+            VStack(spacing: 0) {
+                ForEach(trades) { trade in
+                    if trade.id != trades.first?.id { DottedRule() }
                     HStack(spacing: Layout.Space.s) {
                         Text(trade.side == .buy ? "Buy" : "Sell")
-                            .font(Typography.caption)
+                            .font(Typography.subheadlineMedium)
                             .foregroundStyle(trade.side == .buy ? Palette.up : Palette.down)
-                            .frame(width: 32, alignment: .leading)
+                            .frame(width: 36, alignment: .leading)
 
                         if let outcome = trade.outcome, !outcome.isEmpty {
                             Text(outcome)
-                                .font(Typography.caption)
-                                .foregroundStyle(theme.onField)
+                                .font(Typography.subheadline)
+                                .foregroundStyle(Brand.ink)
                                 .lineLimit(1)
                         }
 
                         Spacer(minLength: Layout.Space.xs)
 
-                        Text("\(Format.shares(trade.size)) @ \(Format.cents(trade.price))")
-                            .font(Typography.tabular)
-                            .foregroundStyle(theme.onField.opacity(0.68))
+                        Text("\(Format.shares(trade.size)) at \(Format.cents(trade.price))")
+                            .font(Typography.subheadline.monospacedDigit())
+                            .foregroundStyle(Brand.ink)
 
                         Text(Format.relative(trade.date))
-                            .font(Typography.caption)
-                            .foregroundStyle(theme.onField.opacity(0.5))
+                            .font(Typography.footnote)
+                            .foregroundStyle(Brand.inkTertiary)
                             .frame(width: 58, alignment: .trailing)
                     }
+                    .padding(.vertical, Layout.Space.m)
                     .accessibilityElement(children: .combine)
                 }
             }
-            .padding(Layout.Space.l)
-            .fieldPanel(theme, radius: Layout.Radius.large)
-            .padding(.horizontal, Layout.gutter)
         }
+        .padding(.horizontal, Layout.gutter)
     }
 
     private func relatedSection(_ model: MarketDetailViewModel) -> some View {
@@ -515,35 +848,37 @@ struct MarketDetailView: View {
                 }
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, Layout.gutter)
-                .padding(.bottom, Layout.chunkyDepth)
             }
             .scrollClipDisabled()
         }
     }
 
     private func holdersSection(_ model: MarketDetailViewModel) -> some View {
-        VStack(alignment: .leading, spacing: Layout.Space.m) {
+        VStack(alignment: .leading, spacing: Layout.Space.xs) {
             SectionHeader(title: "Top holders", subtitle: model.outcomeLabel)
-                .padding(.horizontal, Layout.gutter)
-
-            VStack(spacing: Layout.Space.s) {
-                ForEach(model.holders) { holder in
-                    HStack {
+            VStack(spacing: 0) {
+                ForEach(Array(model.holders.enumerated()), id: \.element.id) { index, holder in
+                    if index > 0 { DottedRule() }
+                    HStack(spacing: Layout.Space.m) {
+                        Text("\(index + 1)")
+                            .font(Typography.subheadline.monospacedDigit())
+                            .foregroundStyle(Brand.inkTertiary)
+                            .frame(minWidth: 18, alignment: .leading)
                         Text(holder.displayName)
-                            .font(Typography.subheadline)
-                            .foregroundStyle(theme.onField)
+                            .font(Typography.callout)
+                            .foregroundStyle(Brand.ink)
                             .lineLimit(1)
                         Spacer()
                         Text("\(Format.shares(holder.amount)) sh")
-                            .font(Typography.tabular)
-                            .foregroundStyle(theme.onField.opacity(0.68))
+                            .font(Typography.callout.monospacedDigit())
+                            .foregroundStyle(Brand.inkSecondary)
                     }
+                    .padding(.vertical, Layout.Space.m)
+                    .accessibilityElement(children: .combine)
                 }
             }
-            .padding(Layout.Space.l)
-            .fieldPanel(theme, radius: Layout.Radius.large)
-            .padding(.horizontal, Layout.gutter)
         }
+        .padding(.horizontal, Layout.gutter)
     }
 
     @ViewBuilder
@@ -554,7 +889,8 @@ struct MarketDetailView: View {
                 SectionHeader(title: "About")
                 Text(description)
                     .font(Typography.callout)
-                    .foregroundStyle(theme.onField.opacity(0.68))
+                    .lineSpacing(3)
+                    .foregroundStyle(Brand.inkSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Button("Rules & resolution") { showsRules = true }
                     .buttonStyle(.pill(.quiet, tint: theme.onField))
@@ -567,44 +903,46 @@ struct MarketDetailView: View {
     // MARK: Trade bar
 
     private func tradeBar(_ model: MarketDetailViewModel) -> some View {
-        VStack(spacing: Layout.Space.s) {
+        GlassEffectContainer(spacing: Layout.Space.s) {
             if !model.canTrade {
                 HStack(spacing: Layout.Space.s) {
-                    Pip(pose: .zzz, size: 52, shadow: nil)
+                    Image(systemName: "moon.zzz")
+                        .foregroundStyle(Brand.inkTertiary)
                     Text(
                         model.selectedMarket.closed == true
                             ? "This market has closed."
-                            : "This market isn't accepting orders."
+                            : model.isAwaitingResult
+                                ? (model.event.ended == true ? "Game over · awaiting the result" : "Trading ended · awaiting the result")
+                                : "This market isn't accepting orders."
                     )
                     .font(Typography.subheadlineMedium)
                     .foregroundStyle(Brand.inkSecondary)
                 }
+                .padding(.horizontal, Layout.Space.l)
+                .frame(maxWidth: .infinity, minHeight: 54)
+                .glassEffect(.regular, in: .capsule)
             } else {
                 HStack(spacing: Layout.Space.s) {
                     tradeButton(
                         model,
                         label: model.selectedMarket.outcomeLabels.first ?? "Yes",
-                        price: model.selectedMarket.yesProbability,
+                        price: model.selectedYes,
                         isYes: true
                     )
                     tradeButton(
                         model,
                         label: model.selectedMarket.outcomeLabels.count > 1
                             ? model.selectedMarket.outcomeLabels[1] : "No",
-                        price: model.selectedMarket.yesProbability.map { 1 - $0 },
+                        price: model.selectedYes.map { 1 - $0 },
                         isYes: false
                     )
                 }
+                .animation(Motion.quick, value: model.selectedMarket.id)
             }
         }
         .padding(.horizontal, Layout.gutter)
-        .padding(.top, Layout.Space.l)
-        .padding(.bottom, Layout.Space.s)
-        .background(
-            LinearGradient(colors: [Brand.canvas.opacity(0), Brand.canvas, Brand.canvas],
-                           startPoint: .top, endPoint: .bottom)
-                .ignoresSafeArea()
-        )
+        .padding(.top, Layout.Space.s)
+        .padding(.bottom, Layout.Space.xs)
     }
 
     private func toggleLiveActivity() {
@@ -623,6 +961,15 @@ struct MarketDetailView: View {
                 category: category,
                 tracksYes: model.isViewingYes
             )
+            // Say what happened: the Dynamic Island shows it on most phones,
+            // but not every phone has one, and a refusal was silent before.
+            toast = liveActivity.isTracking
+                ? ResultToast(kind: .collected, title: "Tracking on your Lock Screen",
+                              detail: "Until you leave this market")
+                : ResultToast(kind: .failed, title: "Couldn't start tracking",
+                              detail: liveActivity.isAvailable
+                                ? "Try again in a moment"
+                                : "Turn on Live Activities in Settings › Pulse")
         }
         Haptics.selection(enabled: environment.settings.hapticsEnabled)
     }
@@ -659,153 +1006,348 @@ struct MarketDetailView: View {
         Button {
             openTrade(model, isYes: isYes)
         } label: {
-            Text("Buy \(label) · \(Format.cents(price))")
+            // Drops words before it truncates: "Buy Yes 62¢", then
+            // "Yes 62¢", then "Yes", so the largest text sizes still read.
+            // Each step is measured against the longer of the two labels,
+            // so the pair always drops words together: never "Buy Lakers"
+            // beside a bare "Timberwolves".
+            let labels = model.selectedMarket.outcomeLabels
+            let longest = labels.max { $0.count < $1.count } ?? label
+            ViewThatFits(in: .horizontal) {
+                sized(by: HStack(spacing: Layout.Space.s) { Text("Buy \(longest)"); priceText(price) }) {
+                    HStack(spacing: Layout.Space.s) {
+                        Text("Buy \(label)")
+                        priceText(price)
+                    }
+                }
+                sized(by: HStack(spacing: Layout.Space.s) { Text(longest); priceText(price) }) {
+                    HStack(spacing: Layout.Space.s) {
+                        Text(label)
+                        priceText(price)
+                    }
+                }
+                Text(label)
+            }
+            .lineLimit(1)
         }
-        .buttonStyle(isYes ? ChunkyButtonStyle.chunkyYes : ChunkyButtonStyle.chunkyNo)
+        .buttonStyle(tradeStyle(model, isYes: isYes))
         .accessibilityLabel("Buy \(label) at \(Format.cents(price))")
+    }
+
+    /// Green and red mean Yes and No. Two named sides, a team or Over and
+    /// Under, are neither: they take their colours from the chart, ink and
+    /// violet, so the button matches the line and the number above it.
+    private func tradeStyle(_ model: MarketDetailViewModel, isYes: Bool) -> PulseButtonStyle {
+        guard model.selectedMarket.isTwoSided else {
+            return isYes ? .buyYes : .buyNo
+        }
+        return .prominent(isYes ? Brand.series[0] : Brand.series[1], ink: Brand.onAccent)
+    }
+
+    /// The content, at least as wide as `template` (which is never seen).
+    private func sized<Template: View, Content: View>(
+        by template: Template,
+        @ViewBuilder _ content: () -> Content
+    ) -> some View {
+        ZStack {
+            template.hidden()
+            content()
+        }
+    }
+
+    private func priceText(_ price: Double?) -> some View {
+        Text(Format.cents(price))
+            .monospacedDigit()
+            .opacity(0.85)
+            .contentTransition(.numericText())
+            .animation(Motion.value, value: price)
     }
 }
 
-// MARK: - Price chart
+// MARK: - Odds chart
 
-/// Native Swift Charts line chart with a scrubbable selection.
-struct PriceChart: View {
-    let points: [PricePoint]
-    let theme: Palette.Theme
-    /// The market's category colour. The line is deliberately not green or
-    /// red: those mean Yes and No, and a falling Yes price is not "No".
-    var accent: Color = Brand.ink
+/// The odds over time, in Swift Charts: one line per outcome, scrubbable.
+///
+/// One line (a Yes/No market) gets a soft fill and a dotted rule where the
+/// range opened, so up and down read at a glance. Two lines are the two
+/// sides of one market. More are a race, measured from zero so the gaps
+/// between them are true. Lines are never green or red: those mean Yes
+/// and No, and a falling line is not "No".
+struct OddsChart: View {
+    let lines: [OddsLine]
+    /// The market on screen, drawn heavier when several are compared.
+    var highlighted: String?
+    /// The moment under the finger. Charts' own selection gesture rather
+    /// than a drag laid over the plot, which took every touch so the page
+    /// couldn't scroll over the chart.
+    @Binding var selectedDate: Date?
 
     @Environment(AppEnvironment.self) private var environment: AppEnvironment?
-    /// The date under the finger while scrubbing. Charts' own selection
-    /// gesture rather than a drag gesture laid over the plot: that one took
-    /// every touch, so the page couldn't scroll over the chart.
-    @State private var selectedDate: Date?
 
-    private var selected: PricePoint? { selectedDate.flatMap(nearest(to:)) }
+    private var isSingle: Bool { lines.count == 1 }
+    private var isRace: Bool { lines.count > 2 || highlighted != nil }
 
-    private var range: ClosedRange<Double> {
-        let values = points.map(\.p)
+    /// The scrubbed moment, snapped to the nearest sample of the first line.
+    private var anchor: Date? {
+        guard let selectedDate, let points = lines.first?.points, !points.isEmpty else { return nil }
+        return points.min {
+            abs($0.date.timeIntervalSince(selectedDate)) < abs($1.date.timeIntervalSince(selectedDate))
+        }?.date
+    }
+
+    private var domain: ClosedRange<Double> {
+        let values = lines.flatMap { $0.points.map(\.p) }
         guard let low = values.min(), let high = values.max() else { return 0...1 }
-        // Pad by a tenth of the range so a flat line is not glued to an edge.
+        if isRace { return 0...min(1, max(0.1, high + 0.05)) }
+        // Pad by a tenth of the range so a flat line isn't glued to an edge.
         let padding = max(0.02, (high - low) * 0.1)
         return max(0, low - padding)...min(1, high + padding)
     }
 
-    private var lineColor: Color { accent }
+    private func color(_ line: OddsLine) -> Color {
+        Brand.series[line.colorIndex % Brand.series.count]
+    }
+
+    private func width(_ line: OddsLine) -> CGFloat {
+        guard let highlighted else { return 2 }
+        return line.marketId == highlighted ? 2.6 : 1.6
+    }
+
+    /// A line's chance at a moment: the last sample at or before it.
+    static func value(of line: OddsLine, at date: Date) -> Double? {
+        line.points.last { $0.date <= date }?.p ?? line.points.first?.p
+    }
 
     var body: some View {
         Chart {
-            ForEach(points) { point in
-                LineMark(
-                    x: .value("Time", point.date),
-                    y: .value("Probability", point.p)
-                )
-                .interpolationMethod(.monotone)
-                .foregroundStyle(lineColor)
-                .lineStyle(StrokeStyle(lineWidth: 3.5, lineCap: .round, lineJoin: .round))
+            if isSingle, let first = lines.first?.points.first {
+                // Where the range opened, dotted: above it is up, below down.
+                RuleMark(y: .value("Opening", first.p))
+                    .foregroundStyle(Brand.hairline)
+                    .lineStyle(StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [0.01, 4]))
+            }
 
-                AreaMark(
-                    x: .value("Time", point.date),
-                    yStart: .value("Floor", range.lowerBound),
-                    yEnd: .value("Probability", point.p)
-                )
-                .interpolationMethod(.monotone)
-                .foregroundStyle(
-                    LinearGradient(
-                        colors: [lineColor.opacity(0.22), lineColor.opacity(0.01)],
-                        startPoint: .top,
-                        endPoint: .bottom
+            ForEach(lines) { line in
+                ForEach(line.points) { point in
+                    LineMark(
+                        x: .value("Time", point.date),
+                        y: .value("Chance", point.p),
+                        series: .value("Outcome", line.id)
                     )
-                )
-            }
+                    .interpolationMethod(.monotone)
+                    .foregroundStyle(color(line))
+                    .lineStyle(StrokeStyle(lineWidth: width(line), lineCap: .round, lineJoin: .round))
 
-            // The live end of the line.
-            if selected == nil, let last = points.last {
-                PointMark(x: .value("Time", last.date), y: .value("Probability", last.p))
-                    .symbol {
-                        Circle()
-                            .fill(Brand.lime)
-                            .overlay(Circle().strokeBorder(Brand.ink, lineWidth: 2.5))
-                            .frame(width: 13, height: 13)
+                    if isSingle {
+                        AreaMark(
+                            x: .value("Time", point.date),
+                            yStart: .value("Floor", domain.lowerBound),
+                            yEnd: .value("Chance", point.p)
+                        )
+                        .interpolationMethod(.monotone)
+                        .foregroundStyle(
+                            LinearGradient(
+                                colors: [color(line).opacity(0.08), color(line).opacity(0)],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
                     }
+                }
+
+                // The live end of each line.
+                if anchor == nil, let last = line.points.last {
+                    PointMark(x: .value("Time", last.date), y: .value("Chance", last.p))
+                        .symbol {
+                            ZStack {
+                                Circle().fill(color(line).opacity(0.14)).frame(width: 16, height: 16)
+                                Circle().fill(color(line)).frame(width: 7, height: 7)
+                            }
+                        }
+                }
             }
 
-            if let selected {
-                RuleMark(x: .value("Selected", selected.date))
-                    .foregroundStyle(theme.onField.opacity(0.5).opacity(0.4))
+            if let anchor {
+                RuleMark(x: .value("Selected", anchor))
+                    .foregroundStyle(Brand.inkTertiary.opacity(0.5))
                     .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
-
-                PointMark(
-                    x: .value("Time", selected.date),
-                    y: .value("Probability", selected.p)
-                )
-                .foregroundStyle(lineColor)
-                .symbolSize(90)
-                .annotation(position: .top, spacing: 6) {
-                    VStack(spacing: 1) {
-                        Text(Format.probability(selected.p))
-                            .font(Typography.captionMedium)
-                            .foregroundStyle(theme.onField)
-                        Text(Format.dateTime(selected.date))
-                            .font(Typography.caption)
-                            .foregroundStyle(theme.onField.opacity(0.68))
+                    .annotation(
+                        position: .top,
+                        spacing: Layout.Space.xs,
+                        overflowResolution: .init(x: .fit(to: .chart), y: .disabled)
+                    ) {
+                        scrubCaption(at: anchor)
                     }
-                    .padding(.horizontal, Layout.Space.s)
-                    .padding(.vertical, Layout.Space.xs)
-                    .background(RoundedRectangle(cornerRadius: Layout.Radius.small, style: .continuous)
-                        .fill(Brand.card))
-                    .background(RoundedRectangle(cornerRadius: Layout.Radius.small, style: .continuous)
-                        .fill(Brand.cardShadow).offset(y: 3))
+
+                ForEach(lines) { line in
+                    if let p = Self.value(of: line, at: anchor) {
+                        PointMark(x: .value("Time", anchor), y: .value("Chance", p))
+                            .foregroundStyle(color(line))
+                            .symbolSize(70)
+                    }
                 }
             }
         }
-        .chartYScale(domain: range)
+        // Room for the live dot's halo: it never touches the axis labels
+        // or gets cut off at 0% and 100%.
+        .chartYScale(domain: domain, range: .plotDimension(padding: 8))
+        .chartXScale(range: .plotDimension(startPadding: 0, endPadding: 10))
         .chartYAxis {
             AxisMarks(position: .trailing, values: .automatic(desiredCount: 4)) { value in
-                AxisGridLine().foregroundStyle(theme.onField.opacity(0.18))
+                AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5))
+                    .foregroundStyle(Brand.hairline.opacity(0.6))
                 AxisValueLabel {
                     if let probability = value.as(Double.self) {
                         Text(Format.probability(probability))
                             .font(Typography.caption)
-                            .foregroundStyle(theme.onField.opacity(0.5))
+                            .foregroundStyle(Brand.inkTertiary)
                     }
                 }
             }
         }
         .chartXAxis {
             AxisMarks(values: .automatic(desiredCount: 4)) { _ in
-                AxisGridLine().foregroundStyle(theme.onField.opacity(0.18).opacity(0.5))
                 AxisValueLabel()
                     .font(Typography.caption)
-                    .foregroundStyle(theme.onField.opacity(0.5))
+                    .foregroundStyle(Brand.inkTertiary)
             }
         }
         .chartXSelection(value: $selectedDate)
-        // A light tick each time the scrubbed point moves to another sample.
-        .onChange(of: selected?.date) { old, new in
-            guard old != nil, new != nil, old != new else { return }
-            Haptics.selection(enabled: environment?.settings.hapticsEnabled ?? true)
+        // Felt under the finger: a tick on touching down, a light detent at
+        // each sample, and a firm one where the leading line crosses the
+        // price the range opened at.
+        .onChange(of: anchor) { old, new in
+            guard let new, old != new else { return }
+            let enabled = environment?.settings.hapticsEnabled ?? true
+            guard let old, let line = lines.first, let open = line.points.first?.p else {
+                Haptics.selection(enabled: enabled)
+                return
+            }
+            if let before = Self.value(of: line, at: old),
+               let after = Self.value(of: line, at: new),
+               (before - open) * (after - open) < 0 {
+                Haptics.detent(.major, enabled: enabled)
+            } else {
+                Haptics.detent(.minor, enabled: enabled)
+            }
         }
         .accessibilityElement()
         .accessibilityLabel(accessibilitySummary)
     }
 
-    private func nearest(to date: Date) -> PricePoint? {
-        points.min {
-            abs($0.date.timeIntervalSince(date)) < abs($1.date.timeIntervalSince(date))
+    /// The moment, and for one or two lines their values; a race's values
+    /// are read from the legend above the chart instead.
+    private func scrubCaption(at date: Date) -> some View {
+        VStack(alignment: .leading, spacing: Layout.Space.xxs) {
+            if !isRace {
+                ForEach(lines) { line in
+                    HStack(spacing: Layout.Space.xs) {
+                        if lines.count > 1 {
+                            Circle().fill(color(line)).frame(width: 6, height: 6)
+                        }
+                        Text(Format.probability(Self.value(of: line, at: date)))
+                            .font(Typography.captionMedium.monospacedDigit())
+                            .foregroundStyle(Brand.ink)
+                    }
+                }
+            }
+            Text(Format.dateTime(date))
+                .font(Typography.caption)
+                .foregroundStyle(Brand.inkSecondary)
         }
+        .padding(.horizontal, Layout.Space.s)
+        .padding(.vertical, Layout.Space.xs)
+        .glassEffect(.regular, in: .rect(cornerRadius: Layout.Radius.small))
     }
 
     private var accessibilitySummary: String {
-        guard let first = points.first, let last = points.last else {
-            return "Price chart, no data"
+        let parts = lines.compactMap { line -> String? in
+            guard let first = line.points.first, let last = line.points.last else { return nil }
+            let direction = last.p >= first.p ? "rose" : "fell"
+            return "\(line.label) \(direction) from \(Format.probability(first.p)) to \(Format.probability(last.p))"
         }
-        let direction = last.p >= first.p ? "rose" : "fell"
-        return """
-            Price chart. \(direction) from \(Format.probability(first.p)) \
-            to \(Format.probability(last.p)) over the selected range.
-            """
+        guard !parts.isEmpty else { return "Odds chart, no data" }
+        return "Odds chart. " + parts.joined(separator: ". ") + ", over the selected range."
+    }
+}
+
+// MARK: - Tug
+
+/// Two sides of one market as a bar split at the odds, the first side in
+/// ink and the second in violet: the Pulse mark, unrolled.
+struct OddsTug: View {
+    /// The first side's share, 0–1.
+    let split: Double
+    var height: CGFloat = 8
+
+    var body: some View {
+        GeometryReader { geometry in
+            let gap: CGFloat = height >= 8 ? 3 : 2
+            let width = max(0, geometry.size.width - gap)
+            let first = width * CGFloat(min(max(split, 0), 1))
+            HStack(spacing: gap) {
+                Capsule().fill(Brand.series[0]).frame(width: first)
+                Capsule().fill(Brand.series[1]).frame(width: width - first)
+            }
+        }
+        .frame(height: height)
+        .animation(Motion.value, value: split)
+        .accessibilityHidden(true)
+    }
+}
+
+// MARK: - Flow layout
+
+/// Lays its children out in rows, wrapping to the next when one is full.
+struct FlowLayout: SwiftUI.Layout {
+    var spacing: CGFloat
+    var lineSpacing: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: LayoutSubviews, cache: inout ()) -> CGSize {
+        let rows = arrange(subviews, width: proposal.width ?? .infinity)
+        let height = rows.reduce(0) { $0 + $1.height } + lineSpacing * CGFloat(max(0, rows.count - 1))
+        let width = rows.map(\.width).max() ?? 0
+        return CGSize(width: proposal.width ?? width, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: LayoutSubviews, cache: inout ()) {
+        var y = bounds.minY
+        for row in arrange(subviews, width: bounds.width) {
+            var x = bounds.minX
+            for index in row.indices {
+                let size = subviews[index].sizeThatFits(.unspecified)
+                subviews[index].place(
+                    at: CGPoint(x: x, y: y + (row.height - size.height) / 2),
+                    proposal: ProposedViewSize(width: min(size.width, bounds.width), height: size.height)
+                )
+                x += size.width + spacing
+            }
+            y += row.height + lineSpacing
+        }
+    }
+
+    private struct Row {
+        var indices: [Int] = []
+        var width: CGFloat = 0
+        var height: CGFloat = 0
+    }
+
+    private func arrange(_ subviews: LayoutSubviews, width: CGFloat) -> [Row] {
+        var rows: [Row] = []
+        var row = Row()
+        for index in subviews.indices {
+            let size = subviews[index].sizeThatFits(.unspecified)
+            let needed = row.indices.isEmpty ? size.width : row.width + spacing + size.width
+            if needed > width, !row.indices.isEmpty {
+                rows.append(row)
+                row = Row()
+            }
+            row.width = row.indices.isEmpty ? min(size.width, width) : row.width + spacing + size.width
+            row.height = max(row.height, size.height)
+            row.indices.append(index)
+        }
+        if !row.indices.isEmpty { rows.append(row) }
+        return rows
     }
 }
 
@@ -820,6 +1362,10 @@ struct OrderBookView: View {
     var outcomeLabel: String = "Yes"
     /// Loading failed, so an empty book means "unknown", not "no orders".
     var failed: Bool = false
+    /// Why, in a sentence, when there is a reason to give.
+    var failureMessage: String? = nil
+    /// Trading has stopped, so an empty book is expected.
+    var ended: Bool = false
     var onRetry: (() -> Void)?
     var maxLevels: Int = 6
 
@@ -836,20 +1382,19 @@ struct OrderBookView: View {
                 ForEach(0..<4, id: \.self) { _ in SkeletonBlock(height: 18) }
             } else if failed {
                 VStack(spacing: Layout.Space.s) {
-                    Text("Couldn't load the order book.")
+                    Text(failureMessage ?? "Couldn't load the order book.")
+                        .multilineTextAlignment(.center)
                         .font(Typography.subheadline)
                         .foregroundStyle(theme.onField.opacity(0.68))
                     if let onRetry {
                         Button("Try again", action: onRetry)
-                            .font(Typography.buttonSmall)
-                            .foregroundStyle(Brand.ink)
-                            .frame(minHeight: Layout.Size.minimumTapTarget)
+                            .buttonStyle(.text(Brand.accent))
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .center)
                 .padding(.vertical, Layout.Space.s)
             } else if book.bids.isEmpty && book.asks.isEmpty {
-                Text("No resting orders.")
+                Text(ended ? "Trading has ended." : "No resting orders.")
                     .font(Typography.subheadline)
                     .foregroundStyle(theme.onField.opacity(0.68))
                     .frame(maxWidth: .infinity, alignment: .center)
@@ -871,8 +1416,7 @@ struct OrderBookView: View {
                 }
             }
         }
-        .padding(Layout.Space.l)
-        .fieldPanel(theme, radius: Layout.Radius.large)
+        .padding(.top, Layout.Space.xs)
     }
 
     private func column(
@@ -882,16 +1426,16 @@ struct OrderBookView: View {
         alignment: HorizontalAlignment
     ) -> some View {
         VStack(alignment: alignment, spacing: Layout.Space.xs) {
-            Text(title.uppercased())
-                .overlineStyle()
-                .foregroundStyle(theme.onField.opacity(0.5))
+            Text(title)
+                .font(Typography.footnote)
+                .foregroundStyle(Brand.inkTertiary)
                 .frame(maxWidth: .infinity, alignment: alignment == .leading ? .leading : .trailing)
 
             ForEach(Array(levels.enumerated()), id: \.offset) { _, level in
                 ZStack(alignment: alignment == .leading ? .leading : .trailing) {
                     // Depth bar behind the numbers.
                     GeometryReader { geometry in
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        RoundedRectangle(cornerRadius: 5, style: .continuous)
                             .fill(tint == Palette.up ? Brand.yesTint : Brand.noTint)
                             .frame(width: geometry.size.width * (level.size / maxSize))
                             .frame(
@@ -902,18 +1446,18 @@ struct OrderBookView: View {
 
                     HStack {
                         if alignment == .trailing { Spacer(minLength: 0) }
-                        Text(Format.cents(level.price))
+                        Text(Format.preciseCents(level.price))
                             .font(Typography.tabularMedium)
                             .foregroundStyle(tint)
                         Spacer(minLength: Layout.Space.s)
-                        Text(Format.shares(level.size))
+                        Text(Format.compactShares(level.size))
                             .font(Typography.tabular)
                             .foregroundStyle(theme.onField.opacity(0.68))
                         if alignment == .leading { Spacer(minLength: 0) }
                     }
                     .padding(.horizontal, Layout.Space.xs)
                 }
-                .frame(height: 24)
+                .frame(height: 26)
                 .animation(Motion.value, value: level.size)
             }
         }
@@ -972,9 +1516,9 @@ struct MarketRulesSheet: View {
 
     private func labelled(_ title: String, _ body: String) -> some View {
         VStack(alignment: .leading, spacing: Layout.Space.xs) {
-            Text(title.uppercased())
-                .overlineStyle()
-                .foregroundStyle(theme.onField.opacity(0.5))
+            Text(title)
+                .font(Typography.footnote)
+                .foregroundStyle(Brand.inkTertiary)
             Text(body)
                 .font(Typography.callout)
                 .foregroundStyle(theme.onField)

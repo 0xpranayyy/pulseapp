@@ -3,6 +3,9 @@ import SwiftUI
 import Observation
 import os
 import LocalAuthentication
+#if canImport(Security)
+import Security
+#endif
 import PulseCore
 
 /// The app's composition root.
@@ -23,12 +26,11 @@ final class AppEnvironment {
     let secretStore: any SecretStore
 
     private(set) var auth: PrivyAuth
-    /// WalletConnect, for trading an existing Polymarket account from the
-    /// wallet app it was created with.
-    let walletConnection: WalletConnection
     private(set) var session: SessionStore
     private(set) var watchlist: WatchlistStore
     private(set) var settings: SettingsStore
+    /// League names and icons, from Polymarket's `/sports`.
+    let leagues: LeagueStore
     let trading: TradingService
 
     init(
@@ -44,20 +46,14 @@ final class AppEnvironment {
         self.data = DataService()
         self.clob = ClobService(authenticator: authenticator, configuration: configuration)
         self.marketSocket = MarketSocket()
+        self.leagues = LeagueStore(gamma: self.gamma)
 
         self.watchlist = WatchlistStore()
-        self.settings = SettingsStore()
+        let settings = SettingsStore()
+        self.settings = settings
 
         let auth = PrivyAuth(configuration: configuration)
         self.auth = auth
-        let walletConnection = WalletConnection(
-            projectId: Self.infoValue("ReownProjectId", placeholder: "$(REOWN_PROJECT_ID)"),
-            keychainGroup: Self.infoValue("PulseKeychainGroup", placeholder: "$(DEVELOPMENT_TEAM).$(PRODUCT_BUNDLE_IDENTIFIER)")
-                .flatMap { $0.hasPrefix(".") ? nil : $0 },
-            appURL: configuration.relayURL.flatMap { url in url.host.map { "https://\($0)" } }
-                ?? "https://localhost"
-        )
-        self.walletConnection = walletConnection
         // Gasless wallet setup goes through the Pulse relay, authenticated
         // with the user's Privy token. Without a relay URL the app still
         // browses; trading setup explains what is missing.
@@ -71,10 +67,9 @@ final class AppEnvironment {
             authenticator: authenticator,
             clob: clob,
             data: data,
-            gamma: gamma,
+            gamma: self.gamma,
             auth: auth,
-            relayer: relayer,
-            walletConnection: walletConnection
+            relayer: relayer
         )
         self.session = session
 
@@ -108,8 +103,10 @@ final class AppEnvironment {
 // MARK: - Configuration
 
 extension PulseConfiguration {
-    /// Reads the builder code from the app's Info.plist, which is populated
-    /// from an xcconfig that is **not** committed.
+    /// Reads the builder code from the app's Info.plist, populated from
+    /// `POLYMARKET_BUILDER_CODE` in Config.xcconfig. If that is missing or
+    /// malformed, Pulse's own code (compiled into PulseCore) is used, so
+    /// every order is attributed whatever the build settings.
     ///
     /// A builder code is a public attribution identifier, not a secret, so
     /// shipping it in the bundle is appropriate — unlike a private key, which
@@ -129,7 +126,7 @@ extension PulseConfiguration {
         }
 
         return PulseConfiguration(
-            builderCode: (code?.isEmpty == false && code != "$(POLYMARKET_BUILDER_CODE)") ? code : nil,
+            builderCode: PulseConfiguration.resolveBuilderCode(bundleValue: code),
             privyAppId: value("PrivyAppId", placeholder: "$(PRIVY_APP_ID)"),
             privyClientId: value("PrivyClientId", placeholder: "$(PRIVY_CLIENT_ID)"),
             relayURL: value("PulseRelayURL", placeholder: "$(PULSE_RELAY_URL)")
@@ -143,38 +140,42 @@ extension PulseConfiguration {
 
 /// The trading session.
 ///
-/// **Three ways in, one account model.** Every session ends up with a
-/// `TradingAccount` — the wallet holding funds and positions, and the key that
-/// signs for it — and `address` (what every screen queries) is that wallet.
+/// **One way in, two kinds of account.** Everyone signs in with email,
+/// Apple or Google through Privy. A new user then trades from a Pulse wallet
+/// whose owner key Privy holds. Someone who already trades on Polymarket can
+/// **link** that account instead, by its exported key: the key is sealed by
+/// the Secure Enclave behind Face ID (`OwnerKeyVault`), and the account's own
+/// balance, positions, orders and history are what Pulse shows and trades.
+/// A recovery phrase is accepted only to find and link such an account: the
+/// one account key it chooses is derived on the phone and vaulted like a
+/// pasted key, and the phrase itself is never stored.
 ///
-/// 1. **Pulse wallet** (email, Google, Apple via Privy). Pulse sets up a
-///    Deposit Wallet owned by the Privy key, gas-free through Polymarket's
-///    relayer via the Pulse relay server. Setup runs once, is recorded in the
-///    Keychain, and `retrySetup()` resumes it after a failure.
-/// 2. **Existing account from a wallet app** (WalletConnect). The account is
-///    already deployed and approved by polymarket.com. The wallet app signs;
-///    for a Deposit Wallet, `enableInstantTrading()` swaps that for a session
-///    key after one approval, so trades no longer open the wallet app.
-/// 3. **Existing account by imported key** (email/Google Polymarket users).
-///    For a Deposit Wallet the pasted key authorizes a session key once and
-///    is not kept. A legacy Proxy or Safe account cannot use session keys, so
-///    its key is kept in the Keychain behind Face ID (`OwnerKeyVault`).
+/// **Setup** runs once per signer, gas-free through Polymarket's relayer via
+/// the Pulse relay server, and is recorded in the Keychain so `retrySetup()`
+/// resumes where it stopped:
+/// 1. deploy the Deposit Wallet the Privy key owns,
+/// 2. approve the exchange contracts,
+/// 3. authorize a trade-only **session key** (`SessionKeys`), signed by the
+///    Privy owner without a prompt,
+/// 4. derive exchange credentials for the session key.
 ///
-/// **Session keys** (`SessionKeys`) are trade-only, cannot withdraw and
-/// expire after about 180 days; one is stored per wallet and, when present,
-/// signs every order.
+/// The session key then signs every order on the phone. It can't withdraw,
+/// is sealed by the Secure Enclave, and is renewed by the owner before it
+/// expires. If it can't be authorized, orders are signed by the Privy owner
+/// instead and the next launch tries again. Withdrawals and redemptions are
+/// always signed by the owner.
 @MainActor
 @Observable
 final class SessionStore {
     enum SetupStep: Equatable {
-        case creatingWallet, approving, connectingExchange, enablingInstantTrading
+        case creatingWallet, approving, enablingInstantTrading, connectingExchange
 
         var label: String {
             switch self {
             case .creatingWallet: "Creating your trading wallet…"
             case .approving: "Enabling trading…"
-            case .connectingExchange: "Connecting to Polymarket…"
             case .enablingInstantTrading: "Turning on instant trading…"
+            case .connectingExchange: "Connecting to Polymarket…"
             }
         }
     }
@@ -197,42 +198,43 @@ final class SessionStore {
         var canTrade: Bool { if case .ready = self { true } else { false } }
     }
 
-    /// Where the owner key lives.
+    /// Whose account is being traded.
     enum Source: Equatable {
         case none
-        /// A Pulse wallet: Privy holds the key.
-        case privy
-        /// An existing Polymarket account, owner key in a wallet app.
-        case walletApp(address: String)
-        /// An existing Polymarket account connected with its exported key.
-        case importedKey(address: String)
+        /// A Pulse wallet, owned by the Privy key.
+        case pulse
+        /// An existing Polymarket account, linked by its exported key.
+        case linked(owner: String)
     }
 
-    /// What `inspectKey` found, for the user to confirm before connecting.
-    struct ImportPreview: Equatable {
+    /// What `inspectKey` found, for the user to confirm before linking.
+    struct LinkPreview: Equatable {
         let owner: String
         let wallet: String
         let type: SignatureType
         let profile: PublicProfile?
 
-        /// Session keys need a Deposit Wallet; older accounts keep the key.
+        /// Deposit Wallets trade through a session key; older Proxy and Safe
+        /// accounts sign each order with the vaulted key, behind Face ID.
         var usesSessionKey: Bool { type == .depositWallet }
     }
 
     private(set) var state: State = .signedOut
+    private(set) var source: Source = .none
+    /// The linked account's Polymarket profile (name, picture), if it has one.
+    private(set) var profile: PublicProfile?
     private(set) var lastError: String?
     /// The account orders are placed for. Set as soon as it is known, before
     /// setup finishes, so its funding address can be shown.
     private(set) var account: TradingAccount?
-    private(set) var source: Source = .none
-    /// The account's Polymarket profile (name, avatar), when it has one.
-    private(set) var profile: PublicProfile?
 
     /// Spendable pUSD. `nil` means "not yet known" and renders as a dash,
     /// never as $0.
     private(set) var availableBalance: Double?
     private(set) var portfolioValue: Double?
 
+    /// Reads cash straight from Polygon, so it shows without CLOB credentials.
+    private let chain = ChainBalances()
     private let secretStore: any SecretStore
     /// Seals every stored key to the Secure Enclave.
     private let sealer: any SecretSealer
@@ -243,11 +245,19 @@ final class SessionStore {
     private let gamma: GammaService
     private let auth: PrivyAuth
     private let relayer: RelayerClient?
-    private let walletConnection: WalletConnection
 
-    /// The signer the session last adopted, so the launch-time restore and
-    /// the auth-change observer cannot both run setup for it.
+    /// Set while someone who already trades on Polymarket signs in to link
+    /// that account: the Pulse wallet isn't set up for them in the meantime.
+    var awaitingLink = false
+
+    /// The Privy owner the session last adopted, so the launch-time restore
+    /// and the auth-change observer cannot both run setup for it.
     private var adoptedSigner: String?
+    /// Keys derived from a recovery phrase while the user picks which
+    /// account to link, by owner address. Held only until linking or
+    /// cancelling (`forgetPhraseKeys`), never written anywhere, so the
+    /// screen never holds a key or the phrase after the lookup.
+    private var phraseKeys: [String: String] = [:]
 
     private static let log = Logger(subsystem: "com.pulse.polymarket", category: "trading")
 
@@ -260,8 +270,7 @@ final class SessionStore {
         data: DataService,
         gamma: GammaService,
         auth: PrivyAuth,
-        relayer: RelayerClient?,
-        walletConnection: WalletConnection
+        relayer: RelayerClient?
     ) {
         self.secretStore = secretStore
         self.sealer = sealer
@@ -272,71 +281,42 @@ final class SessionStore {
         self.gamma = gamma
         self.auth = auth
         self.relayer = relayer
-        self.walletConnection = walletConnection
-        walletConnection.onConnect = { [weak self] address in
-            guard let self else { return }
-            Task { await self.useWalletApp(address: address) }
-        }
     }
 
     var address: String? { state.address }
     var canTrade: Bool { state.canTrade }
     var isSettingUp: Bool { if case .settingUp = state { true } else { false } }
-    var isWalletApp: Bool { if case .walletApp = source { true } else { false } }
-    var isExistingAccount: Bool {
-        switch source {
-        case .walletApp, .importedKey: true
-        case .none, .privy: false
-        }
-    }
-
-    /// True when each order still needs the wallet app's approval.
-    var ordersNeedWalletApproval: Bool {
-        isWalletApp && account?.signerKind == .owner
-    }
-
-    /// A wallet-app Deposit Wallet that can switch to a session key.
-    var canEnableInstantTrading: Bool {
-        guard isWalletApp, relayer != nil, let account else { return false }
-        return account.type == .depositWallet && account.signerKind == .owner
-    }
-
     var hasInstantTrading: Bool { account?.signerKind == .sessionKey }
-
-    /// When the current session key expires.
-    var instantTradingExpiry: Date? {
-        guard let account, account.signerKind == .sessionKey,
-              let stored = storedSessionKey(for: account.wallet) else { return nil }
-        return Date(timeIntervalSince1970: Double(stored.validUntil))
-    }
+    var isLinked: Bool { if case .linked = source { true } else { false } }
+    /// Each order asks for Face ID: an older linked account, or a linked
+    /// Deposit Wallet whose session key couldn't be set up.
+    var ordersNeedFaceID: Bool { isLinked && account?.signerKind != .sessionKey }
 
     // MARK: Launch
 
-    /// Restores whichever account was connected last.
+    /// Restores the signed-in account.
     func restore() async {
-        // Builds before Privy stored an imported key here; never leave one behind.
-        try? secretStore.remove(SecretKey.legacyWalletPrivateKey)
-
-        if let address = walletConnection.connectedAddress {
-            await useWalletApp(address: address)
-            return
-        }
-        if let record = try? secretStore.getCodable(ExistingAccountRecord.self, for: ExistingAccountRecord.key) {
-            await restoreImported(record)
-            return
-        }
+        removeRetiredSecrets()
         await auth.restore()
         await adoptWallet()
+    }
+
+    /// Records from earlier builds that no current path reads.
+    private func removeRetiredSecrets() {
+        try? secretStore.remove(SecretKey.legacyWalletPrivateKey)
+        try? secretStore.remove("pulse.existingAccount")
+    }
+
+    private var linkedRecord: LinkedAccountRecord? {
+        try? secretStore.getCodable(LinkedAccountRecord.self, for: LinkedAccountRecord.key)
     }
 
     /// Brings the session in line with Privy's current wallet.
     ///
     /// Called after sign-in and after sign-out, so the two never drift: a
-    /// signed-out Privy must not leave stale CLOB credentials behind that
+    /// signed-out Privy must not leave stale exchange credentials behind that
     /// would let the UI believe it can still trade.
     func adoptWallet() async {
-        // Privy is irrelevant while an existing account is connected.
-        if isExistingAccount { return }
         let current = auth.state.address
         // Already adopted (or being adopted): nothing to do. Set before the
         // first await so a concurrent call sees it.
@@ -347,185 +327,327 @@ final class SessionStore {
             await reset()
             return
         }
-        source = .privy
-        await setUpDepositWallet(signer: signer)
+        if let record = linkedRecord, record.pulseUser == signer.lowercased() {
+            await restoreLinked(record)
+        } else if awaitingLink {
+            // Signed in; the account comes from the link step.
+            source = .none
+            account = nil
+            state = .connecting
+        } else {
+            await setUp(signer: signer)
+        }
     }
 
     /// Runs setup again after a failure.
     func retrySetup() async {
-        switch source {
-        case .walletApp(let address):
-            await useWalletApp(address: address)
-        case .importedKey:
-            if let record = try? secretStore.getCodable(ExistingAccountRecord.self, for: ExistingAccountRecord.key) {
-                await restoreImported(record)
-            }
-        case .none, .privy:
-            adoptedSigner = nil
-            await adoptWallet()
-        }
+        adoptedSigner = nil
+        await adoptWallet()
     }
 
     private func reset() async {
         await authenticator.update(credentials: nil, signerAddress: nil)
-        source = .none
         state = .signedOut
-        account = nil
+        awaitingLink = false
+        source = .none
         profile = nil
+        account = nil
         lastError = nil
         availableBalance = nil
         portfolioValue = nil
     }
 
-    // MARK: Existing account (wallet app)
+    // MARK: Setup
 
-    /// Connects the Polymarket account that `address` controls.
-    ///
-    /// The account's wallet comes from its public profile; its type is read
-    /// off the address. A Deposit Wallet with a live session key trades
-    /// without the wallet app at once.
-    func useWalletApp(address: String) async {
-        source = .walletApp(address: address)
+    private func setUp(signer: String) async {
         lastError = nil
-        state = .connecting
+        source = .pulse
+        profile = nil
+        var record = (try? secretStore.getCodable(WalletSetup.self, for: WalletSetup.key(signer)))
+            ?? WalletSetup(wallet: nil, approved: false)
 
-        guard let owner = await lookUpAccount(owner: address) else { return }
+        guard let derived = record.wallet ?? WalletDerivation.depositWallet(signer: signer) else {
+            fail("Couldn't work out this account's trading wallet.", address: nil)
+            return
+        }
+        var owner = TradingAccount(signer: signer, wallet: derived, type: .depositWallet)
+        self.account = owner
+        state = .walletOnly(address: owner.wallet)
+
+        // 1–2. Deploy the wallet and approve the exchange, once.
+        if !record.approved {
+            guard let relayer else {
+                fail("Trading isn't set up in this build yet: the Pulse relay server isn't configured.",
+                     address: owner.wallet)
+                return
+            }
+            do {
+                let ownerSigner = try auth.signer()
+
+                state = .settingUp(.creatingWallet)
+                let deployed = try await relayer.isDeployed(depositWallet: owner.wallet)
+                if !deployed {
+                    let id = try await relayer.deployDepositWallet(signer: signer)
+                    let tx = try await relayer.waitForConfirmation(id: id)
+                    // Trust the relayer's address over the derivation if they
+                    // ever disagree, and say so in the log.
+                    if let deployed = tx.proxyAddress, deployed.lowercased() != owner.wallet.lowercased() {
+                        let derivedWallet = owner.wallet
+                        Self.log.error("Deposit Wallet derived \(derivedWallet, privacy: .public) but deployed \(deployed, privacy: .public)")
+                        owner = TradingAccount(signer: signer, wallet: deployed, type: .depositWallet)
+                        self.account = owner
+                    }
+                }
+                record = WalletSetup(wallet: owner.wallet, approved: false)
+                try? secretStore.setCodable(record, for: WalletSetup.key(signer))
+
+                state = .settingUp(.approving)
+                let id = try await relayer.executeBatch(
+                    account: owner,
+                    calls: TradingApprovals.calls,
+                    metadata: "Enable trading on Pulse",
+                    signer: ownerSigner
+                )
+                try await relayer.waitForConfirmation(id: id)
+                record = WalletSetup(wallet: owner.wallet, approved: true)
+                try? secretStore.setCodable(record, for: WalletSetup.key(signer))
+            } catch {
+                Self.log.error("Wallet setup failed: \(String(describing: error), privacy: .public)")
+                fail(Self.setupMessage(for: error), address: owner.wallet)
+                return
+            }
+        }
+
+        // 3. A live session key trades at once.
         if let session = sessionAccount(for: owner) {
             self.account = session
             state = .settingUp(.connectingExchange)
             await connectExchange(session, signer: try? sessionSigner(for: session), refreshAllowances: false)
             return
         }
+
+        // Otherwise authorize one (first time, or renewal before expiry).
+        if relayer != nil {
+            do {
+                try await authorizeSessionKey(owner: owner, ownerSigner: try auth.signer())
+                return
+            } catch {
+                // Not fatal: the owner can sign orders itself. The next
+                // launch tries the session key again.
+                Self.log.error("Session key authorization failed: \(String(describing: error), privacy: .public)")
+            }
+        }
+
+        // 4. Fallback: the Privy owner signs orders.
         self.account = owner
         state = .settingUp(.connectingExchange)
-        await connectExchange(owner, signer: WalletAppSigner(address: address, connection: walletConnection),
-                              refreshAllowances: false)
+        await connectExchange(owner, signer: try? auth.signer(), refreshAllowances: true)
     }
 
-    /// Swaps the wallet-app owner for a session key: one approval in the
-    /// wallet app, then no more per-trade prompts.
-    func enableInstantTrading() async {
-        guard case .walletApp(let address) = source, let account, account.signerKind == .owner else { return }
-        let ownerSigner = WalletAppSigner(address: address, connection: walletConnection)
-        await authorizeSessionKey(owner: account, ownerSigner: ownerSigner)
+    // MARK: Linked Polymarket account
+
+    /// Checks a pasted key and finds the Polymarket account it owns, without
+    /// linking anything or keeping the key.
+    func inspectKey(_ input: String) async throws -> LinkPreview {
+        if Self.looksLikeRecoveryPhrase(input) { throw LinkError.recoveryPhrase }
+        return try await preview(forKey: Self.normalizedKey(input))
     }
 
-    /// Revokes the session key on-chain (wallet-app accounts, which still have
-    /// an owner signer) and goes back to per-trade approval.
-    func revokeInstantTrading() async {
-        guard case .walletApp(let address) = source, let account, account.signerKind == .sessionKey,
-              let relayer else { return }
-        let owner = TradingAccount(signer: address, wallet: account.wallet, type: .depositWallet)
-        do {
-            try await relayer.revokeSessionSigner(
-                owner: owner,
-                ownerSigner: WalletAppSigner(address: address, connection: walletConnection),
-                sessionSigner: account.signer
-            )
-        } catch {
-            Self.log.error("Session key revocation failed: \(String(describing: error), privacy: .public)")
-            lastError = "Couldn't revoke instant trading. Try again."
-            return
-        }
-        try? secretStore.remove(SessionKeyStore.key(account.wallet))
-        await useWalletApp(address: address)
-    }
-
-    // MARK: Existing account (imported key)
-
-    /// Validates a pasted key and finds the Polymarket account it controls,
-    /// without connecting anything. The key is not kept.
-    func inspectKey(_ input: String) async throws -> ImportPreview {
-        if Self.looksLikeRecoveryPhrase(input) { throw ImportError.recoveryPhrase }
-        let signer = try PrivateKeySigner(privateKeyHex: Self.normalizedKey(input))
+    private func preview(forKey hex: String) async throws -> LinkPreview {
+        let signer = try PrivateKeySigner(privateKeyHex: hex)
         let owner = try await signer.address
         guard let profile = try await gamma.publicProfile(address: owner), let wallet = profile.proxyWallet else {
-            throw ImportError.noAccount
+            throw LinkError.noAccount
         }
         guard let type = WalletDerivation.classify(signer: owner, wallet: wallet) else {
-            throw ImportError.notOwner
+            throw LinkError.notOwner
         }
-        return ImportPreview(owner: owner, wallet: wallet, type: type, profile: profile)
+        return LinkPreview(owner: owner, wallet: wallet, type: type, profile: profile)
     }
 
-    /// Connects the account a pasted key owns.
+    /// How many accounts of a recovery phrase are searched: wallet apps put
+    /// a user's accounts at the first few indexes.
+    nonisolated static let phraseAccountsSearched: UInt32 = 10
+
+    /// Finds the Polymarket accounts a recovery phrase holds.
     ///
-    /// Deposit Wallet: the key authorizes a session key and is then dropped.
-    /// Legacy Proxy or Safe: session keys are not available, so the key is
-    /// kept in the Keychain behind Face ID.
-    func importAccount(key input: String, preview: ImportPreview) async {
+    /// The phrase is checked (words and checksum), turned into a seed on a
+    /// background task, and the first ten accounts of the standard Ethereum
+    /// path are derived and looked up together. Only the keys of accounts
+    /// that own a Polymarket wallet are kept, in memory, for `linkPhraseAccount`;
+    /// the seed and every other key are wiped before this returns.
+    func inspectPhrase(words: [String], passphrase: String) async throws -> [LinkPreview] {
+        forgetPhraseKeys()
+        if let problem = Mnemonic.problem(with: words) { throw LinkError.phrase(problem) }
+        let count = Self.phraseAccountsSearched
+        let keys: [String] = try await Task.detached(priority: .userInitiated) {
+            var seed = try Mnemonic.seed(words: words, passphrase: passphrase)
+            defer { Mnemonic.wipe(&seed) }
+            return try (0..<count).map { index in
+                var key = try Mnemonic.ethereumPrivateKey(seed: seed, account: index)
+                defer { Mnemonic.wipe(&key) }
+                return "0x" + key.map { String(format: "%02x", $0) }.joined()
+            }
+        }.value
+
+        var lookupFailed = false
+        var found: [(Int, LinkPreview)] = []
+        await withTaskGroup(of: (Int, LinkPreview?, Bool).self) { group in
+            for (i, hex) in keys.enumerated() {
+                group.addTask { [weak self] in
+                    do {
+                        return (i, try await self?.preview(forKey: hex), false)
+                    } catch is LinkError {
+                        return (i, nil, false)
+                    } catch {
+                        return (i, nil, true)
+                    }
+                }
+            }
+            for await (i, preview, failed) in group {
+                if let preview { found.append((i, preview)) }
+                if failed { lookupFailed = true }
+            }
+        }
+        found.sort { $0.0 < $1.0 }
+        // Offline is not "no account": say so instead.
+        guard !found.isEmpty else { throw lookupFailed ? LinkError.lookupFailed : LinkError.noPhraseAccount }
+        for (i, preview) in found { phraseKeys[preview.owner.lowercased()] = keys[i] }
+        return found.map(\.1)
+    }
+
+    /// Links one of the accounts `inspectPhrase` found.
+    func linkPhraseAccount(_ preview: LinkPreview) async {
+        guard let hex = phraseKeys[preview.owner.lowercased()] else {
+            lastError = "Enter your recovery phrase again."
+            return
+        }
+        forgetPhraseKeys()
+        await linkAccount(key: hex, preview: preview)
+    }
+
+    /// Drops every key derived from a phrase.
+    func forgetPhraseKeys() { phraseKeys.removeAll() }
+
+    /// Links the account a pasted key owns to the signed-in Pulse user.
+    ///
+    /// The key goes into the vault first (sealed, behind Face ID); the copy
+    /// in hand is used once to set things up and then dropped. A Deposit
+    /// Wallet authorizes a trade-only session key, so orders need no prompt.
+    func linkAccount(key input: String, preview: LinkPreview) async {
         lastError = nil
-        if Self.looksLikeRecoveryPhrase(input) {
-            lastError = ImportError.recoveryPhrase.message
+        guard let pulseUser = auth.state.address else {
+            lastError = "Sign in to Pulse first, then link your Polymarket account."
             return
         }
+        if Self.looksLikeRecoveryPhrase(input) { lastError = LinkError.recoveryPhrase.message; return }
         let hex = Self.normalizedKey(input)
-        guard let ownerSigner = try? PrivateKeySigner(privateKeyHex: hex) else {
-            lastError = ImportError.invalidKey.message
+        guard let ownerSigner = try? PrivateKeySigner(privateKeyHex: hex),
+              (try? await ownerSigner.address)?.lowercased() == preview.owner.lowercased() else {
+            lastError = LinkError.invalidKey.message
             return
         }
-        // Leave whatever was connected before. The new source is set first,
-        // so Privy's sign-out (which triggers `adoptWallet`) is ignored.
-        let previous = source
-        source = .importedKey(address: preview.owner)
-        if case .walletApp = previous { await walletConnection.disconnect() }
-        if previous == .privy { await auth.signOut() }
+        do {
+            try OwnerKeyVault.store(privateKeyHex: hex, sealer: sealer)
+        } catch {
+            lastError = "Couldn't store your key securely. Make sure this iPhone has a passcode and Face ID set up."
+            return
+        }
+        let record = LinkedAccountRecord(
+            pulseUser: pulseUser.lowercased(), owner: preview.owner, wallet: preview.wallet, type: preview.type
+        )
+        try? secretStore.setCodable(record, for: LinkedAccountRecord.key)
+        try? secretStore.remove(SecretKey.clobCredentials)
 
+        awaitingLink = false
+        source = .linked(owner: preview.owner)
         profile = preview.profile
-        let owner = TradingAccount(signer: preview.owner, wallet: preview.wallet, type: preview.type)
-        self.account = owner
+        let owner = record.ownerAccount
+        account = owner
         state = .connecting
+        await connectLinked(owner, ownerSigner: ownerSigner, mayAuthorize: true)
+    }
 
-        if preview.usesSessionKey {
-            guard relayer != nil else {
-                fail("Instant trading needs the Pulse relay server, which isn't configured in this build.", address: owner.wallet)
+    /// Restores a linked account at launch: its session key if it has a
+    /// live one, otherwise the vaulted owner key.
+    private func restoreLinked(_ record: LinkedAccountRecord) async {
+        lastError = nil
+        source = .linked(owner: record.owner)
+        let owner = record.ownerAccount
+        account = owner
+        state = .connecting
+        Task { [gamma] in
+            let found = try? await gamma.publicProfile(address: record.owner)
+            await MainActor.run { self.profile = found }
+        }
+        // Renewing a session key needs the owner's signature, which means a
+        // Face ID prompt; only ask when there is no usable key at all.
+        await connectLinked(owner, ownerSigner: VaultKeySigner(address: record.owner, sealer: sealer),
+                            mayAuthorize: storedSessionKey(for: owner.wallet) == nil)
+    }
+
+    private func connectLinked(_ owner: TradingAccount, ownerSigner: EthereumSigner, mayAuthorize: Bool) async {
+        if owner.type == .depositWallet {
+            if let session = sessionAccount(for: owner) {
+                account = session
+                state = .settingUp(.connectingExchange)
+                await connectExchange(session, signer: try? sessionSigner(for: session), refreshAllowances: false)
                 return
             }
-            await authorizeSessionKey(owner: owner, ownerSigner: ownerSigner)
-            guard hasInstantTrading else { return }
-            try? secretStore.setCodable(
-                ExistingAccountRecord(owner: owner.signer, wallet: owner.wallet, type: owner.type, ownerKeyInVault: false),
-                for: ExistingAccountRecord.key
-            )
-        } else {
-            do {
-                try OwnerKeyVault.store(privateKeyHex: hex, sealer: sealer)
-            } catch {
-                fail("Couldn't store your key securely. Make sure this iPhone has a passcode and Face ID set up.", address: owner.wallet)
+            if mayAuthorize, relayer != nil {
+                do {
+                    try await authorizeSessionKey(owner: owner, ownerSigner: ownerSigner)
+                    return
+                } catch {
+                    Self.log.error("Linked session key failed: \(String(describing: error), privacy: .public)")
+                }
+            }
+        }
+        // Older accounts, or no session key: the owner key signs orders,
+        // read from the vault with Face ID each time.
+        account = owner
+        state = .settingUp(.connectingExchange)
+        await connectExchange(owner, signer: ownerSigner, refreshAllowances: false)
+    }
+
+    /// Looks up the Polymarket profile (name, photo) of the account in use,
+    /// when there isn't one yet, so a Pulse wallet that has a profile on
+    /// polymarket.com gets its photo too. Quiet on failure.
+    func loadProfileIfNeeded() async {
+        guard profile == nil, let account else { return }
+        let owner = account.signerKind == .owner ? account.signer : auth.state.address
+        for address in [owner, account.wallet].compactMap({ $0 }) {
+            if let found = try? await gamma.publicProfile(address: address) {
+                guard self.account?.wallet == account.wallet, profile == nil else { return }
+                profile = found
                 return
             }
-            try? secretStore.setCodable(
-                ExistingAccountRecord(owner: owner.signer, wallet: owner.wallet, type: owner.type, ownerKeyInVault: true),
-                for: ExistingAccountRecord.key
-            )
-            state = .settingUp(.connectingExchange)
-            // The first exchange connection signs with the key in hand, so it
-            // does not ask for Face ID; later orders do.
-            await connectExchange(owner, signer: ownerSigner, refreshAllowances: false)
         }
     }
 
-    private func restoreImported(_ record: ExistingAccountRecord) async {
-        source = .importedKey(address: record.owner)
-        lastError = nil
-        state = .connecting
-        profile = try? await gamma.publicProfile(address: record.wallet)
-        let owner = TradingAccount(signer: record.owner, wallet: record.wallet, type: record.type)
+    /// Gives up on linking during onboarding: set up a Pulse wallet instead.
+    func cancelLink() async {
+        guard awaitingLink else { return }
+        awaitingLink = false
+        adoptedSigner = nil
+        await adoptWallet()
+    }
 
-        if let session = sessionAccount(for: owner) {
-            self.account = session
-            state = .settingUp(.connectingExchange)
-            await connectExchange(session, signer: try? sessionSigner(for: session), refreshAllowances: false)
-        } else if record.ownerKeyInVault {
-            self.account = owner
-            state = .settingUp(.connectingExchange)
-            await connectExchange(owner, signer: VaultKeySigner(address: record.owner, sealer: sealer), refreshAllowances: false)
-        } else {
-            // The session key expired or was removed, and the owner key was
-            // never kept: the user has to import again.
-            self.account = owner
-            fail("Instant trading has expired. Import your Polymarket key again to renew it.", address: owner.wallet)
-        }
+    /// Unlinks the Polymarket account and goes back to the Pulse wallet.
+    func unlinkAccount() async {
+        await revokeSessionKey()
+        forgetLinkedAccount()
+        adoptedSigner = nil
+        await adoptWallet()
+    }
+
+    private func forgetLinkedAccount() {
+        forgetPhraseKeys()
+        if let wallet = linkedRecord?.wallet { try? secretStore.remove(SessionKeyStore.key(wallet)) }
+        try? secretStore.remove(LinkedAccountRecord.key)
+        try? secretStore.remove(SecretKey.clobCredentials)
+        OwnerKeyVault.delete()
+        profile = nil
     }
 
     /// Twelve or more words: a recovery phrase, which Pulse never accepts.
@@ -538,13 +660,21 @@ final class SessionStore {
         return trimmed.hasPrefix("0x") || trimmed.hasPrefix("0X") ? trimmed : "0x" + trimmed
     }
 
-    enum ImportError: Error {
-        case invalidKey, noAccount, notOwner, recoveryPhrase
+    enum LinkError: Error {
+        case invalidKey, noAccount, notOwner, recoveryPhrase, noPhraseAccount, lookupFailed
+        case phrase(Mnemonic.Problem)
 
         var message: String {
             switch self {
-            case .recoveryPhrase: "Pulse never accepts recovery phrases. A recovery phrase controls every account and chain it created. Export this account's private key instead."
-            case .invalidKey: "That isn't a valid private key. It should be 64 characters, optionally starting with 0x."
+            case .recoveryPhrase: "That's a recovery phrase. Choose Recovery phrase above to use it."
+            case .lookupFailed: "Couldn't look up your accounts. Check your connection and try again."
+            case .noPhraseAccount: "None of the first \(SessionStore.phraseAccountsSearched) accounts of this phrase has a Polymarket account. If you set a passphrase in your wallet app, add it under Advanced."
+            case .phrase(.wordCount(let n)): "A recovery phrase is 12, 15, 18, 21 or 24 words. This has \(n)."
+            case .phrase(.unknownWords(let at)): at.count == 1
+                ? "Word \(at[0] + 1) isn't a recovery phrase word. Check its spelling."
+                : "Words \(at.map { String($0 + 1) }.joined(separator: ", ")) aren't recovery phrase words. Check their spelling."
+            case .phrase(.checksum): "Every word is real, but they don't form a phrase. One may be wrong or out of order."
+            case .invalidKey: "That isn't a valid private key. It's 64 characters, optionally starting with 0x."
             case .noAccount: "No Polymarket account uses this key."
             case .notOwner: "This key doesn't directly own a Polymarket account wallet, so Pulse can't trade it."
             }
@@ -553,45 +683,38 @@ final class SessionStore {
 
     // MARK: Session keys
 
-    /// Authorizes a fresh session key for a Deposit Wallet, waits until the
+    /// Authorizes a fresh session key for the Deposit Wallet, waits until the
     /// exchange lists it, and switches the account to it.
-    private func authorizeSessionKey(owner: TradingAccount, ownerSigner: EthereumSigner) async {
-        guard let relayer else {
-            fail("Instant trading needs the Pulse relay server, which isn't configured in this build.", address: owner.wallet)
-            return
-        }
+    private func authorizeSessionKey(owner: TradingAccount, ownerSigner: EthereumSigner) async throws {
+        guard let relayer else { throw SignerError.noKeyAvailable }
         state = .settingUp(.enablingInstantTrading)
-        do {
-            // The owner's exchange credentials are needed to see the new
-            // signer listed. Reuse stored ones so a wallet app isn't asked twice.
-            let ownerCredentials: ClobCredentials
-            if let stored = try? secretStore.getCodable(StoredCredentials.self, for: SecretKey.clobCredentials),
-               stored.address.lowercased() == owner.signer.lowercased() {
-                ownerCredentials = stored.credentials
-            } else {
-                ownerCredentials = try await clob.deriveOrCreateCredentials(signer: ownerSigner)
-            }
-            let (stored, key) = try await StoredSessionKey.generate(wallet: owner.wallet)
 
-            try await relayer.authorizeSessionSigner(
-                owner: owner, ownerSigner: ownerSigner,
-                sessionSigner: stored.address, validUntil: stored.validUntil
-            )
-
-            await authenticator.update(credentials: ownerCredentials, signerAddress: owner.signer)
-            try await waitUntilListed(stored.address)
-
-            try secretStore.setSealed(stored, for: SessionKeyStore.key(owner.wallet), sealer: sealer)
-            let session = TradingAccount(
-                signer: stored.address, wallet: owner.wallet, type: .depositWallet, signerKind: .sessionKey
-            )
-            self.account = session
-            state = .settingUp(.connectingExchange)
-            await connectExchange(session, signer: key, refreshAllowances: true)
-        } catch {
-            Self.log.error("Session key authorization failed: \(String(describing: error), privacy: .public)")
-            fail(Self.setupMessage(for: error), address: owner.wallet)
+        // The owner's exchange credentials are needed to see the new signer
+        // listed.
+        let ownerCredentials: ClobCredentials
+        if let stored = try? secretStore.getCodable(StoredCredentials.self, for: SecretKey.clobCredentials),
+           stored.address.lowercased() == owner.signer.lowercased() {
+            ownerCredentials = stored.credentials
+        } else {
+            ownerCredentials = try await clob.deriveOrCreateCredentials(signer: ownerSigner)
         }
+        let (stored, key) = try await StoredSessionKey.generate(wallet: owner.wallet)
+
+        try await relayer.authorizeSessionSigner(
+            owner: owner, ownerSigner: ownerSigner,
+            sessionSigner: stored.address, validUntil: stored.validUntil
+        )
+
+        await authenticator.update(credentials: ownerCredentials, signerAddress: owner.signer)
+        try await waitUntilListed(stored.address)
+
+        try secretStore.setSealed(stored, for: SessionKeyStore.key(owner.wallet), sealer: sealer)
+        let session = TradingAccount(
+            signer: stored.address, wallet: owner.wallet, type: .depositWallet, signerKind: .sessionKey
+        )
+        self.account = session
+        state = .settingUp(.connectingExchange)
+        await connectExchange(session, signer: key, refreshAllowances: true)
     }
 
     private func waitUntilListed(_ signer: String, timeout: TimeInterval = 90) async throws {
@@ -621,8 +744,7 @@ final class SessionStore {
     /// The session-key account for an owner's Deposit Wallet, if a key is
     /// stored and not due for renewal.
     private func sessionAccount(for owner: TradingAccount) -> TradingAccount? {
-        guard owner.type == .depositWallet, let stored = storedSessionKey(for: owner.wallet),
-              !stored.needsRenewal() else { return nil }
+        guard let stored = storedSessionKey(for: owner.wallet), !stored.needsRenewal() else { return nil }
         return TradingAccount(signer: stored.address, wallet: owner.wallet, type: .depositWallet, signerKind: .sessionKey)
     }
 
@@ -631,94 +753,23 @@ final class SessionStore {
         return try PrivateKeySigner(privateKeyHex: stored.privateKeyHex)
     }
 
-    // MARK: Lookup
-
-    private func lookUpAccount(owner address: String) async -> TradingAccount? {
-        let found: PublicProfile?
-        do {
-            found = try await gamma.publicProfile(address: address)
-        } catch {
-            fail("Couldn't look up your Polymarket account. Check your connection and try again.", address: nil)
-            return nil
-        }
-        guard let found, let wallet = found.proxyWallet else {
-            fail("No Polymarket account uses this wallet. Sign in to Polymarket with it first, or use a Pulse wallet.", address: nil)
-            return nil
-        }
-        guard let type = WalletDerivation.classify(signer: address, wallet: wallet),
-              type == .depositWallet || type == .polyGnosisSafe || type == .eoa else {
-            fail("This Polymarket account isn't controlled directly by this wallet, so Pulse can't trade it.", address: nil)
-            return nil
-        }
-        profile = found
-        return TradingAccount(signer: address, wallet: wallet, type: type)
+    /// The account as its owner, whichever key signs orders: the linked
+    /// account's own key, or the Pulse wallet's Privy key.
+    private var ownerAccount: TradingAccount? {
+        if case .linked = source { return linkedRecord?.ownerAccount }
+        guard let owner = adoptedSigner, let account else { return nil }
+        return TradingAccount(signer: owner, wallet: account.wallet, type: .depositWallet)
     }
 
-    // MARK: Pulse wallet setup
-
-    private func setUpDepositWallet(signer: String) async {
-        lastError = nil
-        var record = (try? secretStore.getCodable(WalletSetup.self, for: WalletSetup.key(signer)))
-            ?? WalletSetup(wallet: nil, approved: false)
-
-        guard let derived = record.wallet ?? WalletDerivation.depositWallet(signer: signer) else {
-            fail("Couldn't work out this account's trading wallet.", address: nil)
-            return
-        }
-        var account = TradingAccount(signer: signer, wallet: derived, type: .depositWallet)
-        self.account = account
-        state = .walletOnly(address: account.wallet)
-
-        if !record.approved {
-            guard let relayer else {
-                fail("Trading isn't set up in this build yet: the Pulse relay server isn't configured.",
-                     address: account.wallet)
-                return
-            }
-            do {
-                let signingKey = try auth.signer()
-
-                state = .settingUp(.creatingWallet)
-                let deployed = try await relayer.isDeployed(depositWallet: account.wallet)
-                if !deployed {
-                    let id = try await relayer.deployDepositWallet(signer: signer)
-                    let tx = try await relayer.waitForConfirmation(id: id)
-                    // Trust the relayer's address over the derivation if they
-                    // ever disagree, and say so in the log.
-                    if let deployed = tx.proxyAddress, deployed.lowercased() != account.wallet.lowercased() {
-                        let derivedWallet = account.wallet
-                        Self.log.error("Deposit Wallet derived \(derivedWallet, privacy: .public) but deployed \(deployed, privacy: .public)")
-                        account = TradingAccount(signer: signer, wallet: deployed, type: .depositWallet)
-                        self.account = account
-                    }
-                }
-                record = WalletSetup(wallet: account.wallet, approved: false)
-                try? secretStore.setCodable(record, for: WalletSetup.key(signer))
-
-                state = .settingUp(.approving)
-                let id = try await relayer.executeBatch(
-                    account: account,
-                    calls: TradingApprovals.calls,
-                    metadata: "Enable trading on Pulse",
-                    signer: signingKey
-                )
-                try await relayer.waitForConfirmation(id: id)
-                record = WalletSetup(wallet: account.wallet, approved: true)
-                try? secretStore.setCodable(record, for: WalletSetup.key(signer))
-            } catch {
-                Self.log.error("Wallet setup failed: \(String(describing: error), privacy: .public)")
-                fail(Self.setupMessage(for: error), address: account.wallet)
-                return
-            }
-        }
-
-        state = .settingUp(.connectingExchange)
-        await connectExchange(account, signer: try? auth.signer(), refreshAllowances: true)
+    /// Signs as the owner: the vaulted key (Face ID) or Privy.
+    private func ownerSigner() throws -> EthereumSigner {
+        if case .linked(let owner) = source { return VaultKeySigner(address: owner, sealer: sealer) }
+        return try auth.signer()
     }
 
     // MARK: Exchange
 
-    /// Derives (or restores) the CLOB credentials for the account's signer
+    /// Derives (or restores) the exchange credentials for the account's signer
     /// and refreshes the exchange's view of its balance and approvals.
     private func connectExchange(_ account: TradingAccount, signer: EthereumSigner?, refreshAllowances: Bool) async {
         do {
@@ -740,9 +791,11 @@ final class SessionStore {
             state = .ready(address: account.wallet)
             lastError = nil
         } catch {
-            Self.log.error("CLOB connection failed: \(String(describing: error), privacy: .public)")
+            Self.log.error("Exchange connection failed: \(String(describing: error), privacy: .public)")
             fail((error as? APIError)?.userMessage ?? "Couldn't connect this account to Polymarket.",
                  address: account.wallet)
+            // Trading isn't connected, but the money is still there: show it.
+            await refreshBalances()
             return
         }
         await refreshBalances()
@@ -770,19 +823,19 @@ final class SessionStore {
 
     // MARK: Withdraw
 
-    /// Whether funds can be withdrawn from inside Pulse.
-    ///
-    /// A withdrawal is a batch the Deposit Wallet's *owner* signs. Pulse can
-    /// get that signature from a Pulse wallet (Privy) or a connected wallet
-    /// app. A session key can't withdraw by design, and for imported
-    /// accounts Pulse no longer holds the owner key — those withdraw on
-    /// polymarket.com.
+    /// Whether funds can be withdrawn from inside Pulse: a batch the Deposit
+    /// Wallet's Privy owner signs, sent through the relay.
     var canWithdraw: Bool {
-        guard relayer != nil, let account, account.type == .depositWallet else { return false }
-        switch source {
-        case .privy, .walletApp: return true
-        case .importedKey, .none: return false
+        relayer != nil && ownerAccount?.type == .depositWallet
+    }
+
+    /// Why Withdraw isn't offered, when it isn't.
+    var withdrawUnavailableReason: String? {
+        guard !canWithdraw else { return nil }
+        if let owner = ownerAccount, owner.type != .depositWallet {
+            return "This is an older Polymarket account type. Withdraw from it on polymarket.com."
         }
+        return WithdrawError.unavailable.message
     }
 
     /// Sends pUSD from the trading wallet to `recipient` on Polygon.
@@ -805,8 +858,9 @@ final class SessionStore {
             throw WithdrawError.invalid("That's more than the \(Format.currency(available)) available.")
         }
 
-        try await Self.confirmWithDeviceOwner(reason: "Confirm your withdrawal")
-        try await runOwnerBatch([call], metadata: "Withdraw from Pulse", relayer: relayer, account: account)
+        // A linked account's key is read with Face ID anyway; don't ask twice.
+        if !isLinked { try await Self.confirmWithDeviceOwner(reason: "Confirm your withdrawal") }
+        try await runOwnerBatch([call], metadata: "Withdraw from Pulse", relayer: relayer)
     }
 
     /// Redeems a resolved winning position for pUSD.
@@ -815,31 +869,20 @@ final class SessionStore {
     /// approve it during setup); this is the manual fallback. No Face ID:
     /// the money only moves into the user's own wallet.
     func redeem(_ position: Position) async throws {
-        guard canWithdraw, let relayer, let account else { throw WithdrawError.unavailable }
+        guard canWithdraw, let relayer else { throw WithdrawError.unavailable }
         guard position.redeemable,
               let call = ContractCall.redeemPositions(conditionId: position.conditionId, negRisk: position.negativeRisk)
         else { throw WithdrawError.invalid("This position isn't ready to redeem.") }
         try await runOwnerBatch(
-            [call], metadata: "Redeem \(position.title ?? "position") on Pulse", relayer: relayer, account: account
+            [call], metadata: "Redeem \(position.title ?? "position") on Pulse", relayer: relayer
         )
     }
 
-    /// Runs a batch the Deposit Wallet's owner signs: Privy for a Pulse
-    /// wallet, the wallet app for a connected account.
-    private func runOwnerBatch(
-        _ calls: [ContractCall], metadata: String, relayer: RelayerClient, account: TradingAccount
-    ) async throws {
-        let owner: TradingAccount
-        let ownerSigner: EthereumSigner
-        switch source {
-        case .walletApp(let address):
-            owner = TradingAccount(signer: address, wallet: account.wallet, type: .depositWallet)
-            ownerSigner = WalletAppSigner(address: address, connection: walletConnection)
-        default:
-            owner = TradingAccount(signer: account.signer, wallet: account.wallet, type: .depositWallet)
-            ownerSigner = try auth.signer()
-        }
-        let id = try await relayer.executeBatch(account: owner, calls: calls, metadata: metadata, signer: ownerSigner)
+    /// Runs a batch the Deposit Wallet's Privy owner signs. A session key
+    /// can't, by design.
+    private func runOwnerBatch(_ calls: [ContractCall], metadata: String, relayer: RelayerClient) async throws {
+        guard let owner = ownerAccount, let account else { throw WithdrawError.unavailable }
+        let id = try await relayer.executeBatch(account: owner, calls: calls, metadata: metadata, signer: try ownerSigner())
         try await relayer.waitForConfirmation(id: id)
         try? await clob.updateBalanceAllowance(signatureType: account.type)
         await refreshBalances()
@@ -851,7 +894,7 @@ final class SessionStore {
 
         var message: String {
             switch self {
-            case .unavailable: "Withdrawals for this account are made on polymarket.com."
+            case .unavailable: "Withdrawals need the Pulse relay server, which isn't reachable right now."
             case .invalid(let reason): reason
             }
         }
@@ -859,50 +902,59 @@ final class SessionStore {
 
     // MARK: Sign out and balances
 
-    /// Leaves the account and removes every key Pulse holds for it.
+    /// Signs out and removes every key Pulse holds for the account.
     ///
-    /// A session key deleted here can no longer sign; for wallet-app accounts
-    /// `revokeInstantTrading()` also revokes it on-chain.
+    /// The session key is also switched off on-chain (best effort, signed by
+    /// the owner), so a copy of it could not trade even before it expires.
     func signOut() async {
+        await revokeSessionKey()
         try? secretStore.remove(SecretKey.clobCredentials)
         if let wallet = account?.wallet { try? secretStore.remove(SessionKeyStore.key(wallet)) }
-        switch source {
-        case .walletApp:
-            await walletConnection.disconnect()
-            await reset()
-        case .importedKey:
-            OwnerKeyVault.delete()
-            try? secretStore.remove(ExistingAccountRecord.key)
-            await reset()
-        case .none, .privy:
-            await auth.signOut()
-            await adoptWallet()
+        forgetLinkedAccount()
+        await auth.signOut()
+        await adoptWallet()
+    }
+
+    /// Switches the session key off on-chain, best effort, signed by the
+    /// owner (for a linked account that is a Face ID prompt).
+    private func revokeSessionKey() async {
+        guard let account, account.signerKind == .sessionKey,
+              let relayer, let owner = ownerAccount, let signer = try? ownerSigner() else { return }
+        do {
+            try await relayer.revokeSessionSigner(owner: owner, ownerSigner: signer, sessionSigner: account.signer)
+        } catch {
+            Self.log.error("Session key revocation failed: \(String(describing: error), privacy: .public)")
         }
     }
 
-    /// The key that signs for the current account.
+    /// The key that signs orders for the current account.
     private func currentSigner() throws -> EthereumSigner {
         guard let account else { throw SignerError.noKeyAvailable }
         if account.signerKind == .sessionKey { return try sessionSigner(for: account) }
-        switch source {
-        case .walletApp(let address):
-            return WalletAppSigner(address: address, connection: walletConnection)
-        case .importedKey(let address):
-            return VaultKeySigner(address: address, sealer: sealer)
-        case .none, .privy:
-            return try auth.signer()
-        }
+        return try ownerSigner()
     }
 
+    /// Cash and positions value for the account in use.
+    ///
+    /// Cash is the pUSD in the account's wallet, read on-chain: the same
+    /// number polymarket.com shows, and known even while trading is being
+    /// set up or after setup failed. The exchange's own figure is the
+    /// fallback when no Polygon node answers. A failed read keeps the last
+    /// known value rather than dropping to a dash.
     func refreshBalances() async {
         guard let account else { return }
-        portfolioValue = try? await data.portfolioValue(user: account.wallet)
-        if profile == nil, isExistingAccount {
-            profile = try? await gamma.publicProfile(address: account.wallet)
+        let wallet = account.wallet
+        async let onChain = try? chain.collateral(of: wallet)
+        async let value = try? data.portfolioValue(user: wallet)
+        var cash = await onChain
+        let positions = await value
+        if cash == nil, canTrade {
+            cash = try? await clob.collateralBalance(signatureType: account.type)
         }
-        if canTrade {
-            availableBalance = try? await clob.collateralBalance(signatureType: account.type)
-        }
+        // The account may have changed while this was in flight.
+        guard self.account?.wallet == wallet else { return }
+        if let cash { availableBalance = cash }
+        if let positions { portfolioValue = positions }
     }
 
     /// Supplies the signer and account to `TradingService` at submission time.
@@ -912,10 +964,8 @@ final class SessionStore {
             guard self.canTrade, let account = self.account else {
                 throw TradingService.TradingError.notAuthenticated
             }
-            let signer = try self.currentSigner()
-            // The vaulted key already asks for Face ID; don't ask twice.
-            let confirm = self.settings.confirmTradesWithFaceID && !(signer is VaultKeySigner)
-            return (signer, account, confirm)
+            // A vaulted key asks for Face ID itself when it signs.
+            return (try self.currentSigner(), account, self.settings.confirmTradesWithFaceID && !self.ordersNeedFaceID)
         }
         if confirm { try await Self.confirmWithDeviceOwner(reason: "Confirm your order") }
         return (signer, account)
@@ -938,16 +988,19 @@ private enum SessionKeyStore {
     static func key(_ wallet: String) -> String { "pulse.session.\(wallet.lowercased())" }
 }
 
-/// An existing Polymarket account connected by imported key, so it is
-/// restored at launch. Holds no secret: a legacy account's key lives in
-/// `OwnerKeyVault`, a Deposit Wallet's session key under `SessionKeyStore`.
-private struct ExistingAccountRecord: Codable {
+/// A Polymarket account linked to a Pulse user, restored at launch. Holds no
+/// secret: the owner key lives in `OwnerKeyVault`, a session key under
+/// `SessionKeyStore`. Bound to the Pulse user who linked it, so another
+/// sign-in on this phone never inherits it.
+private struct LinkedAccountRecord: Codable {
+    let pulseUser: String
     let owner: String
     let wallet: String
     let type: SignatureType
-    let ownerKeyInVault: Bool
 
-    static let key = "pulse.existingAccount"
+    var ownerAccount: TradingAccount { TradingAccount(signer: owner, wallet: wallet, type: type) }
+
+    static let key = "pulse.linkedAccount"
 }
 
 /// How far a signer's Deposit Wallet setup got, so it is never repeated.
@@ -960,7 +1013,7 @@ private struct WalletSetup: Codable {
     }
 }
 
-/// CLOB credentials bound to the wallet that derived them.
+/// Exchange credentials bound to the signer that derived them.
 private struct StoredCredentials: Codable {
     let address: String
     let credentials: ClobCredentials
@@ -976,6 +1029,8 @@ private struct StoredCredentials: Codable {
 @MainActor
 @Observable
 final class WatchlistStore {
+    /// Newest star first, which is the order the Watchlist page shows.
+    private(set) var orderedIds: [String] = []
     private(set) var eventIds: Set<String> = []
     private let defaultsKey = "pulse.watchlist.eventIds"
     private let defaults: UserDefaults
@@ -983,15 +1038,25 @@ final class WatchlistStore {
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         if let stored = defaults.array(forKey: defaultsKey) as? [String] {
-            eventIds = Set(stored)
+            var seen = Set<String>()
+            orderedIds = stored.filter { seen.insert($0).inserted }
+            eventIds = seen
         }
     }
+
+    var count: Int { orderedIds.count }
 
     func contains(_ id: String) -> Bool { eventIds.contains(id) }
 
     func toggle(_ id: String) {
-        if eventIds.contains(id) { eventIds.remove(id) } else { eventIds.insert(id) }
-        defaults.set(Array(eventIds), forKey: defaultsKey)
+        if eventIds.contains(id) {
+            eventIds.remove(id)
+            orderedIds.removeAll { $0 == id }
+        } else {
+            eventIds.insert(id)
+            orderedIds.insert(id, at: 0)
+        }
+        defaults.set(orderedIds, forKey: defaultsKey)
     }
 }
 
@@ -1037,6 +1102,12 @@ final class SettingsStore {
         didSet { defaults.set(hapticsEnabled, forKey: "pulse.haptics") }
     }
 
+    /// How outcome prices are written on buttons and cards: a chance (27%),
+    /// a price (27¢) or what a dollar pays back (3.70x).
+    var oddsFormat: OddsFormat {
+        didSet { defaults.set(oddsFormat.rawValue, forKey: "pulse.oddsFormat") }
+    }
+
     /// Ask for Face ID (or the passcode) before each order is signed. Off by
     /// default: trading stays instant unless the user opts in.
     var confirmTradesWithFaceID: Bool {
@@ -1046,6 +1117,30 @@ final class SettingsStore {
     /// False until onboarding has been completed or skipped.
     var hasOnboarded: Bool {
         didSet { defaults.set(hasOnboarded, forKey: "pulse.hasOnboarded") }
+    }
+
+    /// The categories picked in onboarding ("What are you into?"), as
+    /// Explore category ids. Home leads with them; empty means no
+    /// preference, and Home shows the general feed only.
+    var interests: [String] {
+        didSet { defaults.set(interests, forKey: "pulse.interests") }
+    }
+
+    /// Each account's chosen picture (`AvatarChoice.stored`), by address.
+    private(set) var avatarChoices: [String: String] {
+        didSet { defaults.set(avatarChoices, forKey: "pulse.avatars") }
+    }
+
+    /// The picture an account shows: what it chose, else its Polymarket
+    /// photo if it has one, else its first pattern.
+    func avatarChoice(for address: String, hasPhoto: Bool) -> AvatarChoice {
+        let chosen = AvatarChoice(stored: avatarChoices[address.lowercased()])
+        if chosen == .photo && !hasPhoto { return .pattern(0) }
+        return chosen ?? (hasPhoto ? .photo : .pattern(0))
+    }
+
+    func setAvatarChoice(_ choice: AvatarChoice, for address: String) {
+        avatarChoices[address.lowercased()] = choice.stored
     }
 
     private let defaults: UserDefaults
@@ -1058,52 +1153,15 @@ final class SettingsStore {
         self.slippageLimit = slippage > 0 ? slippage : 0.05
         self.confirmBeforeTrading = defaults.object(forKey: "pulse.confirmBeforeTrading") as? Bool ?? true
         self.hapticsEnabled = defaults.object(forKey: "pulse.haptics") as? Bool ?? true
+        self.oddsFormat = defaults.string(forKey: "pulse.oddsFormat").flatMap(OddsFormat.init(rawValue:)) ?? .percent
         self.hasOnboarded = defaults.bool(forKey: "pulse.hasOnboarded")
+        self.interests = defaults.stringArray(forKey: "pulse.interests") ?? []
         self.confirmTradesWithFaceID = defaults.bool(forKey: "pulse.confirmTradesWithFaceID")
-    }
-}
-
-// MARK: - Haptics
-
-/// Haptics for events with real consequences — an order submitted, an order
-/// rejected — and for direct manipulation: a pill picked, a chart scrubbed
-/// point by point. Never on scroll or on passive updates (a price ticking):
-/// those become noise and get the whole app silenced.
-@MainActor
-enum Haptics {
-    static func success(enabled: Bool) {
-        #if canImport(UIKit)
-        guard enabled else { return }
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
-        #endif
-    }
-
-    static func warning(enabled: Bool) {
-        #if canImport(UIKit)
-        guard enabled else { return }
-        UINotificationFeedbackGenerator().notificationOccurred(.warning)
-        #endif
-    }
-
-    static func error(enabled: Bool) {
-        #if canImport(UIKit)
-        guard enabled else { return }
-        UINotificationFeedbackGenerator().notificationOccurred(.error)
-        #endif
-    }
-
-    static func selection(enabled: Bool) {
-        #if canImport(UIKit)
-        guard enabled else { return }
-        UISelectionFeedbackGenerator().selectionChanged()
-        #endif
-    }
-
-    /// A firm tap for committing to a step: Review, Sign & submit.
-    static func impact(enabled: Bool) {
-        #if canImport(UIKit)
-        guard enabled else { return }
-        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-        #endif
+        self.avatarChoices = defaults.dictionary(forKey: "pulse.avatars") as? [String: String] ?? [:]
+        // Screenshot runs (Debug only) show onboarding or skip it, whatever
+        // was stored. Set here, so `didSet` doesn't save it.
+        if let screen = ScreenshotRoute.current {
+            self.hasOnboarded = !screen.hasPrefix("onboarding")
+        }
     }
 }

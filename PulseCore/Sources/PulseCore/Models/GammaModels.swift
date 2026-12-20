@@ -80,6 +80,15 @@ public struct Market: Codable, Identifiable, Hashable, Sendable {
     public let competitive: LenientDouble?
     public let umaResolutionStatuses: JSONStringArray?
 
+    /// Sports only: "moneyline", "spreads", "totals" and so on. The
+    /// moneyline is the market that says who wins.
+    public let sportsMarketType: String?
+
+    /// The Yes price straight from the CLOB (`ClobService.quotes`), which
+    /// leads Gamma's figures by seconds to minutes. Never decoded: set by
+    /// `Event.withLivePrices`.
+    public var livePrice: Double?
+
     public init(
         id: String,
         question: String? = nil,
@@ -124,7 +133,8 @@ public struct Market: Codable, Identifiable, Hashable, Sendable {
         feesEnabled: Bool? = nil,
         feeType: String? = nil,
         competitive: LenientDouble? = nil,
-        umaResolutionStatuses: JSONStringArray? = nil
+        umaResolutionStatuses: JSONStringArray? = nil,
+        sportsMarketType: String? = nil
     ) {
         self.id = id
         self.question = question
@@ -170,6 +180,7 @@ public struct Market: Codable, Identifiable, Hashable, Sendable {
         self.feeType = feeType
         self.competitive = competitive
         self.umaResolutionStatuses = umaResolutionStatuses
+        self.sportsMarketType = sportsMarketType
     }
 
     /// Gamma returns `id` as a string, but be tolerant of a number.
@@ -230,6 +241,7 @@ public struct Market: Codable, Identifiable, Hashable, Sendable {
         feeType = try c.decodeIfPresent(String.self, forKey: .feeType)
         competitive = try c.decodeIfPresent(LenientDouble.self, forKey: .competitive)
         umaResolutionStatuses = try c.decodeIfPresent(JSONStringArray.self, forKey: .umaResolutionStatuses)
+        sportsMarketType = try? c.decodeIfPresent(String.self, forKey: .sportsMarketType)
     }
 }
 
@@ -259,14 +271,18 @@ public extension Market {
     /// The CLOB token id for the "No" (index 1) outcome, if present.
     var noTokenId: String? { tokenIds.count > 1 ? tokenIds[1] : nil }
 
-    /// Probability of the first ("Yes") outcome as reported by Gamma, 0...1.
+    /// Probability of the first ("Yes") outcome, 0...1, as Polymarket
+    /// displays it.
     ///
-    /// Prefers the mid of best bid/ask because `outcomePrices` can lag; falls
-    /// back to `outcomePrices`, then to `lastTradePrice`.
+    /// The CLOB's live price when there is one. Otherwise Gamma's book, by
+    /// Polymarket's rule: the midpoint of best bid and ask, unless the
+    /// spread is wider than 10¢, when the last trade is the better guide.
+    /// Then `outcomePrices`, which can lag, then whatever is left.
     var yesProbability: Double? {
-        if let bid = bestBid?.value, let ask = bestAsk?.value, bid > 0 || ask > 0 {
-            // Guard against a one-sided book reporting 0 on the empty side.
-            if bid > 0 && ask > 0 { return (bid + ask) / 2 }
+        if let livePrice { return livePrice }
+        if let bid = bestBid?.value, let ask = bestAsk?.value, bid > 0, ask > 0 {
+            // A one-sided book reports 0 on its empty side; that isn't a mid.
+            return LivePrice.display(mid: (bid + ask) / 2, spread: ask - bid, last: lastTradePrice?.value)
         }
         if let p = outcomePrices?.doubles.first { return p }
         if let l = lastTradePrice?.value { return l }
@@ -339,8 +355,22 @@ public struct Event: Codable, Identifiable, Hashable, Sendable {
     public let showAllOutcomes: Bool?
     public let showMarketImages: Bool?
 
-    public let markets: [Market]?
+    public private(set) var markets: [Market]?
     public let tags: [Tag]?
+
+    // Games. Verified against live responses on 2026-12-18: a game in
+    // progress has `live: true`, `score` "0-6" (teams in `teams` order),
+    // `period` "2H" and `elapsed` "68". Side markets for the same game are
+    // separate events that point back with `parentEventId`.
+    public let live: Bool?
+    public let ended: Bool?
+    public let score: String?
+    public let period: String?
+    public let elapsed: String?
+    public let startTime: String?
+    public let gameId: LenientInt?
+    public let parentEventId: LenientInt?
+    public let teams: [Team]?
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -382,23 +412,77 @@ public struct Event: Codable, Identifiable, Hashable, Sendable {
         showMarketImages = try c.decodeIfPresent(LenientBool.self, forKey: .showMarketImages)?.value
         markets = try c.decodeIfPresent([Market].self, forKey: .markets)
         tags = try c.decodeIfPresent([Tag].self, forKey: .tags)
+        // A malformed game field never costs the event.
+        live = (try? c.decodeIfPresent(LenientBool.self, forKey: .live))??.value
+        ended = (try? c.decodeIfPresent(LenientBool.self, forKey: .ended))??.value
+        score = try? c.decodeIfPresent(String.self, forKey: .score)
+        period = try? c.decodeIfPresent(String.self, forKey: .period)
+        elapsed = try? c.decodeIfPresent(String.self, forKey: .elapsed)
+        startTime = try? c.decodeIfPresent(String.self, forKey: .startTime)
+        gameId = (try? c.decodeIfPresent(LenientInt.self, forKey: .gameId)) ?? nil
+        parentEventId = (try? c.decodeIfPresent(LenientInt.self, forKey: .parentEventId)) ?? nil
+        teams = try? c.decodeIfPresent([Team].self, forKey: .teams)
     }
 }
 
+/// One side of a game.
+public struct Team: Codable, Hashable, Sendable {
+    public let name: String?
+    /// Short name as shown on scoreboards, e.g. "UConn".
+    public let alias: String?
+    public let abbreviation: String?
+    public let logo: String?
+    public let league: String?
+
+    public init(name: String? = nil, alias: String? = nil, abbreviation: String? = nil,
+                logo: String? = nil, league: String? = nil) {
+        self.name = name
+        self.alias = alias
+        self.abbreviation = abbreviation
+        self.logo = logo
+        self.league = league
+    }
+
+    public var displayName: String { alias ?? name ?? abbreviation?.uppercased() ?? "" }
+    public var logoURL: URL? { logo.flatMap(URL.init(string:)) }
+}
+
 public extension Event {
-    var displayTitle: String { title ?? slug ?? id }
+    /// Polymarket names a strike ladder with a blank: "Bitcoin above ___ on
+    /// December 19?". Each market in it is one strike.
+    var isLadder: Bool { (title ?? "").contains("___") }
+
+    /// The title with a ladder's blank filled by `label` (a strike such as
+    /// "115,000"), or by an ellipsis when there is none. Other titles are
+    /// returned as they are.
+    func title(filling label: String?) -> String {
+        guard let title, title.contains("___") else { return title ?? slug ?? id }
+        let fill = label.flatMap { $0.isEmpty || $0 == "Yes" ? nil : $0 } ?? "…"
+        return title.replacingOccurrences(of: "___", with: fill)
+    }
+
+    /// The title to show: a ladder reads with its closest-to-even strike,
+    /// the one its row's number belongs to.
+    var displayTitle: String { isLadder ? title(filling: favourite?.label) : (title ?? slug ?? id) }
     var tradableMarkets: [Market] { (markets ?? []).filter(\.isTradable) }
 
     /// True when the event should be shown as a list of competing outcomes
     /// rather than a single Yes/No market.
     var isMultiOutcome: Bool { (markets ?? []).count > 1 }
 
-    /// For a single-market event, the one market.
+    /// The market that stands for the event: the one market, or for a
+    /// game who wins (its moneyline), or else the likeliest open outcome.
     var primaryMarket: Market? {
         guard let markets, !markets.isEmpty else { return nil }
         if markets.count == 1 { return markets[0] }
-        // Highest-probability leg reads best as the headline.
-        return markets.max { ($0.yesProbability ?? 0) < ($1.yesProbability ?? 0) }
+        // A leg that already resolved at 100% would otherwise always win.
+        let open = markets.filter { $0.closed != true }
+        let pool = open.isEmpty ? markets : open
+        // A game's likeliest leg is some line priced near 99% (O/U 195.5),
+        // which says nothing about the game. Who wins does.
+        let moneylines = pool.filter { $0.sportsMarketType == "moneyline" }
+        return (moneylines.isEmpty ? pool : moneylines)
+            .max { ($0.yesProbability ?? 0) < ($1.yesProbability ?? 0) }
     }
 
     var volumeTotal: Double? { volume?.value }
@@ -414,6 +498,21 @@ public extension Event {
 }
 
 // MARK: - Tag
+
+extension Tag {
+    /// The label as a chip shows it: emoji and stray symbols removed
+    /// ("Today 🚀" reads "Today"), nil when nothing is left.
+    public var title: String? {
+        guard let label else { return nil }
+        let kept = label.unicodeScalars.filter { scalar in
+            !(scalar.properties.isEmojiPresentation || scalar.properties.isEmoji && scalar.value > 0x238C)
+                && scalar.value != 0xFE0F && scalar.value != 0x200D
+        }
+        let text = String(String.UnicodeScalarView(kept))
+            .split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        return text.isEmpty ? nil : text
+    }
+}
 
 public struct Tag: Codable, Identifiable, Hashable, Sendable {
     public let id: String
@@ -464,3 +563,49 @@ public struct PublicProfile: Decodable, Sendable, Hashable {
 
     public var imageURL: URL? { profileImage.flatMap(URL.init(string:)) }
 }
+
+// MARK: - Live prices
+
+/// Polymarket's rule for the price it shows.
+public enum LivePrice {
+    /// The spread beyond which a midpoint stops meaning much.
+    public static let maxDisplaySpread = 0.10
+
+    /// The midpoint of the book, or the last trade when the spread is
+    /// wider than 10¢ (docs.polymarket.com, "Get midpoint price").
+    public static func display(mid: Double?, spread: Double?, last: Double?) -> Double? {
+        if let spread, spread > maxDisplaySpread + 1e-9, let last, last > 0 { return last }
+        if let mid, mid > 0 { return mid }
+        return last
+    }
+}
+
+public extension Event {
+    /// Every outcome token whose Yes price this event shows.
+    var yesTokenIds: [String] { (markets ?? []).compactMap(\.yesTokenId) }
+
+    /// The tokens a list row or card for this event shows a price for:
+    /// every outcome of an ordinary event, but only who-wins for a game,
+    /// whose hundreds of lines no card shows.
+    var displayedTokenIds: [String] {
+        let markets = (markets ?? []).filter { $0.closed != true }
+        let moneylines = markets.filter { $0.sportsMarketType == "moneyline" }
+        let shown = markets.count > 30 ? (moneylines.isEmpty ? Array(markets.prefix(1)) : moneylines) : markets
+        return shown.compactMap(\.yesTokenId)
+    }
+
+    /// The event with each market's Yes price taken from `prices` (token
+    /// id to price), where it has one.
+    func withLivePrices(_ prices: [String: Double]) -> Event {
+        guard !prices.isEmpty, let markets else { return self }
+        var copy = self
+        copy.markets = markets.map { market in
+            guard let token = market.yesTokenId, let price = prices[token] else { return market }
+            var updated = market
+            updated.livePrice = price
+            return updated
+        }
+        return copy
+    }
+}
+

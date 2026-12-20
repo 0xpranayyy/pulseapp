@@ -6,7 +6,8 @@ import PulseCore
 /// A shimmering placeholder block, tinted to the field it sits on.
 struct SkeletonBlock: View {
     var width: CGFloat?
-    var height: CGFloat
+    /// Nil lets the caller size it, e.g. with an aspect ratio.
+    var height: CGFloat?
     var cornerRadius: CGFloat = Layout.Radius.small
     var ink: Color = Palette.ink
 
@@ -27,20 +28,25 @@ struct SkeletonBlock: View {
                         )
                         .frame(width: geometry.size.width * 0.6)
                         .offset(x: phase * geometry.size.width * 1.6)
+                        // Scoped to the sheen alone. A repeating animation
+                        // started with withAnimation in onAppear also
+                        // animates the block's own position whenever the
+                        // layout around it changes: placeholders drift.
+                        .animation(Motion.shimmer, value: phase)
                     }
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
             .onAppear {
                 guard !reduceMotion else { return }
-                withAnimation(Motion.shimmer) { phase = 1 }
+                phase = 1
             }
             .accessibilityHidden(true)
     }
 }
 
-/// Placeholder shaped like `EventRow`, so the layout does not jump when real
-/// data lands.
+/// Placeholder shaped like a feed row, so the layout does not jump when
+/// real data lands.
 struct EventRowSkeleton: View {
     var theme: Palette.Theme = Palette.brand
 
@@ -55,14 +61,97 @@ struct EventRowSkeleton: View {
                 Spacer(minLength: Layout.Space.s)
                 SkeletonBlock(width: 52, height: 24)
             }
-            SkeletonBlock(height: 14, cornerRadius: Layout.Radius.pill)
-            HStack(spacing: Layout.Space.s) {
-                SkeletonBlock(height: 44, cornerRadius: Layout.Radius.pill)
-                SkeletonBlock(height: 44, cornerRadius: Layout.Radius.pill)
-            }
+            SkeletonBlock(height: 4, cornerRadius: Layout.Radius.pill)
         }
-        .padding(Layout.Space.l)
-        .chunkyCard()
+        .padding(.vertical, Layout.Space.l)
+    }
+}
+
+// MARK: - Mood glyph
+
+/// How an outcome feels, said by the Pulse mark itself.
+///
+/// The mark is a market split at its odds, so it answers the way a market
+/// would: the split swings towards the ink side when an order goes through,
+/// drops back and shakes when something fails, sits level at 50/50 and
+/// breathes when nothing is happening, and leans, unsure, when nothing
+/// matched. The same mark sits on the Home tab and opens the app, so a
+/// state screen is never a stranger's icon. Each mood has one meaning and
+/// one movement, and holds still under Reduce Motion.
+enum Mood {
+    /// Nothing matched.
+    case hmm
+    /// Something failed.
+    case oops
+    /// Closed, or nothing happening.
+    case zzz
+    /// It worked.
+    case yay
+    /// Welcome; signed out.
+    case hello
+
+    /// Where the split settles: the resting mark is 0.62; higher is a
+    /// win, lower a loss, 0.5 undecided.
+    var split: CGFloat {
+        switch self {
+        case .yay: 0.84
+        case .hello: PulseMark.restingSplit
+        case .hmm: 0.5
+        case .zzz: 0.5
+        case .oops: 0.3
+        }
+    }
+}
+
+struct MoodGlyph: View {
+    let mood: Mood
+    var size: CGFloat = 88
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var appeared = false
+    @State private var beat = 0
+    @State private var breathe = false
+
+    var body: some View {
+        // Read once, outside the animator's Sendable closures.
+        let amplitude: Double = mood == .oops && !reduceMotion ? 1 : 0
+        return PulseMark(size: size * 0.78, ink: Brand.ink, beat: beat,
+                         split: appeared ? mood.split : PulseMark.restingSplit)
+            .rotationEffect(.degrees(mood == .hmm && appeared && !reduceMotion ? -9 : 0), anchor: .bottom)
+            .scaleEffect(x: 1, y: breathe ? 1.045 : 1, anchor: .bottom)
+            .animation(breathe ? .easeInOut(duration: 2.6).repeatForever(autoreverses: true) : nil, value: breathe)
+            // A failure shakes its head once, like a wrong password field.
+            .keyframeAnimator(initialValue: 0.0, trigger: appeared) { content, x in
+                content.offset(x: x)
+            } keyframes: { _ in
+                KeyframeTrack {
+                    CubicKeyframe(0, duration: 0.25)
+                    CubicKeyframe(-7 * amplitude, duration: 0.07)
+                    CubicKeyframe(6 * amplitude, duration: 0.08)
+                    CubicKeyframe(-4 * amplitude, duration: 0.08)
+                    CubicKeyframe(2 * amplitude, duration: 0.08)
+                    CubicKeyframe(0, duration: 0.1)
+                }
+            }
+            .frame(width: size, height: size)
+            .scaleEffect(appeared || reduceMotion ? 1 : 0.6)
+            .opacity(appeared || reduceMotion ? 1 : 0)
+            .onAppear {
+                withAnimation(Motion.expressive) { appeared = true }
+                guard !reduceMotion else { return }
+                switch mood {
+                case .yay, .hello:
+                    Task {
+                        try? await Task.sleep(for: .milliseconds(320))
+                        beat += 1
+                    }
+                case .zzz:
+                    breathe = true
+                case .oops, .hmm:
+                    break
+                }
+            }
+            .accessibilityHidden(true)
     }
 }
 
@@ -70,10 +159,9 @@ struct EventRowSkeleton: View {
 
 /// A state view for "nothing here", "that failed" and "nothing matched".
 ///
-/// Pip carries the feeling so the words can stay plain: `.hmm` when nothing
-/// matched, `.oops` when something failed, `.zzz` when a market is closed.
-/// Every state offers an action or a reason. A dead end with no way forward
-/// is a bug, not a design.
+/// The mood carries the feeling so the words can stay plain. Every state
+/// offers an action or a reason. A dead end with no way forward is a bug,
+/// not a design.
 struct StateView: View {
     let icon: String
     let title: String
@@ -81,23 +169,25 @@ struct StateView: View {
     var ink: Color = Brand.ink
     var actionTitle: String?
     var action: (() -> Void)?
-    /// Pip's reaction. Nil shows the SF Symbol instead, for states that are
-    /// informational rather than an outcome (e.g. "sign in to see this").
-    var pip: Pip.Pose? = nil
+    /// The outcome's feeling. Nil shows `icon` quietly instead, for states
+    /// that are informational rather than an outcome ("sign in to see this").
+    var mood: Mood? = nil
 
     var body: some View {
         VStack(spacing: Layout.Space.m) {
-            if let pip {
-                Pip(pose: pip, size: 128, shadow: Brand.cardShadow)
+            if let mood {
+                MoodGlyph(mood: mood)
+                    .padding(.bottom, Layout.Space.xs)
             } else {
                 Image(systemName: icon)
-                    .font(.system(size: 36, weight: .semibold))
+                    .font(.system(size: 34, weight: .medium))
                     .foregroundStyle(Brand.inkTertiary)
                     .padding(.bottom, Layout.Space.xs)
             }
 
             Text(title)
                 .font(Typography.title2)
+                .tracking(Typography.displayTracking)
                 .foregroundStyle(ink)
                 .multilineTextAlignment(.center)
 
@@ -109,8 +199,8 @@ struct StateView: View {
 
             if let actionTitle, let action {
                 Button(actionTitle, action: action)
-                    .buttonStyle(.chunky(Brand.ink, ink: .white, shadow: Brand.inkDeep,
-                                         height: 50, fullWidth: false, font: Typography.buttonSmall))
+                    .buttonStyle(.prominent(Brand.accent, ink: Brand.onAccent, height: 48, fullWidth: false,
+                                            font: Typography.buttonSmall))
                     .padding(.top, Layout.Space.s)
             }
         }
@@ -120,20 +210,87 @@ struct StateView: View {
     }
 }
 
+/// What went wrong, worded for the person: a heading, one sentence on what
+/// to do, and an icon that says which kind of problem it is. Built from the
+/// error itself, so "you're offline", "Polymarket is down" and "Pulse
+/// couldn't read the reply" never collapse into one vague message.
+struct ScreenProblem: Equatable {
+    let title: String
+    let message: String
+    let icon: String
+    /// Not the app going wrong (offline, nothing connected yet): calm, not alarmed.
+    let isCalm: Bool
+
+    init(title: String, message: String, icon: String, isCalm: Bool = false) {
+        self.title = title
+        self.message = message
+        self.icon = icon
+        self.isCalm = isCalm
+    }
+
+    init(_ error: Error, fallback: String) {
+        guard let api = error as? APIError else {
+            self.init(title: "Something went wrong", message: fallback, icon: "exclamationmark.triangle")
+            return
+        }
+        let icon: String
+        switch api {
+        case .offline: icon = "wifi.slash"
+        case .timedOut: icon = "clock.badge.exclamationmark"
+        case .unreachable, .transport: icon = "antenna.radiowaves.left.and.right.slash"
+        case .http(let status, _) where status >= 500: icon = "exclamationmark.icloud"
+        case .decoding: icon = "doc.badge.ellipsis"
+        case .unauthorized: icon = "key"
+        case .rateLimited: icon = "hourglass"
+        default: icon = "exclamationmark.triangle"
+        }
+        self.init(title: api.userTitle, message: api.userMessage, icon: icon, isCalm: api == .offline)
+    }
+}
+
 extension StateView {
+    static func problem(
+        _ problem: ScreenProblem,
+        ink: Color = Brand.ink,
+        actionTitle: String = "Try again",
+        retry: (() -> Void)?
+    ) -> StateView {
+        StateView(
+            icon: problem.icon,
+            title: problem.title,
+            message: problem.message,
+            ink: ink,
+            actionTitle: retry == nil ? nil : actionTitle,
+            action: retry,
+            mood: problem.isCalm ? nil : .oops
+        )
+    }
+
     static func error(
         _ message: String,
         ink: Color = Brand.ink,
         retry: @escaping () -> Void
     ) -> StateView {
-        StateView(
+        // Being offline isn't the app going wrong: say what it is, calmly.
+        if message.hasPrefix("You're offline") {
+            return StateView(
+                icon: "wifi.slash",
+                title: "You're offline",
+                message: "Markets load again when you're back online.",
+                ink: ink,
+                actionTitle: "Try again",
+                action: retry,
+                mood: .zzz
+            )
+        }
+        return StateView(
             icon: "exclamationmark.triangle",
             title: "Something went wrong",
             message: message,
             ink: ink,
             actionTitle: "Try again",
             action: retry,
-            pip: .oops
+            mood: .oops
         )
     }
 
@@ -143,7 +300,7 @@ extension StateView {
             title: "No markets found",
             message: "Nothing matched \"\(query)\". Try a shorter or more general search.",
             ink: ink,
-            pip: .hmm
+            mood: .hmm
         )
     }
 }
@@ -161,14 +318,12 @@ struct InlineNotice: View {
     var kind: Kind = .caution
     var actionTitle: String?
     var action: (() -> Void)?
-    /// The hard shadow under the card; the meadow uses its own green.
-    var shadow: Color = Brand.cardShadow
 
     private var icon: String {
         switch kind {
-        case .caution: "exclamationmark.triangle.fill"
-        case .error: "exclamationmark.circle.fill"
-        case .info: "info.circle.fill"
+        case .caution: "exclamationmark.triangle"
+        case .error: "exclamationmark.circle"
+        case .info: "info.circle"
         }
     }
 
@@ -192,16 +347,17 @@ struct InlineNotice: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             if let actionTitle, let action {
                 Button(actionTitle, action: action)
-                    .font(Typography.buttonSmall)
-                    .foregroundStyle(Brand.ink)
-                    .frame(minHeight: Layout.Size.minimumTapTarget)
-                    .contentShape(Rectangle())
+                    .buttonStyle(.text(Brand.ink))
             }
         }
         .padding(.horizontal, Layout.Space.m)
         .padding(.vertical, Layout.Space.xs)
         .frame(minHeight: Layout.Size.minimumTapTarget)
-        .chunkyCard(shadow: shadow, radius: Layout.Radius.medium)
+        // A soft grey strip; only the small icon carries the warning colour.
+        .background(
+            RoundedRectangle(cornerRadius: Layout.Radius.medium, style: .continuous)
+                .fill(Brand.card)
+        )
         .accessibilityElement(children: .combine)
     }
 }
@@ -218,9 +374,9 @@ struct StatTile: View {
     var alignment: HorizontalAlignment = .leading
 
     var body: some View {
-        VStack(alignment: alignment, spacing: 2) {
-            Text(label.uppercased())
-                .overlineStyle()
+        VStack(alignment: alignment, spacing: Layout.Space.xxs) {
+            Text(label)
+                .font(Typography.footnote)
                 .foregroundStyle(Brand.inkTertiary)
                 .lineLimit(1)
 
@@ -253,14 +409,14 @@ struct SectionHeader<Trailing: View>: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .leading, spacing: Layout.Space.xxs) {
                 Text(title)
-                    .font(Typography.title2)
+                    .font(Typography.title3)
                     .foregroundStyle(ink)
                 if let subtitle {
                     Text(subtitle)
                         .font(Typography.caption)
-                        .foregroundStyle(Brand.inkSecondary)
+                        .foregroundStyle(Brand.inkTertiary)
                 }
             }
             Spacer()
@@ -299,8 +455,8 @@ struct RiskNotice: View {
         }
         .padding(Layout.Space.m)
         .background(
-            RoundedRectangle(cornerRadius: Layout.Radius.small, style: .continuous)
-                .fill(ink.opacity(0.06))
+            RoundedRectangle(cornerRadius: Layout.Radius.medium, style: .continuous)
+                .fill(Brand.card)
         )
     }
 

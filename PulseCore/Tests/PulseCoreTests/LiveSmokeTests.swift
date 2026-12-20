@@ -34,6 +34,17 @@ final class LiveSmokeTests: XCTestCase {
         XCTAssertNil(nobody)
     }
 
+    /// Pulse's builder code is registered and enabled on Polymarket, and its
+    /// fee rates are within Polymarket's limits (taker ≤ 100 bps, maker ≤ 50).
+    func testPulseBuilderCodeIsEnabled() async throws {
+        let schedule = await ClobService(authenticator: ClobAuthenticator())
+            .feeSchedule(conditionId: nil, builderCode: PulseConfiguration.pulseBuilderCode)
+        XCTAssertGreaterThan(schedule.builderTakerBps + schedule.builderMakerBps, 0,
+                             "the builder-fees endpoint should know Pulse's code")
+        XCTAssertLessThanOrEqual(schedule.builderTakerBps, 100)
+        XCTAssertLessThanOrEqual(schedule.builderMakerBps, 50)
+    }
+
     func testGammaReturnsTradableEvents() async throws {
         let gamma = GammaService()
         let events = try await gamma.events(limit: 5, sort: .volume24hr)
@@ -87,9 +98,29 @@ final class LiveSmokeTests: XCTestCase {
                       "unexpected tick size \(tick)")
     }
 
-    func testPriceHistoryIsOrderedAndInRange() async throws {
+    /// One batch call prices many outcomes, and agrees with each book.
+    func testBatchQuotesMatchTheBooks() async throws {
         let gamma = GammaService()
         let clob = ClobService(authenticator: ClobAuthenticator())
+        let events = try await gamma.events(limit: 10, sort: .volume24hr)
+        let tokens = Array(events.flatMap(\.displayedTokenIds).prefix(40))
+        try XCTSkipIf(tokens.count < 5, "too few live markets right now")
+
+        let quotes = await clob.quotes(tokenIds: tokens)
+        XCTAssertGreaterThanOrEqual(quotes.count, tokens.count * 8 / 10, "most tokens should price")
+        for price in quotes.values { XCTAssertTrue((0...1).contains(price)) }
+
+        let token = try XCTUnwrap(quotes.keys.first)
+        let book = try await clob.book(tokenId: token)
+        if let mid = book.midpoint, let spread = book.spread, spread <= LivePrice.maxDisplaySpread {
+            XCTAssertEqual(try XCTUnwrap(quotes[token]), mid, accuracy: 0.02)
+        }
+    }
+
+    /// Every range the chart offers returns a usable series once fitted.
+    func testPriceHistoryIsOrderedAndInRange() async throws {
+        let gamma = GammaService()
+        let data = DataService()
 
         let events = try await gamma.events(limit: 5, sort: .volume24hr)
         let market = try XCTUnwrap(
@@ -97,11 +128,17 @@ final class LiveSmokeTests: XCTestCase {
         )
         let tokenId = try XCTUnwrap(market.yesTokenId)
 
-        let history = try await clob.priceHistory(tokenId: tokenId, interval: .oneDay)
-        XCTAssertFalse(history.isEmpty)
-        XCTAssertEqual(history.map(\.t), history.map(\.t).sorted(), "history must be chronological")
-        for point in history {
-            XCTAssertTrue((0...1).contains(point.p), "price out of range: \(point.p)")
+        for interval in PriceHistoryInterval.allCases {
+            let history = try await data.priceHistory(tokenId: tokenId, interval: interval)
+            XCTAssertFalse(history.isEmpty, "\(interval) came back empty")
+            XCTAssertEqual(history.map(\.t), history.map(\.t).sorted(), "history must be chronological")
+            for point in history {
+                XCTAssertTrue((0...1).contains(point.p), "price out of range: \(point.p)")
+            }
+            let fitted = PriceSeries.fitted(
+                history, span: interval.span, now: Date(), current: market.yesProbability
+            )
+            XCTAssertGreaterThanOrEqual(fitted.count, 2, "\(interval) can't draw a line")
         }
     }
 

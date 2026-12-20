@@ -175,6 +175,9 @@ public enum EthereumAddress {
         if address.lowercased() == wallet.lowercased() {
             return "That's this trading wallet itself."
         }
+        if PolymarketContracts.nonWallets.contains(address.lowercased()) {
+            return "That's a token or Polymarket contract, not a wallet. Funds sent there are lost."
+        }
         return nil
     }
 

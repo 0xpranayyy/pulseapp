@@ -1,115 +1,97 @@
 #if canImport(SwiftUI)
 import SwiftUI
 
-/// Pulse's colour system: bright, trading-first.
+/// Pulse's colour system: **Quiet**.
 ///
-/// A warm cream canvas, white chunky cards with hard unblurred shadows, navy
-/// ink, and two colours that mean exactly one thing each — green is Yes, red
-/// is No. Category colours (`MarketCategory`) say what a market is about and
-/// are never green or red. Lime is the live accent: the knot on the tug, the
-/// dot that ends a sparkline, Pip's antenna.
+/// Black on white. The interface adds no colour of its own: markets bring
+/// their artwork, and exactly two colours carry meaning, everywhere —
+/// **green is Yes, red is No.** Everything else is ink at three strengths,
+/// a white page, and a soft grey for the few things that need grouping.
+/// "Go" is ink, so the one primary action on a screen is the darkest thing
+/// on it.
 ///
-/// The meadow (greens, sky, sun) belongs to the brand moments — welcome,
-/// sign-in — not to working screens, where it would compete with the data.
+/// Rows are not boxed. They sit on the page, divided by dotted rules
+/// (`DottedRule`); a grey panel is kept for forms and summaries, where
+/// grouping is the point.
 ///
-/// Light only for now: these colours are designed against cream, and a dark
-/// variant is a separate piece of design work, not an inversion.
+/// Every colour resolves for light and dark. Dark is near-black, never
+/// pure #000, so the Liquid Glass of the tab bar has something to refract.
+///
+/// Contrast (WCAG): every ink clears 4.5:1 on canvas and panel in both
+/// modes; `onAccent` on `accent` clears 15:1.
 public enum Brand {
 
-    // MARK: Canvas and cards
+    // MARK: Canvas and surfaces
 
-    public static let canvas = Color(hex: "F7F5EC")
-    public static let card = Color(hex: "FFFFFF")
-    /// Inset areas inside a card: the buy summary, segmented tracks.
-    public static let cardSunken = Color(hex: "F2F0E8")
-    /// The hard shadow under cards on the canvas.
-    public static let cardShadow = Color(hex: "E3E0D2")
-    public static let hairline = Color(hex: "E3E0D2")
+    /// The page behind everything.
+    public static let canvas = Color.adaptive(light: "FFFFFF", dark: "0B0B0D")
+    /// A grouped panel on the page: forms, summaries, the chart's inset.
+    /// No border — a tone, not a box.
+    public static let card = Color.adaptive(light: "F5F5F7", dark: "161619")
+    /// Inset areas inside a panel: segmented tracks, skeletons, wells.
+    public static let cardSunken = Color.adaptive(light: "EBEBEF", dark: "1F1F24")
+    /// The dots of a dotted rule, and the rare solid hairline.
+    public static let hairline = Color.adaptive(light: "D4D4D9", dark: "34343B")
 
     // MARK: Ink
 
-    public static let ink = Color(hex: "1F2557")
-    /// The hard shadow under ink buttons.
-    public static let inkDeep = Color(hex: "0F1335")
-    /// ≥ 7:1 on cream.
-    public static let inkSecondary = Color(hex: "474E6E")
-    /// ≥ 4.5:1 on cream and on white — the quietest text allowed.
-    public static let inkTertiary = Color(hex: "5F6488")
+    public static let ink = Color.adaptive(light: "111113", dark: "F4F4F6")
+    public static let inkSecondary = Color.adaptive(light: "5C5C64", dark: "A3A3AD")
+    /// The quietest text allowed: ≥ 4.5:1 on canvas and panel, both modes.
+    public static let inkTertiary = Color.adaptive(light: "6B6B74", dark: "8A8A94")
+
+    // MARK: Go
+
+    /// The primary action, the live dot, selection. Ink: in Quiet, "go" is
+    /// the darkest thing on the screen rather than a colour.
+    public static let accent = ink
+    /// Text and icons on `accent`.
+    public static let onAccent = Color.adaptive(light: "FFFFFF", dark: "111113")
+    /// The wash behind a selected row or chip.
+    public static let accentTint = Color.adaptive(light: "EBEBEF", dark: "232328")
+
+    // MARK: The mark
+
+    /// The second half of the Pulse mark, and nowhere else: the mark is a
+    /// market split at its odds, ink on one side and lilac on the other.
+    /// Never used for text, so it carries no contrast duty.
+    public static let markLilac = Color.adaptive(light: "B9A9FF", dark: "A797FF")
+
+    // MARK: Odds chart
+
+    /// The lines of an odds chart with several outcomes, the leader first.
+    /// Ink, then a violet, a blue and an amber: told apart by hue and by
+    /// lightness, so they still separate for red–green colour blindness,
+    /// and never green or red, which mean Yes and No. Each clears 3:1
+    /// against the canvas in both modes, as a chart line must.
+    public static let series: [Color] = [
+        ink,
+        Color.adaptive(light: "6D4AFF", dark: "A797FF"),
+        Color.adaptive(light: "1D6FE0", dark: "5AA2FF"),
+        Color.adaptive(light: "B26A00", dark: "F2B23E"),
+    ]
 
     // MARK: Yes and No — the only meanings green and red ever carry
 
-    public static let yes = Color(hex: "2E8A1D")
-    public static let yesDeep = Color(hex: "1E6B12")
-    public static let yesTint = Color(hex: "DFF5D6")
-    public static let no = Color(hex: "CC3355")
-    public static let noDeep = Color(hex: "8E1F38")
-    public static let noTint = Color(hex: "FBDDE4")
+    /// Yes as a fill, under white text.
+    public static let yes = Color.adaptive(light: "15803D", dark: "16A34A")
 
-    /// The live accent.
-    public static let lime = Color(hex: "D9F930")
-    public static let limeDeep = Color(hex: "9CB81A")
-
-    // MARK: Meadow — welcome and sign-in only
-
-    public static let meadow = Color(hex: "4DAE2C")
-    public static let meadowMid = Color(hex: "3A9A22")
-    public static let meadowDeep = Color(hex: "26781A")
-    /// The hard shadow under white things on the meadow.
-    public static let meadowShadow = Color(hex: "1E6B12")
-    /// The hard shadow under dark-green buttons on the meadow.
-    public static let meadowShadowDeep = Color(hex: "124A0A")
-
-    public static let skyTop = Color(hex: "46B7F0")
-    public static let skyBottom = Color(hex: "C6EDFF")
-    public static let cloudShade = Color(hex: "DDF2FF")
-    public static let sun = Color(hex: "FFD23F")
-    public static let sunCore = Color(hex: "FFE369")
-    public static let sunGlow = Color(hex: "FFF4B8")
-    public static let hillFar = Color(hex: "9BDB6C")
-    public static let hillNear = Color(hex: "6CC24A")
-    public static let leafDark = Color(hex: "2F8F2A")
-    public static let leaf = Color(hex: "3FA637")
-    public static let leafLight = Color(hex: "57B947")
-    public static let leafGlint = Color(hex: "80D25A")
-    public static let bark = Color(hex: "8A5A2E")
-    public static let barkShade = Color(hex: "6E4422")
-    public static let coin = Color(hex: "FFD23F")
-    public static let coinEdge = Color(hex: "D9A100")
-    public static let coinShine = Color(hex: "FFF0A6")
-
-    /// White text on the meadow sits on `meadowMid` or deeper; this gradient
-    /// gets there by the time body text starts.
-    public static var meadowGradient: LinearGradient {
-        LinearGradient(
-            stops: [
-                .init(color: meadow, location: 0),
-                .init(color: meadowMid, location: 0.48),
-                .init(color: meadowDeep, location: 1)
-            ],
-            startPoint: .top,
-            endPoint: .bottom
-        )
-    }
-
-    public static var skyGradient: LinearGradient {
-        LinearGradient(colors: [skyTop, skyBottom], startPoint: .top, endPoint: .bottom)
-    }
-
-    // MARK: Pip
-
-    public enum Pip {
-        public static let body = Color(hex: "FFB3C7")
-        public static let bodyLight = Color(hex: "FFD3DE")
-        public static let line = Color(hex: "E2789A")
-        public static let shade = Color(hex: "F08AA8")
-        public static let foot = Color(hex: "F598B2")
-        public static let blush = Color(hex: "FF8FAE")
-        public static let tongue = Color(hex: "FF6F91")
-        public static let eye = Color(hex: "1F2557")
-    }
+    /// A switch that is on: green in both appearances, as iOS's own are,
+    /// so a setting reads the same in light and dark.
+    public static let switchOn = Color.adaptive(light: "16A34A", dark: "16A34A")
+    /// Yes as text and lines on the canvas.
+    public static let yesInk = Color.adaptive(light: "15803D", dark: "4ADE80")
+    public static let yesTint = Color.adaptive(light: "E3F3E8", dark: "10291A")
+    /// No as a fill, under white text.
+    public static let no = Color.adaptive(light: "D1343A", dark: "E5484D")
+    /// No as text and lines on the canvas.
+    public static let noInk = Color.adaptive(light: "BE2A30", dark: "FF6B6F")
+    public static let noTint = Color.adaptive(light: "FBE7E6", dark: "35161A")
 
     // MARK: Categories
 
+    /// Category colours survive only where a market has no artwork of its
+    /// own (`MarketArt`'s stand-in) — never as interface colour.
     /// Bright shade: icons, dots, bars.
     public static func fill(_ category: MarketCategory) -> Color {
         Color(hex: category.fillHex)

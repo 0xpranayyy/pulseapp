@@ -1,0 +1,273 @@
+#!/bin/bash
+# Builds Pulse for the iPhone Simulator, launches it on each screen through
+# the Debug-only `-PulseScreen` launch argument (Pulse/App/ScreenshotRoute.swift)
+# and saves a screenshot of each, in light and dark. Run on a Mac with Xcode;
+# Codemagic's `ios-screenshots` workflow runs it. Output: shots/*.png
+set -uo pipefail
+
+OUT=${OUT:-shots}
+BUNDLE=${BUNDLE:-com.pulse.polymarket}
+mkdir -p "$OUT" build_logs
+
+# The newest iOS runtime, and the newest standard iPhone Pro it supports:
+# no Max, Plus, mini, SE, Air or foldable, so screenshots are one display at
+# the usual 6.3-inch size.
+read -r RUNTIME TYPE < <(xcrun simctl list runtimes -j | python3 -c '
+import json, re, sys
+def rank(t):
+    name = t["name"]
+    if not name.startswith("iPhone") or re.search(r"Max|Plus|mini|SE|Air|Duo|Fold|Flip", name):
+        return None
+    number = re.search(r"\d+", name)
+    return (1 if "Pro" in name else 0, int(number.group()) if number else 0)
+# The newest runtime that runs a standard iPhone: some machines also carry
+# device-specific runtimes (a foldable only), which sort newest.
+best = None
+for r in json.load(sys.stdin)["runtimes"]:
+    if r["platform"] != "iOS" or not r["isAvailable"]:
+        continue
+    for t in r["supportedDeviceTypes"]:
+        k = rank(t)
+        if k is None:
+            continue
+        key = ([int(p) for p in r["version"].split(".")], k)
+        if best is None or key > best[0]:
+            best = (key, r["identifier"], t["identifier"], t["name"])
+print("Chose:", best[3], file=sys.stderr)
+print(best[1], best[2])')
+echo "Runtime: $RUNTIME"
+echo "Device type: $TYPE"
+UDID=$(xcrun simctl create PulseShots "$TYPE" "$RUNTIME") || exit 1
+echo "Simulator: $UDID"
+xcrun simctl boot "$UDID"
+xcrun simctl bootstatus "$UDID" -b > /dev/null
+# The 9:41, full-battery status bar of Apple's own screenshots.
+xcrun simctl status_bar "$UDID" override --time 9:41 --dataNetwork wifi \
+  --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 \
+  --batteryState charged --batteryLevel 100
+
+xcodebuild build \
+  -project Pulse.xcodeproj -scheme Pulse -configuration Debug \
+  -destination "id=$UDID" -derivedDataPath build/dd \
+  -skipPackagePluginValidation -skipMacroValidation \
+  CODE_SIGNING_ALLOWED=NO 2>&1 | tee build_logs/screenshots-build.log | grep -E "error:|\*\* BUILD"
+APP=$(find build/dd/Build/Products -maxdepth 2 -name "Pulse.app" -path "*iphonesimulator*" | head -1)
+[ -n "$APP" ] || { echo "No Pulse.app built"; exit 1; }
+xcrun simctl install "$UDID" "$APP"
+
+# DATA (stress, offline) and PREFIX are set by the stress runs below.
+shoot() { # appearance screen seconds
+  local name="${PREFIX:-}$1-$2"
+  xcrun simctl ui "$UDID" appearance "$1"
+  xcrun simctl terminate "$UDID" "$BUNDLE" > /dev/null 2>&1
+  if [ -n "${DATA:-}" ]; then
+    xcrun simctl launch "$UDID" "$BUNDLE" -PulseScreen "$2" -PulseData "$DATA" > /dev/null
+  else
+    xcrun simctl launch "$UDID" "$BUNDLE" -PulseScreen "$2" > /dev/null
+  fi
+  sleep "$3"
+  # Read the whole list before matching: grep -q would close the pipe early.
+  RUNNING=$(xcrun simctl spawn "$UDID" launchctl list 2>/dev/null)
+  if grep -q "$BUNDLE" <<< "$RUNNING"; then
+    if xcrun simctl io "$UDID" screenshot --type=png "$OUT/$name.png" > /dev/null 2>&1; then
+      echo "ok      $name"
+    else
+      echo "NO SHOT $name"
+    fi
+  else
+    echo "CRASHED $name"
+  fi
+}
+
+# A first launch is slow (caches, fonts, network); warm up so the first
+# screenshot isn't taken mid-launch.
+xcrun simctl launch "$UDID" "$BUNDLE" -PulseScreen home > /dev/null
+sleep 20
+
+# ONLY=audit: every screen including the lower parts of Home and the market
+# page, in light and dark; bursts of shots of idle screens, to find anything
+# that moves when it shouldn't (diff the frames); and shots in the first
+# seconds after launch, to find layout that jumps as data lands.
+if [ "${ONLY:-}" = audit ]; then
+  for mode in light dark; do
+    for screen in home home-lower home-bottom search market market-lower market-bottom \
+                  game game-lines trade result-bought portfolio activity profile signin legal; do
+      shoot "$mode" "$screen" 14
+    done
+  done
+  xcrun simctl ui "$UDID" appearance light
+  for screen in market game home search; do
+    xcrun simctl terminate "$UDID" "$BUNDLE" > /dev/null 2>&1
+    xcrun simctl launch "$UDID" "$BUNDLE" -PulseScreen "$screen" > /dev/null
+    sleep 16
+    for i in $(seq -w 1 30); do
+      xcrun simctl io "$UDID" screenshot --type=png "$OUT/burst-$screen-$i.png" > /dev/null 2>&1
+    done
+    echo "ok      burst $screen"
+  done
+  # Tab icon effects: the bar stepping through its tabs.
+  xcrun simctl terminate "$UDID" "$BUNDLE" > /dev/null 2>&1
+  xcrun simctl launch "$UDID" "$BUNDLE" -PulseScreen tabmotion > /dev/null
+  sleep 1.2
+  for i in $(seq -w 1 60); do
+    xcrun simctl io "$UDID" screenshot --type=png "$OUT/tabs-$i.png" > /dev/null 2>&1
+  done
+  echo "ok      tab motion"
+  # Category switches in Search: nothing above the list may move.
+  xcrun simctl terminate "$UDID" "$BUNDLE" > /dev/null 2>&1
+  xcrun simctl launch "$UDID" "$BUNDLE" -PulseScreen search-switch > /dev/null
+  sleep 9
+  for i in $(seq -w 1 45); do
+    xcrun simctl io "$UDID" screenshot --type=png "$OUT/switch-search-$i.png" > /dev/null 2>&1
+  done
+  echo "ok      switch search"
+  for screen in home market search; do
+    xcrun simctl terminate "$UDID" "$BUNDLE" > /dev/null 2>&1
+    sleep 1
+    START=$(python3 -c 'import time; print(int(time.time()*1000))')
+    xcrun simctl launch "$UDID" "$BUNDLE" -PulseScreen "$screen" > /dev/null
+    for i in $(seq 1 24); do
+      NOW=$(python3 -c 'import time; print(int(time.time()*1000))')
+      xcrun simctl io "$UDID" screenshot --type=png "$OUT/load-$screen-$(printf %05d $((NOW - START))).png" > /dev/null 2>&1
+    done
+    echo "ok      load $screen"
+  done
+  DATA=stress PREFIX="stress-"
+  for screen in home search market game trade; do shoot light "$screen" 10; done
+  xcrun simctl ui "$UDID" content_size accessibility-extra-extra-extra-large
+  PREFIX="stress-a11y-"
+  for screen in home search market trade; do shoot light "$screen" 10; done
+  xcrun simctl ui "$UDID" content_size large
+  exit 0
+fi
+
+# ONLY=profile: Settings and the watchlist page, light and dark.
+if [ "${ONLY:-}" = profile ]; then
+  for mode in light dark; do
+    for screen in profile watchlist; do shoot "$mode" "$screen" 14; done
+  done
+  exit 0
+fi
+
+# ONLY=shell: the front of the app: Home, Live, the account sheet, Settings,
+# sign-in and a game, light and dark.
+if [ "${ONLY:-}" = shell ]; then
+  for mode in light dark; do
+    for screen in home live drawer profile signin search; do shoot "$mode" "$screen" 16; done
+    shoot "$mode" home-lower 18
+  done
+  exit 0
+fi
+
+# ONLY=onboarding: every onboarding step and sign-in, light and dark.
+if [ "${ONLY:-}" = onboarding ]; then
+  for mode in light dark; do
+    for n in 1 2 3 4 5 6; do shoot $mode "onboarding-$n" 9; done
+    shoot $mode signin 12
+    shoot $mode home 14
+  done
+  exit 0
+fi
+
+# ONLY=accounts: the account flow: onboarding's account and ready steps,
+# linking an existing Polymarket account, Activity and Portfolio.
+if [ "${ONLY:-}" = accounts ]; then
+  for n in 4 5 6; do shoot light "onboarding-$n" 9; done
+  for mode in light dark; do
+    for screen in link drawer activity portfolio signin; do shoot "$mode" "$screen" 12; done
+  done
+  exit 0
+fi
+
+# ONLY=link: linking an existing account by private key or recovery
+# phrase, and the protection page.
+if [ "${ONLY:-}" = link ]; then
+  for mode in light dark; do
+    for screen in link-key link-phrase link-phrase-full keysafety avatars; do shoot "$mode" "$screen" 10; done
+  done
+  exit 0
+fi
+
+# ONLY=tabs: the tab icon effects alone, light and dark.
+if [ "${ONLY:-}" = tabs ]; then
+  for mode in light dark; do
+    xcrun simctl ui "$UDID" appearance "$mode"
+    xcrun simctl terminate "$UDID" "$BUNDLE" > /dev/null 2>&1
+    xcrun simctl launch "$UDID" "$BUNDLE" -PulseScreen tabmotion > /dev/null
+    sleep 1.2
+    for i in $(seq -w 1 60); do
+      xcrun simctl io "$UDID" screenshot --type=png "$OUT/tabs-$mode-$i.png" > /dev/null 2>&1
+    done
+    echo "ok      tab motion $mode"
+  done
+  exit 0
+fi
+
+# ONLY=market shoots the market screens alone, normal and stressed.
+if [ "${ONLY:-}" = market ]; then
+  for mode in light dark; do
+    for screen in market game game-lines trade; do shoot "$mode" "$screen" 16; done
+  done
+  for screen in result-bought result-sold result-placed result-failed; do shoot light "$screen" 18; done
+  shoot light search 12
+  shoot dark search 12
+  shoot dark result-bought 18
+  DATA=stress PREFIX="stress-"
+  shoot light market 10
+  xcrun simctl ui "$UDID" content_size accessibility-extra-extra-extra-large
+  PREFIX="stress-a11y-"
+  shoot light market 10
+  xcrun simctl ui "$UDID" content_size large
+  unset DATA PREFIX
+  exit 0
+fi
+
+# ONLY=stress skips straight to the stress runs.
+if [ "${ONLY:-}" != stress ]; then
+# Onboarding is always light.
+for n in 1 2 3 4 5 6; do shoot light "onboarding-$n" 7; done
+for mode in light dark; do
+  shoot "$mode" splash 4
+  for screen in home live drawer search portfolio activity profile signin keysafety legal; do shoot "$mode" "$screen" 9; done
+  shoot "$mode" market 14
+  shoot "$mode" game 16
+  shoot "$mode" game-lines 18
+  shoot "$mode" trade 18
+  for screen in result-bought result-placed result-failed; do shoot "$mode" "$screen" 18; done
+done
+
+# The opening animation, as a burst of screenshots from a cold launch in
+# each appearance (simctl's video only writes frames when the screen
+# changes, so its timing can't be trusted). Each file name carries the
+# milliseconds since launch.
+for mode in light dark; do
+  xcrun simctl ui "$UDID" appearance "$mode"
+  xcrun simctl terminate "$UDID" "$BUNDLE" > /dev/null 2>&1
+  sleep 2
+  START=$(python3 -c 'import time; print(int(time.time()*1000))')
+  xcrun simctl launch "$UDID" "$BUNDLE" -PulseScreen opening > /dev/null
+  for i in $(seq 1 28); do
+    NOW=$(python3 -c 'import time; print(int(time.time()*1000))')
+    xcrun simctl io "$UDID" screenshot --type=png "$OUT/opening-$mode-$(printf %05d $((NOW - START))).png" > /dev/null 2>&1
+  done
+  echo "ok      $mode opening burst"
+done
+fi
+
+# Try to break it: worst-case content (Pulse/App/StressData.swift) at the
+# default text size and at the largest accessibility size, then offline.
+for size in large accessibility-extra-extra-extra-large; do
+  xcrun simctl ui "$UDID" content_size "$size"
+  DATA=stress PREFIX="stress-$size-"
+  for screen in home search market trade; do shoot light "$screen" 8; done
+  shoot dark home 8
+done
+xcrun simctl ui "$UDID" content_size large
+DATA=offline PREFIX="offline-"
+for screen in home search market portfolio activity; do shoot light "$screen" 8; done
+unset DATA PREFIX
+
+# The app's own log, for anything that crashed.
+xcrun simctl spawn "$UDID" log show --last 15m --style compact \
+  --predicate 'process == "Pulse"' > build_logs/app.log 2>/dev/null || true
+ls "$OUT"

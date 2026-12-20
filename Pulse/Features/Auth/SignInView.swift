@@ -5,10 +5,13 @@ import PrivySDK
 
 /// Sign-in.
 ///
-/// Two steps, never more than one decision on screen: choose how, then prove
-/// it. Both sit on the meadow under the same sky, with Pip holding up the
-/// wallet you are about to get — the brand's one moment before the app gets
-/// down to markets.
+/// Its own scene, not onboarding's: onboarding sells the idea with live
+/// markets; sign-in is about the account. So it opens on the account pass
+/// (`AccountPass`), a solid card that draws a heartbeat, beats, and narrates
+/// the sign-in on its last line: ready, code sent, signing in, you're in.
+/// The ways in sit at the thumb: Apple in ink, Google outlined, email as a
+/// link that opens its field in place. The code step stays on the same page
+/// and the pass stays with it, smaller, so getting in feels like one place.
 ///
 /// There is no password and no seed phrase to write down — Privy holds the
 /// wallet — so the screen can be about getting in rather than about warning
@@ -20,7 +23,6 @@ struct SignInView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var email = ""
-    @State private var showsImport = false
     @State private var showsKeySafety = false
     @State private var code = ""
     /// Where the code was sent. Kept while the code is being checked, so the
@@ -29,19 +31,21 @@ struct SignInView: View {
     @State private var codeDestination: String?
     /// Bumped on a wrong code, to shake the boxes.
     @State private var codeRejections = 0
+    /// The email field shows once asked for: Google and Apple come first.
+    @State private var showsEmail = false
+    @State private var showsLegal = false
+    @Environment(\.colorScheme) private var colorScheme
     @FocusState private var focus: Field?
 
     private enum Field { case email, code }
 
     private var auth: PrivyAuth { environment.auth }
 
-    /// Everything here is white on green; the one exception is text inside
-    /// white surfaces, which is navy.
-    private let ink: Color = .white
+    private let ink: Color = Brand.ink
 
     var body: some View {
         ZStack(alignment: .top) {
-            MeadowGround().ignoresSafeArea()
+            Brand.canvas.ignoresSafeArea()
 
             VStack(spacing: 0) {
                 ScrollView {
@@ -73,13 +77,16 @@ struct SignInView: View {
         }
         .animation(reduceMotion ? nil : Motion.expressive, value: auth.state)
         .onChange(of: auth.state) { old, new in
-            if case .signedIn = new { dismiss() }
+            if case .signedIn = new {
+                Haptics.success(enabled: environment.settings.hapticsEnabled)
+                dismiss()
+            }
             if case .awaitingCode(let destination) = new {
                 // Back from checking a code to waiting for one: it was wrong.
                 if old == .working, codeDestination == destination, code.count == 6 {
                     codeRejections += 1
                     code = ""
-                    Haptics.error(enabled: environment.settings.hapticsEnabled)
+                    Haptics.reject(enabled: environment.settings.hapticsEnabled)
                 }
                 codeDestination = destination
                 focus = .code
@@ -89,26 +96,53 @@ struct SignInView: View {
             default: codeDestination = nil
             }
         }
-        // An existing Polymarket account (wallet app or imported key) signs
-        // the user in too.
-        .onChange(of: environment.session.isExistingAccount) { _, connected in
-            if connected { dismiss() }
-        }
-        .sheet(isPresented: $showsImport) { ImportAccountView() }
+        .sheet(isPresented: $showsKeySafety) { KeySafetyView() }
+        .sheet(isPresented: $showsLegal) { LegalView() }
     }
 
     // MARK: Scene
 
-    /// Sky, hills and Pip with the wallet card. Scrolls away with the
-    /// content, so the keyboard never pushes the field off screen.
+    /// The pass, then the promise. On the code step the pass stays, smaller,
+    /// and the headline steps aside. Scrolls with the content, so the
+    /// keyboard never pushes a field off screen.
     private var scene: some View {
-        ZStack(alignment: .bottom) {
-            MeadowScene()
-            Pip(pose: isAwaitingCode ? .hello : .holdingCard, size: 190)
-                .padding(.bottom, 26)
-                .animation(nil, value: isAwaitingCode)
+        VStack(spacing: Layout.Space.xl) {
+            AccountPass(status: passStatus, isWorking: auth.state == .working)
+                .scaleEffect(isAwaitingCode ? 0.78 : 1, anchor: .top)
+                .frame(height: isAwaitingCode ? AccountPass.height * 0.78 : AccountPass.height, alignment: .top)
+                .padding(.top, isAwaitingCode ? 72 : 88)
+
+            if !isAwaitingCode {
+                VStack(spacing: Layout.Space.s) {
+                    Text("Sign in to Pulse")
+                        .font(BrandFont.display(.semibold, size: 30, relativeTo: .largeTitle))
+                        .tracking(-0.6)
+                        .foregroundStyle(ink)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .accessibilityAddTraits(.isHeader)
+                    Text("No password. No seed phrase.")
+                        .font(Typography.callout)
+                        .foregroundStyle(Brand.inkSecondary)
+                        .multilineTextAlignment(.center)
+                }
+                .transition(.opacity.combined(with: .offset(y: 8)))
+            }
         }
-        .frame(height: 330)
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, Layout.gutter)
+        .padding(.bottom, Layout.Space.s)
+    }
+
+    /// The pass's last line: where sign-in is, in two words or so.
+    private var passStatus: String {
+        switch auth.state {
+        case .signedIn: return "You're in"
+        case .working: return codeDestination == nil ? "Signing in" : "Checking the code"
+        case .awaitingCode(let destination): return "Code sent to \(destination)"
+        default: return "Ready in under a minute"
+        }
     }
 
     private var isAwaitingCode: Bool { visibleCodeDestination != nil }
@@ -134,14 +168,15 @@ struct SignInView: View {
                     dismiss()
                 }
             } label: {
-                // White on the sky: a white disc with navy, not white type.
-                Image(systemName: "chevron.left")
-                    .font(.system(size: 16, weight: .black))
-                    .foregroundStyle(Brand.ink)
+                Image(systemName: isAwaitingCode ? "chevron.left" : "xmark")
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundStyle(ink)
                     .frame(width: Layout.Size.iconButton, height: Layout.Size.iconButton)
+                    .contentTransition(.symbolEffect(.replace))
                     .contentShape(Circle())
             }
-            .buttonStyle(ChunkyCircleButtonStyle(fill: .white, shadow: Brand.cloudShade, depth: 3))
+            .buttonStyle(.plain)
+            .glassEffect(.regular.interactive(), in: .circle)
             .accessibilityLabel(isAwaitingCode ? "Use a different email" : "Close")
 
             Spacer()
@@ -153,42 +188,50 @@ struct SignInView: View {
     // MARK: Step one
 
     private var entryStep: some View {
-        VStack(spacing: Layout.Space.l) {
-            heading(
-                "Start trading.",
-                "A wallet is created for you. No seed phrase to lose, no extension to install."
-            )
+        VStack(spacing: Layout.Space.m) {
+            AppleSignInButton(cornerRadius: 28, dark: colorScheme == .dark) {
+                Task { await auth.signIn(with: .apple) }
+            }
+            .id(colorScheme)
+            .frame(height: 56)
+            .disabled(auth.state == .working || !auth.isConfigured)
+            .opacity(auth.state == .working || !auth.isConfigured ? 0.5 : 1)
 
-            VStack(spacing: Layout.Space.m) {
-                emailField
-
-                Button {
-                    Task { await auth.sendCode(to: email) }
-                } label: {
-                    if auth.state == .working {
-                        ProgressView().tint(Brand.yes)
-                    } else {
-                        Text("Continue with email")
+            if showsEmail {
+                VStack(spacing: Layout.Space.m) {
+                    emailField
+                    Button {
+                        Task { await auth.sendCode(to: email) }
+                    } label: {
+                        if auth.state == .working {
+                            ProgressView().tint(Brand.onAccent)
+                        } else {
+                            Text("Send code")
+                        }
                     }
+                    .buttonStyle(.prominent(Brand.ink, ink: Brand.onAccent, height: 56))
+                    .disabled(!isEmailPlausible || auth.state == .working)
+                    .buttonLoading(auth.state == .working)
                 }
-                .buttonStyle(.chunkyOnMeadow)
-                .disabled(!isEmailPlausible || auth.state == .working)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            } else {
+                googleButton
+
+                Button("Continue with email") {
+                    withAnimation(Motion.standard) { showsEmail = true }
+                    focus = .email
+                }
+                .buttonStyle(.text(Brand.inkSecondary, font: Typography.headline))
+                .frame(minHeight: 44)
             }
 
-            separator
+            Text("Already on Polymarket? Link it after you sign in.")
+                .font(Typography.footnote)
+                .foregroundStyle(Brand.inkSecondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
 
-            VStack(spacing: Layout.Space.m) {
-                AppleSignInButton(cornerRadius: 27) {
-                    Task { await auth.signIn(with: .apple) }
-                }
-                .frame(height: 54)
-                .disabled(auth.state == .working || !auth.isConfigured)
-                .opacity(auth.state == .working || !auth.isConfigured ? 0.5 : 1)
-
-                oauthButton("Continue with Google", icon: "g.circle.fill", provider: .google)
-            }
-
-            existingAccount
+            legalLine
 
             if !auth.isConfigured {
                 notConfiguredNote
@@ -196,17 +239,70 @@ struct SignInView: View {
         }
     }
 
+    /// Google, outlined under Apple's solid button: the second way in.
+    private var googleButton: some View {
+        Button {
+            Task { await auth.signIn(with: .google) }
+        } label: {
+            HStack(spacing: Layout.Space.s) {
+                Text("G")
+                    .font(.system(size: 19, weight: .semibold, design: .rounded))
+                Text("Continue with Google")
+            }
+            .font(Typography.headline)
+            .foregroundStyle(Brand.ink)
+            .frame(maxWidth: .infinity, minHeight: 56)
+            .background(Capsule().fill(Brand.canvas))
+            .overlay(Capsule().strokeBorder(Brand.hairline, lineWidth: 1))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(PressableStyle())
+        .disabled(auth.state == .working || !auth.isConfigured)
+        .opacity(auth.state == .working || !auth.isConfigured ? 0.5 : 1)
+    }
+
+    /// The terms, one tap away, and the protection explainer.
+    /// The legal sentence with its two links underlined, so they read as
+    /// tappable.
+    private static let legalText: AttributedString = {
+        var text = (try? AttributedString(markdown: "Prediction markets carry risk. By continuing you accept the [risks and terms](pulse-sheet://legal). · [How your account is protected](pulse-sheet://protection)"))
+            ?? AttributedString("Prediction markets carry risk. By continuing you accept the risks and terms.")
+        for run in text.runs where run.link != nil {
+            text[run.range].swiftUI.underlineStyle = Text.LineStyle(pattern: .solid)
+        }
+        return text
+    }()
+
+    /// Two links in one sentence: each opens its own sheet.
+    private var legalLine: some View {
+        Text(Self.legalText)
+            .font(Typography.footnote)
+            .foregroundStyle(Brand.inkTertiary)
+            .tint(ink)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .environment(\.openURL, OpenURLAction { url in
+                switch url.host() {
+                case "legal": showsLegal = true
+                case "protection": showsKeySafety = true
+                default: return .discarded
+                }
+                return .handled
+            })
+    }
+
     private func heading(_ title: String, _ body: String) -> some View {
         VStack(spacing: Layout.Space.s) {
             Text(title)
                 .font(Typography.hero)
+                .tracking(Typography.heroTracking)
                 .foregroundStyle(ink)
                 .multilineTextAlignment(.center)
                 .minimumScaleFactor(0.75)
                 .accessibilityAddTraits(.isHeader)
             Text(body)
-                .font(BrandFont.ui(.extrabold, size: 18, relativeTo: .body))
-                .foregroundStyle(ink)
+                .font(Typography.callout)
+                .foregroundStyle(ink.opacity(0.78))
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -215,14 +311,15 @@ struct SignInView: View {
 
     private var emailField: some View {
         HStack(spacing: Layout.Space.s) {
-            Image(systemName: "envelope.fill")
-                .font(.system(size: 15, weight: .bold))
-                .foregroundStyle(ink)
+            Image(systemName: "envelope")
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(Brand.inkTertiary)
+                .accessibilityHidden(true)
             TextField("", text: $email, prompt: Text("you@example.com")
-                .foregroundColor(ink.opacity(0.8)))
-                .font(BrandFont.ui(.extrabold, size: 17, relativeTo: .body))
+                .foregroundColor(Brand.inkTertiary))
+                .font(Typography.bodyMedium)
                 .foregroundStyle(ink)
-                .tint(Brand.lime)
+                .tint(Brand.ink)
                 .keyboardType(.emailAddress)
                 .textContentType(.emailAddress)
                 .textInputAutocapitalization(.never)
@@ -231,94 +328,19 @@ struct SignInView: View {
                 .submitLabel(.continue)
                 .onSubmit { Task { await auth.sendCode(to: email) } }
         }
-        .padding(.horizontal, 20)
+        .padding(.horizontal, Layout.Space.l)
         .frame(minHeight: 56)
-        .background(Capsule().fill(.white.opacity(0.18)))
+        // A soft grey well; focus draws an ink rim.
+        .background(
+            RoundedRectangle(cornerRadius: Layout.Radius.medium, style: .continuous)
+                .fill(Brand.card)
+        )
         .overlay(
-            Capsule().strokeBorder(.white.opacity(focus == .email ? 1 : 0.5), lineWidth: 2)
+            RoundedRectangle(cornerRadius: Layout.Radius.medium, style: .continuous)
+                .strokeBorder(Brand.ink.opacity(focus == .email ? 1 : 0), lineWidth: 1.5)
         )
         .animation(Motion.quick, value: focus)
         .accessibilityLabel("Email address")
-    }
-
-    private var separator: some View {
-        HStack(spacing: Layout.Space.m) {
-            Capsule().fill(.white.opacity(0.3)).frame(height: 2)
-            Text("or").font(Typography.captionMedium).foregroundStyle(ink)
-            Capsule().fill(.white.opacity(0.3)).frame(height: 2)
-        }
-    }
-
-    private func oauthButton(
-        _ title: String, icon: String, provider: OAuthProvider
-    ) -> some View {
-        Button {
-            Task { await auth.signIn(with: provider) }
-        } label: {
-            HStack(spacing: Layout.Space.s) {
-                Image(systemName: icon)
-                    .font(.system(size: 18, weight: .bold))
-                Text(title)
-            }
-        }
-        .buttonStyle(.chunky(
-            Brand.meadowShadow, ink: .white, shadow: Brand.meadowShadowDeep,
-            height: 54, font: Typography.headline
-        ))
-        .disabled(auth.state == .working || !auth.isConfigured)
-    }
-
-    // MARK: Existing Polymarket account
-
-    /// For people who signed up on Polymarket with a wallet app: connect that
-    /// wallet and trade the same account, funds and positions included.
-    /// Trade an account that already exists on polymarket.com, with its
-    /// balance, positions and history.
-    private var existingAccount: some View {
-        VStack(spacing: Layout.Space.m) {
-            separator
-            Text("Already on Polymarket?")
-                .font(Typography.headline)
-                .foregroundStyle(ink)
-
-            Button { showsImport = true } label: {
-                HStack(spacing: Layout.Space.s) {
-                    Image(systemName: "envelope.fill")
-                        .font(.system(size: 16, weight: .bold))
-                    Text("I signed up with email or Google")
-                }
-            }
-            .buttonStyle(.chunkyOnMeadow)
-
-            if environment.walletConnection.isAvailable {
-                Button {
-                    environment.walletConnection.connect()
-                } label: {
-                    HStack(spacing: Layout.Space.s) {
-                        Image(systemName: "link")
-                            .font(.system(size: 16, weight: .bold))
-                        Text("I signed up with a wallet app")
-                    }
-                }
-                .buttonStyle(.chunky(
-                    Brand.meadowShadow, ink: .white, shadow: Brand.meadowShadowDeep,
-                    height: 54, font: Typography.headline
-                ))
-                .disabled(environment.walletConnection.state == .connecting)
-            }
-
-            Text("Trade your existing account here: same balance, same positions.")
-                .font(Typography.captionMedium)
-                .foregroundStyle(ink)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-
-            Button("Is my key safe?") { showsKeySafety = true }
-                .font(Typography.captionMedium)
-                .foregroundStyle(ink)
-                .underline()
-                .sheet(isPresented: $showsKeySafety) { KeySafetyView() }
-        }
     }
 
     // MARK: Apple
@@ -333,14 +355,14 @@ struct SignInView: View {
     /// the capsule next to it.
     private struct AppleSignInButton: UIViewRepresentable {
         let cornerRadius: CGFloat
+        /// Black on the light page, white on the dark one, as Apple asks.
+        let dark: Bool
         let action: () -> Void
-
-        @Environment(\.colorScheme) private var colorScheme
 
         func makeUIView(context: Context) -> ASAuthorizationAppleIDButton {
             let button = ASAuthorizationAppleIDButton(
                 authorizationButtonType: .continue,
-                authorizationButtonStyle: colorScheme == .dark ? .white : .black
+                authorizationButtonStyle: dark ? .white : .black
             )
             button.cornerRadius = cornerRadius
             button.addTarget(
@@ -386,10 +408,7 @@ struct SignInView: View {
                 code = ""
                 Task { await auth.sendCode(to: destination) }
             }
-            .font(Typography.buttonSmall)
-            .foregroundStyle(ink)
-            .underline()
-            .frame(minHeight: 44)
+            .buttonStyle(.text(ink))
             .disabled(auth.state == .working)
         }
     }
@@ -402,29 +421,23 @@ struct SignInView: View {
             // else shows its spinner in the button that started it.
             if auth.state == .working, codeDestination != nil {
                 ProgressView().tint(ink)
+                    .padding(.vertical, Layout.Space.s)
             }
-            Text("Prediction markets carry risk. A position can lose its full value.")
-                .font(Typography.captionMedium)
-                .foregroundStyle(ink)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
         }
+        .frame(maxWidth: .infinity)
         .padding(.horizontal, Layout.gutter)
-        .padding(.top, Layout.Space.s)
-        .padding(.bottom, Layout.Space.m)
     }
 
-    /// A white card, so the exchange's message reads in navy rather than
-    /// fighting the grass.
+    /// A solid card, so the exchange's message reads clearly over the light.
     private func errorNote(_ message: String) -> some View {
-        InlineNotice(message: message, shadow: Brand.meadowShadow)
+        InlineNotice(message: message)
             .transition(.opacity)
     }
 
     private var notConfiguredNote: some View {
         Text("Sign-in isn't configured in this build. Set PRIVY_CLIENT_ID in Config.xcconfig.")
-            .font(Typography.captionMedium)
-            .foregroundStyle(ink)
+            .font(Typography.caption)
+            .foregroundStyle(ink.opacity(0.7))
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
     }
@@ -448,6 +461,8 @@ struct SignInView: View {
 struct CodeField: View {
     @Binding var code: String
     var ink: Color
+    var fill: Color = Brand.card
+    var rim: Color = Brand.ink
     var length: Int = 6
 
     @FocusState private var isFocused: Bool
@@ -482,21 +497,48 @@ struct CodeField: View {
     private func box(at index: Int) -> some View {
         let characters = Array(code)
         let filled = index < characters.count
-        let isNext = index == characters.count
+        let isNext = index == characters.count && isFocused
+        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
 
-        return RoundedRectangle(cornerRadius: 16, style: .continuous)
-            .fill(ink.opacity(filled ? 0.28 : 0.16))
-            .overlay(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .strokeBorder(ink.opacity(isNext && isFocused ? 1 : 0.4), lineWidth: 2)
-            )
-            .overlay(
-                Text(filled ? String(characters[index]) : "")
-                    .font(BrandFont.ui(.black, size: 24, relativeTo: .title2))
-                    .foregroundStyle(ink)
-            )
-            .frame(height: 58)
-            .animation(Motion.quick, value: filled)
+        return shape
+            .fill(fill)
+            .frame(height: 60)
+            .overlay(shape.strokeBorder(rim.opacity(isNext ? 1 : 0), lineWidth: 1.5))
+            .overlay {
+                if filled {
+                    Text(String(characters[index]))
+                        .font(Typography.title2)
+                        .monospacedDigit()
+                        .foregroundStyle(ink)
+                        .transition(.scale(scale: 0.6).combined(with: .opacity))
+                } else if isNext {
+                    Caret(ink: rim)
+                }
+            }
+            .animation(Motion.press, value: filled)
+            .animation(Motion.quick, value: isNext)
+    }
+}
+
+/// The text cursor, drawn: a thin ink bar that blinks at the system's rate.
+/// Under Reduce Motion it holds still.
+private struct Caret: View {
+    var ink: Color = Brand.ink
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var visible = true
+
+    var body: some View {
+        Capsule()
+            .fill(ink)
+            .frame(width: 2, height: 26)
+            .opacity(visible ? 1 : 0)
+            .task {
+                guard !reduceMotion else { return }
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .milliseconds(530))
+                    withAnimation(.easeInOut(duration: 0.12)) { visible.toggle() }
+                }
+            }
     }
 }
 
@@ -507,8 +549,9 @@ private struct Shake: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
-        content.keyframeAnimator(initialValue: 0.0, trigger: trigger) { view, offset in
-            view.offset(x: reduceMotion ? 0 : offset)
+        let still = reduceMotion
+        return content.keyframeAnimator(initialValue: 0.0, trigger: trigger) { view, offset in
+            view.offset(x: still ? 0 : offset)
         } keyframes: { _ in
             KeyframeTrack {
                 CubicKeyframe(-10, duration: 0.07)
@@ -518,5 +561,165 @@ private struct Shake: ViewModifier {
                 CubicKeyframe(0, duration: 0.06)
             }
         }
+    }
+}
+
+
+
+// MARK: - Account pass
+
+/// The card sign-in opens on: your Pulse trading account, before it exists.
+///
+/// Solid ink with canvas type, so it inverts with the theme and reads as an
+/// object, not a screen. It rises in with a slight tilt, draws a heartbeat
+/// across itself once, then the mark beats every few seconds and a sheen
+/// passes now and then. While signing in the line runs continuously. Its
+/// last line is the status (`status`), changed with a numeric-style roll.
+/// Under Reduce Motion it appears in place and holds still.
+struct AccountPass: View {
+    static let width: CGFloat = 320
+    static let height: CGFloat = 200
+
+    var status: String
+    var isWorking: Bool
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var appeared = false
+    @State private var drawn: CGFloat = 0
+    @State private var beat = 0
+    @State private var sheen: CGFloat = -1
+    @State private var run: CGFloat = 0
+
+    private let face = Brand.canvas
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 28, style: .continuous) }
+
+    var body: some View {
+        ZStack {
+            shape.fill(Brand.ink)
+
+            HeartbeatLine()
+                .trim(from: 0, to: drawn)
+                .stroke(face.opacity(0.16), style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+                .padding(.horizontal, 24)
+                .frame(height: 56)
+
+            // A short bright segment running along the line while signing in.
+            if isWorking && !reduceMotion {
+                HeartbeatLine()
+                    .trim(from: max(0, run - 0.18), to: run)
+                    .stroke(Brand.markLilac, style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
+                    .padding(.horizontal, 24)
+                    .frame(height: 56)
+                    .transition(.opacity)
+            }
+
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: Layout.Space.s) {
+                    PulseMark(size: 26, ink: face, accent: Brand.markLilac, beat: beat)
+                    Text("Pulse")
+                        .font(BrandFont.display(.semibold, size: 20, relativeTo: .title3))
+                        .tracking(-0.4)
+                        .foregroundStyle(face)
+                    Spacer()
+                    Image(systemName: "faceid")
+                        .font(.system(size: 20, weight: .regular))
+                        .foregroundStyle(face.opacity(0.55))
+                }
+                Spacer()
+                Text("Your trading account")
+                    .font(Typography.caption)
+                    .foregroundStyle(face.opacity(0.55))
+                Text(status)
+                    .font(Typography.headline)
+                    .foregroundStyle(face)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .contentTransition(.interpolate)
+                    .animation(Motion.standard, value: status)
+            }
+            .padding(Layout.Space.l)
+        }
+        .overlay {
+            // The sheen: a soft diagonal band crossing the card.
+            GeometryReader { proxy in
+                LinearGradient(
+                    colors: [.clear, face.opacity(0.10), .clear],
+                    startPoint: .leading, endPoint: .trailing
+                )
+                .frame(width: proxy.size.width * 0.45)
+                .rotationEffect(.degrees(18))
+                .offset(x: sheen * proxy.size.width * 1.2)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .clipShape(shape)
+            .allowsHitTesting(false)
+        }
+        .frame(maxWidth: Self.width)
+        .frame(height: Self.height)
+        .compositingGroup()
+        .shadow(color: .black.opacity(0.14), radius: 24, y: 14)
+        .rotation3DEffect(.degrees(appeared ? 0 : 16), axis: (x: 1, y: 0, z: 0), perspective: 0.6)
+        .offset(y: appeared ? 0 : 28)
+        .opacity(appeared ? 1 : 0)
+        .task { await enter() }
+        .task(id: isWorking) { await runLine() }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Your Pulse trading account. \(status)")
+    }
+
+    private func enter() async {
+        guard !appeared else { return }
+        if reduceMotion {
+            appeared = true
+            drawn = 1
+            return
+        }
+        withAnimation(.spring(response: 0.7, dampingFraction: 0.78)) { appeared = true }
+        try? await Task.sleep(for: .milliseconds(320))
+        withAnimation(.easeInOut(duration: 0.9)) { drawn = 1 }
+        try? await Task.sleep(for: .milliseconds(900))
+        beat += 1
+        // Alive, not busy: a beat every few seconds, a sheen every other.
+        var n = 0
+        while !Task.isCancelled {
+            if n % 2 == 0 {
+                sheen = -1
+                withAnimation(.easeInOut(duration: 1.3)) { sheen = 1 }
+            }
+            try? await Task.sleep(for: .seconds(3.2))
+            guard !Task.isCancelled else { return }
+            beat += 1
+            n += 1
+        }
+    }
+
+    private func runLine() async {
+        guard isWorking, !reduceMotion else { run = 0; return }
+        while !Task.isCancelled {
+            run = 0
+            withAnimation(.linear(duration: 1.1)) { run = 1.18 }
+            try? await Task.sleep(for: .seconds(1.25))
+        }
+    }
+}
+
+/// Flat, a small rise, the spike, the dip, flat: one heartbeat, edge to edge.
+private struct HeartbeatLine: Shape {
+    func path(in rect: CGRect) -> Path {
+        let w = rect.width, h = rect.height, mid = rect.midY
+        let points: [CGPoint] = [
+            .init(x: 0, y: mid),
+            .init(x: w * 0.38, y: mid),
+            .init(x: w * 0.43, y: mid - h * 0.14),
+            .init(x: w * 0.47, y: mid),
+            .init(x: w * 0.51, y: mid),
+            .init(x: w * 0.55, y: rect.minY),
+            .init(x: w * 0.60, y: rect.maxY),
+            .init(x: w * 0.64, y: mid),
+            .init(x: w, y: mid),
+        ]
+        var path = Path()
+        path.addLines(points)
+        return path
     }
 }
