@@ -153,14 +153,11 @@ struct WatchlistView: View {
         } else if let model {
             ForEach(model.events) { event in
                 if event.id != model.events.first?.id { DottedRule() }
-                Button {
-                    route = MarketRoute(event: event, market: event.primaryMarket)
-                } label: {
-                    EventRow(event: event) { market, isYes in
-                        route = MarketRoute(event: event, market: market, autoOpenOutcome: isYes)
-                    }
+                EventRow(event: event, onOpen: { selected in
+                    route = MarketRoute(event: event, market: selected)
+                }) { market, isYes in
+                    route = MarketRoute(event: event, market: market, autoOpenOutcome: isYes)
                 }
-                .buttonStyle(PressableStyle())
                 .contextMenu {
                     Button(role: .destructive) {
                         unstar(event)

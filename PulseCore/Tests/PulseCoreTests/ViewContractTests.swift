@@ -82,6 +82,10 @@ final class ViewContractTests: XCTestCase {
         XCTAssertFalse(market(accepting: false).isTradable)
         XCTAssertFalse(market(book: false).isTradable)
         XCTAssertFalse(market(tokens: []).isTradable)
+        XCTAssertFalse(market(tokens: [" ", "2"]).isTradable)
+        XCTAssertNil(market(tokens: ["1", " "]).noTokenId)
+        XCTAssertNil(market(tokens: ["1"]).noTokenId)
+        XCTAssertEqual(market(tokens: ["", "2"]).noTokenId, "2")
     }
 
     /// The order summary prints total cost and profit from these properties.
