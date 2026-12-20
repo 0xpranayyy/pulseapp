@@ -88,9 +88,15 @@ final class TradeViewModel {
 
     // MARK: Derived
 
-    var amount: Double { Double(amountText) ?? 0 }
-    var limitPrice: Double { (Double(limitPriceText) ?? 0) / 100 }
-    var limitShares: Double { Double(limitSharesText) ?? 0 }
+    private func inputValue(_ text: String) -> Double {
+        guard let value = Double(text.replacingOccurrences(of: ",", with: ".")),
+              value.isFinite, value > 0 else { return 0 }
+        return value
+    }
+
+    var amount: Double { inputValue(amountText) }
+    var limitPrice: Double { inputValue(limitPriceText) / 100 }
+    var limitShares: Double { inputValue(limitSharesText) }
 
     var availableBalance: Double? { session.availableBalance }
     var canTrade: Bool { session.canTrade }
@@ -121,7 +127,7 @@ final class TradeViewModel {
         defer { isLoadingBook = false }
 
         async let bookResult = try? clob.book(tokenId: request.tokenId)
-        async let positionResult = loadHeldShares()
+        async let positionResult: () = loadHeldShares()
         async let feeResult = clob.feeSchedule(
             conditionId: request.market.conditionId,
             builderCode: trading.configuration.builderCode
@@ -133,9 +139,9 @@ final class TradeViewModel {
 
         // Seed the limit price at the current market, so the field opens on a
         // plausible value rather than empty.
-        if limitPriceText.isEmpty, let mid = book.midpoint, mid > 0 {
-            let snapped = OrderValidator.snapToTick(price: mid, tick: request.market.tickSize)
-            limitPriceText = String(Int((snapped * 100).rounded()))
+        if limitPriceText.isEmpty, let mid = book.midpoint,
+           let cents = OrderValidator.suggestedLimitCents(midpoint: mid, tick: request.market.tickSize) {
+            limitPriceText = cents
         }
         recalculate()
     }
@@ -218,25 +224,28 @@ final class TradeViewModel {
     // MARK: Submission
 
     func requestConfirmation() {
-        guard isReady else { return }
+        guard phase == .editing, isReady else { return }
         isReviewing = settings.confirmBeforeTrading
-        phase = settings.confirmBeforeTrading ? .confirming : .editing
-        if !settings.confirmBeforeTrading {
-            Task { await submit() }
-        }
+        phase = .confirming
+        if !isReviewing { submit() }
     }
 
     func cancelConfirmation() {
+        guard phase == .confirming else { return }
         isReviewing = false
         phase = .editing
     }
 
     /// Signs and submits. Any failure surfaces verbatim — the sheet never
     /// reports a success the exchange did not confirm.
-    func submit() async {
-        guard let prepared else { return }
+    func submit() {
+        // Claim this confirmation before yielding, even with review turned off.
+        guard phase == .confirming, isReady, let prepared else { return }
         phase = .submitting
+        Task { await send(prepared) }
+    }
 
+    private func send(_ prepared: TradingService.PreparedOrder) async {
         do {
             let response = try await trading.submit(prepared)
             phase = .succeeded(TradeResult(

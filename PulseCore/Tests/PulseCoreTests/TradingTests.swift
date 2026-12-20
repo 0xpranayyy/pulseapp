@@ -201,6 +201,14 @@ final class OrderValidatorTests: XCTestCase {
         XCTAssertFalse(OrderValidator.isOnTick(price: 0.1234, tick: 0.001))
     }
 
+    func testSuggestedLimitPricePreservesFractionalCents() {
+        XCTAssertEqual(OrderValidator.suggestedLimitCents(midpoint: 0.999, tick: 0.001), "99.9")
+        XCTAssertEqual(OrderValidator.suggestedLimitCents(midpoint: 0.001, tick: 0.001), "0.1")
+        XCTAssertEqual(OrderValidator.suggestedLimitCents(midpoint: 0.52, tick: 0.01), "52")
+        XCTAssertNil(OrderValidator.suggestedLimitCents(midpoint: .infinity, tick: 0.01))
+        XCTAssertNil(OrderValidator.suggestedLimitCents(midpoint: 0.5, tick: .nan))
+    }
+
     func testSnapToTick() {
         XCTAssertEqual(OrderValidator.snapToTick(price: 0.5049, tick: 0.01), 0.50, accuracy: 1e-9)
         XCTAssertEqual(OrderValidator.snapToTick(price: 0.5051, tick: 0.01), 0.51, accuracy: 1e-9)
@@ -215,6 +223,15 @@ final class OrderValidatorTests: XCTestCase {
             isAuthenticated: true, availableBalance: 100
         )
         XCTAssertTrue(OrderValidator.validateLimitOrder(price: 0.50, shares: 10, context: context).isEmpty)
+    }
+
+    func testRejectsNonFiniteInputsBeforeTickCalculation() {
+        let context = OrderValidator.Context(market: market(), side: .buy, book: book,
+                                             isAuthenticated: true, availableBalance: 100)
+        for value in [Double.infinity, .nan] {
+            XCTAssertFalse(OrderValidator.validateLimitOrder(price: value, shares: 10, context: context).isEmpty)
+            XCTAssertFalse(OrderValidator.validateLimitOrder(price: 0.5, shares: value, context: context).isEmpty)
+        }
     }
 
     func testRejectsOffTickPrice() {

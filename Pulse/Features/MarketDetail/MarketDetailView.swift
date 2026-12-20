@@ -98,14 +98,14 @@ struct MarketDetailView: View {
                     gamma: environment.gamma,
                     clob: environment.clob,
                     data: environment.data,
-                    socket: environment.marketSocket
+                    socket: MarketSocket()
                 )
-                await model?.load()
-
                 if let isYes = autoOpenOutcome, let loaded = model {
                     openTrade(loaded, isYes: isYes)
                 }
             }
+            // Resume the stream when returning from a related market.
+            await model?.load()
         }
         .task(id: model == nil) {
             // Every row's odds from the order book every 10 seconds, on
@@ -132,7 +132,7 @@ struct MarketDetailView: View {
         .onDisappear {
             // Release the socket when leaving: keeping a subscription open per
             // visited market would leak connections across navigation.
-            Task { [model] in await model?.stopStreaming() }
+            model?.stopStreaming()
             liveActivity.stop()
         }
     }
@@ -974,8 +974,7 @@ struct MarketDetailView: View {
         Haptics.selection(enabled: environment.settings.hapticsEnabled)
     }
 
-    /// Builds the trade request for one outcome, or does nothing when that
-    /// outcome has no tradable token.
+    /// Validate the tapped side independently of the side shown in the book.
     private func openTrade(_ model: MarketDetailViewModel, isYes: Bool) {
         let labels = model.selectedMarket.outcomeLabels
         let label = isYes
@@ -984,8 +983,12 @@ struct MarketDetailView: View {
         guard let tokenId = isYes
             ? model.selectedMarket.yesTokenId
             : model.selectedMarket.noTokenId,
-            model.selectedMarket.isTradable
-        else { return }
+            model.selectedMarket.isTradable, !model.isAwaitingResult
+        else {
+            toast = ResultToast(kind: .failed, title: "Trading unavailable",
+                                detail: "This outcome isn’t accepting orders.")
+            return
+        }
 
         tradeRequest = TradeRequest(
             event: event,
