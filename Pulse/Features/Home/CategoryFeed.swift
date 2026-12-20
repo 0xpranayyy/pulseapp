@@ -111,15 +111,12 @@ struct CategoryFeed: View {
                         }
                     )
                 } else {
-                    Button {
-                        onOpen(MarketRoute(event: event, market: event.primaryMarket))
-                    } label: {
-                        EventRow(event: event) { market, yes in
-                            Haptics.selection(enabled: environment.settings.hapticsEnabled)
-                            onOpen(MarketRoute(event: event, market: market, autoOpenOutcome: yes))
-                        }
+                    EventRow(event: event, onOpen: { selected in
+                        onOpen(MarketRoute(event: event, market: selected))
+                    }) { market, yes in
+                        Haptics.selection(enabled: environment.settings.hapticsEnabled)
+                        onOpen(MarketRoute(event: event, market: market, autoOpenOutcome: yes))
                     }
-                    .buttonStyle(PressableStyle())
                     .padding(.horizontal, Layout.gutter)
                 }
             }

@@ -267,9 +267,17 @@ public extension Market {
     }
 
     /// The CLOB token id for the "Yes" (index 0) outcome, if present.
-    var yesTokenId: String? { tokenIds.first }
+    var yesTokenId: String? { token(at: 0) }
+
+    // Preserve outcome positions even when a listing has a blank token.
+    private func token(at index: Int) -> String? {
+        let ids = tokenIds
+        guard ids.indices.contains(index) else { return nil }
+        let id = ids[index].trimmingCharacters(in: .whitespacesAndNewlines)
+        return id.isEmpty ? nil : id
+    }
     /// The CLOB token id for the "No" (index 1) outcome, if present.
-    var noTokenId: String? { tokenIds.count > 1 ? tokenIds[1] : nil }
+    var noTokenId: String? { token(at: 1) }
 
     /// Probability of the first ("Yes") outcome, 0...1, as Polymarket
     /// displays it.
@@ -312,7 +320,7 @@ public extension Market {
             && !(archived ?? false)
             && (acceptingOrders ?? false)
             && (enableOrderBook ?? false)
-            && !tokenIds.isEmpty
+            && yesTokenId != nil
     }
 }
 

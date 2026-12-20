@@ -169,7 +169,7 @@ struct MarketArt: View {
 /// colour only where it means Yes or No.
 struct EventRow: View {
     let event: Event
-    var showsActions: Bool = true
+    let onOpen: (Market?) -> Void
     let onTapOutcome: ((Market, Bool) -> Void)?
 
     /// The legs shown inline, resolved once per row rather than on every
@@ -181,11 +181,11 @@ struct EventRow: View {
 
     init(
         event: Event,
-        showsActions: Bool = true,
+        onOpen: @escaping (Market?) -> Void,
         onTapOutcome: ((Market, Bool) -> Void)? = nil
     ) {
         self.event = event
-        self.showsActions = showsActions
+        self.onOpen = onOpen
         self.onTapOutcome = onTapOutcome
         self.category = event.category
 
@@ -205,38 +205,44 @@ struct EventRow: View {
 
     @ViewBuilder private var zoomed: some View {
         VStack(alignment: .leading, spacing: Layout.Space.m) {
-            HStack(alignment: .center, spacing: Layout.Space.m) {
-                MarketArt(
-                    url: event.imageURL,
-                    category: category,
-                    fallbackText: event.displayTitle,
-                    size: Layout.Size.rowArt,
-                    cornerRadius: Layout.Radius.art
-                )
+            Button(action: { onOpen(event.primaryMarket) }) {
+                VStack(spacing: Layout.Space.m) {
+                    HStack(alignment: .center, spacing: Layout.Space.m) {
+                        MarketArt(
+                            url: event.imageURL,
+                            category: category,
+                            fallbackText: event.displayTitle,
+                            size: Layout.Size.rowArt,
+                            cornerRadius: Layout.Radius.art
+                        )
 
-                VStack(alignment: .leading, spacing: Layout.Space.xs) {
-                    Text(event.displayTitle)
-                        .font(Typography.body)
-                        .foregroundStyle(Brand.ink)
-                        .lineLimit(3)
-                        .multilineTextAlignment(.leading)
-                        .fixedSize(horizontal: false, vertical: true)
+                        VStack(alignment: .leading, spacing: Layout.Space.xs) {
+                            Text(event.displayTitle)
+                                .font(Typography.body)
+                                .foregroundStyle(Brand.ink)
+                                .lineLimit(3)
+                                .multilineTextAlignment(.leading)
+                                .fixedSize(horizontal: false, vertical: true)
 
-                    metadata
+                            metadata
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+
+                        if !event.isMultiOutcome, let market = event.primaryMarket {
+                            ProbabilityView(probability: market.yesProbability, change: market.dayChange)
+                                .fixedSize()
+                        }
+                    }
+
+                    if !event.isMultiOutcome, let market = event.primaryMarket, let p = market.yesProbability {
+                        TugBar(probability: p, size: .row, twoSided: market.isTwoSided)
+                    }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-                if !event.isMultiOutcome, let market = event.primaryMarket {
-                    ProbabilityView(probability: market.yesProbability, change: market.dayChange)
-                        .fixedSize()
-                }
+                .contentShape(Rectangle())
             }
+            .buttonStyle(PressableStyle())
 
-            if !event.isMultiOutcome, let market = event.primaryMarket, let p = market.yesProbability {
-                TugBar(probability: p, size: .row, twoSided: market.isTwoSided)
-            }
-
-            if showsActions { actions }
+            actions
         }
         .padding(.vertical, Layout.Space.l)
         .contentShape(Rectangle())
@@ -275,13 +281,16 @@ struct EventRow: View {
                 }
 
                 if totalLegs > topLegs.count {
-                    HStack(spacing: Layout.Space.xs) {
-                        Text("\(totalLegs - topLegs.count) more \(event.isGame ? "lines" : "outcomes")")
-                        Image(systemName: "arrow.right")
-                        Spacer()
+                    Button(action: { onOpen(event.primaryMarket) }) {
+                        HStack(spacing: Layout.Space.xs) {
+                            Text("\(totalLegs - topLegs.count) more \(event.isGame ? "lines" : "outcomes")")
+                            Image(systemName: "arrow.right")
+                            Spacer()
+                        }
+                        .font(Typography.captionMedium)
+                        .foregroundStyle(Brand.accent)
                     }
-                    .font(Typography.captionMedium)
-                    .foregroundStyle(Brand.accent)
+                    .buttonStyle(PressableStyle())
                 }
             }
         } else if let market = event.primaryMarket, market.isTradable, let onTapOutcome {
@@ -298,21 +307,27 @@ extension EventRow {
     /// An outcome of a race: its name and chance, the bar, and Yes and No.
     fileprivate func yesNoLeg(_ market: Market) -> some View {
         VStack(spacing: Layout.Space.s) {
-            HStack(spacing: Layout.Space.s) {
-                Text(event.isGame ? MarketBoard.rowTitle(market, in: event) : market.displayTitle)
-                    .font(Typography.subheadlineMedium)
-                    .foregroundStyle(Brand.ink)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                Spacer(minLength: Layout.Space.xs)
-                if let p = market.yesProbability {
-                    PriceTick(probability: p, font: Typography.probabilitySmall)
-                        .fixedSize()
+            Button(action: { onOpen(market) }) {
+                HStack(spacing: Layout.Space.s) {
+                    Text(event.isGame ? MarketBoard.rowTitle(market, in: event) : market.displayTitle)
+                        .font(Typography.subheadlineMedium)
+                        .foregroundStyle(Brand.ink)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    Spacer(minLength: Layout.Space.xs)
+                    if let p = market.yesProbability {
+                        PriceTick(probability: p, font: Typography.probabilitySmall)
+                            .fixedSize()
+                    }
                 }
             }
+            .buttonStyle(PressableStyle())
             HStack(spacing: Layout.Space.s) {
-                TugBar(probability: market.yesProbability ?? 0.5, size: .row)
-                if let onTapOutcome {
+                Button(action: { onOpen(market) }) {
+                    TugBar(probability: market.yesProbability ?? 0.5, size: .row)
+                }
+                .buttonStyle(PressableStyle())
+                if market.isTradable, let onTapOutcome {
                     OutcomePills(yesLabel: "Yes", noLabel: "No",
                                  yesProbability: market.yesProbability, compact: true) { isYes in
                         onTapOutcome(market, isYes)
@@ -330,20 +345,26 @@ extension EventRow {
         let labels = market.outcomeLabels
         let p = market.yesProbability
         return VStack(spacing: Layout.Space.s) {
-            HStack(spacing: Layout.Space.s) {
-                Text(labels[0]).foregroundStyle(Brand.ink)
-                if let p { PriceTick(probability: p, font: Typography.probabilitySmall).fixedSize() }
-                Spacer(minLength: Layout.Space.xs)
-                if let p {
-                    PriceTick(probability: 1 - p, font: Typography.probabilitySmall,
-                              text: Format.complementProbability(p)).fixedSize()
+            Button(action: { onOpen(market) }) {
+                VStack(spacing: Layout.Space.s) {
+                    HStack(spacing: Layout.Space.s) {
+                        Text(labels[0]).foregroundStyle(Brand.ink)
+                        if let p { PriceTick(probability: p, font: Typography.probabilitySmall).fixedSize() }
+                        Spacer(minLength: Layout.Space.xs)
+                        if let p {
+                            PriceTick(probability: 1 - p, font: Typography.probabilitySmall,
+                                      text: Format.complementProbability(p)).fixedSize()
+                        }
+                        Text(labels[1]).foregroundStyle(Brand.ink)
+                    }
+                    .font(Typography.subheadlineMedium)
+                    .lineLimit(1)
+                    TugBar(probability: p ?? 0.5, size: .row, twoSided: true)
                 }
-                Text(labels[1]).foregroundStyle(Brand.ink)
+                .contentShape(Rectangle())
             }
-            .font(Typography.subheadlineMedium)
-            .lineLimit(1)
-            TugBar(probability: p ?? 0.5, size: .row, twoSided: true)
-            if let onTapOutcome {
+            .buttonStyle(PressableStyle())
+            if market.isTradable, let onTapOutcome {
                 OutcomePills(yesLabel: labels[0], noLabel: labels[1],
                              yesProbability: p, compact: true) { isYes in
                     onTapOutcome(market, isYes)
