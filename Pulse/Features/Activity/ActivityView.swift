@@ -5,9 +5,11 @@ import PulseCore
 @MainActor
 @Observable
 final class ActivityViewModel {
+    /// Open orders come first: what is still working in the market is what
+    /// someone opening Activity most often needs; History sits beside it.
     enum Scope: String, CaseIterable, Identifiable {
-        case history = "History"
         case openOrders = "Open orders"
+        case history = "History"
         var id: String { rawValue }
     }
 
@@ -15,7 +17,8 @@ final class ActivityViewModel {
     private(set) var openOrders: [OpenOrder] = []
     private(set) var isLoading = false
     private(set) var isLoadingMore = false
-    private(set) var errorMessage: String?
+    private(set) var problem: ScreenProblem?
+    var errorMessage: String? { problem?.message }
     /// A cancel that failed. Shown above the orders, not instead of them.
     private(set) var cancelError: String?
     /// Scopes that have loaded at least once for the current account, so a
@@ -24,7 +27,7 @@ final class ActivityViewModel {
     private var loadedAddress: String?
     private(set) var hasMore = true
 
-    var scope: Scope = .history {
+    var scope: Scope = .openOrders {
         didSet {
             guard scope != oldValue else { return }
             Task { await load(force: true) }
@@ -53,8 +56,16 @@ final class ActivityViewModel {
             items = []
             openOrders = []
         }
+        // Open orders live on the exchange, which needs the trading
+        // connection; until it is up there is nothing to fetch, and that
+        // is a state of its own, not an error.
+        if scope == .openOrders, !session.canTrade {
+            openOrders = []
+            problem = nil
+            return
+        }
         isLoading = true
-        errorMessage = nil
+        problem = nil
         cancelError = nil
         cursor = nil
         hasMore = true
@@ -71,10 +82,28 @@ final class ActivityViewModel {
                 openOrders = try await clob.openOrders()
             }
             loadedScopes.insert(scope)
-        } catch let error as APIError {
-            errorMessage = error.userMessage
+        } catch let error as APIError where error == .cancelled {
+            return
         } catch {
-            errorMessage = "Couldn't load your activity."
+            problem = ScreenProblem(error, fallback: scope == .openOrders
+                ? "Couldn't load your open orders." : "Couldn't load your history.")
+        }
+    }
+
+    /// Why open orders can't be shown yet, while trading isn't connected.
+    enum Connection: Equatable {
+        case connected
+        /// Setup is running: orders appear when it finishes.
+        case connecting
+        /// Setup stopped; the reason, if there is one.
+        case failed(String?)
+    }
+
+    var connection: Connection {
+        if session.canTrade { return .connected }
+        switch session.state {
+        case .connecting, .settingUp: return .connecting
+        default: return .failed(session.lastError)
         }
     }
 
@@ -126,26 +155,24 @@ struct ActivityView: View {
     private var theme: Palette.Theme { Palette.Tabs.activity }
     @Environment(AppEnvironment.self) private var environment
     @State private var model: ActivityViewModel?
+    @State private var toast: ResultToast?
+    @State private var showsSignIn = false
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 0) {
-                FieldHeader(
-                    title: "Activity",
-                    subtitle: environment.session.address == nil
-                        ? nil : "Trades, orders and transfers",
-                    ink: theme.onField
-                )
-
+            Group {
                 if environment.session.address == nil {
-                    VStack {
+                    VStack(spacing: Layout.Space.l) {
                         StateView(
                             icon: "clock.arrow.circlepath",
-                            title: "No wallet connected",
-                            message: "Connect a wallet in Profile to see your trades and orders.",
+                            title: "Not signed in",
+                            message: "Sign in to see your open orders and history, or link the Polymarket account you already trade with.",
                             ink: theme.onField
                         )
                         .padding(.top, Layout.Space.xxl)
+                        Button("Sign in") { showsSignIn = true }
+                            .buttonStyle(.primary)
+                            .padding(.horizontal, Layout.gutter)
                         Spacer(minLength: 0)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -157,12 +184,15 @@ struct ActivityView: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
-            .background(ColourField())
-            .toolbar(.hidden, for: .navigationBar)
+            .tabScreen("Activity")
         }
+        .resultToast($toast)
+        .sheet(isPresented: $showsSignIn) { SignInView() }
         // Keyed on the account, so connecting or switching accounts reloads
         // at once instead of showing the signed-out result until a refresh.
-        .task(id: environment.session.address) {
+        // Keyed on the connection too, so open orders load the moment
+        // trading comes up.
+        .task(id: "\(environment.session.address ?? "")|\(environment.session.canTrade)") {
             if model == nil {
                 model = ActivityViewModel(
                     data: environment.data,
@@ -174,206 +204,286 @@ struct ActivityView: View {
         }
     }
 
-    @ViewBuilder
+    /// "Buy Yes at 42¢".
+    private func cancelDetail(_ order: OpenOrder) -> String? {
+        guard let side = order.side, let price = order.price else { return nil }
+        let verb = side == .buy ? "Buy" : "Sell"
+        return "\(verb) \(order.outcome ?? "") at \(Format.cents(price))"
+            .replacingOccurrences(of: "  ", with: " ")
+    }
+
+    /// One scroll view for every state and both scopes: swapping scroll
+    /// views re-attaches the large title and the header jumps.
     private func content(_ model: ActivityViewModel) -> some View {
         @Bindable var model = model
 
-        VStack(spacing: 0) {
-            // Chips rather than a system segmented control, which renders in
-            // system grey against the cream.
-            HStack(spacing: Layout.Space.s) {
-                ForEach(ActivityViewModel.Scope.allCases) { scope in
-                    FilterChip(
-                        title: scope.rawValue,
-                        isSelected: model.scope == scope,
-                        tint: Brand.ink,
-                        onTint: .white
-                    ) {
-                        model.scope = scope
-                        Haptics.selection(enabled: environment.settings.hapticsEnabled)
+        return ScrollView {
+            VStack(spacing: Layout.Space.m) {
+                if model.isLoading && !model.hasContent {
+                    // The shape of a row, so the list doesn't jump when it lands.
+                    VStack(spacing: 0) {
+                        ForEach(0..<7, id: \.self) { index in
+                            if index > 0 { DottedRule().padding(.leading, 38 + Layout.Space.m) }
+                            ActivityRowSkeleton()
+                        }
+                    }
+                } else if model.scope == .openOrders, model.connection != .connected {
+                    notConnected(model.connection)
+                        .padding(.top, Layout.Space.xxxl)
+                } else if let problem = model.problem, !model.hasContent {
+                    StateView.problem(problem) { Task { await model.load(force: true) } }
+                        .padding(.top, Layout.Space.xxxl)
+                } else {
+                    switch model.scope {
+                    case .history: history(model)
+                    case .openOrders: orders(model)
                     }
                 }
-                Spacer(minLength: 0)
             }
             .padding(.horizontal, Layout.gutter)
-            .padding(.bottom, Layout.Space.m)
-
-            if model.isLoading && !model.hasContent {
-                FieldScroll {
-                    ForEach(0..<6, id: \.self) { _ in
-                        SkeletonBlock(height: 64, cornerRadius: Layout.Radius.medium)
-                    }
-                }
-            } else if let error = model.errorMessage, !model.hasContent {
-                ScrollView {
-                    StateView.error(error) { Task { await model.load(force: true) } }
-                        .padding(.top, 60)
-                }
-                .refreshable { await model.load(force: true) }
-            } else {
-                switch model.scope {
-                case .history: history(model)
-                case .openOrders: orders(model)
+            .padding(.top, Layout.Space.s)
+            .padding(.bottom, Layout.Size.tabBarClearance)
+        }
+        .refreshable { await model.load(force: true) }
+        // The system's own segmented control: in glass, under the title,
+        // the content scrolling beneath it.
+        .safeAreaBar(edge: .top) {
+            Picker("Show", selection: $model.scope) {
+                ForEach(ActivityViewModel.Scope.allCases) { scope in
+                    Text(label(scope, model)).tag(scope)
                 }
             }
+            .pickerStyle(.segmented)
+            .controlSize(.large)
+            .padding(.horizontal, Layout.gutter)
+            .padding(.bottom, Layout.Space.s)
         }
+        .haptic(Haptics.selection(enabled:), on: model.scope)
+    }
+
+    /// Open orders before trading is connected: honest about why, with the
+    /// one thing that helps.
+    @ViewBuilder
+    private func notConnected(_ connection: ActivityViewModel.Connection) -> some View {
+        switch connection {
+        case .connecting:
+            VStack(spacing: Layout.Space.m) {
+                ProgressView().controlSize(.large).tint(Brand.inkSecondary)
+                StateView(
+                    icon: "arrow.triangle.2.circlepath",
+                    title: "Connecting to Polymarket",
+                    message: "Your open orders appear as soon as your account is connected."
+                )
+            }
+        case .failed(let reason):
+            StateView(
+                icon: "bolt.horizontal.circle",
+                title: "Trading isn't connected",
+                message: (reason.map { $0 + " " } ?? "") + "Your history still works; open orders need the connection.",
+                actionTitle: "Reconnect",
+                action: { Task { await environment.session.retrySetup() } }
+            )
+        case .connected:
+            EmptyView()
+        }
+    }
+
+    /// "Open orders 3" once the count is known.
+    private func label(_ scope: ActivityViewModel.Scope, _ model: ActivityViewModel) -> String {
+        guard scope == .openOrders, model.loadedScopes.contains(.openOrders), !model.openOrders.isEmpty else {
+            return scope.rawValue
+        }
+        return "\(scope.rawValue) \(model.openOrders.count)"
     }
 
     @ViewBuilder
     private func history(_ model: ActivityViewModel) -> some View {
         if model.items.isEmpty {
-            ScrollView {
-                StateView(
-                    icon: "tray",
-                    title: "No activity yet",
-                    message: "Trades, merges and redemptions will appear here.",
-                    pip: .zzz
-                )
-                .padding(.top, 60)
-            }
-            .refreshable { await model.load(force: true) }
+            StateView(
+                icon: "tray",
+                title: "No history yet",
+                message: "Your trades, redemptions and other account activity show here after your first trade.",
+                mood: .zzz
+            )
+            .padding(.top, Layout.Space.xxxl)
         } else {
-            ScrollView {
-                LazyVStack(spacing: Layout.Space.m) {
-                    if let error = model.errorMessage {
-                        InlineNotice(message: error, actionTitle: "Retry") {
-                            Task { await model.load(force: true) }
-                        }
-                    }
-                    ForEach(model.items) { item in
-                        ActivityRow(item: item, theme: theme)
-                            .task { await model.loadMoreIfNeeded(currentItem: item) }
-                    }
-                    if model.isLoadingMore {
-                        ProgressView().padding(.vertical, Layout.Space.l)
+            if let error = model.errorMessage {
+                InlineNotice(message: error, actionTitle: "Retry") {
+                    Task { await model.load(force: true) }
+                }
+            }
+            // Rows on the page, dotted rules between: a log reads as
+            // a list, not a stack of cards. Lazy, so paging still triggers
+            // only as rows come into view.
+            LazyVStack(spacing: 0) {
+                ForEach(model.items) { item in
+                    ActivityRow(item: item, theme: theme)
+                        .task { await model.loadMoreIfNeeded(currentItem: item) }
+                    if item.id != model.items.last?.id {
+                        DottedRule()
+                            .padding(.leading, 38 + Layout.Space.m)
                     }
                 }
-                .padding(.horizontal, Layout.gutter)
-                .padding(.bottom, Layout.Size.tabBarClearance)
             }
-            .refreshable { await model.load(force: true) }
+            if model.isLoadingMore {
+                ProgressView().padding(.vertical, Layout.Space.l)
+            }
         }
     }
 
     @ViewBuilder
     private func orders(_ model: ActivityViewModel) -> some View {
         if model.openOrders.isEmpty {
-            ScrollView {
-                StateView(
-                    icon: "list.bullet.rectangle",
-                    title: "No open orders",
-                    message: "Limit orders resting on the book will appear here.",
-                    pip: .zzz
-                )
-                .padding(.top, 60)
-            }
-            .refreshable { await model.load(force: true) }
+            StateView(
+                icon: "list.bullet.rectangle",
+                title: "No open orders",
+                message: "Limit orders waiting to fill show here. Market orders fill at once, so they go straight to History.",
+                mood: .zzz
+            )
+            .padding(.top, Layout.Space.xxxl)
         } else {
-            ScrollView {
-                LazyVStack(spacing: Layout.Space.m) {
-                    if let error = model.cancelError ?? model.errorMessage {
-                        InlineNotice(message: error, kind: .error)
-                            .transition(.opacity)
-                    }
-                    ForEach(model.openOrders) { order in
-                        OpenOrderRow(order: order, theme: theme) {
-                            Task {
-                                let cancelled = await model.cancel(order: order)
-                                if cancelled {
-                                    Haptics.success(enabled: environment.settings.hapticsEnabled)
-                                } else {
-                                    Haptics.error(enabled: environment.settings.hapticsEnabled)
-                                }
+            LazyVStack(spacing: 0) {
+                if let error = model.cancelError ?? model.errorMessage {
+                    InlineNotice(message: error, kind: .error)
+                        .transition(.opacity)
+                }
+                ForEach(model.openOrders) { order in
+                    if order.id != model.openOrders.first?.id { DottedRule() }
+                    OpenOrderRow(order: order, theme: theme) {
+                        Task {
+                            let cancelled = await model.cancel(order: order)
+                            if cancelled {
+                                Haptics.toggle(false, enabled: environment.settings.hapticsEnabled)
+                                toast = ResultToast(kind: .cancelled, title: "Order cancelled", detail: cancelDetail(order))
+                            } else {
+                                Haptics.error(enabled: environment.settings.hapticsEnabled)
                             }
                         }
-                        .transition(.opacity.combined(with: .scale(scale: 0.95)))
                     }
+                    // A cancelled order slides away to the left, the
+                    // rows below closing the gap behind it.
+                    .transition(.asymmetric(
+                        insertion: .opacity,
+                        removal: .move(edge: .leading).combined(with: .opacity)
+                    ))
                 }
-                .animation(Motion.standard, value: model.cancelError)
-                .padding(.horizontal, Layout.gutter)
-                .padding(.bottom, Layout.Size.tabBarClearance)
             }
-            .refreshable { await model.load(force: true) }
+            .animation(Motion.standard, value: model.cancelError)
+            .animation(Motion.standard, value: model.openOrders.map(\.id))
         }
     }
 }
 
+/// One line of the log: what happened, where, and the money that moved.
+///
+/// The icon is ink on soft grey, the same for every kind of entry, so the
+/// page stays quiet. Colour is kept for meaning: the outcome is green for
+/// Yes and red for No, and money coming in is green with a plus sign;
+/// money going out is plain ink.
 struct ActivityRow: View {
     let item: ActivityItem
     let theme: Palette.Theme
-
-    private var tint: Color {
-        switch item.type {
-        case .trade: item.orderSide == .buy ? Palette.yes : Palette.no
-        case .redeem, .reward: Palette.yes
-        default: Palette.Card.inkSecondary
-        }
-    }
 
     private var icon: String {
         switch item.type {
         case .trade: item.orderSide == .buy ? "arrow.down.left" : "arrow.up.right"
         case .split: "arrow.triangle.branch"
         case .merge: "arrow.triangle.merge"
-        case .redeem: "checkmark.seal.fill"
-        case .reward: "gift.fill"
+        case .redeem: "checkmark"
+        case .reward: "gift"
         case .conversion: "arrow.2.squarepath"
         case .unknown: "circle"
         }
     }
 
-    private var actionText: String {
+    /// Money that arrived: a sale, a payout or a reward.
+    private var isIncoming: Bool {
         switch item.type {
-        case .trade:
-            let verb = item.orderSide == .buy ? "Bought" : "Sold"
-            return item.hasOutcome ? "\(verb) \(item.outcome ?? "")" : verb
-        default:
-            return item.type.displayName
+        case .trade: item.orderSide == .sell
+        case .redeem, .reward, .merge: true
+        default: false
+        }
+    }
+
+    private var verb: String {
+        switch item.type {
+        case .trade: item.orderSide == .buy ? "Bought" : "Sold"
+        default: item.type.displayName
+        }
+    }
+
+    private var outcomeTint: Color {
+        switch item.outcome?.lowercased() {
+        case "yes": Brand.yesInk
+        case "no": Brand.noInk
+        default: Brand.ink
         }
     }
 
     var body: some View {
-        HStack(spacing: Layout.Space.m) {
+        HStack(alignment: .center, spacing: Layout.Space.m) {
             Image(systemName: icon)
-                .font(.system(size: 14, weight: .bold))
-                .foregroundStyle(tint)
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(Brand.ink)
                 .frame(width: 38, height: 38)
-                .background(Circle().fill(tint.opacity(0.14)))
+                .background(Circle().fill(Brand.card))
+                .accessibilityHidden(true)
 
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: Layout.Space.xxs) {
                 Text(item.title ?? "Market")
                     .font(Typography.subheadlineMedium)
-                    .foregroundStyle(Palette.Card.ink)
+                    .foregroundStyle(Brand.ink)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
 
-                HStack(spacing: 4) {
-                    Text(actionText)
-                        .foregroundStyle(tint)
+                HStack(spacing: Layout.Space.xs) {
+                    Text(verb).foregroundStyle(Brand.inkSecondary)
+                    if item.type == .trade, item.hasOutcome, let outcome = item.outcome {
+                        Text(outcome).foregroundStyle(outcomeTint)
+                    }
                     if item.type == .trade, item.price > 0 {
-                        Text("· \(Format.shares(item.size)) @ \(Format.cents(item.price))")
-                            .foregroundStyle(Palette.Card.inkSecondary)
+                        Text("· \(Format.shares(item.size)) at \(Format.cents(item.price))")
+                            .foregroundStyle(Brand.inkTertiary)
                     }
                 }
-                .font(Typography.caption)
+                .font(Typography.footnote)
                 .lineLimit(1)
             }
 
             Spacer(minLength: Layout.Space.s)
 
-            VStack(alignment: .trailing, spacing: 2) {
-                Text(Format.currency(item.usdcSize))
+            VStack(alignment: .trailing, spacing: Layout.Space.xxs) {
+                Text((isIncoming ? "+" : "") + Format.currency(item.usdcSize))
                     .font(Typography.currency)
-                    .foregroundStyle(Palette.Card.ink)
+                    .foregroundStyle(isIncoming ? Brand.yesInk : Brand.ink)
                 Text(Format.relative(item.date))
-                    .font(Typography.caption)
-                    .foregroundStyle(Palette.Card.inkTertiary)
+                    .font(Typography.footnote)
+                    .foregroundStyle(Brand.inkTertiary)
             }
             .fixedSize()
         }
-        .padding(Layout.Space.m)
-        .chunkyCard(radius: Layout.Radius.medium)
+        .padding(.vertical, Layout.Space.m)
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// A placeholder in the shape of an `ActivityRow`.
+struct ActivityRowSkeleton: View {
+    var body: some View {
+        HStack(spacing: Layout.Space.m) {
+            SkeletonBlock(width: 38, height: 38, cornerRadius: 19)
+            VStack(alignment: .leading, spacing: Layout.Space.s) {
+                SkeletonBlock(height: 13)
+                SkeletonBlock(width: 120, height: 10)
+            }
+            Spacer(minLength: Layout.Space.l)
+            VStack(alignment: .trailing, spacing: Layout.Space.s) {
+                SkeletonBlock(width: 58, height: 13)
+                SkeletonBlock(width: 34, height: 10)
+            }
+        }
+        .padding(.vertical, Layout.Space.m)
+        .accessibilityHidden(true)
     }
 }
 
@@ -384,24 +494,30 @@ struct OpenOrderRow: View {
 
     @State private var confirmingCancel = false
 
-    private var sideTint: Color { order.side == .buy ? Palette.yes : Palette.no }
+    private var outcomeTint: Color {
+        switch order.outcome?.lowercased() {
+        case "yes": Brand.yesInk
+        case "no": Brand.noInk
+        default: Brand.ink
+        }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Layout.Space.m) {
             HStack(spacing: Layout.Space.s) {
-                Text(order.side == .buy ? "Buy" : "Sell")
-                    .font(Typography.captionMedium)
-                    .foregroundStyle(sideTint)
-                    .padding(.horizontal, Layout.Space.m)
-                    .padding(.vertical, 5)
-                    .background(Capsule().fill(sideTint.opacity(0.14)))
-
-                if let outcome = order.outcome {
-                    Text(outcome)
-                        .font(Typography.subheadlineMedium)
-                        .foregroundStyle(Palette.Card.ink)
-                        .lineLimit(1)
+                // "Buy Yes at 42¢": the order as a sentence.
+                HStack(spacing: Layout.Space.xs) {
+                    Text(order.side == .buy ? "Buy" : "Sell")
+                        .foregroundStyle(Brand.ink)
+                    if let outcome = order.outcome {
+                        Text(outcome)
+                            .foregroundStyle(outcomeTint)
+                            .lineLimit(1)
+                    }
+                    Text("at \(Format.cents(order.price))")
+                        .foregroundStyle(Brand.inkSecondary)
                 }
+                .font(Typography.bodyMedium)
 
                 Spacer(minLength: 0)
 
@@ -409,10 +525,10 @@ struct OpenOrderRow: View {
                 // small word that sits next to the numbers.
                 Button { confirmingCancel = true } label: {
                     Image(systemName: "xmark")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(Palette.danger)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(Brand.ink)
                         .frame(width: 32, height: 32)
-                        .background(Circle().fill(Palette.danger.opacity(0.12)))
+                        .background(Circle().fill(Brand.card))
                         // The disc stays small; the target is a full 44pt.
                         .frame(width: Layout.Size.minimumTapTarget, height: Layout.Size.minimumTapTarget)
                         .contentShape(Rectangle())
@@ -422,7 +538,6 @@ struct OpenOrderRow: View {
             }
 
             HStack(spacing: Layout.Space.l) {
-                detail("Price", Format.cents(order.price))
                 detail("Size", Format.shares(order.originalSize))
                 detail("Filled", Format.shares(order.sizeMatched ?? 0))
                 Spacer(minLength: 0)
@@ -430,25 +545,24 @@ struct OpenOrderRow: View {
             }
 
             if order.fillFraction > 0 {
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: Layout.Space.xs) {
                     GeometryReader { geometry in
                         ZStack(alignment: .leading) {
-                            Capsule().fill(Palette.Card.separator)
+                            Capsule().fill(Brand.cardSunken)
                             Capsule()
-                                .fill(Palette.yes)
+                                .fill(Brand.ink)
                                 .frame(width: max(3, geometry.size.width * order.fillFraction))
                         }
                     }
-                    .frame(height: 6)
+                    .frame(height: 4)
 
                     Text("\(Format.probability(order.fillFraction)) filled")
-                        .font(Typography.caption)
-                        .foregroundStyle(Palette.Card.inkSecondary)
+                        .font(Typography.footnote)
+                        .foregroundStyle(Brand.inkSecondary)
                 }
             }
         }
-        .padding(Layout.Space.l)
-        .chunkyCard(radius: Layout.Radius.large)
+        .padding(.vertical, Layout.Space.l)
         .confirmationDialog(
             "Cancel this order?",
             isPresented: $confirmingCancel,
@@ -464,13 +578,13 @@ struct OpenOrderRow: View {
     }
 
     private func detail(_ label: String, _ value: String) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
-            Text(label.uppercased())
+        VStack(alignment: .leading, spacing: Layout.Space.xxs) {
+            Text(label)
                 .overlineStyle()
-                .foregroundStyle(Palette.Card.inkTertiary)
+                .foregroundStyle(Brand.inkTertiary)
             Text(value)
                 .font(Typography.tabularMedium)
-                .foregroundStyle(Palette.Card.ink)
+                .foregroundStyle(Brand.ink)
         }
     }
 }

@@ -1,87 +1,127 @@
-// Renders the shipping app icon to PNG at 1024, the only size the asset
-// catalog needs — iOS derives the rest.
+// Renders every image of the Pulse mark from one geometry (odds.js), so the
+// app icon, the watch icon, the Home tab and the launch screen are always
+// the same shape as the mark drawn in the app.
 //
-// The mark is Pip peeking up over the meadow under a blue sky, with the sun
-// in the corner: the brand sheet's icon tile, drawn as vector here so it is
-// crisp at 1024 and matches the in-app Pip exactly (same palette, same eye
-// and antenna geometry). It replaces the "pulse." wordmark, which was set in
-// Allo — no longer bundled — and said less than the mascot does.
+// The icon is the mark at rest (62/38): white and lilac on ink, the circle
+// spanning 62% of the tile so it reads at home-screen size and still
+// leaves the corners quiet. Three appearances, as iOS 18+ asks for: light,
+// dark and tinted (greyscale, which iOS recolours). Square and unmasked —
+// iOS applies its own squircle.
 //
-// Pure SVG, no fonts, so there is no fallback-face failure mode to guard.
+// The launch screen shows the mark at 50/50, the market before it opens;
+// the opening animation (SplashView.swift) starts from exactly that frame
+// and springs the split to 62. Keep LAUNCH_PT in step with
+// `SplashView.markSize`.
 //
-// The tile is square and unmasked: iOS applies its own squircle, and a
-// pre-rounded PNG shows pale corners inside it.
-//
-//   node make_icon.js [out.png]
+//   node make_icon.js
+const fs = require('fs');
+const path = require('path');
 const { chromium } = require('playwright');
+const { mark } = require('./odds');
 
-const SKY_TOP = '#46B7F0';
-const SKY_BOTTOM = '#C6EDFF';
-const SUN = '#FFD23F';
-const SUN_CORE = '#FFE369';
-const HILL_FAR = '#9BDB6C';
-const MEADOW = '#4DAE2C';
-const MEADOW_SHADE = '#3A9A22';
-const PIP_BODY = '#FFB3C7';
-const PIP_LIGHT = '#FFD3DE';
-const PIP_FOOT = '#F598B2';
-const PIP_LINE = '#E2789A';
-const BLUSH = '#FF8FAE';
-const INK = '#1F2557';
-const LIME = '#D9F930';
+const ROOT = path.resolve(__dirname, '../..');
+const ASSETS = path.join(ROOT, 'Pulse/Assets.xcassets');
+const ICONSET = path.join(ASSETS, 'AppIcon.appiconset');
+const WATCHSET = path.join(ROOT, 'PulseWatch/Assets.xcassets/AppIcon.appiconset');
+const MARKSET = path.join(ASSETS, 'PulseMark.imageset');
+const LAUNCHSET = path.join(ASSETS, 'LaunchMark.imageset');
+const LAUNCHBG = path.join(ASSETS, 'LaunchBackground.colorset');
 
-const rays = [0, 72, 144, 216, 288]
-  .map(a => `<rect x="-3" y="-28" width="6" height="9" rx="3" fill="${SUN}" transform="rotate(${a})"/>`)
-  .join('');
+const LAUNCH_PT = 88;
 
-const svg = (px) => `
-<svg xmlns="http://www.w3.org/2000/svg" width="${px}" height="${px}" viewBox="0 0 220 220">
-  <defs>
-    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="${SKY_TOP}"/><stop offset="1" stop-color="${SKY_BOTTOM}"/>
-    </linearGradient>
-    <radialGradient id="body" cx="38%" cy="22%" r="80%">
-      <stop offset="0" stop-color="${PIP_LIGHT}"/>
-      <stop offset="0.55" stop-color="${PIP_BODY}"/>
-      <stop offset="1" stop-color="${PIP_FOOT}"/>
-    </radialGradient>
-    <radialGradient id="orb" cx="35%" cy="30%" r="70%">
-      <stop offset="0" stop-color="#F6FFB2"/><stop offset="1" stop-color="#C2E21C"/>
-    </radialGradient>
-  </defs>
-  <rect x="0" y="0" width="220" height="220" fill="url(#sky)"/>
-  <g transform="translate(172 44)">
-    <circle r="24" fill="#FFF4B8" opacity="0.7"/>
-    ${rays}
-    <circle r="15" fill="${SUN}"/><circle r="11" fill="${SUN_CORE}"/>
-  </g>
-  <path d="M0 150 C60 130 130 134 220 146 L220 220 L0 220 Z" fill="${HILL_FAR}"/>
-  <g>
-    <path d="M108 104 C104 88 108 76 120 70" fill="none" stroke="${PIP_LINE}" stroke-width="5" stroke-linecap="round"/>
-    <circle cx="122" cy="68" r="15" fill="${LIME}" opacity="0.35"/>
-    <circle cx="122" cy="68" r="10" fill="url(#orb)" stroke="${INK}" stroke-width="3"/>
-    <circle cx="119" cy="65" r="2.6" fill="#FFFFFF"/>
-    <circle cx="110" cy="196" r="88" fill="url(#body)" stroke="${PIP_LINE}" stroke-width="4"/>
-    <ellipse cx="72" cy="140" rx="22" ry="9" transform="rotate(-25 72 140)" fill="#FFFFFF" opacity="0.6"/>
-    <ellipse cx="84" cy="168" rx="18" ry="21" fill="#FFFFFF" stroke="${PIP_LINE}" stroke-width="2.5"/>
-    <ellipse cx="136" cy="168" rx="18" ry="21" fill="#FFFFFF" stroke="${PIP_LINE}" stroke-width="2.5"/>
-    <ellipse cx="88" cy="172" rx="12" ry="14" fill="${INK}"/>
-    <ellipse cx="140" cy="172" rx="12" ry="14" fill="${INK}"/>
-    <circle cx="92" cy="165" r="4.5" fill="#FFFFFF"/>
-    <circle cx="144" cy="165" r="4.5" fill="#FFFFFF"/>
-    <ellipse cx="56" cy="188" rx="11" ry="7" fill="${BLUSH}" opacity="0.8"/>
-    <ellipse cx="164" cy="188" rx="11" ry="7" fill="${BLUSH}" opacity="0.8"/>
-  </g>
-  <path d="M0 204 C70 192 150 194 220 200 L220 220 L0 220 Z" fill="${MEADOW}"/>
-  <path d="M0 214 C80 206 150 208 220 212 L220 220 L0 220 Z" fill="${MEADOW_SHADE}"/>
+const C = {
+  ink: '#111113', inkDark: '#F4F4F6',
+  lilac: '#B9A9FF', lilacDark: '#A797FF',
+  canvas: '#FFFFFF', canvasDark: '#0B0B0D',
+  white: '#FFFFFF',
+};
+
+const svg = (px, body, ground) => `<svg xmlns="http://www.w3.org/2000/svg" width="${px}" height="${px}" viewBox="0 0 ${px} ${px}">
+  ${ground ? `<rect width="${px}" height="${px}" fill="${ground}"/>` : ''}${body}
 </svg>`;
 
+const icon = (ground, left, right, px = 1024) =>
+  svg(px, mark(px / 2, px / 2, px * 0.31, left, right), ground);
+
+const json = (o) => JSON.stringify(o, null, 2) + '\n';
+
 (async () => {
-  const out = process.argv[2] || 'AppIcon.png';
   const b = await chromium.launch();
   const p = await b.newPage({ viewport: { width: 1024, height: 1024 }, deviceScaleFactor: 1 });
-  await p.setContent(`<!doctype html><html><body style="margin:0">${svg(1024)}</body></html>`);
-  await p.screenshot({ path: out, omitBackground: false });
+  const shoot = async (markup, file, px, transparent = false) => {
+    await p.setViewportSize({ width: px, height: px });
+    await p.setContent(`<!doctype html><html><body style="margin:0;background:transparent">${markup}</body></html>`);
+    await p.screenshot({ path: file, omitBackground: transparent, clip: { x: 0, y: 0, width: px, height: px } });
+  };
+
+  // App icon.
+  await shoot(icon(C.ink, C.white, C.lilac), path.join(ICONSET, 'AppIcon.png'), 1024);
+  await shoot(icon(C.canvasDark, C.inkDark, C.lilacDark), path.join(ICONSET, 'AppIcon-Dark.png'), 1024);
+  await shoot(icon('#000000', '#FFFFFF', '#8C8C8C'), path.join(ICONSET, 'AppIcon-Tinted.png'), 1024);
+  fs.writeFileSync(path.join(ICONSET, 'Contents.json'), json({
+    images: [
+      { filename: 'AppIcon.png', idiom: 'universal', platform: 'ios', size: '1024x1024' },
+      { appearances: [{ appearance: 'luminosity', value: 'dark' }],
+        filename: 'AppIcon-Dark.png', idiom: 'universal', platform: 'ios', size: '1024x1024' },
+      { appearances: [{ appearance: 'luminosity', value: 'tinted' }],
+        filename: 'AppIcon-Tinted.png', idiom: 'universal', platform: 'ios', size: '1024x1024' },
+    ],
+    info: { author: 'xcode', version: 1 },
+  }));
+
+  // Watch icon: the same tile; watchOS crops it to a circle, which the
+  // mark sits well inside.
+  await shoot(icon(C.ink, C.white, C.lilac), path.join(WATCHSET, 'AppIcon.png'), 1024);
+
+  // Launch screen mark at 50/50, transparent, over LaunchBackground.
+  fs.mkdirSync(LAUNCHSET, { recursive: true });
+  const launchImages = [];
+  for (const [suffix, left, right, dark] of [['', C.ink, C.lilac, false], ['-Dark', C.inkDark, C.lilacDark, true]]) {
+    for (const scale of [1, 2, 3]) {
+      const px = LAUNCH_PT * scale;
+      const file = `LaunchMark${suffix}@${scale}x.png`;
+      await shoot(svg(px, mark(px / 2, px / 2, px / 2, left, right, 0.5)), path.join(LAUNCHSET, file), px, true);
+      launchImages.push({
+        ...(dark ? { appearances: [{ appearance: 'luminosity', value: 'dark' }] } : {}),
+        filename: file, idiom: 'universal', scale: `${scale}x`,
+      });
+    }
+  }
+  fs.writeFileSync(path.join(LAUNCHSET, 'Contents.json'), json({
+    images: launchImages, info: { author: 'xcode', version: 1 },
+  }));
   await b.close();
-  console.log('wrote ' + out + ' (Pip peek, 1024)');
+
+  // Launch background: the canvas, light and dark.
+  const comp = (hex) => ({
+    alpha: '1.000',
+    red: '0x' + hex.slice(1, 3), green: '0x' + hex.slice(3, 5), blue: '0x' + hex.slice(5, 7),
+  });
+  fs.mkdirSync(LAUNCHBG, { recursive: true });
+  fs.writeFileSync(path.join(LAUNCHBG, 'Contents.json'), json({
+    colors: [
+      { color: { 'color-space': 'srgb', components: comp(C.canvas) }, idiom: 'universal' },
+      { appearances: [{ appearance: 'luminosity', value: 'dark' }],
+        color: { 'color-space': 'srgb', components: comp(C.canvasDark) }, idiom: 'universal' },
+    ],
+    info: { author: 'xcode', version: 1 },
+  }));
+
+  // Home tab: a template image. One colour only, so the lilac side is the
+  // same ink at 40% — the tab bar tints both — and the gap is wider than
+  // the brand's so the cut survives at 24 points.
+  const s = require('./odds').sides(12, 12, 10.5, 0.62, 0.075);
+  fs.mkdirSync(MARKSET, { recursive: true });
+  fs.writeFileSync(path.join(MARKSET, 'PulseMark.svg'),
+`<svg xmlns="http://www.w3.org/2000/svg" width="26" height="26" viewBox="0 0 24 24">
+  <path d="${s.left}" fill="#000000"/>
+  <path d="${s.right}" fill="#000000" fill-opacity="0.4"/>
+</svg>
+`);
+  fs.writeFileSync(path.join(MARKSET, 'Contents.json'), json({
+    images: [{ filename: 'PulseMark.svg', idiom: 'universal' }],
+    info: { author: 'xcode', version: 1 },
+    properties: { 'preserves-vector-representation': true, 'template-rendering-intent': 'template' },
+  }));
+  console.log('wrote AppIcon, watch icon, LaunchMark, LaunchBackground, PulseMark');
 })();

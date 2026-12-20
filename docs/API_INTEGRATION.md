@@ -88,7 +88,9 @@ Query parameters used: `limit`, `offset`, `order`, `ascending`, `active`,
 | GET | `/midpoint` | mid price |
 | GET | `/spread` | spread |
 | GET | `/tick-size` | minimum price increment |
-| GET | `/prices-history` | chart (`market`, `interval`, `fidelity`) |
+
+The CLOB's `/prices-history` is retired (HTTP 410); price history now comes
+from the Data API, below.
 
 ### CLOB — authenticated (L2)
 
@@ -111,6 +113,20 @@ Query parameters used: `limit`, `offset`, `order`, `ascending`, `active`,
 | GET | `/v2/user-stats` | lifetime stats on the profile |
 | GET | `/v2/trades` | recent trades on a market |
 | GET | `/v2/holders` | top holders on a market |
+| GET | `/v2/prices-history` | chart (`token_id`, `interval`, `bucket_seconds`) |
+
+Price history notes, from Polymarket's docs and checked against the live API:
+
+* `interval` is one of `1h`, `6h`, `1d`, `1w`, `1m`, `max`. Points come
+  oldest first as `{timestamp, price, resolution_seconds}`; the last one
+  can fall between buckets.
+* `bucket_seconds` is 60 to 86400, at least 300 for `1w` and 600 for `1m`
+  and `max`. A width the store no longer keeps for that range returns an
+  empty page, so Pulse picks one per range (`PriceHistoryInterval.bucketSeconds`).
+* The series runs behind real time, and a quiet market has no points in a
+  short window. Pulse requests the next range up for `1h` and `6h`, then
+  `PriceSeries.fitted` clips to the range, carries the last earlier price
+  in to its start, and ends the line at the live price.
 
 ---
 
@@ -186,8 +202,11 @@ signed order and indexed on-chain from the `OrderFilled` event. Builder fees
 are flat (`notional × bps / 10000`) and additive to the platform fee
 (`C × feeRate × p × (1-p)`, taker only). Both are modelled in `FeeEstimator`.
 
-A malformed builder code falls back to the zero value rather than producing an
-order the exchange would reject — see `PulseConfiguration.builderField`.
+Pulse attaches its code to every order: `PulseConfiguration` falls back to the
+compiled-in `pulseBuilderCode` when the bundle's value is missing or malformed,
+and `TradingService.submit` refuses to sign an order whose `builder` would be
+zero. Matched trades can be checked with
+`GET https://clob.polymarket.com/builder/trades?builder_code=…`.
 
 ---
 

@@ -7,7 +7,8 @@ import PulseCore
 final class PortfolioViewModel {
     private(set) var portfolio: Portfolio = .empty
     private(set) var isLoading = false
-    private(set) var errorMessage: String?
+    private(set) var problem: ScreenProblem?
+    var errorMessage: String? { problem?.message }
     private(set) var hasLoadedOnce = false
     /// The filter the positions on screen were loaded for.
     private(set) var loadedFilter: PositionStatus?
@@ -26,11 +27,32 @@ final class PortfolioViewModel {
     }
 
     private let data: DataService
+    private let clob: ClobService
     private let session: SessionStore
+    /// Live order-book prices for the open positions, by token id. The Data
+    /// API marks positions up to a minute late; these keep value and P&L on
+    /// the same price the market page shows.
+    private var livePrices: [String: Double] = [:]
 
-    init(data: DataService, session: SessionStore) {
+    init(data: DataService, clob: ClobService, session: SessionStore) {
         self.data = data
+        self.clob = clob
         self.session = session
+    }
+
+    /// Re-marks open positions at the order book's current prices. Rows
+    /// only redraw when a price actually moved.
+    func refreshPrices() async {
+        let tokens = portfolio.positions
+            .filter { !$0.redeemable && $0.currentSize > 0 }
+            .map(\.tokenId)
+        guard !tokens.isEmpty else { return }
+        let current = generation
+        let quotes = await clob.quotes(tokenIds: tokens)
+        guard current == generation, !quotes.isEmpty else { return }
+        livePrices.merge(quotes) { _, new in new }
+        let next = portfolio.repriced(quotes)
+        if next != portfolio { portfolio = next }
     }
 
     func load(force: Bool = false) async {
@@ -47,13 +69,17 @@ final class PortfolioViewModel {
         let current = generation
         let filter = statusFilter
         isLoading = true
-        errorMessage = nil
+        problem = nil
         defer {
             if current == generation {
                 isLoading = false
                 hasLoadedOnce = true
             }
         }
+
+        // Cash comes from the chain, beside the positions, so it is current
+        // whenever the portfolio is.
+        Task { await session.refreshBalances() }
 
         do {
             // Walk the cursor to a sane cap: a portfolio view does not need
@@ -73,17 +99,20 @@ final class PortfolioViewModel {
             let value = try? await data.portfolioValue(user: address)
             guard current == generation else { return }
             loadedFilter = filter
+            // Mark at the last live prices straight away, so a reload never
+            // flashes the API's older figures before the next tick.
             portfolio = Portfolio(
                 positions: collected,
                 reportedValue: value,
                 availableBalance: session.availableBalance
-            )
+            ).repriced(livePrices)
         } catch let error as APIError {
             guard current == generation else { return }
-            errorMessage = error.userMessage
+            guard error != .cancelled else { return }
+            problem = ScreenProblem(error, fallback: "Couldn't load your portfolio.")
         } catch {
             guard current == generation else { return }
-            errorMessage = "Couldn't load your portfolio."
+            problem = ScreenProblem(error, fallback: "Couldn't load your portfolio. Pull down to try again.")
         }
     }
 }
@@ -96,16 +125,15 @@ struct PortfolioView: View {
     /// The position being redeemed, and the last redemption error.
     @State private var redeeming: String?
     @State private var redeemError: String?
+    @State private var toast: ResultToast?
+    @State private var showsWithdraw = false
+    @State private var withdrawNote: String?
+    @State private var showsSignIn = false
+    @Environment(AppChrome.self) private var chrome: AppChrome?
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 0) {
-                FieldHeader(
-                    title: "Portfolio",
-                    subtitle: nil,
-                    ink: theme.onField
-                )
-
+            Group {
                 if environment.session.address == nil {
                     signedOut
                 } else if let model {
@@ -116,99 +144,117 @@ struct PortfolioView: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
-            .background(ColourField())
-            .toolbar(.hidden, for: .navigationBar)
+            .tabScreen("Portfolio")
         }
+        .resultToast($toast)
+        .sheet(isPresented: $showsWithdraw) { WithdrawView() }
+        .sheet(isPresented: $showsSignIn) { SignInView() }
         // Keyed on the account, so connecting or switching accounts reloads
         // at once instead of showing the signed-out result until a refresh.
         .task(id: environment.session.address) {
             if model == nil {
-                model = PortfolioViewModel(data: environment.data, session: environment.session)
+                model = PortfolioViewModel(data: environment.data, clob: environment.clob, session: environment.session)
             }
             await model?.load(force: true)
+            await model?.refreshPrices()
+            // While Portfolio is on screen, value and P&L follow the order
+            // book every 10 seconds. Ends when the tab goes away.
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(10))
+                guard !Task.isCancelled else { break }
+                await model?.refreshPrices()
+            }
         }
     }
 
     private var signedOut: some View {
-        VStack {
+        VStack(spacing: Layout.Space.l) {
             StateView(
-                icon: "chart.pie",
-                title: "No wallet connected",
-                message: "Browse markets without one. Connect a wallet to track positions and P&L.",
+                icon: "briefcase",
+                title: "Not signed in",
+                message: "Sign in to see your positions, or link the Polymarket account you already trade with.",
                 ink: theme.onField
             )
             .padding(.top, Layout.Space.xxl)
+            Button("Sign in") { showsSignIn = true }
+                .buttonStyle(.primary)
+                .padding(.horizontal, Layout.gutter)
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    @ViewBuilder
+    /// One scroll view for loading, error and loaded: swapping scroll views
+    /// re-attaches the large title and the header jumps.
     private func content(_ model: PortfolioViewModel) -> some View {
-        if model.isLoading && !model.hasLoadedOnce {
-            FieldScroll {
-                SkeletonBlock(height: 190, cornerRadius: Layout.Radius.large, ink: ink)
-                ForEach(0..<4, id: \.self) { _ in
-                    SkeletonBlock(height: 96, cornerRadius: Layout.Radius.large, ink: ink)
+        ScrollView {
+            LazyVStack(spacing: Layout.Space.l) {
+                if model.isLoading && !model.hasLoadedOnce {
+                    SkeletonBlock(height: 190, cornerRadius: Layout.Radius.large, ink: ink)
+                    ForEach(0..<4, id: \.self) { _ in
+                        SkeletonBlock(height: 96, cornerRadius: Layout.Radius.large, ink: ink)
+                    }
+                } else if let problem = model.problem, model.portfolio.positions.isEmpty {
+                    StateView.problem(problem, ink: ink) { Task { await model.load(force: true) } }
+                        .padding(.top, Layout.Space.xl)
+                } else {
+                    loaded(model)
                 }
             }
-        } else if let error = model.errorMessage, model.portfolio.positions.isEmpty {
-            ScrollView {
-                StateView.error(error, ink: ink) { Task { await model.load(force: true) } }
-                    .padding(.top, Layout.Space.xl)
+            .padding(.horizontal, Layout.gutter)
+            .padding(.top, Layout.Space.xs)
+            .padding(.bottom, Layout.Size.tabBarClearance)
+        }
+        .refreshable { await model.load(force: true) }
+    }
+
+    @ViewBuilder
+    private func loaded(_ model: PortfolioViewModel) -> some View {
+        summaryCard(model.portfolio)
+
+        if !model.portfolio.positions.isEmpty {
+            allocationStrip(model.portfolio)
+        }
+
+        filters(model)
+
+        if let error = model.errorMessage {
+            InlineNotice(message: error, actionTitle: "Retry") {
+                Task { await model.load(force: true) }
             }
-            .refreshable { await model.load(force: true) }
+        }
+
+        if model.isSwitchingFilter {
+            // The old filter's rows would read as the new one's.
+            ForEach(0..<3, id: \.self) { _ in
+                SkeletonBlock(height: 96, cornerRadius: Layout.Radius.large, ink: ink)
+            }
+        } else if model.portfolio.positions.isEmpty {
+            StateView(
+                icon: "tray",
+                title: emptyTitle(for: model.statusFilter),
+                message: "Positions you take will appear here.",
+                ink: ink,
+                mood: .zzz
+            )
+            .padding(.top, Layout.Space.l)
         } else {
-            ScrollView {
-                LazyVStack(spacing: Layout.Space.l) {
-                    summaryCard(model.portfolio)
-
-                    if !model.portfolio.positions.isEmpty {
-                        allocationStrip(model.portfolio)
-                    }
-
-                    filters(model)
-
-                    if let error = model.errorMessage {
-                        InlineNotice(message: error, actionTitle: "Retry") {
-                            Task { await model.load(force: true) }
-                        }
-                    }
-
-                    if model.isSwitchingFilter {
-                        // The old filter's rows would read as the new one's.
-                        ForEach(0..<3, id: \.self) { _ in
-                            SkeletonBlock(height: 96, cornerRadius: Layout.Radius.large, ink: ink)
-                        }
-                    } else if model.portfolio.positions.isEmpty {
-                        StateView(
-                            icon: "tray",
-                            title: emptyTitle(for: model.statusFilter),
-                            message: "Positions you take will appear here.",
-                            ink: ink,
-                            pip: .zzz
-                        )
-                        .padding(.top, Layout.Space.l)
-                    } else {
-                        if let redeemError {
-                            InlineNotice(message: redeemError, kind: .error)
-                        }
-                        ForEach(model.portfolio.byValue) { position in
-                            PositionRow(
-                                position: position,
-                                total: model.portfolio.positionsValue,
-                                canRedeemHere: environment.session.canWithdraw,
-                                isRedeeming: redeeming == position.id,
-                                onRedeem: { Task { await redeem(position, model: model) } }
-                            )
-                        }
-                    }
-                }
-                .padding(.horizontal, Layout.gutter)
-                .padding(.top, Layout.Space.xs)
-                .padding(.bottom, Layout.Size.tabBarClearance)
+            if let redeemError {
+                InlineNotice(message: redeemError, kind: .error)
             }
-            .refreshable { await model.load(force: true) }
+            // Rows on the page, a dotted rule between each.
+            VStack(spacing: 0) {
+                ForEach(model.portfolio.byValue) { position in
+                    if position.id != model.portfolio.byValue.first?.id { DottedRule() }
+                    PositionRow(
+                        position: position,
+                        total: model.portfolio.positionsValue,
+                        canRedeemHere: environment.session.canWithdraw,
+                        isRedeeming: redeeming == position.id,
+                        onRedeem: { Task { await redeem(position, model: model) } }
+                    )
+                }
+            }
         }
     }
 
@@ -221,7 +267,14 @@ struct PortfolioView: View {
         let haptics = environment.settings.hapticsEnabled
         do {
             try await environment.session.redeem(position)
-            Haptics.success(enabled: haptics)
+            // A win collected is the best moment in the app: a rising
+            // celebration and confetti from the toast's mark.
+            Haptics.celebrate(enabled: haptics)
+            toast = ResultToast(
+                kind: .collected,
+                title: "Collected \(Format.currency(position.currentValue))",
+                detail: position.title
+            )
             await model.load(force: true)
         } catch let error as SessionStore.WithdrawError {
             Haptics.error(enabled: haptics)
@@ -242,6 +295,42 @@ struct PortfolioView: View {
         }
     }
 
+    /// Cash beside the two things you do with it: money in, money out.
+    private var moneyBar: some View {
+        VStack(alignment: .leading, spacing: Layout.Space.s) {
+            HStack(alignment: .firstTextBaseline, spacing: Layout.Space.xs) {
+                Text(environment.session.availableBalance.map { Format.currency($0) } ?? "—")
+                    .font(Typography.bodyMedium.monospacedDigit())
+                    .foregroundStyle(ink)
+                    .contentTransition(.numericText())
+                Text("cash to trade")
+                    .font(Typography.subheadline)
+                    .foregroundStyle(Brand.inkTertiary)
+            }
+            HStack(spacing: Layout.Space.m) {
+                Button {
+                    Haptics.selection(enabled: environment.settings.hapticsEnabled)
+                    chrome?.showsDeposit = true
+                } label: { Label("Deposit", systemImage: "plus") }
+                    .buttonStyle(.prominent(Brand.ink, ink: Brand.onAccent, height: 48, font: Typography.buttonSmall))
+                Button {
+                    Haptics.selection(enabled: environment.settings.hapticsEnabled)
+                    if let reason = environment.session.withdrawUnavailableReason {
+                        withdrawNote = reason
+                    } else {
+                        showsWithdraw = true
+                    }
+                } label: { Label("Withdraw", systemImage: "arrow.up.right") }
+                    .buttonStyle(.clearGlass(height: 48, font: Typography.buttonSmall))
+            }
+            if let withdrawNote {
+                InlineNotice(message: withdrawNote, kind: .info)
+                    .transition(.opacity)
+            }
+        }
+        .animation(Motion.quick, value: withdrawNote)
+    }
+
     /// The headline figure.
     ///
     /// "If all correct" is labelled as a ceiling rather than shown bare:
@@ -249,106 +338,102 @@ struct PortfolioView: View {
     /// that as a portfolio figure would be the most misleading number here.
     private func summaryCard(_ portfolio: Portfolio) -> some View {
         VStack(alignment: .leading, spacing: Layout.Space.l) {
-            HStack(alignment: .top, spacing: 0) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("POSITIONS VALUE")
-                    .overlineStyle()
+            // The figure first, on the canvas itself, as large as the page
+            // allows: one number is the whole point of this screen.
+            VStack(alignment: .leading, spacing: Layout.Space.xs) {
+                Text("Positions value")
+                    .font(Typography.callout)
                     .foregroundStyle(Brand.inkTertiary)
 
                 Text(Format.currency(portfolio.totalValue))
-                    .font(Typography.currencyLarge)
+                    .font(Typography.probabilityHero)
+                    .tracking(Typography.heroTracking)
                     .foregroundStyle(ink)
                     .numericValue(portfolio.totalValue)
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)
 
                 if let totalReturn = portfolio.totalReturn {
-                    HStack(spacing: 5) {
-                        Image(systemName: portfolio.totalPnl >= 0
-                              ? "arrow.up.right" : "arrow.down.right")
-                            .font(.system(size: 11, weight: .black))
+                    let up = portfolio.totalPnl >= 0
+                    HStack(spacing: Layout.Space.xs) {
                         Text(Format.currency(portfolio.totalPnl, showSign: true))
-                        Text("·")
-                        Text(Format.percentChange(totalReturn))
+                        Text("·").foregroundStyle(Brand.inkTertiary)
+                        Text("\(Format.percentChange(totalReturn)) all time")
+                            .foregroundStyle(Brand.inkTertiary)
                     }
-                    .font(Typography.captionMedium)
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 4)
-                    .frame(minHeight: 26)
-                    .background(Capsule().fill(portfolio.totalPnl >= 0 ? Brand.yes : Brand.no))
-                    .padding(.top, 2)
+                    .font(Typography.callout)
+                    .monospacedDigit()
+                    .foregroundStyle(up ? Brand.yesInk : Brand.noInk)
                 }
             }
-                Spacer(minLength: Layout.Space.s)
-                // Pip reacts to the portfolio, not to any one market: pleased
-                // when it is up, thoughtful when it is down. Never a cheer for
-                // a side.
-                Pip(
-                    pose: portfolio.totalPnl >= 0 ? .yay : .hmm,
-                    size: 96,
-                    shadow: nil
-                )
-                .padding(.top, -Layout.Space.s)
-            }
+            .padding(.top, Layout.Space.xs)
 
-            Rectangle().fill(Brand.hairline).frame(height: 2)
+            moneyBar
 
-            HStack(spacing: Layout.Space.m) {
+            // Properties, the way a database page lists them: quiet labels,
+            // figures aligned, nothing decorative.
+            HStack(spacing: 0) {
                 StatTile(
                     label: "Unrealised",
                     value: Format.currency(portfolio.unrealizedPnl, showSign: true),
                     ink: ink,
-                    tint: portfolio.unrealizedPnl >= 0 ? Palette.yes : Palette.no
+                    tint: portfolio.unrealizedPnl >= 0 ? Brand.yesInk : Brand.noInk
                 )
+                .frame(maxWidth: .infinity, alignment: .leading)
                 StatTile(
                     label: "Realised",
                     value: Format.currency(portfolio.realizedPnl, showSign: true),
                     ink: ink,
-                    tint: portfolio.realizedPnl >= 0 ? Palette.yes : Palette.no
+                    tint: portfolio.realizedPnl >= 0 ? Brand.yesInk : Brand.noInk
                 )
+                .padding(.leading, Layout.Space.m)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 StatTile(
                     label: "If all correct",
                     value: Format.currency(portfolio.maximumPayout),
                     caption: "ceiling",
                     ink: ink
                 )
+                .padding(.leading, Layout.Space.m)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
+            // Between two dotted rules rather than in a box.
+            .padding(.vertical, Layout.Space.m)
+            .overlay(alignment: .top) { DottedRule() }
+            .overlay(alignment: .bottom) { DottedRule() }
 
             if portfolio.redeemableValue > 0 {
                 HStack(spacing: Layout.Space.s) {
-                    Image(systemName: "checkmark.seal.fill")
-                        .foregroundStyle(Palette.yes)
+                    Image(systemName: "checkmark.seal")
+                        .foregroundStyle(Brand.yesInk)
                     Text("\(Format.currency(portfolio.redeemableValue)) ready to redeem")
-                        .font(Typography.footnote)
+                        .font(Typography.subheadlineMedium)
                         .foregroundStyle(ink)
                     Spacer()
                 }
                 .padding(Layout.Space.m)
                 .background(
-                    RoundedRectangle(cornerRadius: Layout.Radius.small, style: .continuous)
+                    RoundedRectangle(cornerRadius: Layout.Radius.medium, style: .continuous)
                         .fill(Brand.yesTint)
                 )
             }
         }
-        .padding(Layout.Space.l)
-        .fieldPanel(theme, radius: Layout.Radius.large)
     }
 
     /// How the money is spread, as one bar.
     ///
     /// Concentration is the thing worth seeing at a glance, and a single bar
-    /// shows it faster than a column of percentages. Positions carry no tags,
-    /// so the segments take distinct colours in size order rather than
-    /// pretending to be categories; a legend names the largest three. Never
-    /// green or red, which would read as winning and losing.
+    /// shows it faster than a column of percentages. Segments are ink at
+    /// falling strengths in size order — the biggest holding is the darkest
+    /// — and a legend names the largest three. Never green or red, which
+    /// would read as winning and losing.
     private func allocationStrip(_ portfolio: Portfolio) -> some View {
         let allocations = portfolio.allocations().prefix(8)
 
         return VStack(alignment: .leading, spacing: Layout.Space.s) {
             HStack {
-                Text("ALLOCATION")
-                    .overlineStyle()
+                Text("Allocation")
+                    .font(Typography.footnote)
                     .foregroundStyle(Brand.inkTertiary)
                 Spacer()
                 Text("\(portfolio.openCount) position\(portfolio.openCount == 1 ? "" : "s")")
@@ -357,7 +442,7 @@ struct PortfolioView: View {
             }
 
             GeometryReader { geometry in
-                HStack(spacing: 3) {
+                HStack(spacing: Layout.Space.xxs) {
                     ForEach(Array(allocations.enumerated()), id: \.element.position.id) { index, entry in
                         Self.allocationColour(index)
                             .frame(width: max(4, geometry.size.width * entry.share - 3))
@@ -365,9 +450,9 @@ struct PortfolioView: View {
                 }
                 .clipShape(Capsule())
             }
-            .frame(height: 14)
+            .frame(height: 8)
 
-            VStack(spacing: 6) {
+            VStack(spacing: Layout.Space.s) {
                 ForEach(Array(allocations.prefix(3).enumerated()), id: \.element.position.id) { index, entry in
                     HStack(spacing: Layout.Space.s) {
                         Circle().fill(Self.allocationColour(index)).frame(width: 9, height: 9)
@@ -383,16 +468,13 @@ struct PortfolioView: View {
                 }
             }
         }
-        .padding(Layout.Space.l)
-        .fieldPanel(theme, radius: Layout.Radius.large)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Allocation across \(portfolio.openCount) positions")
     }
 
-    /// Category fills, in a fixed order, for allocation segments.
-    private static let allocationPalette: [Color] = [
-        MarketCategory.politics, .crypto, .sport, .economy, .tech, .culture, .world, .other
-    ].map(Brand.fill)
+    /// Ink at falling strengths, for allocation segments: the biggest
+    /// holding is the darkest, and the strip adds no colour to the page.
+    private static let allocationPalette: [Color] = [1, 0.62, 0.4, 0.26, 0.16].map { Brand.ink.opacity($0) }
 
     private static func allocationColour(_ index: Int) -> Color {
         allocationPalette[index % allocationPalette.count]
@@ -405,16 +487,14 @@ struct PortfolioView: View {
                 ForEach(PositionStatus.allCases, id: \.self) { status in
                     FilterChip(
                         title: status.displayName,
-                        isSelected: model.statusFilter == status,
-                        tint: ink,
-                        onTint: theme.onControl
+                        isSelected: model.statusFilter == status
                     ) {
-                        model.statusFilter = status
+                        withAnimation(Motion.quick) { model.statusFilter = status }
                         Haptics.selection(enabled: environment.settings.hapticsEnabled)
                     }
                 }
             }
-            .padding(.vertical, 2)
+            .padding(.vertical, Layout.Space.xxs)
         }
         .scrollClipDisabled()
     }
@@ -422,7 +502,7 @@ struct PortfolioView: View {
 
 /// One holding.
 ///
-/// A white chunky card, matching the feed. Three numbers earn
+/// A row on the page, matching the feed. Three numbers earn
 /// their place: what it is worth now, what it has made or lost, and what it
 /// pays if it wins. Entry price and share count sit underneath for anyone
 /// checking the maths.
@@ -438,7 +518,6 @@ struct PositionRow: View {
 
     private var isYes: Bool { (position.outcomeIndex ?? 0) == 0 }
     private var outcomeTint: Color { isYes ? Palette.yes : Palette.no }
-    private var outcomeSurface: Color { isYes ? Palette.yesSurface : Palette.noSurface }
     private var share: Double { total > 0 ? position.currentValue / total : 0 }
 
     var body: some View {
@@ -447,86 +526,84 @@ struct PositionRow: View {
                 MarketArt(
                     url: position.icon.flatMap(URL.init(string:)),
                     fallbackText: position.displayTitle,
-                    size: Layout.Size.rowArt,
-                    cornerRadius: Layout.Radius.art
+                    size: 40,
+                    cornerRadius: 11
                 )
 
-                VStack(alignment: .leading, spacing: 5) {
+                VStack(alignment: .leading, spacing: Layout.Space.xxs) {
                     Text(position.eventTitle ?? position.title ?? "Position")
-                        .font(Typography.headline)
-                        .foregroundStyle(Palette.Card.ink)
+                        .font(Typography.body)
+                        .foregroundStyle(Brand.ink)
                         .lineLimit(2)
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
 
-                    HStack(spacing: 6) {
+                    // The side in its own colour, then the leg, in one line.
+                    HStack(spacing: Layout.Space.xs) {
                         if let outcome = position.outcome, !outcome.isEmpty {
                             Text(outcome)
-                                .font(Typography.captionMedium)
-                                .foregroundStyle(outcomeTint)
-                                .padding(.horizontal, Layout.Space.s)
-                                .padding(.vertical, 3)
-                                .background(Capsule().fill(outcomeSurface))
+                                .font(Typography.footnote.weight(.medium))
+                                .foregroundStyle(isYes ? Brand.yesInk : Brand.noInk)
                         }
                         if let leg = position.groupItemTitle, !leg.isEmpty {
-                            Text(leg)
-                                .font(Typography.caption)
-                                .foregroundStyle(Palette.Card.inkSecondary)
-                                .lineLimit(1)
+                            Text("·")
+                            Text(leg).lineLimit(1)
                         }
                     }
+                    .font(Typography.footnote)
+                    .foregroundStyle(Brand.inkTertiary)
                 }
 
                 Spacer(minLength: Layout.Space.s)
 
-                VStack(alignment: .trailing, spacing: 2) {
+                VStack(alignment: .trailing, spacing: Layout.Space.xxs) {
                     Text(Format.currency(position.currentValue))
-                        .font(Typography.currency)
-                        .foregroundStyle(Palette.Card.ink)
+                        .font(Typography.bodyMedium.monospacedDigit())
+                        .foregroundStyle(Brand.ink)
                         .numericValue(position.currentValue)
                     Text(Format.currency(position.unrealizedPnl, showSign: true))
-                        .font(Typography.captionMedium)
-                        .foregroundStyle(position.unrealizedPnl >= 0 ? Palette.yes : Palette.no)
+                        .font(Typography.footnote.monospacedDigit())
+                        .foregroundStyle(position.unrealizedPnl >= 0 ? Brand.yesInk : Brand.noInk)
                 }
                 .fixedSize()
             }
 
-            // Entry versus now, drawn as one bar: the fill is the current
-            // price and the notch marks what was paid, so a position's
-            // direction reads without comparing two numbers.
-            priceTrack
-
-            HStack(spacing: Layout.Space.l) {
-                detail("Shares", Format.shares(position.currentSize))
-                detail("Avg", Format.cents(position.avgPrice))
-                detail("Now", Format.cents(position.currentPrice))
-                Spacer(minLength: 0)
-                detail("If won", Format.currency(position.payoutIfWon), tint: Palette.yes)
+            // Entry versus now, drawn as one thin line: the fill is the
+            // current price and the pin marks what was paid, so a
+            // position's direction reads without comparing two numbers.
+            VStack(alignment: .leading, spacing: Layout.Space.s) {
+                priceTrack
+                Text("\(Format.shares(position.currentSize)) shares · paid \(Format.cents(position.avgPrice)) · now \(Format.cents(position.currentPrice)) · pays \(Format.currency(position.payoutIfWon)) if right")
+                    .font(Typography.footnote.monospacedDigit())
+                    .foregroundStyle(Brand.inkTertiary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
             }
+            .padding(.leading, 40 + Layout.Space.m)
 
             redeemRow
 
             if position.redeemable || share > 0.25 {
                 HStack(spacing: Layout.Space.s) {
                     if position.redeemable {
-                        Label("Redeemable", systemImage: "checkmark.seal.fill")
-                            .font(Typography.caption)
-                            .foregroundStyle(Palette.yes)
+                        Label("Redeemable", systemImage: "checkmark.seal")
+                            .font(Typography.footnote)
+                            .foregroundStyle(Brand.yesInk)
                     }
                     if share > 0.25 {
                         Label(
                             "\(Format.probability(share)) of portfolio",
-                            systemImage: "chart.pie.fill"
+                            systemImage: "briefcase"
                         )
-                        .font(Typography.caption)
+                        .font(Typography.footnote)
                         .foregroundStyle(Palette.caution)
                     }
                     Spacer()
                 }
             }
         }
-        .padding(Layout.Space.l)
-        .chunkyCard()
+        .padding(.vertical, Layout.Space.l)
+        .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .accessibilityLabel(accessibilityDescription)
         .accessibilityActions {
@@ -544,16 +621,16 @@ struct PositionRow: View {
             if canRedeemHere, let onRedeem {
                 Button(action: onRedeem) {
                     if isRedeeming {
-                        HStack(spacing: Layout.Space.s) { ProgressView().tint(.white); Text("Redeeming…") }
+                        HStack(spacing: Layout.Space.s) { ProgressView().tint(Brand.onAccent); Text("Redeeming…") }
                     } else {
-                        Label("Redeem \(Format.currency(position.currentValue))", systemImage: "arrow.down.circle.fill")
+                        Label("Redeem \(Format.currency(position.currentValue))", systemImage: "arrow.down")
                     }
                 }
-                .buttonStyle(.chunkyYes)
+                .buttonStyle(.prominent(Brand.accent, ink: Brand.onAccent, height: 46, font: Typography.buttonSmall))
                 .disabled(isRedeeming)
-                .chunkyLoading(isRedeeming)
+                .buttonLoading(isRedeeming)
             } else {
-                Text("Polymarket redeems winning positions automatically.")
+                Text("Redeemed automatically")
                     .font(Typography.caption)
                     .foregroundStyle(Brand.inkSecondary)
             }
@@ -567,36 +644,21 @@ struct PositionRow: View {
             let entry = min(1, max(0, position.avgPrice))
 
             ZStack(alignment: .leading) {
-                Capsule().fill(Brand.cardSunken)
+                Capsule().fill(Brand.cardSunken).frame(height: 4)
                 Capsule()
                     .fill(outcomeTint)
+                    .frame(height: 4)
                     .frame(width: max(4, width * now))
-                // The entry marker: what was paid, as a navy pin on the track.
+                // The entry marker: what was paid, as an ink pin on the line.
                 Capsule()
                     .fill(Brand.ink)
-                    .frame(width: 4, height: 18)
-                    .overlay(Capsule().strokeBorder(.white, lineWidth: 1))
-                    .offset(x: max(0, min(width - 4, width * entry - 2)))
+                    .frame(width: 2.5, height: 12)
+                    .offset(x: max(0, min(width - 2.5, width * entry - 1.25)))
             }
             .frame(maxHeight: .infinity)
         }
-        .frame(height: 18)
+        .frame(height: 12)
         .accessibilityHidden(true)
-    }
-
-    private func detail(
-        _ label: String,
-        _ value: String,
-        tint: Color = Palette.Card.inkSecondary
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
-            Text(label.uppercased())
-                .overlineStyle()
-                .foregroundStyle(Palette.Card.inkTertiary)
-            Text(value)
-                .font(Typography.tabularMedium)
-                .foregroundStyle(tint)
-        }
     }
 
     private var accessibilityDescription: String {

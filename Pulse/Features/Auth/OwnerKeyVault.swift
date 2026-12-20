@@ -5,19 +5,19 @@ import PulseCore
 import Security
 #endif
 
-/// Holds an imported Polymarket key for **legacy** accounts only (Proxy and
-/// Safe wallets), which Polymarket does not yet support session keys for.
+/// Holds the key of a linked Polymarket account.
 ///
-/// The key stays in this device's Keychain: it is
-/// excluded from backups (`…ThisDeviceOnly`), is unreadable without a
-/// passcode set, and every read requires Face ID or Touch ID for the current
-/// enrolment (`.biometryCurrentSet`: enrolling a new face invalidates it).
+/// The key stays in this device's Keychain: it is excluded from backups
+/// (`…ThisDeviceOnly`), is unreadable without a passcode set, and every read
+/// requires Face ID or Touch ID for the current enrolment
+/// (`.biometryCurrentSet`: enrolling a new face invalidates it).
 ///
 /// Two locks: the key is first sealed to the Secure Enclave
 /// (`EnclaveSecretSealer`), then stored in a Keychain item that needs Face ID.
 ///
-/// Deposit Wallet accounts never come here: their pasted key is used once
-/// to authorize a trade-only session key and is not stored.
+/// It is read only for what the account's owner must sign: a Deposit
+/// Wallet's withdrawals, redemptions and session-key renewals, and every
+/// order of an older Proxy or Safe account (which session keys don't cover).
 enum OwnerKeyVault {
     private static let service = "com.pulse.polymarket.ownerkey"
     private static let account = "imported-owner-key"
@@ -100,7 +100,7 @@ struct VaultKeySigner: PulseCore.EthereumSigner {
             }.value
         } catch OwnerKeyVault.VaultError.invalidated {
             throw SignerError.signingFailed(
-                "Face ID changed on this iPhone, so your saved key was locked away. Sign out and import your Polymarket key again."
+                "Face ID changed on this iPhone, so your saved key was locked away. Unlink your Polymarket account in Account, then link it again."
             )
         } catch OwnerKeyVault.VaultError.cancelled {
             throw SignerError.signingFailed("Order cancelled.")

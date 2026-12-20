@@ -1,8 +1,11 @@
 # Design render
 
-> **Out of date.** These scripts reproduce the previous, colour-field
-> design. The current design is the bright/trading-first system described in
-> the main README; `make_icon.js` is the one script here that is current.
+> **Current:** `compare.js` (the Quiet screens in `docs/quiet.png` and
+> `docs/quiet/`, and the before-and-after board in `docs/compare.png`) and
+> `make_icon.js` (the app icon and the Home tab's mark, both drawn from
+> `pebble.js`). The other scripts reproduce earlier designs and are kept
+> for reference only; `redesign.js` drew the design before Quiet and no
+> longer runs against today's tokens.
 
 A browser reproduction of Pulse's screens, used to review the design without
 a Mac. **It is not the app** — it is HTML built from the same inputs the app
@@ -10,18 +13,17 @@ uses, so colour, type and proportion are faithful while behaviour is not.
 
 It reads:
 
-* theme hexes parsed straight out of `PulseCore/.../Design/Palette.swift`,
-* the bundled Allo faces (woff2 of the same outlines the app ships as OTF),
-* layout constants copied from `Typography.swift`,
-* live market data from the Gamma API.
-
-Because the palette is parsed rather than retyped, the render cannot drift
-from the app's colours without the parse failing.
+* Quiet's colours (ink, white, the dotted rule's grey, Yes green, No red),
+  matching `PulseCore/.../Design/Brand.swift`,
+* the bundled Allo faces (woff2 of the same instances the app ships as TTF),
+* sizes and spacing copied from `Typography.swift`,
+* live markets from the Gamma API and price history from the Data API.
 
 ## Running it
 
 ```sh
-cd Supporting/render && node build.js && node shot.js
+cd Supporting/render && SCALE=2 node compare.js
+node make_icon.js
 ```
 
 ## What it cannot show

@@ -36,6 +36,23 @@ public struct Portfolio: Sendable, Hashable {
 
     public static let empty = Portfolio(positions: [])
 
+    /// The portfolio marked at live order-book prices (token id to price).
+    ///
+    /// The API's `/v2/value` total is dropped when anything moved, so the
+    /// headline is the sum of the repriced rows rather than a stale figure.
+    public func repriced(_ prices: [String: Double]) -> Portfolio {
+        guard !prices.isEmpty else { return self }
+        var moved = false
+        let next = positions.map { position -> Position in
+            guard let price = prices[position.tokenId] else { return position }
+            let repriced = position.repriced(at: price)
+            if repriced != position { moved = true }
+            return repriced
+        }
+        guard moved else { return self }
+        return Portfolio(positions: next, reportedValue: nil, availableBalance: availableBalance)
+    }
+
     // MARK: Totals
 
     /// Current market value of open positions.

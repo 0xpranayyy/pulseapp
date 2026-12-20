@@ -129,14 +129,29 @@ final class DecodingTests: XCTestCase {
         XCTAssertEqual(book.bestBid, 0.3)
     }
 
+    /// A real `GET /v2/prices-history` response, decoded the way
+    /// `DataService.priceHistory` decodes it.
     func testDecodesPriceHistory() throws {
-        let history = try JSONDecoder()
-            .decode(PriceHistoryResponse.self, from: fixture("price_history"))
-        XCTAssertFalse(history.history.isEmpty)
+        let envelope = try JSONDecoder()
+            .decode(DataEnvelope<[PricePoint]>.self, from: fixture("price_history"))
+        let history = try XCTUnwrap(envelope.data)
+        XCTAssertEqual(history.count, 48)
+        XCTAssertEqual(envelope.pagination?.hasMore, false)
 
-        let point = try XCTUnwrap(history.history.first)
-        XCTAssertGreaterThan(point.t, 1_600_000_000)
-        XCTAssertTrue((0...1).contains(point.p), "probabilities are 0...1, got \(point.p)")
+        for point in history {
+            XCTAssertGreaterThan(point.t, 1_600_000_000)
+            XCTAssertTrue((0...1).contains(point.p), "probabilities are 0...1, got \(point.p)")
+        }
+        XCTAssertEqual(history.map(\.t), history.map(\.t).sorted(), "oldest first")
+    }
+
+    /// The retired CLOB shape still decodes, for anything cached before
+    /// the move.
+    func testDecodesLegacyPricePoint() throws {
+        let point = try JSONDecoder()
+            .decode(PricePoint.self, from: Data(#"{"t": 1795204830, "p": "0.326"}"#.utf8))
+        XCTAssertEqual(point.t, 1_795_204_830)
+        XCTAssertEqual(point.p, 0.326, accuracy: 1e-9)
     }
 
     func testOrderPlacementResponseDetectsRejection() throws {
