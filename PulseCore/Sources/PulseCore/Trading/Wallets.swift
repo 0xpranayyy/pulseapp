@@ -227,9 +227,8 @@ public struct ContractCall: Sendable, Hashable, Codable {
 /// The approvals a Deposit Wallet needs before it can trade.
 ///
 /// Mirrors `getRequiredTradingApprovals` in `@polymarket/client`, without the
-/// perps deposit contract Pulse does not use. Approving everything once is
-/// what the SDK does; checking each allowance first would cost a node query
-/// per approval for no user-visible benefit.
+/// perps deposit contract or optional AutoRedeemer. Setup must never
+/// restore an operator permission that the owner explicitly revoked.
 public enum TradingApprovals {
     public static var calls: [ContractCall] {
         let c = PolymarketContracts.self
@@ -239,9 +238,9 @@ public enum TradingApprovals {
         ]
         let ctfOperators = [
             c.standardExchange, c.negRiskExchange, c.collateralAdapter, c.negRiskCollateralAdapter,
-            c.autoRedeemOperator, c.binaryModule, c.negRiskModule
+            c.binaryModule, c.negRiskModule
         ]
-        let positionOperators = [c.protocolV2Router, c.exchangeV3, c.autoRedeemOperator]
+        let positionOperators = [c.protocolV2Router, c.exchangeV3]
 
         return erc20Spenders.compactMap { ContractCall.approveMax(token: c.collateralToken, spender: $0) }
             + ctfOperators.compactMap { ContractCall.setApprovalForAll(token: c.conditionalTokens, operator: $0) }

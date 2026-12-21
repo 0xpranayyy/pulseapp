@@ -100,7 +100,7 @@ final class PrivyAuth {
             try await privy.email.sendCode(to: address)
             state = .awaitingCode(destination: address)
         } catch {
-            Self.log.error("\(String(describing: error), privacy: .public)")
+            Self.log.error("\(String(describing: type(of: error)), privacy: .private)")
             lastError = Self.message(for: error)
             state = .signedOut
         }
@@ -114,7 +114,7 @@ final class PrivyAuth {
             let user = try await privy.email.loginWithCode(code, sentTo: email)
             await adopt(user)
         } catch {
-            Self.log.error("\(String(describing: error), privacy: .public)")
+            Self.log.error("\(String(describing: type(of: error)), privacy: .private)")
             lastError = Self.message(for: error)
             // Back to the code screen, not all the way out: the user has
             // a code in hand and most likely just mistyped it.
@@ -134,7 +134,7 @@ final class PrivyAuth {
             )
             await adopt(user)
         } catch {
-            Self.log.error("\(String(describing: error), privacy: .public)")
+            Self.log.error("\(String(describing: type(of: error)), privacy: .private)")
             let message = Self.message(for: error)
             // A provider that fails for an unrecognised reason is almost
             // always one that isn't switched on yet: say which, and offer
@@ -172,7 +172,7 @@ final class PrivyAuth {
             state = .signedIn(address: resolved.address)
             lastError = nil
         } catch {
-            Self.log.error("\(String(describing: error), privacy: .public)")
+            Self.log.error("\(String(describing: type(of: error)), privacy: .private)")
             lastError = Self.message(for: error)
             state = .signedOut
         }

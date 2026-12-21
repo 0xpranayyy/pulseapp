@@ -109,7 +109,30 @@ final class WalletDerivationTests: XCTestCase {
         XCTAssertEqual(ContractCall.setApprovalForAll(token: PolymarketContracts.conditionalTokens,
                                                       operator: PolymarketContracts.standardExchange)?.data,
                        "0xa22cb465000000000000000000000000e111180000d2663c0091e4f400237545b87b996b0000000000000000000000000000000000000000000000000000000000000001")
-        XCTAssertEqual(TradingApprovals.calls.count, 16)
+        XCTAssertEqual(TradingApprovals.calls.count, 14)
+        let enable = AutoRedemption.approvals(enabled: true)
+        let revoke = AutoRedemption.approvals(enabled: false)
+        XCTAssertEqual(enable.map(\.target), [PolymarketContracts.conditionalTokens, PolymarketContracts.positionManager])
+        XCTAssertEqual(revoke.count, 2)
+        for (on, off) in zip(enable, revoke) {
+            XCTAssertFalse(TradingApprovals.calls.contains { $0.data == on.data })
+            XCTAssertEqual(on.target, off.target)
+            XCTAssertEqual(on.data.dropLast(), off.data.dropLast())
+            XCTAssertTrue(on.data.hasSuffix("1"))
+            XCTAssertTrue(off.data.hasSuffix("0"))
+        }
+    }
+
+    func testAutoRedemptionReadsBothPermissions() {
+        XCTAssertEqual(AutoRedemption(ctf: true, manager: false), .partial)
+        XCTAssertEqual(AutoRedemption(ctf: false, manager: true), .partial)
+        XCTAssertEqual(AutoRedemption(ctf: false, manager: false), .manual)
+        XCTAssertEqual(AutoRedemption(ctf: true, manager: true), .enabled)
+        let prefix = "0x" + String(repeating: "0", count: 63)
+        XCTAssertEqual(AutoRedemption.decodeApproval(prefix + "0"), false)
+        XCTAssertEqual(AutoRedemption.decodeApproval(prefix + "1"), true)
+        XCTAssertNil(AutoRedemption.decodeApproval(prefix + "2"))
+        XCTAssertNil(AutoRedemption.decodeApproval("0x"))
     }
 
     func testBatchDigest() throws {

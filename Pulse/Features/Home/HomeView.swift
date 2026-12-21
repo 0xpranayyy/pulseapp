@@ -230,6 +230,9 @@ struct HomeView: View {
     @State private var showsWatchlist = false
     /// "home", or a category id from `ExploreViewModel.Category`.
     @State private var homeTab = "home"
+    @State private var visibleTab = "home"
+    @State private var loadingTab: String?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var league: LeagueStore.Shortcut?
     private var theme: Palette.Theme { Palette.Tabs.fallback }
 
@@ -326,29 +329,7 @@ struct HomeView: View {
     /// Each page is one scroll view from the first frame, so nothing under
     /// the header jumps as content arrives.
     private func page(_ model: HomeViewModel) -> some View {
-        Group {
-            if homeTab == "home" {
-                feed(model)
-                    // The feed disappears when a card pushes a market. Stop polling then.
-                    .task {
-                        var tick = 0
-                        while !Task.isCancelled {
-                            do { try await Task.sleep(for: .seconds(10)) } catch { return }
-                            tick += 1
-                            if tick % 3 == 0 { await model.refreshLive() }
-                            else { await model.refreshPrices() }
-                        }
-                    }
-                    .transition(.identity)
-            } else {
-                let topic = model.topic(homeTab)
-                CategoryFeed(slug: topic.slug, onOpen: { route = $0 }, cached: topic)
-                    .id(homeTab)
-                    .transition(.identity)
-            }
-        }
-        .transaction(value: homeTab) { $0.disablesAnimations = true; $0.animation = nil }
-        .safeAreaBar(edge: .top, spacing: 0) {
+        VStack(spacing: 0) {
             VStack(spacing: 0) {
                 TopBar {
                     HStack(spacing: Layout.Space.s) {
@@ -366,6 +347,57 @@ struct HomeView: View {
                               hapticsEnabled: environment.settings.hapticsEnabled)
             }
             .background(Brand.canvas.ignoresSafeArea(edges: .top))
+            ZStack(alignment: .top) {
+                if visibleTab == "home" {
+                    feed(model)
+                        // The feed disappears when a card pushes a market. Stop polling then.
+                        .task {
+                            var tick = 0
+                            while !Task.isCancelled {
+                                do { try await Task.sleep(for: .seconds(10)) } catch { return }
+                                tick += 1
+                                if tick % 3 == 0 { await model.refreshLive() }
+                                else { await model.refreshPrices() }
+                            }
+                        }
+                        .transition(.opacity)
+                } else {
+                    let topic = model.topic(visibleTab)
+                    CategoryFeed(slug: topic.slug, onOpen: { route = $0 }, cached: topic)
+                        .id(visibleTab)
+                        .transition(.opacity)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .allowsHitTesting(visibleTab == homeTab)
+            .accessibilityHidden(visibleTab != homeTab)
+            .overlay(alignment: .top) {
+                if visibleTab != homeTab && loadingTab == homeTab {
+                    ProgressView().padding(10).background(.regularMaterial, in: Circle())
+                        .padding(.top, 12).accessibilityLabel("Loading markets")
+                }
+            }
+        }
+        .task(id: homeTab) {
+            // Avoid a single-frame spinner on cached or fast responses.
+            loadingTab = nil
+            let selected = homeTab
+            try? await Task.sleep(for: .milliseconds(200))
+            if !Task.isCancelled, selected == homeTab, selected != visibleTab { loadingTab = selected }
+        }
+        // Leave the current rows mounted while the next topic loads. Only
+        // the latest tap may commit a switch. The header never transitions.
+        .task(id: homeTab) {
+            let requested = homeTab
+            guard requested != visibleTab else { return }
+            if requested != "home" {
+                let topic = model.topic(requested)
+                if topic.state != .loaded { await topic.load(rowsOnly: true) }
+            }
+            guard !Task.isCancelled, requested == homeTab else { return }
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.17)) {
+                visibleTab = requested
+            }
         }
     }
 
