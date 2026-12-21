@@ -173,6 +173,7 @@ final class TradeViewModel {
     /// and display in one place means the confirmation screen can only ever
     /// show numbers that came from a validated order.
     func recalculate() {
+        guard phase == .editing else { return }
         prepared = nil
         validationIssues = []
 
@@ -310,6 +311,7 @@ final class TradeViewModel {
         }
         if name == "processing" { phase = .submitting; return }
         if name == "uncertain" { phase = .uncertain; return }
+        self.side = side
         if name == "failed" {
             phase = .failed("Not enough pUSD for this order. Add funds and try again.")
         } else {

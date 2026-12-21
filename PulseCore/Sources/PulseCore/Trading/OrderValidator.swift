@@ -225,3 +225,16 @@ public enum OrderValidator {
         return OrderAmounts.round(snapped, decimals: decimals, rule: .toNearestOrAwayFromZero)
     }
 }
+
+extension OrderValidator {
+    /// Preserve fractional holdings and round down to the exchange's share precision.
+    public static func sellPreset(held: Double?, percent: Int) -> String? {
+        guard let held, held.isFinite, held > 0, (1...100).contains(percent),
+              let shares = Decimal(string: String(held)) else { return nil }
+        var amount = shares * Decimal(percent) / 100
+        var rounded = Decimal()
+        NSDecimalRound(&rounded, &amount, 2, .down)
+        guard rounded > 0 else { return nil }
+        return NSDecimalNumber(decimal: rounded).stringValue
+    }
+}

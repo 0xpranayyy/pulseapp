@@ -222,12 +222,12 @@ struct TradeSheet: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if let p = model?.prepared?.quote?.averagePrice {
-                Text(Format.cents(p))
+                Text(Format.tradePrice(p))
                     .font(Typography.subheadlineMedium.monospacedDigit())
                     .foregroundStyle(isYes ? Brand.yesInk : Brand.noInk)
                     .contentTransition(.numericText(value: p))
             } else if let p = request.market.yesProbability {
-                Text(Format.cents(isYes ? p : 1 - p))
+                Text(Format.tradePrice(isYes ? p : 1 - p))
                     .font(Typography.subheadlineMedium.monospacedDigit())
                     .foregroundStyle(isYes ? Brand.yesInk : Brand.noInk)
             }
@@ -333,7 +333,7 @@ struct TradeSheet: View {
                 .lineLimit(1)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, Layout.Space.s)
-                .frame(minHeight: 38)
+                .frame(minHeight: 44)
                 .background {
                     if selected {
                         Capsule()
@@ -403,28 +403,33 @@ struct TradeSheet: View {
                     .font(Typography.footnote.monospacedDigit())
                     .foregroundStyle(Brand.inkTertiary)
 
-                HStack(spacing: Layout.Space.s) {
+                let columns = typeSize.isAccessibilitySize ? 2 : 4
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Layout.Space.s), count: columns)) {
                     ForEach(model.presets, id: \.self) { preset in
                         let text = isBuy
                             ? String(Int(preset))
-                            : String(Int((model.heldShares ?? 0) * preset / 100))
+                            : OrderValidator.sellPreset(held: model.heldShares, percent: Int(preset)) ?? ""
+                        let unavailable = isBuy ? (model.availableBalance.map { preset > $0 } ?? false) : text.isEmpty
                         let selected = !model.amountText.isEmpty && model.amountText == text
                         Button {
                             model.amountText = text
                             model.recalculate()
-                            Haptics.selection(enabled: environment.settings.hapticsEnabled)
+                            if focus != .amount { Haptics.selection(enabled: environment.settings.hapticsEnabled) }
                         } label: {
                             Text(isBuy ? "$\(Int(preset))" : "\(Int(preset))%")
                                 .font(Typography.subheadlineMedium.monospacedDigit())
                                 .foregroundStyle(selected ? Brand.onAccent : ink)
-                                .padding(.horizontal, Layout.Space.m)
-                                .frame(height: 36)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.75)
+                                .frame(maxWidth: .infinity, minHeight: 44)
                                 .background(Capsule().fill(selected ? Brand.ink : Brand.card))
                                 .padding(.vertical, Layout.Space.xs)
                                 .contentShape(Capsule())
                                 .animation(Motion.quick, value: selected)
                         }
                         .buttonStyle(PressableStyle())
+                        .disabled(unavailable)
+                        .opacity(unavailable ? 0.4 : 1)
                         .accessibilityAddTraits(selected ? [.isSelected] : [])
                     }
                 }
@@ -473,7 +478,7 @@ struct TradeSheet: View {
                 }
             }
             HStack {
-                Text("Tick \(Format.cents(model.book.tickSize ?? request.market.tickSize))")
+                Text("Tick \(Format.tradePrice(model.book.tickSize ?? request.market.tickSize))")
                     .font(Typography.caption)
                     .foregroundStyle(Brand.inkTertiary)
                 if let minimum = model.minimumShares {
@@ -567,30 +572,29 @@ struct TradeSheet: View {
         guard let order = model.prepared else {
             let dash = Brand.inkTertiary
             return [
-                QuoteLine(label: isBuy ? "Shares" : "You receive", value: "—", tint: dash),
+                QuoteLine(label: "Shares", value: "—", tint: dash),
                 QuoteLine(label: "Average price", value: "—", tint: dash),
-                QuoteLine(label: "If \(request.outcomeLabel), you get", value: "—", tint: dash),
-                QuoteLine(label: isBuy ? "Total cost" : "Proceeds", value: "—", tint: dash, emphasised: true)
+                QuoteLine(label: isBuy ? "If \(request.outcomeLabel), you get" : "Gross proceeds", value: "—", tint: dash),
+                QuoteLine(label: isBuy ? "Total cost" : "You receive", value: "—", tint: dash, emphasised: true)
             ]
         }
         var lines: [QuoteLine] = []
-        if isBuy {
-            lines.append(QuoteLine(label: "Shares", value: Format.shares(order.shares)))
-        } else {
-            lines.append(QuoteLine(label: "You receive", value: Format.currency(order.netProceeds)))
+        lines.append(QuoteLine(label: "Shares", value: Format.shares(order.shares)))
+        if !isBuy {
+            lines.append(QuoteLine(label: "Gross proceeds", value: Format.currency(order.notional)))
         }
         lines.append(QuoteLine(
             label: order.isMarketOrder ? "Average price (est.)" : "Limit price",
-            value: Format.cents(order.price)
-        ))
-        let profit = order.payoutIfWon - order.totalCost
-        lines.append(QuoteLine(
-            label: "If \(request.outcomeLabel), you get",
-            value: Format.currency(order.payoutIfWon),
-            detail: isBuy && order.totalCost > 0 ? Format.currency(profit, showSign: true) : nil,
-            detailTint: profit >= 0 ? Brand.yesInk : Brand.noInk
+            value: Format.tradePrice(order.quote?.averagePrice ?? order.price)
         ))
         if isBuy, order.totalCost > 0 {
+            let profit = order.payoutIfWon - order.totalCost
+            lines.append(QuoteLine(
+                label: "If \(request.outcomeLabel), you get",
+                value: Format.currency(order.payoutIfWon),
+                detail: Format.currency(profit, showSign: true),
+                detailTint: profit >= 0 ? Brand.yesInk : Brand.noInk
+            ))
             // Said plainly, beside the payout rather than in a footnote:
             // what happens if the other side wins.
             lines.append(QuoteLine(
@@ -614,7 +618,7 @@ struct TradeSheet: View {
             ))
         }
         lines.append(QuoteLine(
-            label: isBuy ? "Total cost" : "Proceeds",
+            label: isBuy ? "Total cost" : "You receive",
             value: Format.currency(isBuy ? order.totalCost : order.netProceeds),
             emphasised: true
         ))
@@ -735,7 +739,12 @@ struct TradeSheet: View {
 
     private func reviewTitle(_ model: TradeViewModel) -> String {
         let verb = model.side == .buy ? "Buy" : "Sell"
-        if !environment.settings.confirmBeforeTrading { return "\(verb) \(request.outcomeLabel) now" }
+        if !environment.settings.confirmBeforeTrading {
+            guard let order = model.prepared else { return "\(verb) now" }
+            return model.side == .buy
+                ? "Buy now · \(Format.currency(order.totalCost))"
+                : "Sell now · \(Format.shares(order.shares)) shares"
+        }
         guard let order = model.prepared else { return "Review \(verb.lowercased())" }
         return model.side == .buy
             ? "Review · \(Format.currency(order.totalCost))"
@@ -753,6 +762,10 @@ struct TradeSheet: View {
                     // The money first: what leaves, and for what.
                     VStack(spacing: Layout.Space.s) {
                         if let prepared = model.prepared {
+                            Label(prepared.side == .buy ? "Estimated cost" : "Estimated proceeds",
+                                  systemImage: prepared.side == .buy ? "arrow.down.left" : "arrow.up.right")
+                                .font(Typography.subheadlineMedium)
+                                .foregroundStyle(Brand.inkSecondary)
                             Text(Format.currency(prepared.side == .buy ? prepared.totalCost : prepared.netProceeds))
                                 .font(Typography.currencyLarge)
                                 .tracking(Typography.heroTracking)
@@ -833,7 +846,7 @@ struct OrderSummaryCard: View {
             row("Outcome", order.outcomeLabel, emphasised: true)
             row(
                 order.isMarketOrder ? "Est. average price" : "Limit price",
-                Format.cents(order.quote?.averagePrice ?? order.price)
+                Format.tradePrice(order.quote?.averagePrice ?? order.price)
             )
             row(
                 order.isMarketOrder ? "Est. shares" : "Shares",
@@ -961,6 +974,7 @@ private struct OrderResultView: View {
     @Environment(AppEnvironment.self) private var environment
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var shown = false
+    @State private var burstFinished = false
 
     private var result: TradeResult? {
         if case .succeeded(let value) = phase { return value }
@@ -982,7 +996,7 @@ private struct OrderResultView: View {
 
     private var message: (symbol: String, title: String, detail: String) {
         if case .failed(let reason) = phase {
-            return ("exclamationmark", "Order declined", reason)
+            return ("exclamationmark", "Order not placed", reason)
         }
         if processing {
             return ("clock", side == .buy ? "Submitting purchase" : "Submitting sale",
@@ -1059,11 +1073,12 @@ private struct OrderResultView: View {
             Circle().fill(RadialGradient(colors: [accent.opacity(0.34), .clear],
                                          center: .center, startRadius: 22, endRadius: 105))
                 .frame(width: 210, height: 210)
-            if waiting || matched {
+            if waiting || (matched && !burstFinished) {
                 Ripple(tint: accent, style: waiting ? .waiting : .once, size: 90)
             }
             if processing {
                 PulseMark(size: 76, split: shown && !reduceMotion ? 0.66 : 0.42)
+                    .scaleEffect(shown && !reduceMotion ? 1.06 : 1)
                     .animation(reduceMotion ? nil : .easeInOut(duration: 0.85).repeatForever(), value: shown)
             } else {
                 Circle()
@@ -1076,10 +1091,15 @@ private struct OrderResultView: View {
                     .foregroundStyle(Brand.ink)
                     .scaleEffect(shown || reduceMotion ? 1 : 0.5)
                     .animation(reduceMotion ? nil : .spring(response: 0.46, dampingFraction: 0.65), value: shown)
-                if result?.fill == .filled && side == .buy && !reduceMotion {
+                if result?.fill == .filled && side == .buy && !reduceMotion && !burstFinished {
                     ConfettiBurst(tint: accent).frame(width: 300, height: 300)
                 }
             }
+        }
+        .task {
+            guard matched else { return }
+            do { try await Task.sleep(for: .seconds(1.8)) } catch { return }
+            burstFinished = true
         }
         .frame(height: 146)
         .allowsHitTesting(false)
@@ -1096,7 +1116,8 @@ private struct OrderResultView: View {
                 Spacer()
                 Text(outcome).font(Typography.headline).multilineTextAlignment(.trailing)
             }
-            Text(market).font(Typography.callout).fixedSize(horizontal: false, vertical: true)
+            Text(market).font(Typography.callout).lineLimit(3).fixedSize(horizontal: false, vertical: true)
+                .accessibilityLabel(market)
             if matched, let result {
                 DottedRule()
                 if let shares = result.shares, let dollars = result.dollars {
@@ -1108,14 +1129,14 @@ private struct OrderResultView: View {
                     .foregroundStyle(side == .buy ? Brand.ink : Brand.yesInk)
                     Text(side == .buy ? "Matched for \(Format.currency(dollars))" : "Sold \(Format.shares(shares)) shares")
                         .font(Typography.callout)
-                    metric("Average price", Format.cents(dollars / shares))
+                    metric("Average price", Format.tradePrice(dollars / shares))
                     if side == .buy { metric("If \(outcome) wins", Format.currency(shares)) }
                 } else {
                     Text("Check Activity for the final amounts.").font(Typography.callout)
                 }
             } else if result?.fill == .resting, let order {
                 DottedRule()
-                metric("Limit price", Format.cents(order.price))
+                metric("Limit price", Format.tradePrice(order.price))
                 metric("Requested shares", Format.shares(order.shares))
             }
         }
