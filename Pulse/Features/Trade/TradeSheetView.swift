@@ -119,6 +119,7 @@ struct TradeSheet: View {
             OrderResultView(
                 outcome: .accepted(result),
                 marketTitle: identityLine,
+                artwork: [request.market.image, request.event.image, request.market.icon, request.event.icon],
                 outcomeLabel: request.outcomeLabel,
                 otherLabel: otherLabel,
                 tint: outcomeTint,
@@ -130,6 +131,7 @@ struct TradeSheet: View {
             OrderResultView(
                 outcome: .failure(message: message),
                 marketTitle: identityLine,
+                artwork: [request.market.image, request.event.image, request.market.icon, request.event.icon],
                 outcomeLabel: request.outcomeLabel,
                 otherLabel: otherLabel,
                 tint: outcomeTint,
@@ -1055,6 +1057,7 @@ struct OrderResultView: View {
 
     let outcome: Outcome
     let marketTitle: String
+    let artwork: [String?]
     let outcomeLabel: String
     let otherLabel: String
     let tint: Color
@@ -1085,7 +1088,7 @@ struct OrderResultView: View {
 
     var body: some View {
         if let result, kind == .bought || kind == .sold {
-            TicketPreview(ticket: TradeTicket(title: marketTitle, outcome: outcomeLabel, result: result),
+            TicketPreview(ticket: TradeTicket(title: marketTitle, outcome: outcomeLabel, artwork: artwork, result: result),
                           done: onDismiss)
                 .onAppear {
                     guard !shown else { return }
