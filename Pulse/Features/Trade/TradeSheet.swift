@@ -49,6 +49,8 @@ final class TradeViewModel {
     private(set) var book: OrderBook = .empty
     private(set) var isLoadingBook = false
     private(set) var heldShares: Double?
+    private(set) var bookUnavailable = false
+    private var loadedAddress: String?
     /// This market's platform fee and Pulse's builder rates, read live.
     private(set) var fees: FeeSchedule = .none
     private(set) var validationIssues: [OrderValidator.Issue] = []
@@ -89,7 +91,8 @@ final class TradeViewModel {
     // MARK: Derived
 
     private func inputValue(_ text: String) -> Double {
-        guard let value = Double(text.replacingOccurrences(of: ",", with: ".")),
+        guard text.allSatisfy({ $0 == "." || $0 == "," || ($0 >= "0" && $0 <= "9") }),
+              let value = Double(text.replacingOccurrences(of: ",", with: ".")),
               value.isFinite, value > 0 else { return 0 }
         return value
     }
@@ -97,6 +100,13 @@ final class TradeViewModel {
     var amount: Double { inputValue(amountText) }
     var limitPrice: Double { inputValue(limitPriceText) / 100 }
     var limitShares: Double { inputValue(limitSharesText) }
+
+    var sharePrecisionInvalid: Bool {
+        guard mode == .limit || side == .sell else { return false }
+        let text = mode == .limit ? limitSharesText : amountText
+        guard let separator = text.firstIndex(where: { $0 == "." || $0 == "," }) else { return false }
+        return text[separator...].count > 3
+    }
 
     var minimumShares: Double? { book.minimumOrderSize ?? request.market.minimumOrderSize }
     var availableBalance: Double? { session.availableBalance }
@@ -111,12 +121,17 @@ final class TradeViewModel {
     }
 
     var isReady: Bool {
-        prepared != nil && validationIssues.isEmpty && canTrade
+        guard let prepared, validationIssues.isEmpty, canTrade, !isLoadingBook,
+              !bookUnavailable, loadedAddress == session.address else { return false }
+        if side == .buy, let availableBalance {
+            return prepared.totalCost <= availableBalance + 1e-9
+        }
+        return true
     }
 
     var blockingIssue: OrderValidator.Issue? { validationIssues.first }
 
-    /// Suggested amounts, clamped so a preset never exceeds what's available.
+    /// Dollar amounts for buys and percentages of held shares for sells.
     var presets: [Double] {
         side == .buy ? [1, 2, 5, 25] : [25, 50, 75, 100]
     }
@@ -124,6 +139,10 @@ final class TradeViewModel {
     // MARK: Loading
 
     func load() async {
+        guard phase == .editing, !isLoadingBook else { return }
+        loadedAddress = session.address
+        heldShares = nil
+        prepared = nil
         isLoadingBook = true
         defer { isLoadingBook = false }
 
@@ -134,7 +153,9 @@ final class TradeViewModel {
             builderCode: trading.configuration.builderCode
         )
 
-        book = await bookResult ?? .empty
+        let snapshot = await bookResult
+        bookUnavailable = snapshot == nil
+        book = snapshot ?? .empty
         await positionResult
         fees = await feeResult
 
@@ -152,18 +173,41 @@ final class TradeViewModel {
     /// sheet opened. Only while editing: the review screen keeps the exact
     /// numbers that were reviewed.
     func refreshBook() async {
-        guard phase == .editing, let fresh = try? await clob.book(tokenId: request.tokenId),
-              phase == .editing, !fresh.hasSameLevels(as: book) else { return }
+        guard phase == .editing, !isLoadingBook else { return }
+        let snapshot = try? await clob.book(tokenId: request.tokenId)
+        guard phase == .editing, !Task.isCancelled, !isLoadingBook else { return }
+        guard let fresh = snapshot else {
+            bookUnavailable = true
+            book = .empty
+            prepared = nil
+            return
+        }
+        guard bookUnavailable || !fresh.hasSameLevels(as: book) else { return }
+        bookUnavailable = false
         book = fresh
         recalculate()
     }
 
     private func loadHeldShares() async {
-        guard let address = session.address else { return }
-        let page = try? await data.positions(user: address, status: .open, limit: 100)
-        heldShares = page?.items
-            .first { $0.tokenId == request.tokenId }?
-            .currentSize
+        guard let address = loadedAddress else { return }
+        var cursor: String?
+        // Use the same page cap as Portfolio. A failed or truncated lookup
+        // is unknown, not evidence that the account holds zero shares.
+        for _ in 0..<5 {
+            guard !Task.isCancelled,
+                  let page = try? await data.positions(user: address, status: .open, limit: 100, cursor: cursor),
+                  address == session.address else { return }
+            if let position = page.items.first(where: { $0.tokenId == request.tokenId }) {
+                heldShares = position.currentSize
+                return
+            }
+            guard page.hasMore else {
+                heldShares = 0
+                return
+            }
+            guard let next = page.nextCursor, next != cursor else { return }
+            cursor = next
+        }
     }
 
     // MARK: Validation
@@ -172,9 +216,11 @@ final class TradeViewModel {
     /// and display in one place means the confirmation screen can only ever
     /// show numbers that came from a validated order.
     func recalculate() {
+        guard phase == .editing else { return }
         prepared = nil
         validationIssues = []
 
+        guard !sharePrecisionInvalid, !bookUnavailable, side == .buy || heldShares != nil else { return }
         guard canTrade else {
             validationIssues = [.notAuthenticated]
             return
@@ -214,6 +260,10 @@ final class TradeViewModel {
                     fees: fees
                 )
             }
+            if side == .buy, let availableBalance, order.totalCost > availableBalance + 1e-9 {
+                validationIssues = [.insufficientBalance(required: order.totalCost, available: availableBalance)]
+                return
+            }
             prepared = order
         } catch let error as TradingService.TradingError {
             if case .validation(let issues) = error { validationIssues = issues }
@@ -235,6 +285,7 @@ final class TradeViewModel {
         guard phase == .confirming else { return }
         isReviewing = false
         phase = .editing
+        recalculate()
     }
 
     /// Signs and submits. Any failure surfaces verbatim — the sheet never
