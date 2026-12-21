@@ -118,7 +118,7 @@ struct TradeSheet: View {
         case .succeeded(let result):
             OrderResultView(
                 outcome: .accepted(result),
-                summary: model.prepared,
+                marketTitle: identityLine,
                 outcomeLabel: request.outcomeLabel,
                 otherLabel: otherLabel,
                 tint: outcomeTint,
@@ -129,7 +129,7 @@ struct TradeSheet: View {
         case .failed(let message):
             OrderResultView(
                 outcome: .failure(message: message),
-                summary: model.prepared,
+                marketTitle: identityLine,
                 outcomeLabel: request.outcomeLabel,
                 otherLabel: otherLabel,
                 tint: outcomeTint,
@@ -1054,7 +1054,7 @@ struct OrderResultView: View {
     }
 
     let outcome: Outcome
-    let summary: TradingService.PreparedOrder?
+    let marketTitle: String
     let outcomeLabel: String
     let otherLabel: String
     let tint: Color
@@ -1084,6 +1084,20 @@ struct OrderResultView: View {
     }
 
     var body: some View {
+        if let result, kind == .bought || kind == .sold {
+            TicketPreview(ticket: TradeTicket(title: marketTitle, outcome: outcomeLabel, result: result),
+                          done: onDismiss)
+                .onAppear {
+                    guard !shown else { return }
+                    shown = true
+                    playHaptic()
+                }
+        } else {
+            orderStatus
+        }
+    }
+
+    private var orderStatus: some View {
         VStack(spacing: Layout.Space.l) {
             Spacer()
 
@@ -1135,30 +1149,12 @@ struct OrderResultView: View {
     /// what you got, or what is waiting.
     private func receipt(_ result: TradeResult) -> some View {
         VStack(spacing: Layout.Space.xs) {
-            switch kind {
-            case .bought:
-                CountUp(value: result.shares) { "\(Format.shares($0)) \(outcomeLabel)" }
-                    .font(Typography.probability)
-                    .foregroundStyle(ink)
-                Text("For \(Format.currency(result.dollars)) · pays \(Format.currency(result.shares)) if \(outcomeLabel) wins")
-                    .font(Typography.footnote)
-                    .foregroundStyle(Brand.inkSecondary)
-                    .multilineTextAlignment(.center)
-            case .sold:
-                CountUp(value: result.dollars) { Format.currency($0) }
-                    .font(Typography.probability)
-                    .foregroundStyle(Brand.yesInk)
-                Text("For \(Format.shares(result.shares)) \(outcomeLabel)")
-                    .font(Typography.footnote)
-                    .foregroundStyle(Brand.inkSecondary)
-            default:
-                Text("\(Format.shares(result.shares)) \(outcomeLabel) at \(Format.tradePrice(result.price))")
+            Text("\(Format.shares(result.shares)) \(outcomeLabel) at \(Format.tradePrice(result.price))")
                     .font(Typography.headline)
                     .foregroundStyle(ink)
                 Text(result.side == .buy ? "Buy order · \(Format.currency(result.shares * result.price))" : "Sell order")
                     .font(Typography.footnote)
                     .foregroundStyle(Brand.inkSecondary)
-            }
         }
         .padding(Layout.Space.l)
         .frame(maxWidth: .infinity)
@@ -1194,7 +1190,7 @@ struct OrderResultView: View {
             case .bought: return "You're in on \(outcomeLabel)."
             case .sold: return "Cash is back in your balance."
             case .placed: return "Waiting on the book at \(Format.tradePrice(result.price)). Track it in Activity."
-            case .received: return "Live games match after a short delay. Track it in Activity."
+            case .received: return "Waiting for confirmation. Track it in Activity."
             default: return "Nobody matched in time. Nothing was spent."
             }
         }

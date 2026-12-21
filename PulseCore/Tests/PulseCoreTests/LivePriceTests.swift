@@ -88,7 +88,8 @@ final class OrderFillTests: XCTestCase {
         XCTAssertEqual(try response(#"{"success":true,"orderID":"0x1","status":"live"}"#).fill(isMarketOrder: true), .resting)
         XCTAssertEqual(try response(#"{"success":true,"orderID":"0x1","status":"delayed"}"#).fill(isMarketOrder: true), .delayed)
         XCTAssertEqual(try response(#"{"success":true,"orderID":"0x1","status":"unmatched"}"#).fill(isMarketOrder: true), .unmatched)
-        XCTAssertEqual(try response(#"{"success":true,"orderID":"0x1"}"#).fill(isMarketOrder: true), .filled)
+        XCTAssertEqual(try response(#"{"success":true,"orderID":"0x1"}"#).fill(isMarketOrder: true), .delayed)
+        XCTAssertEqual(try response(#"{"success":true,"makingAmount":"14","takingAmount":"40"}"#).fill(isMarketOrder: true), .filled)
         XCTAssertEqual(try response(#"{"success":true,"orderID":"0x1"}"#).fill(isMarketOrder: false), .resting)
     }
 

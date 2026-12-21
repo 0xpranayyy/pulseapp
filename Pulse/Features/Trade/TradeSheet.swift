@@ -22,6 +22,8 @@ struct TradeResult: Equatable {
     let price: Double
     let shares: Double
     let dollars: Double
+    var reportedAmounts = false
+    let receivedAt = Date()
 }
 
 @MainActor
@@ -309,7 +311,8 @@ final class TradeViewModel {
                 // sends them; the quote's otherwise.
                 shares: (prepared.side == .buy ? response.takingAmount : response.makingAmount) ?? prepared.shares,
                 dollars: (prepared.side == .buy ? response.makingAmount : response.takingAmount)
-                    ?? (prepared.side == .buy ? prepared.totalCost : prepared.netProceeds)
+                    ?? (prepared.side == .buy ? prepared.totalCost : prepared.netProceeds),
+                reportedAmounts: response.makingAmount != nil && response.takingAmount != nil
             ))
             await session.refreshBalances()
         } catch let error as TradingService.TradingError {
@@ -322,10 +325,10 @@ final class TradeViewModel {
     }
 
     #if DEBUG
-    /// Shows a result from a made-up $10 order at the current price, for
+    /// Shows a result from a sample 40-share order, for
     /// the screenshot workflow (`result-bought` and so on). Debug only.
     func showScreenshotResult(_ name: String) {
-        let price = 0.35
+        let price = name == "sold" ? 0.70 : 0.35
         let side: OrderSide = name == "sold" ? .sell : .buy
         let fill: OrderFill = switch name {
         case "placed": .resting
@@ -335,7 +338,7 @@ final class TradeViewModel {
             phase = .failed("Not enough pUSD for this order. Add funds and try again.")
         } else {
             phase = .succeeded(TradeResult(orderId: "0xscreenshot", fill: fill, side: side,
-                                           price: price, shares: 10 / price, dollars: 10))
+                                           price: price, shares: 40, dollars: price * 40, reportedAmounts: true))
         }
     }
     #endif
