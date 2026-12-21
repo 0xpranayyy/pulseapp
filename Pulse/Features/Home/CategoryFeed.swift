@@ -24,10 +24,10 @@ final class CategoryFeedModel {
 
     @ObservationIgnored private var revision = 0
 
-    func load() async {
+    func load(rowsOnly: Bool = false) async {
         revision += 1
         let current = revision
-        if events.isEmpty { state = .loading }
+        if events.isEmpty && state != .loaded { state = .loading }
         do {
             let fetched = try await gamma.events(limit: 40, sort: .volume24hr, tagSlug: slug)
             guard !Task.isCancelled, revision == current else { return }
@@ -36,6 +36,7 @@ final class CategoryFeedModel {
                 events = open
                 state = .loaded
             }
+            if rowsOnly { return }
             let prices = await clob.quotes(tokenIds: open.flatMap(\.displayedTokenIds))
             guard !Task.isCancelled, revision == current else { return }
             let next = open.map { $0.withLivePrices(prices) }
@@ -86,11 +87,18 @@ struct CategoryFeed: View {
         .task(id: slug) {
             let next = model ?? CategoryFeedModel(slug: slug, gamma: environment.gamma, clob: environment.clob)
             if cached == nil { local = next }
-            await next.load()
+            if cached != nil && next.state == .loaded {
+                await next.refreshPrices()
+            } else if cached == nil || next.state == .loading {
+                await next.load()
+            }
+            var ticks = 0
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(10))
                 guard !Task.isCancelled else { return }
-                await next.refreshPrices()
+                ticks += 1
+                if ticks.isMultiple(of: 6) { await next.load() }
+                else { await next.refreshPrices() }
             }
         }
     }

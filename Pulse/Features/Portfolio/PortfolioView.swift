@@ -15,10 +15,7 @@ final class PortfolioViewModel {
     /// Bumped by every load, so a slow response for an old filter can't
     /// overwrite a newer one.
     private var generation = 0
-    private var loadedAddress: String?
-
-    /// Rows on screen belong to a different filter than the one selected.
-    var isSwitchingFilter: Bool { isLoading && loadedFilter != statusFilter }
+    private(set) var loadedAddress: String?
 
     var statusFilter: PositionStatus = .open {
         didSet {
@@ -44,6 +41,7 @@ final class PortfolioViewModel {
     /// Re-marks open positions at the order book's current prices. Rows
     /// only redraw when a price actually moved.
     func refreshPrices() async {
+        guard loadedFilter == .open || loadedFilter == .mergeable else { return }
         let tokens = portfolio.positions
             .filter { !$0.redeemable && $0.currentSize > 0 }
             .map(\.tokenId)
@@ -108,7 +106,7 @@ final class PortfolioViewModel {
             }
 
             let value = try? await data.portfolioValue(user: address)
-            guard current == generation else { return }
+            guard current == generation, address == session.address else { return }
             loadedFilter = filter
             // Mark at the last live prices straight away, so a reload never
             // flashes the API's older figures before the next tick.
@@ -137,6 +135,12 @@ struct PortfolioView: View {
     @State private var redeeming: String?
     @State private var confirmedRedemptions: Set<String> = []
     @State private var redeemError: String?
+    @State private var mode: AutoRedemption?
+    @State private var modeBusy = false
+    @State private var modeError: String?
+    @State private var requestedMode: Bool?
+    @State private var requestWallet: String?
+    @State private var modeRevision = 0
     @State private var toast: ResultToast?
     @State private var showsWithdraw = false
     @State private var withdrawNote: String?
@@ -148,7 +152,7 @@ struct PortfolioView: View {
             Group {
                 if environment.session.address == nil {
                     signedOut
-                } else if let model {
+                } else if let model, model.loadedAddress == environment.session.address {
                     content(model)
                 } else {
                     ProgressView()
@@ -163,6 +167,26 @@ struct PortfolioView: View {
         }
         .id(environment.session.address)
         .resultToast($toast)
+        .confirmationDialog("Automatic redemption", isPresented: Binding(
+            get: { requestedMode != nil },
+            set: { if !$0 { requestedMode = nil } }
+        ), presenting: requestedMode) { enabled in
+            Button(enabled ? "Enable auto-redeem" : "Switch to manual") {
+                if let wallet = requestWallet { Task { await changeMode(enabled, wallet: wallet) } }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { enabled in
+            Text(enabled
+                 ? "This gives Polymarket’s AutoRedeemer operator approval over all positions on both token contracts for this wallet. It can move position tokens. You can revoke access here."
+                 : "Revoke Polymarket’s AutoRedeemer on both position contracts. You’ll need to redeem future wins manually.")
+        }
+        .task(id: environment.session.address) {
+            mode = nil
+            modeError = nil
+            requestedMode = nil
+            redeemError = nil
+            if let wallet = environment.session.address { await readMode(wallet) }
+        }
         .sheet(isPresented: $showsWithdraw) { WithdrawView() }
         .sheet(isPresented: $showsSignIn) { SignInView() }
         // Keyed on the account, so connecting or switching accounts reloads
@@ -175,9 +199,14 @@ struct PortfolioView: View {
             await model?.refreshPrices()
             // While Portfolio is on screen, value and P&L follow the order
             // book every 10 seconds. Ends when the tab goes away.
+            var ticks = 0
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(10))
                 guard !Task.isCancelled else { break }
+                ticks += 1
+                if ticks.isMultiple(of: 6), model?.isLoading == false {
+                    await model?.load(force: true)
+                }
                 await model?.refreshPrices()
             }
         }
@@ -221,7 +250,10 @@ struct PortfolioView: View {
             .padding(.top, Layout.Space.xs)
             .padding(.bottom, Layout.Size.tabBarClearance)
         }
-        .refreshable { await model.load(force: true) }
+        .refreshable {
+            await model.load(force: true)
+            if let wallet = environment.session.address { await readMode(wallet) }
+        }
     }
 
     @ViewBuilder
@@ -232,7 +264,12 @@ struct PortfolioView: View {
             allocationStrip(model.portfolio)
         }
 
+        redemptionSettings
         filters(model)
+        if model.statusFilter == .redeemableLost {
+            Text("Settled losses move here automatically. They pay $0 and need no claim.")
+                .font(Typography.footnote).foregroundStyle(Brand.inkSecondary)
+        }
         if let redeemError {
             InlineNotice(message: redeemError, kind: .error)
             Link("Open Polymarket portfolio", destination: URL(string: "https://polymarket.com/portfolio")!)
@@ -244,7 +281,9 @@ struct PortfolioView: View {
             }
         }
 
-        if model.isSwitchingFilter {
+        if model.loadedFilter != model.statusFilter && !model.isLoading {
+            Button("Retry loading positions") { Task { await model.load(force: true) } }
+        } else if model.loadedFilter != model.statusFilter {
             // The old filter's rows would read as the new one's.
             ForEach(0..<3, id: \.self) { _ in
                 SkeletonBlock(height: 96, cornerRadius: Layout.Radius.large, ink: ink)
@@ -271,7 +310,7 @@ struct PortfolioView: View {
                         canTradePosition: model.loadedFilter == .open || model.loadedFilter == .mergeable,
                         canRedeemHere: environment.session.canWithdraw,
                         isRedeeming: redeeming == position.id,
-                        redemptionBusy: redeeming != nil,
+                        redemptionBusy: redeeming != nil || modeBusy,
                         redemptionConfirmed: confirmedRedemptions.contains(position.id),
                         onRedeem: { Task { await redeem(position, model: model) } }
                     )
@@ -282,8 +321,83 @@ struct PortfolioView: View {
 
     private var ink: Color { theme.onField }
 
+    private var redemptionSettings: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Label("Auto-redeem", systemImage: "arrow.triangle.2.circlepath")
+                    .font(Typography.headline)
+                Spacer()
+                if modeBusy {
+                    ProgressView()
+                } else if let wallet = environment.session.address {
+                    if environment.session.canWithdraw, let mode {
+                        Menu {
+                            Button("Automatic") { requestWallet = wallet; requestedMode = true }
+                                .disabled(mode == .enabled)
+                            Button("Manual") { requestWallet = wallet; requestedMode = false }
+                                .disabled(mode == .manual)
+                        } label: {
+                            Label(mode == .enabled ? "On" : mode == .partial ? "Partial" : "Off",
+                                  systemImage: "chevron.up.chevron.down")
+                                .font(Typography.buttonSmall).frame(minHeight: 44)
+                        }
+                        .disabled(redeeming != nil)
+                    } else if modeError != nil {
+                        Button("Retry") { Task { await readMode(wallet) } }
+                    } else if !environment.session.canWithdraw {
+                        Link("Polymarket", destination: URL(string: "https://polymarket.com/portfolio")!)
+                    } else {
+                        ProgressView()
+                    }
+                }
+            }
+            Text(modeError ?? modeDescription)
+                .font(Typography.footnote).foregroundStyle(Brand.inkSecondary)
+        }
+        .padding(Layout.Space.m)
+        .background(Brand.card, in: RoundedRectangle(cornerRadius: Layout.Radius.medium))
+    }
+
+    private var modeDescription: String {
+        switch mode {
+        case .enabled: "Polymarket can collect winning positions automatically. You can also redeem manually."
+        case .manual: "Collect your winnings from Redeemable."
+        case .partial: "Only one token contract is approved. Some wins may need manual redemption."
+        case nil: "Checking wallet permissions…"
+        }
+    }
+
+    private func readMode(_ wallet: String) async {
+        guard !modeBusy else { return }
+        modeRevision += 1
+        let revision = modeRevision
+        let result = try? await environment.session.redemptionMode(wallet: wallet)
+        guard !Task.isCancelled, revision == modeRevision, wallet == environment.session.address else { return }
+        mode = result
+        modeError = result == nil ? "Couldn’t verify wallet permissions." : nil
+    }
+
+    private func changeMode(_ enabled: Bool, wallet: String) async {
+        guard !modeBusy, redeeming == nil, wallet == environment.session.address else { return }
+        modeBusy = true
+        modeRevision += 1
+        modeError = nil
+        do {
+            try await environment.session.setAutoRedemption(enabled, wallet: wallet)
+        } catch {
+            if wallet == environment.session.address { modeError = "Change unconfirmed. Check your wallet before retrying." }
+        }
+        modeBusy = false
+        guard let current = environment.session.address else { return }
+        let warning = modeError
+        await readMode(current)
+        if current == wallet, current == environment.session.address, mode != (enabled ? .enabled : .manual) {
+            modeError = warning ?? "Change not yet visible on Polygon. Pull to refresh."
+        }
+    }
+
     private func redeem(_ position: Position, model: PortfolioViewModel) async {
-        guard redeeming == nil, !confirmedRedemptions.contains(position.id) else { return }
+        guard !modeBusy, redeeming == nil, !confirmedRedemptions.contains(position.id) else { return }
         redeemError = nil
         redeeming = position.id
         defer { redeeming = nil }
@@ -329,15 +443,14 @@ struct PortfolioView: View {
     /// Cash beside the two things you do with it: money in, money out.
     private var moneyBar: some View {
         VStack(alignment: .leading, spacing: Layout.Space.s) {
-            HStack(alignment: .firstTextBaseline, spacing: Layout.Space.xs) {
-                Text(environment.session.availableBalance.map { Format.currency($0) } ?? "—")
-                    .font(Typography.bodyMedium.monospacedDigit())
-                    .foregroundStyle(ink)
-                    .contentTransition(.numericText())
-                Text("cash to trade")
-                    .font(Typography.subheadline)
-                    .foregroundStyle(Brand.inkTertiary)
-            }
+            Text("Cash to trade")
+                .font(Typography.subheadlineMedium)
+                .foregroundStyle(Brand.inkSecondary)
+            Text(environment.session.availableBalance.map { Format.currency($0) } ?? "—")
+                .font(Typography.display.monospacedDigit())
+                .foregroundStyle(ink)
+                .lineLimit(1).minimumScaleFactor(0.65)
+                .contentTransition(.numericText())
             HStack(spacing: Layout.Space.m) {
                 Button {
                     Haptics.selection(enabled: environment.settings.hapticsEnabled)
@@ -631,9 +744,9 @@ struct PositionRow: View {
 
             redeemRow
 
-            if position.redeemable || share > 0.25 {
+            if (position.redeemable && position.currentValue > 0) || share > 0.25 {
                 HStack(spacing: Layout.Space.s) {
-                    if position.redeemable {
+                    if position.redeemable && position.currentValue > 0 {
                         Label("Redeemable", systemImage: "checkmark.seal")
                             .font(Typography.footnote)
                             .foregroundStyle(Brand.yesInk)
@@ -737,8 +850,7 @@ struct PositionRow: View {
         .accessibilityHint(position.displayTitle)
     }
 
-    /// Redeemed winnings: Polymarket's AutoRedeemer usually does it; the
-    /// button is the fallback where Pulse holds the owner's signature.
+    /// Manual fallback for confirmed positive payouts.
     @ViewBuilder
     private var redeemRow: some View {
         if position.redeemable {
