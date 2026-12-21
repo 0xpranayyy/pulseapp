@@ -55,7 +55,7 @@ tests = project.new_target(:ui_test_bundle, 'HomeTests', :ios, '26.0')
 tests.add_dependency(app)
 tests.add_file_references([project.main_group.new_file('Supporting/screenshots/HomeTests.swift')])
 tests.build_configurations.each do |config|
-  config.build_settings.merge!('TEST_TARGET_NAME'=>'Pulse', 'PRODUCT_BUNDLE_IDENTIFIER'=>'com.pulse.HomeTests', 'GENERATE_INFOPLIST_FILE'=>'YES', 'SWIFT_VERSION'=>'5.0')
+  config.build_settings.merge!('PRODUCT_NAME'=>'HomeTests', 'TEST_TARGET_NAME'=>'Pulse', 'PRODUCT_BUNDLE_IDENTIFIER'=>'com.pulse.HomeTests', 'GENERATE_INFOPLIST_FILE'=>'YES', 'SWIFT_VERSION'=>'5.0')
 end
 project.save
 scheme = Xcodeproj::XCScheme.new
