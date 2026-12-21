@@ -294,3 +294,36 @@ public enum PUSD {
         return UInt64((dollars * 1_000_000).rounded(.down))
     }
 }
+
+/// A V2 position ID is the 31-byte condition followed by its outcome byte.
+/// A standard CTF ID is unrelated to the condition's bytes.
+public enum RedemptionRoute: Equatable, Sendable {
+    case ctf
+    case router(condition: Data, outcome: UInt8)
+
+    public init?(conditionId: String, tokenId: String, outcomeIndex: Int?) {
+        guard let condition = Data(hexString: conditionId),
+              condition.count == 31 || condition.count == 32,
+              let token = EIP712.encodeUInt256(decimalString: tokenId),
+              let outcome = token.last else { return nil }
+        if condition.count == 32 && condition.prefix(31) != token.prefix(31) {
+            self = .ctf
+            return
+        }
+        guard condition.prefix(31) == token.prefix(31), outcome <= 1,
+              condition.count == 31 || condition.last == 0 || condition.last == 1,
+              outcomeIndex == nil || outcomeIndex == Int(outcome) else { return nil }
+        self = .router(condition: Data(condition.prefix(31)), outcome: outcome)
+    }
+
+    public func routerCall(balance: Data) -> ContractCall? {
+        guard case .router(let condition, let outcome) = self, condition.count == 31,
+              outcome <= 1, balance.count == 32, balance.contains(where: { $0 != 0 }) else { return nil }
+        var data = Data(Keccak256.hash("redeem(bytes31,uint256,uint256)").prefix(4))
+        data += condition
+        data.append(0)
+        data += EIP712.encodeUInt(UInt64(outcome))
+        data += balance
+        return ContractCall(target: PolymarketContracts.protocolV2Router, data: data.hexString(prefixed: true))
+    }
+}

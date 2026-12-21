@@ -68,7 +68,21 @@ final class ExploreViewModel {
     var subtopic: Tag?
 
     var query: String = ""
-    var category: Category = Category.all[0]
+    var category: Category = Category.all[0] {
+        didSet {
+            guard category != oldValue else { return }
+            generation += 1
+            loadTask?.cancel()
+            subtopic = nil
+            subtopics = category.slug.flatMap { subtopicCache[$0] } ?? []
+            events = firstPages[category.id]?[effectiveSort.displayName] ?? []
+            problem = nil
+            isLoading = true
+            isLoadingMore = false
+        }
+    }
+    @ObservationIgnored private var generation = 0
+    @ObservationIgnored private var firstPages: [String: [String: [Event]]] = [:]
     var sort: GammaService.Sort = .volume24hr
 
     /// The order the list is in: New's own, otherwise the sort sheet's.
@@ -132,7 +146,7 @@ final class ExploreViewModel {
                     guard !Task.isCancelled else { return }
                     subtopicCache[slug] = tags
                     if category.slug == slug {
-                        withAnimation(Motion.standard) { subtopics = tags }
+                        subtopics = tags
                     }
                 }
             }
@@ -145,8 +159,9 @@ final class ExploreViewModel {
     /// Re-reads the odds of every loaded row from the order book, so the
     /// list never shows Gamma's minutes-old listing price.
     func refreshPrices() async {
+        let current = generation
         let prices = await clob.quotes(tokenIds: events.prefix(60).flatMap(\.displayedTokenIds))
-        guard !prices.isEmpty, !Task.isCancelled else { return }
+        guard current == generation, !prices.isEmpty, !Task.isCancelled else { return }
         let next = events.map { $0.withLivePrices(prices) }
         if next != events { withAnimation(Motion.value) { events = next } }
     }
@@ -167,19 +182,22 @@ final class ExploreViewModel {
     }
 
     func reload() async {
+        generation += 1
+        let current = generation
         loadTask?.cancel()
+        isLoadingMore = false
         offset = 0
         hasMore = true
         problem = nil
         isLoading = true
 
-        let task = Task { await fetch(replacing: true) }
+        let task = Task { await fetch(replacing: true, revision: current) }
         loadTask = task
         await task.value
     }
 
     func loadMoreIfNeeded(currentItem: Event) async {
-        guard !isLoadingMore, hasMore, !isSearching else { return }
+        guard !isLoading, !isLoadingMore, hasMore, !isSearching else { return }
         // Start fetching three rows from the end so the next page is usually
         // already there by the time the user reaches it.
         let threshold = max(0, events.count - 3)
@@ -187,20 +205,22 @@ final class ExploreViewModel {
               index >= threshold else { return }
 
         isLoadingMore = true
-        await fetch(replacing: false)
+        await fetch(replacing: false, revision: generation)
     }
 
-    private func fetch(replacing: Bool) async {
+    private func fetch(replacing: Bool, revision: Int) async {
+        guard generation == revision, !Task.isCancelled else { return }
         defer {
-            isLoading = false
-            isLoadingMore = false
+            if generation == revision {
+                isLoading = false
+                isLoadingMore = false
+            }
         }
 
         do {
             let page: [Event]
             if isSearching {
                 page = try await gamma.search(query, limit: pageSize)
-                hasMore = false
             } else {
                 page = try await gamma.events(
                     limit: pageSize,
@@ -208,11 +228,9 @@ final class ExploreViewModel {
                     sort: effectiveSort,
                     tagSlug: subtopic?.slug ?? category.slug
                 )
-                hasMore = page.count == pageSize
-                offset += page.count
             }
 
-            guard !Task.isCancelled else { return }
+            guard revision == generation, !Task.isCancelled else { return }
 
             // Odds from the order book before the rows appear, so a price
             // never visibly jumps from Gamma's listing to the live one.
@@ -223,9 +241,14 @@ final class ExploreViewModel {
             let shown = isSearching ? page : page.filter { !$0.isSideListing && !$0.isSettled() }
             let prices = await clob.quotes(tokenIds: shown.flatMap(\.displayedTokenIds))
             let priced = shown.map { $0.withLivePrices(prices) }
-            guard !Task.isCancelled else { return }
+            guard revision == generation, !Task.isCancelled else { return }
+            hasMore = !isSearching && page.count == pageSize
+            offset += page.count
 
             if replacing {
+                if !isSearching, subtopic == nil {
+                    firstPages[category.id, default: [:]][effectiveSort.displayName] = priced
+                }
                 events = priced
             } else {
                 // Guard against duplicates when a page boundary shifts under us.
@@ -234,9 +257,10 @@ final class ExploreViewModel {
             }
             if events.isEmpty && isSearching { problem = nil }
         } catch let error as APIError {
-            guard !Task.isCancelled, error != .cancelled else { return }
+            guard revision == generation, !Task.isCancelled, error != .cancelled else { return }
             if events.isEmpty { problem = ScreenProblem(error, fallback: "Couldn't load markets.") }
         } catch {
+            guard revision == generation, !Task.isCancelled else { return }
             if events.isEmpty { problem = ScreenProblem(error, fallback: "Couldn't load markets. Try again.") }
         }
     }
@@ -407,6 +431,7 @@ struct ExploreView: View {
                 .padding(.bottom, Layout.Size.tabBarClearance)
             }
         }
+        .transaction(value: model.category) { $0.animation = nil }
         .scrollDismissesKeyboard(.immediately)
         .refreshable { await model.reload() }
         // A new category, sort or tab re-tap starts at the top, not wherever

@@ -135,6 +135,7 @@ struct PortfolioView: View {
     @State private var model: PortfolioViewModel?
     /// The position being redeemed, and the last redemption error.
     @State private var redeeming: String?
+    @State private var confirmedRedemptions: Set<String> = []
     @State private var redeemError: String?
     @State private var toast: ResultToast?
     @State private var showsWithdraw = false
@@ -232,6 +233,10 @@ struct PortfolioView: View {
         }
 
         filters(model)
+        if let redeemError {
+            InlineNotice(message: redeemError, kind: .error)
+            Link("Open Polymarket portfolio", destination: URL(string: "https://polymarket.com/portfolio")!)
+        }
 
         if let error = model.errorMessage {
             InlineNotice(message: error, actionTitle: "Retry") {
@@ -254,9 +259,7 @@ struct PortfolioView: View {
             )
             .padding(.top, Layout.Space.l)
         } else {
-            if let redeemError {
-                InlineNotice(message: redeemError, kind: .error)
-            }
+
             let rows = model.portfolio.byValue
             let total = model.portfolio.positionsValue
             LazyVStack(spacing: 0) {
@@ -268,6 +271,8 @@ struct PortfolioView: View {
                         canTradePosition: model.loadedFilter == .open || model.loadedFilter == .mergeable,
                         canRedeemHere: environment.session.canWithdraw,
                         isRedeeming: redeeming == position.id,
+                        redemptionBusy: redeeming != nil,
+                        redemptionConfirmed: confirmedRedemptions.contains(position.id),
                         onRedeem: { Task { await redeem(position, model: model) } }
                     )
                 }
@@ -278,27 +283,36 @@ struct PortfolioView: View {
     private var ink: Color { theme.onField }
 
     private func redeem(_ position: Position, model: PortfolioViewModel) async {
+        guard redeeming == nil, !confirmedRedemptions.contains(position.id) else { return }
         redeemError = nil
         redeeming = position.id
         defer { redeeming = nil }
         let haptics = environment.settings.hapticsEnabled
         do {
             try await environment.session.redeem(position)
+            confirmedRedemptions.insert(position.id)
+            guard environment.session.address?.lowercased() == position.proxyWallet.lowercased() else { return }
             // A win collected is the best moment in the app: a rising
             // celebration and confetti from the toast's mark.
             Haptics.celebrate(enabled: haptics)
             toast = ResultToast(
                 kind: .collected,
-                title: "Collected \(Format.currency(position.currentValue))",
+                title: "Redemption confirmed",
                 detail: position.title
             )
             await model.load(force: true)
         } catch let error as SessionStore.WithdrawError {
             Haptics.error(enabled: haptics)
             redeemError = error.message
+        } catch RelayerClient.RelayerError.timedOut {
+            redeemError = "Confirmation is pending. Check your balance before trying again."
+            await model.load(force: true)
+        } catch APIError.unauthorized {
+            redeemError = "The relay needs a signed-in session. Reconnect or redeem on Polymarket."
         } catch {
             Haptics.error(enabled: haptics)
-            redeemError = "Couldn't redeem right now. Polymarket usually redeems winnings automatically — check back shortly."
+            redeemError = "Couldn’t confirm redemption. Check your balance and activity before retrying."
+            await model.load(force: true)
         }
     }
 
@@ -576,6 +590,8 @@ struct PositionRow: View {
     /// Whether this account can redeem from inside Pulse (owner key available).
     var canRedeemHere: Bool = false
     var isRedeeming: Bool = false
+    var redemptionBusy = false
+    var redemptionConfirmed = false
     var onRedeem: (() -> Void)? = nil
 
 
@@ -707,7 +723,12 @@ struct PositionRow: View {
     @ViewBuilder
     private var redeemRow: some View {
         if position.redeemable {
-            if canRedeemHere, let onRedeem {
+            if redemptionConfirmed {
+                Text("Redemption confirmed · Updating balance")
+                    .font(Typography.footnote)
+            } else if position.currentValue <= 0 || position.currentSize <= 0 {
+                Text("No winnings to collect").font(Typography.footnote)
+            } else if canRedeemHere, let onRedeem {
                 Button(action: onRedeem) {
                     if isRedeeming {
                         HStack(spacing: Layout.Space.s) { ProgressView().tint(Brand.onAccent); Text("Redeeming…") }
@@ -716,10 +737,10 @@ struct PositionRow: View {
                     }
                 }
                 .buttonStyle(.prominent(Brand.accent, ink: Brand.onAccent, height: 46, font: Typography.buttonSmall))
-                .disabled(isRedeeming)
+                .disabled(redemptionBusy)
                 .buttonLoading(isRedeeming)
             } else {
-                Text("Redeemed automatically")
+                Link("Redeem on Polymarket", destination: URL(string: "https://polymarket.com/portfolio")!)
                     .font(Typography.caption)
                     .foregroundStyle(Brand.inkSecondary)
             }

@@ -179,10 +179,7 @@ public actor TradingService {
         let price = OrderValidator.snapToTick(price: quote.worstPrice, tick: tick)
         if side == .buy {
             do {
-                let signed = try OrderAmounts.marketBuy(budget: notional, price: price, tickSize: tick)
-                if let minimum = book.minimumOrderSize ?? market.minimumOrderSize, signed.size < minimum {
-                    throw OrderValidator.Issue.sizeBelowMinimum(size: signed.size, minimum: minimum)
-                }
+                _ = try OrderAmounts.marketBuy(budget: notional, price: price, tickSize: tick)
             } catch let issue as OrderValidator.Issue {
                 throw TradingError.validation([issue])
             }

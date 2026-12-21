@@ -17,6 +17,7 @@ public enum OrderValidator {
         case insufficientShares(required: Double, available: Double)
         case emptyOrderBook
         case noLiquidity
+        case marketBuyBelowDollar
         case precisionTooLow
         case amountNotPositive
         case notAuthenticated
@@ -40,6 +41,8 @@ public enum OrderValidator {
                 "No orders on the book right now."
             case .noLiquidity:
                 "Not enough liquidity to fill this order."
+            case .marketBuyBelowDollar:
+                "Market buys need at least $1 before fees. Increase the amount to cover fees."
             case .precisionTooLow:
                 "Increase the amount to keep the order within the quoted price."
             case .amountNotPositive:
@@ -119,7 +122,10 @@ public enum OrderValidator {
             return issues
         }
 
-        if let minimum = context.book.minimumOrderSize ?? context.market.minimumOrderSize,
+        // Immediate buys are dollar-denominated. The resting order share
+        // minimum still applies to limits, and we retain the sell size check.
+        if context.side == .buy, quote.notional < 1 - 1e-9 { issues.append(.marketBuyBelowDollar) }
+        if context.side == .sell, let minimum = context.book.minimumOrderSize ?? context.market.minimumOrderSize,
            quote.shares < minimum {
             issues.append(.sizeBelowMinimum(size: quote.shares, minimum: minimum))
         }
