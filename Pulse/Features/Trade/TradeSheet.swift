@@ -304,7 +304,7 @@ final class TradeViewModel {
         let price = 0.35
         let side: OrderSide = (name == "sold" || name == "selling") ? .sell : .buy
         self.side = side
-        if name == "review" || name == "placed" {
+        if ["review", "placed", "partial", "failed"].contains(name) {
             prepared = TradingService.PreparedOrder(
                 market: request.market, tokenId: request.tokenId, outcomeLabel: request.outcomeLabel,
                 side: side, orderType: .gtc, price: price, shares: 20, notional: 7,
@@ -325,7 +325,8 @@ final class TradeViewModel {
             phase = .failed("Not enough pUSD for this order. Add funds and try again.")
         } else {
             phase = .succeeded(TradeResult(orderId: "0xscreenshot", fill: fill, side: side,
-                                           price: price, shares: 10 / price, dollars: 10))
+                                           price: price, shares: name == "partial" ? 12 : 10 / price,
+                                           dollars: name == "partial" ? 4.20 : 10))
         }
     }
     #endif

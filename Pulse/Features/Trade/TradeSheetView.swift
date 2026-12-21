@@ -52,12 +52,7 @@ struct TradeSheet: View {
             }
         }
         .interactiveDismissDisabled(model?.phase == .submitting)
-        .background {
-            Brand.canvas.ignoresSafeArea()
-            LinearGradient(colors: [Brand.markLilac.opacity(0.12), .clear],
-                           startPoint: .top, endPoint: .center)
-                .ignoresSafeArea().allowsHitTesting(false)
-        }
+        .background(Brand.canvas.ignoresSafeArea())
         .task(id: model?.phase == .editing) {
             // The quote follows the book every 2 seconds while editing.
             guard model?.phase == .editing else { return }
@@ -122,7 +117,7 @@ struct TradeSheet: View {
         switch model.phase {
         case .submitting, .succeeded, .failed, .uncertain:
             OrderResultView(phase: model.phase, market: identityLine,
-                            outcome: request.outcomeLabel, side: model.side,
+                            request: request, side: model.side,
                             order: model.prepared) {
                 if case .failed = model.phase { model.reset() }
                 else { dismiss() }
@@ -796,7 +791,6 @@ struct TradeSheet: View {
                         OrderSummaryCard(order: prepared, theme: theme, expanded: true)
                             .padding(Layout.Space.l)
                             .background(Brand.card, in: RoundedRectangle(cornerRadius: 24))
-                            .overlay { RoundedRectangle(cornerRadius: 24).stroke(Brand.hairline.opacity(0.5)) }
                     }
 
                     RiskNotice(ink: ink)
@@ -970,15 +964,14 @@ struct OrderSummaryCard: View {
 private struct OrderResultView: View {
     let phase: TradeViewModel.Phase
     let market: String
-    let outcome: String
+    let request: TradeRequest
     let side: OrderSide
     let order: TradingService.PreparedOrder?
     let close: () -> Void
 
     @Environment(AppEnvironment.self) private var environment
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var shown = false
-    @State private var burstFinished = false
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var result: TradeResult? {
         if case .succeeded(let value) = phase { return value }
@@ -992,71 +985,79 @@ private struct OrderResultView: View {
     }
     private var waiting: Bool { processing || result?.fill == .delayed || result?.fill == .resting }
     private var matched: Bool { result?.fill == .filled || result?.fill == .partial }
-    private var accent: Color {
-        if rejected { return Brand.noInk }
-        if matched && side == .sell { return Brand.yesInk }
-        return Brand.markLilac
+
+    private var mood: Mood {
+        if rejected { return .oops }
+        if processing { return .zzz }
+        if result?.fill == .filled { return .yay }
+        return waiting || matched ? .hello : .hmm
     }
 
-    private var message: (symbol: String, title: String, detail: String) {
-        if case .failed(let reason) = phase {
-            return ("exclamationmark", "Order not placed", reason)
-        }
-        if processing {
-            return ("clock", side == .buy ? "Submitting purchase" : "Submitting sale",
-                    "Waiting for Polymarket to confirm your order.")
-        }
+    private var title: String {
+        if rejected { return "Order not placed" }
+        if processing { return side == .buy ? "Buying shares…" : "Selling shares…" }
         switch result?.fill {
-        case .filled:
-            return ("checkmark", side == .buy ? "Shares bought" : "Shares sold",
-                    "Your trade matched on Polymarket.")
+        case .filled: return side == .buy ? "Shares bought" : "Shares sold"
+        case .partial: return "Partially filled"
+        case .resting: return "Order placed"
+        case .delayed: return "Order received"
+        case .unmatched: return "No match"
+        case .unconfirmed, nil: return "Status unconfirmed"
+        }
+    }
+
+    private var detail: String? {
+        if case .failed(let reason) = phase { return reason }
+        if processing { return "Waiting for Polymarket to confirm your order." }
+        switch result?.fill {
+        case .filled: return nil
         case .partial:
-            return ("circle.lefthalf.filled", "Partially filled", order?.isMarketOrder == true
-                    ? "The remaining amount was cancelled." : "Check Activity for the remaining order.")
-        case .resting:
-            return ("clock", "Order placed", "Your limit order is on the book. Track it in Activity.")
-        case .delayed:
-            return ("clock", "Order received", "Matching is delayed. Check Activity for the final result.")
-        case .unmatched:
-            return ("minus", "No match", "No shares changed hands. Check the latest price before trading again.")
+            return order?.isMarketOrder == true
+                ? "The rest of your order was cancelled."
+                : "Check Activity for the remaining order."
+        case .resting: return "Track your limit order in Activity."
+        case .delayed: return "Matching is delayed. Check Activity for the final result."
+        case .unmatched: return "No shares changed hands. Check the latest price before trading again."
         case .unconfirmed, nil:
-            return ("questionmark", "Status unconfirmed",
-                    "Your order may have gone through. Check Activity and your balance before placing another order.")
+            return "Your order may have gone through. Check Activity and your balance before placing another order."
         }
     }
 
     var body: some View {
-        GeometryReader { geometry in
-            ScrollView {
-                VStack(spacing: 22) {
-                    emblem
-                    VStack(spacing: 8) {
-                        Text(message.title)
-                            .font(Typography.title)
-                            .foregroundStyle(Brand.ink)
-                            .accessibilityAddTraits(.isHeader)
-                        Text(message.detail)
-                            .font(Typography.callout)
-                            .foregroundStyle(Brand.inkSecondary)
-                            .fixedSize(horizontal: false, vertical: true)
+        VStack(spacing: 0) {
+            GeometryReader { geometry in
+                ScrollView {
+                    VStack(spacing: Layout.Space.xxl) {
+                        VStack(spacing: Layout.Space.m) {
+                            MoodGlyph(mood: mood, size: 96)
+                            headline
+                                .font(Typography.display)
+                                .tracking(Typography.displayTracking)
+                                .accessibilityAddTraits(.isHeader)
+                                .stepIn(1, shown: shown)
+                            if let detail {
+                                Text(detail)
+                                    .font(Typography.body)
+                                    .foregroundStyle(Brand.inkSecondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .stepIn(2, shown: shown)
+                            }
+                        }
+                        .multilineTextAlignment(.center)
+                        receipt.stepIn(3, shown: shown)
                     }
-                    .multilineTextAlignment(.center)
-                    .stepIn(1, shown: shown)
-                    receipt.stepIn(2, shown: shown)
+                    .foregroundStyle(Brand.ink)
+                    .padding(.horizontal, Layout.gutter)
+                    .padding(.vertical, Layout.Space.xl)
+                    .frame(minHeight: geometry.size.height)
                 }
-                .padding(.horizontal, Layout.gutter)
-                .padding(.vertical, 24)
-                .frame(minHeight: geometry.size.height)
+                .scrollBounceBehavior(.basedOnSize)
             }
-            .scrollBounceBehavior(.basedOnSize)
-        }
-        .safeAreaInset(edge: .bottom) {
             if !processing {
                 Button(rejected ? "Edit order" : "Done", action: close)
                     .buttonStyle(.primary)
                     .padding(.horizontal, Layout.gutter)
                     .padding(.vertical, Layout.Space.m)
-                    .background(.ultraThinMaterial)
             }
         }
         .onAppear {
@@ -1064,105 +1065,89 @@ private struct OrderResultView: View {
             shown = true
             let enabled = environment.settings.hapticsEnabled
             if rejected { Haptics.reject(enabled: enabled) }
-            else if result?.fill == .filled {
-                if side == .buy { Haptics.celebrate(enabled: enabled) }
-                else { Haptics.success(enabled: enabled) }
-            } else if waiting { Haptics.selection(enabled: enabled) }
+            else if result?.fill == .filled { Haptics.success(enabled: enabled) }
+            else if waiting || matched { Haptics.selection(enabled: enabled) }
             else { Haptics.warning(enabled: enabled) }
         }
     }
 
-    private var emblem: some View {
-        ZStack {
-            Circle().fill(RadialGradient(colors: [accent.opacity(0.34), .clear],
-                                         center: .center, startRadius: 22, endRadius: 105))
-                .frame(width: 210, height: 210)
-            if waiting || (matched && !burstFinished) {
-                Ripple(tint: accent, style: waiting ? .waiting : .once, size: 90)
+    @ViewBuilder private var headline: some View {
+        if result?.fill == .filled, let shares = result?.shares {
+            CountUp(value: shares) { value in
+                let verb = side == .buy ? "Bought" : "Sold"
+                let unit = shares == 1 ? "share" : "shares"
+                return "\(verb) \(Format.shares(value)) \(unit)"
             }
-            if processing {
-                PulseMark(size: 76, split: shown && !reduceMotion ? 0.66 : 0.42)
-                    .scaleEffect(shown && !reduceMotion ? 1.06 : 1)
-                    .animation(reduceMotion ? nil : .easeInOut(duration: 0.85).repeatForever(), value: shown)
-            } else {
-                Circle()
-                    .fill(.ultraThinMaterial)
-                    .overlay { Circle().stroke(accent.gradient, lineWidth: 2) }
-                    .frame(width: 92, height: 92)
-                    .shadow(color: accent.opacity(0.22), radius: 16, y: 8)
-                Image(systemName: message.symbol)
-                    .font(.system(size: 36, weight: .semibold, design: .rounded))
-                    .foregroundStyle(Brand.ink)
-                    .scaleEffect(shown || reduceMotion ? 1 : 0.5)
-                    .animation(reduceMotion ? nil : .spring(response: 0.46, dampingFraction: 0.65), value: shown)
-                if result?.fill == .filled && side == .buy && !reduceMotion && !burstFinished {
-                    ConfettiBurst(tint: accent).frame(width: 300, height: 300)
-                }
-            }
+            .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+            .minimumScaleFactor(0.82)
+        } else {
+            Text(title)
         }
-        .task {
-            guard matched else { return }
-            do { try await Task.sleep(for: .seconds(1.8)) } catch { return }
-            burstFinished = true
-        }
-        .frame(height: 146)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
     }
 
     private var receipt: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                Label(side == .buy ? "Buy" : "Sell", systemImage: side == .buy ? "arrow.down.left" : "arrow.up.right")
-                    .font(Typography.subheadlineMedium)
-                    .padding(.horizontal, 12).padding(.vertical, 6)
-                    .background(accent.opacity(0.18), in: Capsule())
-                Spacer()
-                Text(outcome).font(Typography.headline).multilineTextAlignment(.trailing)
-            }
-            Text(market).font(Typography.callout).lineLimit(3).fixedSize(horizontal: false, vertical: true)
-                .accessibilityLabel(market)
-            if matched, let result {
-                DottedRule()
-                if let shares = result.shares, let dollars = result.dollars {
-                    Text(side == .buy ? "Shares bought" : "Matched proceeds")
-                        .font(Typography.footnote)
-                        .foregroundStyle(Brand.inkSecondary)
-                    CountUp(value: side == .buy ? shares : dollars) { value in
-                        side == .buy ? Format.shares(value) : Format.currency(value)
+        VStack(spacing: 0) {
+            HStack(spacing: Layout.Space.m) {
+                MarketArt(url: request.event.imageURL, category: request.event.category,
+                          fallbackText: market, size: 44, cornerRadius: Layout.Radius.small)
+                VStack(alignment: .leading, spacing: Layout.Space.xs) {
+                    Text(market)
+                        .font(Typography.bodyMedium)
+                        .fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: Layout.Space.xs) {
+                        Text(side == .buy ? "Buy" : "Sell").foregroundStyle(Brand.inkSecondary)
+                        Text(request.outcomeLabel).foregroundStyle(request.isYes ? Brand.yesInk : Brand.noInk)
                     }
-                    .font(Typography.currencyLarge.monospacedDigit())
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.55)
-                    .foregroundStyle(side == .buy ? Brand.ink : Brand.yesInk)
-                    .accessibilityLabel(side == .buy ? "\(Format.shares(shares)) shares" : Format.currency(dollars))
-                    Text(side == .buy ? "Matched for \(Format.currency(dollars))" : "Sold \(Format.shares(shares)) shares")
-                        .font(Typography.callout)
-                    metric("Average price", Format.tradePrice(dollars / shares))
-                    if side == .buy { metric("If \(outcome) wins", Format.currency(shares)) }
-                } else {
-                    Text("Check Activity for the final amounts.").font(Typography.callout)
+                    .font(Typography.subheadlineMedium)
                 }
-            } else if result?.fill == .resting, let order {
-                DottedRule()
-                metric("Limit price", Format.tradePrice(order.price))
-                metric("Requested shares", Format.shares(order.shares))
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.bottom, Layout.Space.l)
+            .accessibilityElement(children: .combine)
+
+            if matched, let result {
+                if result.fill == .partial, let shares = result.shares {
+                    let requested = order?.isMarketOrder == false ? order?.requestedFillAmount : nil
+                    let total = requested.map { " of " + Format.shares($0) } ?? ""
+                    metric("Shares filled", Format.shares(shares) + total)
+                }
+                if let shares = result.shares, let dollars = result.dollars, shares > 0 {
+                    metric("Average price", Format.tradePrice(dollars / shares))
+                    metric(side == .buy ? "Purchase value" : "Sale value", Format.currency(dollars))
+                    if side == .buy {
+                        metric("If \(request.outcomeLabel) wins", Format.currency(shares))
+                    }
+                } else {
+                    Text("Check Activity for final amounts.")
+                        .font(Typography.callout).foregroundStyle(Brand.inkSecondary)
+                }
+            } else if let order, result?.fill == .resting || rejected {
+                if !order.isMarketOrder { metric("Limit price", Format.tradePrice(order.price)) }
+                if order.isMarketOrder && side == .buy {
+                    metric("Requested amount", Format.currency(order.totalCost))
+                } else {
+                    metric("Requested shares", Format.shares(order.shares))
+                }
             }
         }
-        .foregroundStyle(Brand.ink)
-        .padding(20)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Brand.card, in: RoundedRectangle(cornerRadius: 24))
-        .overlay { RoundedRectangle(cornerRadius: 24).stroke(Brand.hairline.opacity(0.6)) }
     }
 
     private func metric(_ name: String, _ value: String) -> some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text(name).foregroundStyle(Brand.inkSecondary)
-            Spacer()
-            Text(value).monospacedDigit()
+        VStack(spacing: 0) {
+            DottedRule()
+            let layout = typeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: Layout.Space.xs))
+                : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: Layout.Space.m))
+            layout {
+                Text(name)
+                    .font(Typography.subheadline)
+                    .foregroundStyle(Brand.inkSecondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Text(value).font(Typography.bodyMedium.monospacedDigit())
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.vertical, Layout.Space.m)
+            .accessibilityElement(children: .combine)
         }
-        .font(Typography.callout)
-        .accessibilityElement(children: .combine)
     }
 }
