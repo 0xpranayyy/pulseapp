@@ -867,10 +867,30 @@ final class SessionStore {
     /// approve it during setup); this is the manual fallback. No Face ID:
     /// the money only moves into the user's own wallet.
     func redeem(_ position: Position) async throws {
-        guard canWithdraw, let relayer else { throw WithdrawError.unavailable }
-        guard position.redeemable,
-              let call = ContractCall.redeemPositions(conditionId: position.conditionId, negRisk: position.negativeRisk)
+        guard canWithdraw, let relayer, let wallet = account?.wallet,
+              wallet.lowercased() == position.proxyWallet.lowercased() else {
+            throw WithdrawError.invalid("Check that the account holding this position is connected.")
+        }
+        guard position.redeemable, position.currentSize > 0, position.currentValue > 0,
+              let route = RedemptionRoute(conditionId: position.conditionId, tokenId: position.tokenId,
+                                          outcomeIndex: position.outcomeIndex)
         else { throw WithdrawError.invalid("This position isn't ready to redeem.") }
+        let call: ContractCall
+        switch route {
+        case .ctf:
+            guard let adapter = ContractCall.redeemPositions(conditionId: position.conditionId,
+                                                             negRisk: position.negativeRisk) else {
+                throw WithdrawError.invalid("Couldn’t verify the market condition.")
+            }
+            call = adapter
+        case .router:
+            let balance = try await chain.positionBalance(holder: wallet, tokenId: position.tokenId)
+            guard let redemption = route.routerCall(balance: balance) else {
+                throw WithdrawError.invalid("No shares left to redeem. Refresh your portfolio to check the balance.")
+            }
+            call = redemption
+        }
+        guard account?.wallet == wallet else { throw WithdrawError.invalid("Account changed. Refresh your portfolio.") }
         try await runOwnerBatch(
             [call], metadata: "Redeem \(position.title ?? "position") on Pulse", relayer: relayer
         )

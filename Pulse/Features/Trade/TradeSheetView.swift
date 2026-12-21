@@ -462,7 +462,11 @@ struct TradeSheet: View {
                 .contentShape(Rectangle())
                 .onTapGesture { focus = .amount }
 
-                if let minimum = model.minimumShares, minimum > 0 {
+                if isBuy {
+                    Text("Market buy · $1 minimum before fees")
+                        .font(Typography.caption)
+                        .foregroundStyle(Brand.inkSecondary)
+                } else if let minimum = model.minimumShares, minimum > 0 {
                     Text("Market minimum · \(Format.shares(minimum)) shares")
                         .font(Typography.caption)
                         .foregroundStyle(Brand.inkTertiary)

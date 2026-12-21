@@ -32,6 +32,17 @@ final class HomeViewModel {
     private var pool: [Event] = []
     private let gamma: GammaService
     private let clob: ClobService
+    // Retain each visited topic while Home is alive. Only the visible one polls.
+    @ObservationIgnored private var topics: [String: CategoryFeedModel] = [:]
+
+    func topic(_ id: String) -> CategoryFeedModel {
+        if let cached = topics[id] { return cached }
+        let slug = ExploreViewModel.Category.all.first { $0.id == id }?.slug
+        let topic = CategoryFeedModel(slug: slug, gamma: gamma, clob: clob)
+        topics[id] = topic
+        return topic
+    }
+
     private var loadTask: Task<Void, Never>?
     /// Lists are still arriving after the first one showed.
     private(set) var isFilling = false
@@ -219,25 +230,7 @@ struct HomeView: View {
     @State private var showsWatchlist = false
     /// "home", or a category id from `ExploreViewModel.Category`.
     @State private var homeTab = "home"
-    /// Which way the last section change went, so the page pushes the same
-    /// way the tab underline moved.
-    @State private var tabForward = true
     @State private var league: LeagueStore.Shortcut?
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    /// The section selection, setting the push direction in the same
-    /// update as the change, so the transition reads the new direction.
-    private var sectionSelection: Binding<String> {
-        Binding(
-            get: { homeTab },
-            set: { new in
-                let ids = homeTabs.map(\.id)
-                tabForward = (ids.firstIndex(of: new) ?? 0) >= (ids.firstIndex(of: homeTab) ?? 0)
-                homeTab = new
-            }
-        )
-    }
-
     private var theme: Palette.Theme { Palette.Tabs.fallback }
 
     private enum Anchor {
@@ -320,20 +313,6 @@ struct HomeView: View {
     private static let tabIDs = ["home", "sports", "politics", "crypto", "economy", "culture", "tech",
                                  "world", "geopolitics", "science"]
 
-    /// Each section with the same icon it has in Search; the selected one
-    /// fills in.
-    /// A short push the way the tabs moved; the old page fades out faster
-    /// so the two never read as one double image.
-    private var sectionTransition: AnyTransition {
-        guard !reduceMotion else { return .opacity }
-        return .asymmetric(
-            insertion: .offset(x: tabForward ? 32 : -32)
-                .combined(with: .opacity.animation(.easeOut(duration: 0.24).delay(0.04))),
-            removal: .offset(x: tabForward ? -16 : 16)
-                .combined(with: .opacity.animation(.easeIn(duration: 0.12)))
-        )
-    }
-
     private var homeTabs: [PulseTabs<String>.Item] {
         Self.tabIDs.map { id in
             let category = ExploreViewModel.Category.all.first { $0.id == id }
@@ -360,16 +339,15 @@ struct HomeView: View {
                             else { await model.refreshPrices() }
                         }
                     }
-                    .transition(sectionTransition)
+                    .transition(.identity)
             } else {
-                CategoryFeed(
-                    slug: ExploreViewModel.Category.all.first { $0.id == homeTab }?.slug,
-                    onOpen: { route = $0 }
-                )
-                .id(homeTab)
-                .transition(sectionTransition)
+                let topic = model.topic(homeTab)
+                CategoryFeed(slug: topic.slug, onOpen: { route = $0 }, cached: topic)
+                    .id(homeTab)
+                    .transition(.identity)
             }
         }
+        .transaction(value: homeTab) { $0.disablesAnimations = true; $0.animation = nil }
         .safeAreaBar(edge: .top, spacing: 0) {
             VStack(spacing: 0) {
                 TopBar {
@@ -384,7 +362,7 @@ struct HomeView: View {
                     .accessibilityLabel("Pulse")
                     .accessibilityAddTraits(.isHeader)
                 }
-                PulseTabs(items: homeTabs, selection: sectionSelection,
+                PulseTabs(items: homeTabs, selection: $homeTab,
                               hapticsEnabled: environment.settings.hapticsEnabled)
             }
             .background(Brand.canvas.ignoresSafeArea(edges: .top))
