@@ -216,6 +216,7 @@ struct PulseTabs<ID: Hashable>: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityIdentifier("topic.\(item.id)")
         .accessibilityLabel(item.count.map { "\(item.title), \($0)" } ?? item.title)
     }
 }

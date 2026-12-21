@@ -299,6 +299,11 @@ struct HomeView: View {
                 )
             }
         }
+        // The feed's scroll reader is absent while a topic is selected.
+        // Keep the tab-bar Home action available across the entire stack.
+        .onChange(of: chrome?.reselections[.home]) { _, _ in
+            if homeTab != "home" { sectionSelection.wrappedValue = "home" }
+        }
         // A star added or removed anywhere shows here at once.
         .onChange(of: environment.watchlist.orderedIds) { _, ids in
             Task { await model?.loadWatchlist(ids: ids) }
