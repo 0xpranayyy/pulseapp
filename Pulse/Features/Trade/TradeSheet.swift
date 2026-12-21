@@ -20,8 +20,8 @@ struct TradeResult: Equatable {
     let fill: OrderFill
     let side: OrderSide
     let price: Double
-    let shares: Double
-    let dollars: Double
+    let shares: Double?
+    let dollars: Double?
 }
 
 @MainActor
@@ -39,6 +39,7 @@ final class TradeViewModel {
         case submitting
         case succeeded(TradeResult)
         case failed(String)
+        case uncertain
     }
 
     private(set) var phase: Phase = .editing
@@ -237,8 +238,7 @@ final class TradeViewModel {
         phase = .editing
     }
 
-    /// Signs and submits. Any failure surfaces verbatim — the sheet never
-    /// reports a success the exchange did not confirm.
+    /// Submit the frozen quote once, even if the button receives multiple taps.
     func submit() {
         // Claim this confirmation before yielding, even with review turned off.
         guard phase == .confirming, isReady, let prepared else { return }
@@ -251,23 +251,48 @@ final class TradeViewModel {
             let response = try await trading.submit(prepared)
             phase = .succeeded(TradeResult(
                 orderId: response.orderId,
-                fill: response.fill(isMarketOrder: prepared.isMarketOrder),
-                side: prepared.side,
-                price: prepared.price,
-                // The exchange's own figures for what matched, when it
-                // sends them; the quote's otherwise.
-                shares: (prepared.side == .buy ? response.takingAmount : response.makingAmount) ?? prepared.shares,
-                dollars: (prepared.side == .buy ? response.makingAmount : response.takingAmount)
-                    ?? (prepared.side == .buy ? prepared.totalCost : prepared.netProceeds)
+                fill: response.fill(
+                    isMarketOrder: prepared.isMarketOrder, side: prepared.side,
+                    requestedAmount: prepared.requestedFillAmount
+                ),
+                side: prepared.side, price: prepared.price,
+                shares: prepared.side == .buy ? response.takingAmount : response.makingAmount,
+                dollars: prepared.side == .buy ? response.makingAmount : response.takingAmount
             ))
             await session.refreshBalances()
         } catch let error as TradingService.TradingError {
             phase = .failed(error.userMessage)
         } catch let error as APIError {
-            phase = .failed(error.userMessage)
+            switch error {
+            case .http(let status, _) where (400..<500).contains(status) && status != 408:
+                phase = .failed(Self.rejection(error.userMessage))
+            case .server:
+                phase = .failed(Self.rejection(error.userMessage))
+            case .unauthorized, .rateLimited, .invalidURL:
+                phase = .failed(error.userMessage)
+            default:
+                phase = .uncertain
+            }
         } catch {
-            phase = .failed("The order couldn't be submitted.")
+            phase = .uncertain
         }
+    }
+
+    private static func rejection(_ reason: String) -> String {
+        let text = reason.lowercased()
+        if text.contains("balance") || text.contains("allowance") {
+            return "Check your available funds, shares and trading approvals before trying again."
+        }
+        if text.contains("accuracy") || text.contains("precision") || text.contains("invalid amounts") {
+            return "Polymarket rejected the amount or price precision. Review the latest quote and adjust your order."
+        }
+        if text.contains("minimum") || text.contains("too small") {
+            return "This order is below the market minimum. Check the required shares and adjust the amount."
+        }
+        if text.contains("no match") || text.contains("liquidity") {
+            return "There wasn’t enough liquidity at this price. Try a smaller amount or a limit order."
+        }
+        return "Polymarket declined this order. Check the market, price and amount before trying again."
     }
 
     #if DEBUG
@@ -278,8 +303,13 @@ final class TradeViewModel {
         let side: OrderSide = name == "sold" ? .sell : .buy
         let fill: OrderFill = switch name {
         case "placed": .resting
+        case "partial": .partial
+        case "delayed": .delayed
+        case "unfilled": .unmatched
         default: .filled
         }
+        if name == "processing" { phase = .submitting; return }
+        if name == "uncertain" { phase = .uncertain; return }
         if name == "failed" {
             phase = .failed("Not enough pUSD for this order. Add funds and try again.")
         } else {
@@ -292,7 +322,7 @@ final class TradeViewModel {
     func reset() {
         isReviewing = false
         phase = .editing
-        amountText = ""
-        prepared = nil
+        recalculate()
+        Task { await refreshBook() }
     }
 }

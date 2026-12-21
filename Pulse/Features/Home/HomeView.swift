@@ -347,30 +347,7 @@ struct HomeView: View {
     /// Each page is one scroll view from the first frame, so nothing under
     /// the header jumps as content arrives.
     private func page(_ model: HomeViewModel) -> some View {
-        Group {
-            if homeTab == "home" {
-                feed(model)
-                    // The feed disappears when a card pushes a market. Stop polling then.
-                    .task {
-                        var tick = 0
-                        while !Task.isCancelled {
-                            do { try await Task.sleep(for: .seconds(10)) } catch { return }
-                            tick += 1
-                            if tick % 3 == 0 { await model.refreshLive() }
-                            else { await model.refreshPrices() }
-                        }
-                    }
-                    .transition(sectionTransition)
-            } else {
-                CategoryFeed(
-                    slug: ExploreViewModel.Category.all.first { $0.id == homeTab }?.slug,
-                    onOpen: { route = $0 }
-                )
-                .id(homeTab)
-                .transition(sectionTransition)
-            }
-        }
-        .safeAreaBar(edge: .top, spacing: 0) {
+        VStack(spacing: 0) {
             VStack(spacing: 0) {
                 TopBar {
                     HStack(spacing: Layout.Space.s) {
@@ -388,6 +365,31 @@ struct HomeView: View {
                               hapticsEnabled: environment.settings.hapticsEnabled)
             }
             .background(Brand.canvas.ignoresSafeArea(edges: .top))
+
+            Group {
+                if homeTab == "home" {
+                    feed(model)
+                        // The feed disappears when a card pushes a market. Stop polling then.
+                        .task {
+                            var tick = 0
+                            while !Task.isCancelled {
+                                do { try await Task.sleep(for: .seconds(10)) } catch { return }
+                                tick += 1
+                                if tick % 3 == 0 { await model.refreshLive() }
+                                else { await model.refreshPrices() }
+                            }
+                        }
+                        .transition(sectionTransition)
+                } else {
+                    CategoryFeed(
+                        slug: ExploreViewModel.Category.all.first { $0.id == homeTab }?.slug,
+                        onOpen: { route = $0 }
+                    )
+                    .id(homeTab)
+                    .transition(sectionTransition)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 

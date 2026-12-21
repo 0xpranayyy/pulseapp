@@ -88,8 +88,19 @@ final class OrderFillTests: XCTestCase {
         XCTAssertEqual(try response(#"{"success":true,"orderID":"0x1","status":"live"}"#).fill(isMarketOrder: true), .resting)
         XCTAssertEqual(try response(#"{"success":true,"orderID":"0x1","status":"delayed"}"#).fill(isMarketOrder: true), .delayed)
         XCTAssertEqual(try response(#"{"success":true,"orderID":"0x1","status":"unmatched"}"#).fill(isMarketOrder: true), .unmatched)
-        XCTAssertEqual(try response(#"{"success":true,"orderID":"0x1"}"#).fill(isMarketOrder: true), .filled)
-        XCTAssertEqual(try response(#"{"success":true,"orderID":"0x1"}"#).fill(isMarketOrder: false), .resting)
+        XCTAssertEqual(try response(#"{"success":true,"orderID":"0x1"}"#).fill(isMarketOrder: true), .unconfirmed)
+        XCTAssertEqual(try response(#"{"success":true,"orderID":"0x1"}"#).fill(isMarketOrder: false), .unconfirmed)
+    }
+
+    func testReceiptUsesTheRequestedLeg() {
+        let buy = OrderPlacementResponse(orderId: "1", status: "matched", makingAmount: 2, takingAmount: 5)
+        XCTAssertEqual(buy.fill(isMarketOrder: true, requestedAmount: 2), .filled)
+        XCTAssertEqual(buy.fill(isMarketOrder: true, requestedAmount: 3), .partial)
+        XCTAssertEqual(buy.fill(isMarketOrder: false, requestedAmount: 5), .filled)
+        XCTAssertEqual(buy.fill(isMarketOrder: false, requestedAmount: 6), .partial)
+        let sell = OrderPlacementResponse(orderId: "2", status: "live", makingAmount: 3, takingAmount: 2)
+        XCTAssertEqual(sell.fill(isMarketOrder: false, side: .sell, requestedAmount: 4), .partial)
+        XCTAssertEqual(OrderPlacementResponse(orderId: "3", status: "unknown").fill(isMarketOrder: true), .unconfirmed)
     }
 
     func testMatchedAmountsDecodeFromStringsOrNumbers() throws {
