@@ -46,6 +46,30 @@ xcrun simctl status_bar "$UDID" override --time 9:41 --dataNetwork wifi \
   --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 \
   --batteryState charged --batteryLevel 100
 
+if [ "${ONLY:-}" = taps ]; then
+  # Add a simulator-only UI test target in the disposable CI checkout.
+  ruby -rxcodeproj - <<'RUBY' || exit 1
+project = Xcodeproj::Project.open('Pulse.xcodeproj')
+app = project.targets.find { |t| t.name == 'Pulse' }
+tests = project.new_target(:ui_test_bundle, 'HomeTests', :ios, '26.0')
+tests.add_dependency(app)
+tests.add_file_references([project.main_group.new_file('Supporting/screenshots/HomeTests.swift')])
+tests.build_configurations.each do |config|
+  config.build_settings.merge!('TEST_TARGET_NAME'=>'Pulse', 'PRODUCT_BUNDLE_IDENTIFIER'=>'com.pulse.HomeTests', 'GENERATE_INFOPLIST_FILE'=>'YES', 'SWIFT_VERSION'=>'5.0')
+end
+project.save
+scheme = Xcodeproj::XCScheme.new
+scheme.add_build_target(app)
+scheme.add_test_target(tests)
+scheme.set_launch_target(app)
+scheme.save_as(project.path, 'HomeTests', true)
+RUBY
+  xcodebuild test -project Pulse.xcodeproj -scheme HomeTests -destination "id=$UDID" \
+    -derivedDataPath build/dd -skipPackagePluginValidation -skipMacroValidation \
+    -parallel-testing-enabled NO 2>&1 | tee build_logs/taps.log
+  exit $?
+fi
+
 xcodebuild build \
   -project Pulse.xcodeproj -scheme Pulse -configuration Debug \
   -destination "id=$UDID" -derivedDataPath build/dd \

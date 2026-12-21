@@ -445,6 +445,7 @@ struct HomeView: View {
                                         LiveGameCard(event: event)
                                             .contentShape(Rectangle())
                                     }
+                                    .accessibilityIdentifier("home.live.card")
                                     .buttonStyle(PressableStyle())
                                 }
                             }
