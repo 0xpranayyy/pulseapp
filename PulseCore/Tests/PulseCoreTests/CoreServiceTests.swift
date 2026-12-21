@@ -344,6 +344,12 @@ final class SecretStoreTests: XCTestCase {
 
 final class APIErrorTests: XCTestCase {
 
+    func testOrderSubmissionDoesNotReplay() {
+        XCTAssertFalse(HTTPRequest(method: .post, path: "/order", requiresAuth: true).allowsAutomaticRetry)
+        XCTAssertTrue(HTTPRequest(method: .post, path: "/midpoints").allowsAutomaticRetry)
+        XCTAssertTrue(HTTPRequest(path: "/book").allowsAutomaticRetry)
+    }
+
     func testRetryClassification() {
         XCTAssertTrue(APIError.transport("boom").isRetryable)
         XCTAssertTrue(APIError.offline.isRetryable)
