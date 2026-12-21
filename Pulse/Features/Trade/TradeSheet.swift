@@ -22,8 +22,8 @@ struct TradeResult: Equatable {
     let price: Double
     let shares: Double
     let dollars: Double
-    var reportedAmounts = false
     let receivedAt = Date()
+    var amounts: ReceiptAmounts?
 }
 
 @MainActor
@@ -52,6 +52,7 @@ final class TradeViewModel {
     private(set) var isLoadingBook = false
     private(set) var heldShares: Double?
     private(set) var bookUnavailable = false
+    private var heldPosition: Position?
     private var loadedAddress: String?
     /// This market's platform fee and Pulse's builder rates, read live.
     private(set) var fees: FeeSchedule = .none
@@ -144,6 +145,7 @@ final class TradeViewModel {
         guard phase == .editing, !isLoadingBook else { return }
         loadedAddress = session.address
         heldShares = nil
+        heldPosition = nil
         prepared = nil
         isLoadingBook = true
         defer { isLoadingBook = false }
@@ -200,6 +202,7 @@ final class TradeViewModel {
                   let page = try? await data.positions(user: address, status: .open, limit: 100, cursor: cursor),
                   address == session.address else { return }
             if let position = page.items.first(where: { $0.tokenId == request.tokenId }) {
+                heldPosition = position
                 heldShares = position.currentSize
                 return
             }
@@ -301,7 +304,16 @@ final class TradeViewModel {
 
     private func send(_ prepared: TradingService.PreparedOrder) async {
         do {
+            let midpoint = book.bestBid != nil && book.bestAsk != nil ? book.midpoint : nil
             let response = try await trading.submit(prepared)
+            let amounts: ReceiptAmounts?
+            if let made = response.makingAmount, let taken = response.takingAmount {
+                amounts = ReceiptAmounts(side: prepared.side, shares: prepared.side == .buy ? taken : made,
+                                         dollars: prepared.side == .buy ? made : taken, midpoint: midpoint,
+                                         schedule: fees, prior: heldPosition)
+            } else {
+                amounts = nil
+            }
             phase = .succeeded(TradeResult(
                 orderId: response.orderId,
                 fill: response.fill(isMarketOrder: prepared.isMarketOrder),
@@ -312,7 +324,7 @@ final class TradeViewModel {
                 shares: (prepared.side == .buy ? response.takingAmount : response.makingAmount) ?? prepared.shares,
                 dollars: (prepared.side == .buy ? response.makingAmount : response.takingAmount)
                     ?? (prepared.side == .buy ? prepared.totalCost : prepared.netProceeds),
-                reportedAmounts: response.makingAmount != nil && response.takingAmount != nil
+                amounts: amounts
             ))
             await session.refreshBalances()
         } catch let error as TradingService.TradingError {
@@ -338,7 +350,9 @@ final class TradeViewModel {
             phase = .failed("Not enough pUSD for this order. Add funds and try again.")
         } else {
             phase = .succeeded(TradeResult(orderId: "0xscreenshot", fill: fill, side: side,
-                                           price: price, shares: 40, dollars: price * 40, reportedAmounts: true))
+                                           price: price, shares: 40, dollars: price * 40,
+                                           amounts: ReceiptAmounts(side: side, shares: 40, dollars: price * 40,
+                                                                   midpoint: 0.40, schedule: .none, prior: nil)))
         }
     }
     #endif
