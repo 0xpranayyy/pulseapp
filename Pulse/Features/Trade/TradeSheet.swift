@@ -98,6 +98,7 @@ final class TradeViewModel {
     var limitPrice: Double { inputValue(limitPriceText) / 100 }
     var limitShares: Double { inputValue(limitSharesText) }
 
+    var minimumShares: Double? { book.minimumOrderSize ?? request.market.minimumOrderSize }
     var availableBalance: Double? { session.availableBalance }
     var canTrade: Bool { session.canTrade }
 
@@ -117,7 +118,7 @@ final class TradeViewModel {
 
     /// Suggested amounts, clamped so a preset never exceeds what's available.
     var presets: [Double] {
-        side == .buy ? [5, 25, 100, 500] : [25, 50, 75, 100]
+        side == .buy ? [1, 2, 5, 25] : [25, 50, 75, 100]
     }
 
     // MARK: Loading
@@ -140,7 +141,7 @@ final class TradeViewModel {
         // Seed the limit price at the current market, so the field opens on a
         // plausible value rather than empty.
         if limitPriceText.isEmpty, let mid = book.midpoint,
-           let cents = OrderValidator.suggestedLimitCents(midpoint: mid, tick: request.market.tickSize) {
+           let cents = OrderValidator.suggestedLimitCents(midpoint: mid, tick: book.tickSize ?? request.market.tickSize) {
             limitPriceText = cents
         }
         recalculate()

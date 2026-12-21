@@ -47,6 +47,47 @@ final class PreparationTests: XCTestCase {
 
     // MARK: Market orders
 
+    private func prepareBuy(_ amount: Double, book: OrderBook) throws -> TradingService.PreparedOrder {
+        try service().prepareMarketOrder(
+            market: market(), tokenId: "111", outcomeLabel: "Yes", side: .buy,
+            amount: amount, book: book, availableBalance: 100, heldShares: nil,
+            slippageLimit: nil, isAuthenticated: true
+        )
+    }
+
+    func testDocumentedMarketBuyAmounts() throws {
+        let json = #"{"min_order_size":"5","tick_size":"0.01","asks":[{"price":"0.52","size":"100"}]}"#
+        let book = try JSONDecoder().decode(OrderBook.self, from: Data(json.utf8))
+        let amounts = try prepareBuy(10, book: book).signingAmounts()
+        XCTAssertEqual(amounts.makerAmount, "10000000")
+        XCTAssertEqual(amounts.takerAmount, "19230700")
+    }
+
+    func testSmallBuysFollowLiveBookRules() throws {
+        let json = #"{"min_order_size":"1","tick_size":"0.001","asks":[{"price":"0.523","size":"100"}]}"#
+        let book = try JSONDecoder().decode(OrderBook.self, from: Data(json.utf8))
+        for amount in [1.0, 2.0, 2.29] {
+            let signed = try prepareBuy(amount, book: book).signingAmounts()
+            XCTAssertEqual(signed.usdcAmount, amount)
+            XCTAssertEqual(signed.price, 0.523, accuracy: 1e-12)
+            XCTAssertTrue(signed.makerAmount.hasSuffix("0000"))
+            XCTAssertTrue(signed.takerAmount.hasSuffix("0"))
+        }
+        XCTAssertThrowsError(try prepareBuy(1, book: self.book))
+        XCTAssertThrowsError(try prepareBuy(2, book: self.book))
+        XCTAssertNoThrow(try prepareBuy(2.50, book: self.book))
+    }
+
+    func testSignedBuyNeverMultipliesAllFillsByWorstAsk() throws {
+        let signed = try prepareBuy(80, book: book).signingAmounts()
+        XCTAssertEqual(signed.makerAmount, "80000000")
+        XCTAssertEqual(signed.takerAmount, "133333300")
+    }
+
+    func testSmallCoarseTickBuyCannotCrossNextPrice() {
+        XCTAssertThrowsError(try OrderAmounts.marketBuy(budget: 1, price: 0.7, tickSize: 0.1))
+    }
+
     func testMarketBuyMatchesTheQuote() throws {
         let order = try service().prepareMarketOrder(
             market: market(), tokenId: "111", outcomeLabel: "Yes",
@@ -191,6 +232,9 @@ final class PreparationTests: XCTestCase {
             availableBalance: 10, heldShares: nil,
             slippageLimit: nil, isAuthenticated: true, fees: fees
         )
+        let signed = try order.signingAmounts()
+        XCTAssertTrue(signed.makerAmount.hasSuffix("0000"))
+        XCTAssertEqual(signed.usdcAmount, order.notional)
         XCTAssertGreaterThan(order.fees.total, 0)
         XCTAssertLessThan(order.notional, 10)
         XCTAssertLessThanOrEqual(order.totalCost, 10 + 1e-6)

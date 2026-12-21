@@ -310,7 +310,9 @@ public extension Market {
     var resolvedEndDate: Date? { PolyDate.parse(endDate) ?? PolyDate.parse(endDateIso) }
 
     var tickSize: Double { orderPriceMinTickSize?.value ?? 0.001 }
-    var minimumOrderSize: Double { orderMinSize?.value ?? 5 }
+    var minimumOrderSize: Double? {
+        orderMinSize?.value.flatMap { $0.isFinite && $0 >= 0 ? $0 : nil }
+    }
 
     /// Whether the app should allow placing an order. Gamma exposes several
     /// independent flags and all of them must agree.

@@ -60,6 +60,14 @@ public actor TradingService {
         public let fees: FeeEstimator.Estimate
         public let quote: QuoteEngine.Quote?
         public let isMarketOrder: Bool
+        let tickSize: Double
+
+        func signingAmounts() throws -> OrderAmounts.Amounts {
+            if isMarketOrder && side == .buy {
+                return try OrderAmounts.marketBuy(budget: notional, price: price, tickSize: tickSize)
+            }
+            return try OrderAmounts.make(side: side, price: price, size: shares, tickSize: tickSize)
+        }
 
         /// Total cash leaving the account on a buy, including estimated fees.
         public var totalCost: Double {
@@ -87,7 +95,8 @@ public actor TradingService {
             notional: Double,
             fees: FeeEstimator.Estimate,
             quote: QuoteEngine.Quote?,
-            isMarketOrder: Bool
+            isMarketOrder: Bool,
+            tickSize: Double? = nil
         ) {
             self.market = market
             self.tokenId = tokenId
@@ -100,6 +109,7 @@ public actor TradingService {
             self.fees = fees
             self.quote = quote
             self.isMarketOrder = isMarketOrder
+            self.tickSize = tickSize ?? market.tickSize
         }
     }
 
@@ -126,6 +136,9 @@ public actor TradingService {
         isAuthenticated: Bool,
         fees schedule: FeeSchedule = .none
     ) throws -> PreparedOrder {
+        guard amount.isFinite, amount > 0 else { throw TradingError.validation([.amountNotPositive]) }
+        let tick = book.tickSize ?? market.tickSize
+        var buyBudget = amount
         var quote = side == .buy
             ? QuoteEngine.buy(budget: amount, book: book)
             : QuoteEngine.sell(shares: amount, book: book)
@@ -134,7 +147,9 @@ public actor TradingService {
             let budget = FeeEstimator.adjustBuyAmountForFees(
                 amount: amount, price: quote.averagePrice, maxSpend: amount, schedule: schedule
             )
-            if budget < amount { quote = QuoteEngine.buy(budget: budget, book: book) }
+            buyBudget = OrderAmounts.spendableDollars(budget)
+            guard buyBudget > 0 else { throw TradingError.validation([.precisionTooLow]) }
+            quote = QuoteEngine.buy(budget: buyBudget, book: book)
         }
 
         let context = OrderValidator.Context(
@@ -152,13 +167,26 @@ public actor TradingService {
         )
         guard issues.isEmpty else { throw TradingError.validation(issues) }
 
+        // Summing fills across levels can leave a budget one floating-point unit below a cent.
+        let notional = side == .buy ? buyBudget : quote.notional
         let fees = FeeEstimator.estimate(
-            notional: quote.notional,
+            notional: notional,
             price: quote.averagePrice,
             schedule: schedule,
             isTaker: true
         )
 
+        let price = OrderValidator.snapToTick(price: quote.worstPrice, tick: tick)
+        if side == .buy {
+            do {
+                let signed = try OrderAmounts.marketBuy(budget: notional, price: price, tickSize: tick)
+                if let minimum = book.minimumOrderSize ?? market.minimumOrderSize, signed.size < minimum {
+                    throw OrderValidator.Issue.sizeBelowMinimum(size: signed.size, minimum: minimum)
+                }
+            } catch let issue as OrderValidator.Issue {
+                throw TradingError.validation([issue])
+            }
+        }
         return PreparedOrder(
             market: market,
             tokenId: tokenId,
@@ -169,14 +197,12 @@ public actor TradingService {
             orderType: .fak,
             // Sign at the worst price touched so the order remains marketable
             // if the book ticks against us between quote and submission.
-            price: OrderValidator.snapToTick(
-                price: quote.worstPrice, tick: market.tickSize
-            ),
+            price: price,
             shares: quote.shares,
-            notional: quote.notional,
+            notional: notional,
             fees: fees,
             quote: quote,
-            isMarketOrder: true
+            isMarketOrder: true, tickSize: tick
         )
     }
 
@@ -195,7 +221,8 @@ public actor TradingService {
         isAuthenticated: Bool,
         fees schedule: FeeSchedule = .none
     ) throws -> PreparedOrder {
-        let snapped = OrderValidator.snapToTick(price: price, tick: market.tickSize)
+        let tick = book.tickSize ?? market.tickSize
+        let snapped = OrderValidator.snapToTick(price: price, tick: tick)
 
         let context = OrderValidator.Context(
             market: market,
@@ -231,7 +258,7 @@ public actor TradingService {
             notional: notional,
             fees: fees,
             quote: nil,
-            isMarketOrder: false
+            isMarketOrder: false, tickSize: tick
         )
     }
 
@@ -246,12 +273,7 @@ public actor TradingService {
         guard configuration.attributesOrders else { throw TradingError.missingBuilderCode }
         let (signer, account) = try await signerProvider()
 
-        let amounts = try OrderAmounts.make(
-            side: prepared.side,
-            price: prepared.price,
-            size: prepared.shares,
-            tickSize: prepared.market.tickSize
-        )
+        let amounts = try prepared.signingAmounts()
 
         let order = PolymarketOrder(
             // A fresh salt per order; kept inside JavaScript's safe integer
