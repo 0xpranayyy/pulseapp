@@ -42,6 +42,19 @@ final class LivePriceTests: XCTestCase {
         XCTAssertEqual(try event().yesTokenIds, ["ta", "tb"])
     }
 
+    func testFeedRefreshKeepsOvertimeGamesButSkipsFinishedBooks() throws {
+        func tokens(_ flags: String) throws -> [String] {
+            let json = """
+            {"id":"e", \(flags), "endDate":"2020-01-01T00:00:00Z",
+             "markets":[{"id":"m","clobTokenIds":["a","b"]}]}
+            """
+            return try JSONDecoder().decode(Event.self, from: Data(json.utf8)).displayedTokenIds
+        }
+        XCTAssertEqual(try tokens(#""live":true,"ended":false"#), ["a"])
+        XCTAssertEqual(try tokens(#""live":true,"ended":true"#), [])
+        XCTAssertEqual(try tokens(#""live":false"#), [])
+    }
+
     func testSocketChangesGoAsOperations() throws {
         let add = try XCTUnwrap(MarketSocket.update(.subscribe, ["b", "a"]))
         XCTAssertEqual(add["operation"] as? String, "subscribe")
