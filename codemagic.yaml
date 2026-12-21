@@ -78,7 +78,7 @@ workflows:
           mkdir -p crash-reports
           PY=$(head -1 "$(command -v app-store-connect)" | sed 's/^#!//')
           "$PY" - <<'PYEOF'
-          import os, json
+          import os, json, re
           from codemagic.apple.app_store_connect import AppStoreConnectApiClient, IssuerId, KeyIdentifier
 
           def env(name):
@@ -134,7 +134,13 @@ workflows:
               try:
                   report = summary(log["data"]["attributes"]["logText"])
               except (ValueError, KeyError, TypeError, AttributeError):
-                  report = {"error": log.get("error", "Unsupported crash log format")}
+                  attrs = (log.get("data") or {}).get("attributes", {})
+                  text = attrs.get("logText") or ""
+                  # Some TestFlight reports are symbolicated text instead of IPS JSON.
+                  fields = re.findall(r"^(Version|Exception Type|Exception Subtype|Termination Reason|Triggered by Thread|Crashed Thread):[ \t]*(.*)$", text, re.M)
+                  stacks = re.findall(r"^(?:Thread \d+ Crashed[^\n]*|Last Exception Backtrace:)\n((?:[ \t]*\d+[ \t]+[^\n]+\n)+)", text, re.M)
+                  report = {"error": log.get("error"), "fields": fields, "keys": list(attrs),
+                            "length": len(text), "frames": [block.splitlines()[:48] for block in stacks[:2]]}
               results["reports"].append(report)
           with open("crash-reports/summary.json", "w") as output:
               json.dump(results, output)
