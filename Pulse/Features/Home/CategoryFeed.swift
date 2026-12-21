@@ -103,7 +103,7 @@ struct CategoryFeed: View {
                 if !event.gameSides.isEmpty {
                     LiveGameBlock(
                         event: event,
-                        onOpen: { onOpen(MarketRoute(event: event, market: event.primaryMarket)) },
+                        onOpen: { market in onOpen(MarketRoute(event: event, market: market)) },
                         onBuy: { side in
                             Haptics.selection(enabled: environment.settings.hapticsEnabled)
                             onOpen(MarketRoute(event: event, market: side.market,

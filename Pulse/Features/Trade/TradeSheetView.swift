@@ -394,6 +394,11 @@ struct TradeSheet: View {
                 .contentShape(Rectangle())
                 .onTapGesture { focus = .amount }
 
+                if let minimum = model.minimumShares, minimum > 0 {
+                    Text("Market minimum · \(Format.shares(minimum)) shares")
+                        .font(Typography.caption)
+                        .foregroundStyle(Brand.inkTertiary)
+                }
                 Text(availabilityText(model))
                     .font(Typography.footnote.monospacedDigit())
                     .foregroundStyle(Brand.inkTertiary)
@@ -468,9 +473,14 @@ struct TradeSheet: View {
                 }
             }
             HStack {
-                Text("Tick \(Format.cents(request.market.tickSize)) · min \(Format.shares(request.market.minimumOrderSize)) shares")
+                Text("Tick \(Format.cents(model.book.tickSize ?? request.market.tickSize))")
                     .font(Typography.caption)
                     .foregroundStyle(Brand.inkTertiary)
+                if let minimum = model.minimumShares {
+                    Text("Min \(Format.shares(minimum)) shares")
+                        .font(Typography.caption)
+                        .foregroundStyle(Brand.inkTertiary)
+                }
                 Spacer()
             }
         }

@@ -6,6 +6,7 @@ import XCTest
 final class LivePriceTests: XCTestCase {
 
     func testMidpointWhenTheBookIsTight() {
+        XCTAssertEqual(LivePrice.display(mid: nil, spread: nil, last: 0.34), 0.34)
         XCTAssertEqual(LivePrice.display(mid: 0.45, spread: 0.02, last: 0.40), 0.45)
         XCTAssertEqual(LivePrice.display(mid: 0.45, spread: 0.10, last: 0.40), 0.45, "10¢ exactly is still tight")
     }

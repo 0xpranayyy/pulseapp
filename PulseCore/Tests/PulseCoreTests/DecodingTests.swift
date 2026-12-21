@@ -90,7 +90,7 @@ final class DecodingTests: XCTestCase {
         XCTAssertEqual(market.displayTitle, "123")
         // Sensible defaults rather than crashes.
         XCTAssertEqual(market.tickSize, 0.001)
-        XCTAssertEqual(market.minimumOrderSize, 5)
+        XCTAssertNil(market.minimumOrderSize, "Missing metadata must not invent a five-share minimum")
     }
 
     func testIdDecodesFromStringOrNumber() throws {

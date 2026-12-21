@@ -106,6 +106,44 @@ public enum OrderAmounts {
         public let usdcAmount: Double
     }
 
+    static func spendableDollars(_ value: Double) -> Double {
+        guard value.isFinite, value > 0, var cash = Decimal(string: String(value)) else { return 0 }
+        var rounded = Decimal()
+        NSDecimalRound(&rounded, &cash, 2, .down)
+        return Double(NSDecimalNumber(decimal: rounded).stringValue) ?? 0
+    }
+
+    /// A market buy fixes the dollars given, not the estimated shares filled.
+    /// Compute the minimum shares at the worst ask using decimal arithmetic.
+    static func marketBuy(budget: Double, price: Double, tickSize: Double) throws -> Amounts {
+        let precision = Precision.forTickSize(tickSize)
+        guard budget.isFinite, budget > 0, price > 0, price < 1,
+              let cash = Decimal(string: String(budget)),
+              var rawPrice = Decimal(string: String(price)) else {
+            throw OrderValidator.Issue.amountNotPositive
+        }
+        // Normalize binary noise from tick snapping before dividing the budget.
+        var limit = Decimal()
+        NSDecimalRound(&limit, &rawPrice, precision.price, .plain)
+        guard limit > 0, limit < 1 else { throw OrderValidator.Issue.precisionTooLow }
+        var input = cash
+        var maker = Decimal()
+        NSDecimalRound(&maker, &input, precision.size, .down)
+        var quantity = maker / limit
+        var taker = Decimal()
+        NSDecimalRound(&taker, &quantity, precision.amount, .down)
+        guard taker > 0, maker < taker * (limit + Decimal(1) / 10_000) else {
+            throw OrderValidator.Issue.precisionTooLow
+        }
+        let scale = pow(Decimal(10), decimals)
+        return Amounts(
+            makerAmount: NSDecimalNumber(decimal: maker * scale).stringValue,
+            takerAmount: NSDecimalNumber(decimal: taker * scale).stringValue,
+            price: price, size: NSDecimalNumber(decimal: taker).doubleValue,
+            usdcAmount: NSDecimalNumber(decimal: maker).doubleValue
+        )
+    }
+
     /// Builds the signed amounts for an order.
     ///
     /// Per the docs, precision is applied in a specific order:

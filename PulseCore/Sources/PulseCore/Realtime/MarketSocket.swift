@@ -169,6 +169,7 @@ public actor MarketSocket {
     private var assetIds: Set<String> = []
     private var receiveLoop: Task<Void, Never>?
     private var pingLoop: Task<Void, Never>?
+    private var retry: Task<Void, Never>?
     private var reconnectAttempt = 0
     private var isStopping = false
 
@@ -247,6 +248,9 @@ public actor MarketSocket {
 
     public func stop() {
         isStopping = true
+        retry?.cancel()
+        retry = nil
+        reconnectAttempt = 0
         receiveLoop?.cancel()
         pingLoop?.cancel()
         receiveLoop = nil
@@ -260,7 +264,9 @@ public actor MarketSocket {
     // MARK: Connection lifecycle
 
     private func connect() {
-        guard !assetIds.isEmpty else { return }
+        guard !assetIds.isEmpty, task == nil else { return }
+        retry?.cancel()
+        retry = nil
         isStopping = false
         state = reconnectAttempt == 0 ? .connecting : .reconnecting(attempt: reconnectAttempt)
 
@@ -292,9 +298,9 @@ public actor MarketSocket {
                 guard let self, let task = await self.currentTask() else { return }
                 do {
                     let message = try await task.receive()
-                    await self.handle(message)
+                    await self.handle(message, from: task)
                 } catch {
-                    await self.handleDisconnect(error)
+                    await self.handleDisconnect(from: task)
                     return
                 }
             }
@@ -303,7 +309,8 @@ public actor MarketSocket {
 
     private func currentTask() -> URLSessionWebSocketTask? { task }
 
-    private func handle(_ message: URLSessionWebSocketTask.Message) {
+    private func handle(_ message: URLSessionWebSocketTask.Message, from source: URLSessionWebSocketTask) {
+        guard source === task else { return }
         // First successful frame means the connection is healthy.
         if state != .live {
             state = .live
@@ -344,8 +351,9 @@ public actor MarketSocket {
         task?.send(.string("PING")) { _ in }
     }
 
-    private func handleDisconnect(_ error: Error) {
-        guard !isStopping else { return }
+    private func handleDisconnect(from source: URLSessionWebSocketTask) {
+        // A cancelled receive may finish after a different market has connected.
+        guard source === task, !isStopping else { return }
 
         receiveLoop?.cancel()
         pingLoop?.cancel()
@@ -363,14 +371,15 @@ public actor MarketSocket {
         let base = min(maxBackoff, pow(2.0, Double(min(reconnectAttempt, 6))) * 0.5)
         let delay = base + Double.random(in: 0...0.5)
 
-        Task { [weak self] in
-            try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
-            guard let self else { return }
-            let stopped = await self.isStopped()
-            guard !stopped else { return }
-            await self.connect()
+        retry = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(delay)) } catch { return }
+            await self?.retryIfNeeded()
         }
     }
 
-    private func isStopped() -> Bool { isStopping }
+    private func retryIfNeeded() {
+        guard !Task.isCancelled, !isStopping, task == nil else { return }
+        retry = nil
+        connect()
+    }
 }

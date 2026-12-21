@@ -17,6 +17,7 @@ public enum OrderValidator {
         case insufficientShares(required: Double, available: Double)
         case emptyOrderBook
         case noLiquidity
+        case precisionTooLow
         case amountNotPositive
         case notAuthenticated
         case excessiveSlippage(slippage: Double, limit: Double)
@@ -39,6 +40,8 @@ public enum OrderValidator {
                 "No orders on the book right now."
             case .noLiquidity:
                 "Not enough liquidity to fill this order."
+            case .precisionTooLow:
+                "Increase the amount to keep the order within the quoted price."
             case .amountNotPositive:
                 "Enter an amount."
             case .notAuthenticated:
@@ -116,8 +119,8 @@ public enum OrderValidator {
             return issues
         }
 
-        let minimum = context.market.minimumOrderSize
-        if quote.shares < minimum {
+        if let minimum = context.book.minimumOrderSize ?? context.market.minimumOrderSize,
+           quote.shares < minimum {
             issues.append(.sizeBelowMinimum(size: quote.shares, minimum: minimum))
         }
 
@@ -163,13 +166,13 @@ public enum OrderValidator {
             issues.append(.priceOutOfRange(price: price))
         }
 
-        let tick = context.market.tickSize
+        let tick = context.book.tickSize ?? context.market.tickSize
         if tick > 0, !isOnTick(price: price, tick: tick) {
             issues.append(.priceNotOnTick(price: price, tick: tick))
         }
 
-        let minimum = context.market.minimumOrderSize
-        if shares < minimum {
+        if let minimum = context.book.minimumOrderSize ?? context.market.minimumOrderSize,
+           shares < minimum {
             issues.append(.sizeBelowMinimum(size: shares, minimum: minimum))
         }
 

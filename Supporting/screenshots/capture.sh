@@ -84,6 +84,29 @@ shoot() { # appearance screen seconds
 xcrun simctl launch "$UDID" "$BUNDLE" -PulseScreen home > /dev/null
 sleep 20
 
+# ONLY=stability: keep each process alive through repeated quote and score refreshes.
+if [ "${ONLY:-}" = stability ]; then
+  set -e
+  for screen in home game; do
+    xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
+    launch=$(xcrun simctl launch "$UDID" "$BUNDLE" -PulseScreen "$screen")
+    pid=${launch##*: }
+    [[ "$pid" =~ ^[0-9]+$ ]] || exit 1
+    for step in {1..12}; do
+      sleep 15
+      if ! xcrun simctl spawn "$UDID" launchctl list | awk -v pid="$pid" '$1 == pid { found=1 } END { exit !found }'; then
+        echo "Pulse exited on $screen by $((15 * step)) seconds"
+        exit 1
+      fi
+      if [ "$step" = 2 ] || [ "$step" = 12 ]; then
+        xcrun simctl io "$UDID" screenshot --type=png "$OUT/$screen-$step.png"
+      fi
+    done
+    echo "Pulse stayed running on $screen for 180 seconds"
+  done
+  exit 0
+fi
+
 # ONLY=audit: every screen including the lower parts of Home and the market
 # page, in light and dark; bursts of shots of idle screens, to find anything
 # that moves when it shouldn't (diff the frames); and shots in the first
