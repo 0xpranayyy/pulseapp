@@ -337,17 +337,16 @@ public actor ClobService {
     public func quotes(tokenIds: [String]) async -> [String: Double] {
         let unique = Array(Set(tokenIds.filter { !$0.isEmpty }))
         guard !unique.isEmpty else { return [:] }
-        let chunks = stride(from: 0, to: unique.count, by: Self.quoteChunk).map {
-            Array(unique[$0..<min($0 + Self.quoteChunk, unique.count)])
+        // Most refreshes fit in one call. Keep at most one batch in flight
+        // and stop between batches when a screen goes away.
+        var all: [String: Double] = [:]
+        for start in stride(from: 0, to: unique.count, by: Self.quoteChunk) {
+            guard !Task.isCancelled else { return [:] }
+            let end = min(start + Self.quoteChunk, unique.count)
+            let part = await quoteChunk(Array(unique[start..<end]))
+            all.merge(part) { current, _ in current }
         }
-        return await withTaskGroup(of: [String: Double].self) { group in
-            for chunk in chunks {
-                group.addTask { await self.quoteChunk(chunk) }
-            }
-            var all: [String: Double] = [:]
-            for await part in group { all.merge(part) { new, _ in new } }
-            return all
-        }
+        return all
     }
 
     static let quoteChunk = 200
@@ -360,7 +359,10 @@ public actor ClobService {
             HTTPRequest(method: .post, path: "/spreads", body: body), as: [String: LenientDouble].self)
         let (midMap, spreadMap) = await (mids ?? [:], spreads ?? [:])
 
-        let wide = tokens.filter { (spreadMap[$0]?.value ?? 0) > LivePrice.maxDisplaySpread + 1e-9 }
+        // One-sided books can have no midpoint or spread at all.
+        let wide = tokens.filter {
+            (midMap[$0]?.value ?? 0) <= 0 || (spreadMap[$0]?.value ?? 0) > LivePrice.maxDisplaySpread + 1e-9
+        }
         var lasts: [String: Double] = [:]
         if !wide.isEmpty {
             let wideBody = try? JSONSerialization.data(withJSONObject: wide.map { ["token_id": $0] })
@@ -368,7 +370,7 @@ public actor ClobService {
                 HTTPRequest(method: .post, path: "/last-trades-prices", body: wideBody),
                 as: [LastTradeQuote].self
             )) ?? []
-            for trade in trades { if let price = trade.price.value { lasts[trade.tokenId] = price } }
+            for trade in trades { if let price = trade.price.value, price > 0, price <= 1 { lasts[trade.tokenId] = price } }
         }
 
         var result: [String: Double] = [:]

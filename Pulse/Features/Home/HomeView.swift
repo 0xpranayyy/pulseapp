@@ -75,7 +75,7 @@ final class HomeViewModel {
     /// The top stories alone, priced from the book before they first show.
     private func repriceStories() async {
         let prices = await clob.quotes(tokenIds: topStories.flatMap(\.displayedTokenIds))
-        guard !prices.isEmpty else { return }
+        guard !prices.isEmpty, !Task.isCancelled else { return }
         let next = topStories.map { $0.withLivePrices(prices) }
         if next != topStories { topStories = next }
     }
@@ -92,62 +92,37 @@ final class HomeViewModel {
 
         isFilling = true
         let task = Task {
-            defer { isFilling = false }
-            // Each list is shown the moment it arrives rather than when the
-            // slowest one does: the editorial picks (about 0.2MB) land in
-            // half a second and replace the skeleton, live games next, and
-            // the busiest 100 (about 2.4MB, games carry hundreds of lines)
-            // fill in trending, movers and ending soon after.
-            enum Arrival: Sendable {
-                case featured([Event]?)
-                case live([Event]?)
-                case busiest(Result<[Event], Error>)
-            }
-            var featured: [Event]?
-            var busiest: [Event]?
-            var busiestResult: Result<[Event], Error>?
-
-            await withTaskGroup(of: Arrival.self) { group in
-                group.addTask { [gamma] in .featured(try? await gamma.events(limit: 12, sort: .volume24hr, featured: true)) }
-                group.addTask { [gamma] in .live(try? await gamma.events(limit: 40, sort: .volume24hr, live: true)) }
-                group.addTask { [gamma] in
-                    do { return .busiest(.success(try await gamma.events(limit: 100, sort: .volume24hr))) }
-                    catch { return .busiest(.failure(error)) }
-                }
-                for await arrival in group {
-                    guard !Task.isCancelled else { return }
-                    switch arrival {
-                    case .featured(let events):
-                        featured = events
-                        if let events, !events.isEmpty {
-                            topStories = HomeFeed.topStories(featured: events, fallback: busiest ?? [])
-                            await repriceStories()
-                            state = .loaded
-                        }
-                    case .live(let games):
-                        if let games { live = HomeFeed.live(games) }
-                    case .busiest(let result):
-                        busiestResult = result
-                        busiest = try? result.get()
-                        if let busiest {
-                            let stories = HomeFeed.topStories(featured: featured ?? [], fallback: busiest)
-                            topStories = stories
-                            trending = HomeFeed.trending(busiest, excluding: Set(stories.map(\.id)), limit: 14)
-                            movers = HomeFeed.movers(busiest + (featured ?? []))
-                            endingSoon = HomeFeed.endingSoon(busiest + (featured ?? []))
-                            pool = busiest + (featured ?? [])
-                            state = .loaded
-                        }
-                    }
-                }
-            }
-
+            defer { if !Task.isCancelled { isFilling = false } }
+            // Fixed child tasks let cancellation propagate without a dynamic task group.
+            async let picks = try? gamma.events(limit: 12, sort: .volume24hr, featured: true)
+            async let games = try? gamma.events(limit: 40, sort: .volume24hr, live: true)
+            async let popular = gamma.events(limit: 100, sort: .volume24hr)
+            let featured = await picks
             guard !Task.isCancelled else { return }
+            if let featured, !featured.isEmpty {
+                topStories = HomeFeed.topStories(featured: featured, fallback: [])
+                state = .loaded
+                await repriceStories()
+            }
+            if let current = await games, !Task.isCancelled { live = HomeFeed.live(current) }
+            let busiestResult: Result<[Event], Error>
+            do { busiestResult = .success(try await popular) }
+            catch { busiestResult = .failure(error) }
+            guard !Task.isCancelled else { return }
+            let busiest = try? busiestResult.get()
+            if let busiest {
+                let stories = HomeFeed.topStories(featured: featured ?? [], fallback: busiest)
+                topStories = stories
+                trending = HomeFeed.trending(busiest, excluding: Set(stories.map(\.id)), limit: 14)
+                movers = HomeFeed.movers(busiest + (featured ?? []))
+                endingSoon = HomeFeed.endingSoon(busiest + (featured ?? []))
+                pool = busiest + (featured ?? [])
+            }
 
             refreshFailed = busiest == nil && featured == nil && !trending.isEmpty
             if busiest != nil || featured != nil { lastUpdated = Date() }
             if trending.isEmpty && topStories.isEmpty {
-                if case .failure(let error)? = busiestResult {
+                if case .failure(let error) = busiestResult {
                     state = .failed(ScreenProblem(error, fallback: "Couldn't load markets. Pull down to try again."))
                 } else {
                     // Both feeds answered, with nothing open to show.
@@ -172,11 +147,12 @@ final class HomeViewModel {
     func refreshLive() async {
         guard let games = try? await gamma.events(limit: 40, sort: .volume24hr, live: true) else { return }
         let prices = await clob.quotes(tokenIds: games.flatMap(\.displayedTokenIds))
+        guard !Task.isCancelled else { return }
         let next = HomeFeed.live(games).map { $0.withLivePrices(prices) }
         if next != live { withAnimation(Motion.standard) { live = next } }
     }
 
-    /// Up to three interests, six markets each, fetched together. A failed
+    /// Up to three interests, six markets each. A failed
     /// interest is skipped rather than failing the section.
     func loadForYou(interests: [String]) async {
         let slugs = interests.prefix(3).compactMap { id in
@@ -186,15 +162,11 @@ final class HomeViewModel {
             forYou = []
             return
         }
-        var lists = [[Event]](repeating: [], count: slugs.count)
-        await withTaskGroup(of: (Int, [Event]).self) { group in
-            for (index, slug) in slugs.enumerated() {
-                group.addTask { [gamma] in
-                    let events = (try? await gamma.events(limit: 10, sort: .volume24hr, tagSlug: slug)) ?? []
-                    return (index, events.filter { !$0.isSideListing && !$0.isSettled() })
-                }
-            }
-            for await (index, events) in group { lists[index] = events }
+        var lists: [[Event]] = []
+        for slug in slugs {
+            let events = (try? await gamma.events(limit: 10, sort: .volume24hr, tagSlug: slug)) ?? []
+            guard !Task.isCancelled else { return }
+            lists.append(events.filter { !$0.isSideListing && !$0.isSettled() })
         }
         // Interleave: first of each interest, then second of each, and so on.
         var seen = Set<String>()
@@ -219,16 +191,11 @@ final class HomeViewModel {
         var byId = Dictionary(cached.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
 
         let missing = ids.filter { byId[$0] == nil }
-        if !missing.isEmpty {
-            await withTaskGroup(of: Event?.self) { group in
-                for id in missing.prefix(20) {
-                    group.addTask { [gamma] in try? await gamma.event(id: id) }
-                }
-                for await event in group {
-                    if let event { byId[event.id] = event }
-                }
-            }
+        for id in missing.prefix(20) {
+            guard !Task.isCancelled else { return }
+            if let event = try? await gamma.event(id: id) { byId[event.id] = event }
         }
+        guard !Task.isCancelled else { return }
         watchlistEvents = ids.compactMap { byId[$0] }
     }
 }
@@ -303,10 +270,8 @@ struct HomeView: View {
                     initialMarket: route.market,
                     autoOpenOutcome: route.autoOpenOutcome
                 )
-                .marketZoomDestination(fallback: route.event.id)
             }
         }
-        .marketZoomHost()
         .task {
             environment.leagues.load()
             if model == nil { model = HomeViewModel(gamma: environment.gamma, clob: environment.clob) }
@@ -332,22 +297,6 @@ struct HomeView: View {
                     market: event.primaryMarket,
                     autoOpenOutcome: opensTrade ? true : nil
                 )
-            }
-        }
-        .task(id: model == nil) {
-            // While Home is on screen: odds every 10 seconds from the
-            // order book, scores every 30. The task ends when the view goes
-            // away, and pauses while a market is open on top of it.
-            var tick = 0
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(10))
-                guard !Task.isCancelled, route == nil else { continue }
-                tick += 1
-                if tick % 3 == 0 {
-                    await model?.refreshLive()
-                } else {
-                    await model?.refreshPrices()
-                }
             }
         }
         // A star added or removed anywhere shows here at once.
@@ -401,6 +350,16 @@ struct HomeView: View {
         Group {
             if homeTab == "home" {
                 feed(model)
+                    // The feed disappears when a card pushes a market. Stop polling then.
+                    .task {
+                        var tick = 0
+                        while !Task.isCancelled {
+                            do { try await Task.sleep(for: .seconds(10)) } catch { return }
+                            tick += 1
+                            if tick % 3 == 0 { await model.refreshLive() }
+                            else { await model.refreshPrices() }
+                        }
+                    }
                     .transition(sectionTransition)
             } else {
                 CategoryFeed(
@@ -480,8 +439,13 @@ struct HomeView: View {
                         ScrollView(.horizontal, showsIndicators: false) {
                             LazyHStack(spacing: Layout.Space.m) {
                                 ForEach(model.live) { event in
-                                    Button { open(event) } label: { LiveGameCard(event: event) }
-                                        .buttonStyle(PressableStyle())
+                                    NavigationLink {
+                                        MarketDetailView(event: event, initialMarket: event.primaryMarket)
+                                    } label: {
+                                        LiveGameCard(event: event)
+                                            .contentShape(Rectangle())
+                                    }
+                                    .buttonStyle(PressableStyle())
                                 }
                             }
                         }
@@ -709,6 +673,10 @@ struct MarketRoute: Hashable, Identifiable {
     /// Set only when the user tapped a specific outcome, which opens the trade
     /// sheet on arrival. `nil` means they opened the market itself.
     var autoOpenOutcome: Bool?
+
+    // Route identity must not depend on thousands of changing odds and book fields.
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
+    func hash(into hasher: inout Hasher) { hasher.combine(id) }
 
     var id: String { "\(event.id)-\(market?.id ?? "")-\(autoOpenOutcome.map(String.init) ?? "none")" }
 }

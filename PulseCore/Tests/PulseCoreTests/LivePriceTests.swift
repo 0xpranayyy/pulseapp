@@ -6,6 +6,7 @@ import XCTest
 final class LivePriceTests: XCTestCase {
 
     func testMidpointWhenTheBookIsTight() {
+        XCTAssertEqual(LivePrice.display(mid: nil, spread: nil, last: 0.34), 0.34)
         XCTAssertEqual(LivePrice.display(mid: 0.45, spread: 0.02, last: 0.40), 0.45)
         XCTAssertEqual(LivePrice.display(mid: 0.45, spread: 0.10, last: 0.40), 0.45, "10¢ exactly is still tight")
     }
@@ -39,6 +40,19 @@ final class LivePriceTests: XCTestCase {
         XCTAssertEqual(live.markets?[0].yesProbability, 0.0075)
         XCTAssertEqual(live.markets?[1].yesProbability, 0.55, "no live price: Gamma's stands")
         XCTAssertEqual(try event().yesTokenIds, ["ta", "tb"])
+    }
+
+    func testFeedRefreshKeepsOvertimeGamesButSkipsFinishedBooks() throws {
+        func tokens(_ flags: String) throws -> [String] {
+            let json = """
+            {"id":"e", \(flags), "endDate":"2020-01-01T00:00:00Z",
+             "markets":[{"id":"m","clobTokenIds":["a","b"]}]}
+            """
+            return try JSONDecoder().decode(Event.self, from: Data(json.utf8)).displayedTokenIds
+        }
+        XCTAssertEqual(try tokens(#""live":true,"ended":false"#), ["a"])
+        XCTAssertEqual(try tokens(#""live":true,"ended":true"#), [])
+        XCTAssertEqual(try tokens(#""live":false"#), [])
     }
 
     func testSocketChangesGoAsOperations() throws {

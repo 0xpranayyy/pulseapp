@@ -37,6 +37,8 @@ public struct OrderBookLevel: Codable, Hashable, Sendable {
 public struct OrderBook: Codable, Hashable, Sendable {
     public let market: String?
     public let assetId: String?
+    public let minimumOrderSize: Double?
+    public let tickSize: Double?
     public let timestamp: String?
     public let hash: String?
     /// Highest price first.
@@ -47,12 +49,16 @@ public struct OrderBook: Codable, Hashable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case market
         case assetId = "asset_id"
+        case minimumOrderSize = "min_order_size"
+        case tickSize = "tick_size"
         case timestamp, hash, bids, asks
     }
 
     public init(
         market: String? = nil,
         assetId: String? = nil,
+        minimumOrderSize: Double? = nil,
+        tickSize: Double? = nil,
         timestamp: String? = nil,
         hash: String? = nil,
         bids: [OrderBookLevel],
@@ -60,6 +66,8 @@ public struct OrderBook: Codable, Hashable, Sendable {
     ) {
         self.market = market
         self.assetId = assetId
+        self.minimumOrderSize = minimumOrderSize
+        self.tickSize = tickSize
         self.timestamp = timestamp
         self.hash = hash
         self.bids = bids.sorted { $0.price > $1.price }
@@ -70,6 +78,10 @@ public struct OrderBook: Codable, Hashable, Sendable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         market = try c.decodeIfPresent(String.self, forKey: .market)
         assetId = try c.decodeIfPresent(String.self, forKey: .assetId)
+        let minimum = try c.decodeIfPresent(LenientDouble.self, forKey: .minimumOrderSize)?.value
+        minimumOrderSize = minimum.flatMap { $0.isFinite && $0 >= 0 ? $0 : nil }
+        let tick = try c.decodeIfPresent(LenientDouble.self, forKey: .tickSize)?.value
+        tickSize = tick.flatMap { $0.isFinite && $0 > 0 && $0 < 1 ? $0 : nil }
         timestamp = try c.decodeIfPresent(String.self, forKey: .timestamp)
         hash = try c.decodeIfPresent(String.self, forKey: .hash)
         let rawBids = try c.decodeIfPresent([OrderBookLevel].self, forKey: .bids) ?? []
@@ -84,6 +96,7 @@ public struct OrderBook: Codable, Hashable, Sendable {
     /// unchanged book doesn't redraw them.
     public func hasSameLevels(as other: OrderBook) -> Bool {
         bids == other.bids && asks == other.asks
+            && minimumOrderSize == other.minimumOrderSize && tickSize == other.tickSize
     }
 
     public static let empty = OrderBook(bids: [], asks: [])
