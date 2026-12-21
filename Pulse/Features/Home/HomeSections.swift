@@ -290,6 +290,7 @@ struct TopStoryCard: View {
             }
             .buttonStyle(.plain)
 
+            .accessibilityIdentifier("home.lead")
             Spacer(minLength: 0)
 
             if isBinary, let quote = outcomes.first {
