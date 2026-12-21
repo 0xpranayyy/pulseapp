@@ -83,7 +83,7 @@ xcrun simctl install "$UDID" "$APP"
 shoot() { # appearance screen seconds
   local name="${PREFIX:-}$1-$2"
   xcrun simctl ui "$UDID" appearance "$1"
-  xcrun simctl terminate "$UDID" "$BUNDLE" > /dev/null 2>&1
+  xcrun simctl terminate "$UDID" "$BUNDLE" > /dev/null 2>&1 || true
   if [ -n "${DATA:-}" ]; then
     xcrun simctl launch "$UDID" "$BUNDLE" -PulseScreen "$2" -PulseData "$DATA" > /dev/null
   else
@@ -107,6 +107,21 @@ shoot() { # appearance screen seconds
 # screenshot isn't taken mid-launch.
 xcrun simctl launch "$UDID" "$BUNDLE" -PulseScreen home > /dev/null
 sleep 20
+
+if [ "${ONLY:-}" = orders ]; then
+  set -e
+  DATA=stress
+  for mode in dark light; do
+    for screen in trade result-processing result-bought result-sold result-partial result-delayed result-placed result-unfilled result-uncertain result-failed; do
+      shoot "$mode" "$screen" 6
+      test -s "$OUT/$mode-$screen.png"
+    done
+  done
+  xcrun simctl ui "$UDID" content_size accessibility-extra-extra-extra-large
+  PREFIX=large- shoot dark result-failed 7
+  test -s "$OUT/large-dark-result-failed.png"
+  exit 0
+fi
 
 # ONLY=stability: keep each process alive through repeated quote and score refreshes.
 if [ "${ONLY:-}" = stability ]; then
@@ -144,7 +159,7 @@ if [ "${ONLY:-}" = audit ]; then
   done
   xcrun simctl ui "$UDID" appearance light
   for screen in market game home search; do
-    xcrun simctl terminate "$UDID" "$BUNDLE" > /dev/null 2>&1
+    xcrun simctl terminate "$UDID" "$BUNDLE" > /dev/null 2>&1 || true
     xcrun simctl launch "$UDID" "$BUNDLE" -PulseScreen "$screen" > /dev/null
     sleep 16
     for i in $(seq -w 1 30); do
@@ -153,7 +168,7 @@ if [ "${ONLY:-}" = audit ]; then
     echo "ok      burst $screen"
   done
   # Tab icon effects: the bar stepping through its tabs.
-  xcrun simctl terminate "$UDID" "$BUNDLE" > /dev/null 2>&1
+  xcrun simctl terminate "$UDID" "$BUNDLE" > /dev/null 2>&1 || true
   xcrun simctl launch "$UDID" "$BUNDLE" -PulseScreen tabmotion > /dev/null
   sleep 1.2
   for i in $(seq -w 1 60); do
@@ -161,7 +176,7 @@ if [ "${ONLY:-}" = audit ]; then
   done
   echo "ok      tab motion"
   # Category switches in Search: nothing above the list may move.
-  xcrun simctl terminate "$UDID" "$BUNDLE" > /dev/null 2>&1
+  xcrun simctl terminate "$UDID" "$BUNDLE" > /dev/null 2>&1 || true
   xcrun simctl launch "$UDID" "$BUNDLE" -PulseScreen search-switch > /dev/null
   sleep 9
   for i in $(seq -w 1 45); do
@@ -169,7 +184,7 @@ if [ "${ONLY:-}" = audit ]; then
   done
   echo "ok      switch search"
   for screen in home market search; do
-    xcrun simctl terminate "$UDID" "$BUNDLE" > /dev/null 2>&1
+    xcrun simctl terminate "$UDID" "$BUNDLE" > /dev/null 2>&1 || true
     sleep 1
     START=$(python3 -c 'import time; print(int(time.time()*1000))')
     xcrun simctl launch "$UDID" "$BUNDLE" -PulseScreen "$screen" > /dev/null
@@ -239,7 +254,7 @@ fi
 if [ "${ONLY:-}" = tabs ]; then
   for mode in light dark; do
     xcrun simctl ui "$UDID" appearance "$mode"
-    xcrun simctl terminate "$UDID" "$BUNDLE" > /dev/null 2>&1
+    xcrun simctl terminate "$UDID" "$BUNDLE" > /dev/null 2>&1 || true
     xcrun simctl launch "$UDID" "$BUNDLE" -PulseScreen tabmotion > /dev/null
     sleep 1.2
     for i in $(seq -w 1 60); do
@@ -289,7 +304,7 @@ done
 # milliseconds since launch.
 for mode in light dark; do
   xcrun simctl ui "$UDID" appearance "$mode"
-  xcrun simctl terminate "$UDID" "$BUNDLE" > /dev/null 2>&1
+  xcrun simctl terminate "$UDID" "$BUNDLE" > /dev/null 2>&1 || true
   sleep 2
   START=$(python3 -c 'import time; print(int(time.time()*1000))')
   xcrun simctl launch "$UDID" "$BUNDLE" -PulseScreen opening > /dev/null

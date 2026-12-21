@@ -51,7 +51,13 @@ struct TradeSheet: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .background(Brand.canvas.ignoresSafeArea())
+        .interactiveDismissDisabled(model?.phase == .submitting)
+        .background {
+            Brand.canvas.ignoresSafeArea()
+            LinearGradient(colors: [Brand.markLilac.opacity(0.12), .clear],
+                           startPoint: .top, endPoint: .center)
+                .ignoresSafeArea().allowsHitTesting(false)
+        }
         .task(id: model?.phase == .editing) {
             // The quote follows the book every 2 seconds while editing.
             guard model?.phase == .editing else { return }
@@ -92,9 +98,9 @@ struct TradeSheet: View {
     private func step(_ model: TradeViewModel) -> Int {
         switch model.phase {
         case .editing: 0
-        case .submitting: model.isReviewing ? 1 : 0
+        case .submitting: 2
         case .confirming: 1
-        case .succeeded, .failed: 2
+        case .succeeded, .failed, .uncertain: 3
         }
     }
 
@@ -110,37 +116,19 @@ struct TradeSheet: View {
     @ViewBuilder
     private func content(_ model: TradeViewModel) -> some View {
         switch model.phase {
-        case .succeeded(let result):
-            OrderResultView(
-                outcome: .accepted(result),
-                summary: model.prepared,
-                outcomeLabel: request.outcomeLabel,
-                otherLabel: otherLabel,
-                tint: outcomeTint,
-                theme: theme
-            ) { dismiss() }
-                .transition(.opacity.combined(with: .scale(scale: 0.96)))
-
-        case .failed(let message):
-            OrderResultView(
-                outcome: .failure(message: message),
-                summary: model.prepared,
-                outcomeLabel: request.outcomeLabel,
-                otherLabel: otherLabel,
-                tint: outcomeTint,
-                theme: theme
-            ) { model.reset() }
-                .transition(.opacity.combined(with: .scale(scale: 0.96)))
-
+        case .submitting, .succeeded, .failed, .uncertain:
+            OrderResultView(phase: model.phase, market: identityLine,
+                            outcome: request.outcomeLabel, side: model.side,
+                            order: model.prepared) {
+                if case .failed = model.phase { model.reset() }
+                else { dismiss() }
+            }
+            .id(step(model))
+            .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.97)))
         case .confirming:
             confirmation(model)
                 .transition(stepTransition)
-
-        case .submitting where model.isReviewing:
-            confirmation(model)
-                .transition(stepTransition)
-
-        case .editing, .submitting:
+        case .editing:
             editor(model)
                 .transition(stepTransition)
         }
@@ -215,8 +203,8 @@ struct TradeSheet: View {
                 url: request.event.imageURL,
                 category: request.event.category,
                 fallbackText: request.event.displayTitle,
-                size: 30,
-                cornerRadius: 8
+                size: 40,
+                cornerRadius: 12
             )
             // The question, then which outcome: two lines that each end
             // cleanly, never one line cut in the middle of a word.
@@ -233,7 +221,12 @@ struct TradeSheet: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            if let p = request.market.yesProbability {
+            if let p = model?.prepared?.quote?.averagePrice {
+                Text(Format.cents(p))
+                    .font(Typography.subheadlineMedium.monospacedDigit())
+                    .foregroundStyle(isYes ? Brand.yesInk : Brand.noInk)
+                    .contentTransition(.numericText(value: p))
+            } else if let p = request.market.yesProbability {
                 Text(Format.cents(isYes ? p : 1 - p))
                     .font(Typography.subheadlineMedium.monospacedDigit())
                     .foregroundStyle(isYes ? Brand.yesInk : Brand.noInk)
@@ -327,12 +320,14 @@ struct TradeSheet: View {
         // Ink, not green and red: buy and sell are not Yes and No.
         return Button {
             withAnimation(Motion.quick) {
+                guard model.side != side else { return }
+                model.amountText = ""
                 model.side = side
                 model.recalculate()
             }
             Haptics.selection(enabled: environment.settings.hapticsEnabled)
         } label: {
-            Text(title)
+            Label(title, systemImage: side == .buy ? "arrow.down.left" : "arrow.up.right")
                 .font(Typography.subheadlineMedium)
                 .foregroundStyle(selected ? Brand.onAccent : Brand.inkSecondary)
                 .lineLimit(1)
@@ -380,7 +375,12 @@ struct TradeSheet: View {
                         .keyboardType(.decimalPad)
                         .focused($focus, equals: .amount)
                         .fixedSize()
-                        .onChange(of: model.amountText) { _, _ in model.recalculate() }
+                        .contentTransition(.numericText(value: model.amount))
+                        .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: model.amount)
+                        .onChange(of: model.amountText) { _, _ in
+                            model.recalculate()
+                            if focus == .amount { Haptics.selection(enabled: environment.settings.hapticsEnabled) }
+                        }
                         .accessibilityLabel(isBuy ? "Amount to spend, in dollars" : "Shares to sell")
                     if !isBuy {
                         Text("sh")
@@ -735,6 +735,7 @@ struct TradeSheet: View {
 
     private func reviewTitle(_ model: TradeViewModel) -> String {
         let verb = model.side == .buy ? "Buy" : "Sell"
+        if !environment.settings.confirmBeforeTrading { return "\(verb) \(request.outcomeLabel) now" }
         guard let order = model.prepared else { return "Review \(verb.lowercased())" }
         return model.side == .buy
             ? "Review · \(Format.currency(order.totalCost))"
@@ -762,7 +763,7 @@ struct TradeSheet: View {
                                 .font(Typography.callout)
                                 .foregroundStyle(Brand.inkSecondary)
                         }
-                        Text("Signed on this iPhone and sent to Polymarket.")
+                        Text("Confirm to sign on this iPhone and send to Polymarket.")
                             .font(Typography.footnote)
                             .foregroundStyle(Brand.inkTertiary)
                             .multilineTextAlignment(.center)
@@ -776,6 +777,9 @@ struct TradeSheet: View {
 
                     if let prepared = model.prepared {
                         OrderSummaryCard(order: prepared, theme: theme, expanded: true)
+                            .padding(Layout.Space.l)
+                            .background(Brand.card, in: RoundedRectangle(cornerRadius: 24))
+                            .overlay { RoundedRectangle(cornerRadius: 24).stroke(Brand.hairline.opacity(0.5)) }
                     }
 
                     RiskNotice(ink: ink)
@@ -792,7 +796,7 @@ struct TradeSheet: View {
                     if model.phase == .submitting {
                         ProgressView().tint(model.side == .buy ? Color.white : Brand.onAccent)
                     } else {
-                        Text("Sign & submit")
+                        Text(model.side == .buy ? "Confirm purchase" : "Confirm sale")
                     }
                 }
                 .buttonStyle(primaryStyle(model))
@@ -829,7 +833,7 @@ struct OrderSummaryCard: View {
             row("Outcome", order.outcomeLabel, emphasised: true)
             row(
                 order.isMarketOrder ? "Est. average price" : "Limit price",
-                Format.cents(order.price)
+                Format.cents(order.quote?.averagePrice ?? order.price)
             )
             row(
                 order.isMarketOrder ? "Est. shares" : "Shares",
@@ -860,9 +864,8 @@ struct OrderSummaryCard: View {
 
             divider
 
-            row("If \(order.outcomeLabel), you get", Format.currency(order.payoutIfWon), tint: Brand.yesInk)
-
             if order.side == .buy, order.notional > 0 {
+                row("If \(order.outcomeLabel), you get", Format.currency(order.payoutIfWon), tint: Brand.yesInk)
                 let profit = order.payoutIfWon - order.totalCost
                 row(
                     "Profit if right",
@@ -945,187 +948,191 @@ struct OrderSummaryCard: View {
     }
 }
 
-// MARK: - Result
+// MARK: - Order progress and receipt
 
-/// The screen after submitting, one per thing that can happen.
-///
-/// Each says exactly what the exchange did, never what it will become:
-/// bought and sold are matched trades, "placed" is an order waiting on the
-/// book, "received" is one held for a live game's matching delay, and "not
-/// filled" means nothing was spent. A failure shows the exchange's reason
-/// verbatim and the way back. Each has its own movement and haptic, so the
-/// hand knows what happened before the eye reads it:
-///
-/// * **Bought:** the mark swings up, a ring and confetti in the outcome's
-///   colour, the shares roll up, and a short rising celebration.
-/// * **Sold:** the mark swings up, one ring, the dollars roll up, a
-///   success tap.
-/// * **Placed / received:** a quiet beacon ring that keeps going while
-///   the order waits, one firm tap.
-/// * **Not filled:** the mark leans unsure, a warning tap.
-/// * **Failed:** the mark drops and shakes its head, with taps timed to it.
-struct OrderResultView: View {
-    @HotReloadObserver private var hotReload
-    enum Outcome {
-        case accepted(TradeResult)
-        case failure(message: String)
-    }
-
-    let outcome: Outcome
-    let summary: TradingService.PreparedOrder?
-    let outcomeLabel: String
-    let otherLabel: String
-    let tint: Color
-    var theme: Palette.Theme
-    let onDismiss: () -> Void
+private struct OrderResultView: View {
+    let phase: TradeViewModel.Phase
+    let market: String
+    let outcome: String
+    let side: OrderSide
+    let order: TradingService.PreparedOrder?
+    let close: () -> Void
 
     @Environment(AppEnvironment.self) private var environment
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var shown = false
 
-    private var ink: Color { theme.onField }
-
-    private enum Kind { case bought, sold, placed, received, unfilled, failed }
-
-    private var kind: Kind {
-        guard case .accepted(let result) = outcome else { return .failed }
-        switch result.fill {
-        case .filled: return result.side == .buy ? .bought : .sold
-        case .resting: return .placed
-        case .delayed: return .received
-        case .unmatched: return .unfilled
-        }
-    }
-
     private var result: TradeResult? {
-        if case .accepted(let result) = outcome { return result }
+        if case .succeeded(let value) = phase { return value }
         return nil
     }
 
+    private var processing: Bool { phase == .submitting }
+    private var rejected: Bool {
+        if case .failed = phase { return true }
+        return false
+    }
+    private var waiting: Bool { processing || result?.fill == .delayed || result?.fill == .resting }
+    private var matched: Bool { result?.fill == .filled || result?.fill == .partial }
+    private var accent: Color {
+        if rejected { return Brand.noInk }
+        if matched && side == .sell { return Brand.yesInk }
+        return Brand.markLilac
+    }
+
+    private var message: (symbol: String, title: String, detail: String) {
+        if case .failed(let reason) = phase {
+            return ("exclamationmark", "Order declined", reason)
+        }
+        if processing {
+            return ("clock", side == .buy ? "Submitting purchase" : "Submitting sale",
+                    "Waiting for Polymarket to confirm your order.")
+        }
+        switch result?.fill {
+        case .filled:
+            return ("checkmark", side == .buy ? "Shares bought" : "Shares sold",
+                    "Your trade matched on Polymarket.")
+        case .partial:
+            return ("circle.lefthalf.filled", "Partially filled", order?.isMarketOrder == true
+                    ? "The remaining amount was cancelled." : "Check Activity for the remaining order.")
+        case .resting:
+            return ("clock", "Order placed", "Your limit order is on the book. Track it in Activity.")
+        case .delayed:
+            return ("clock", "Order received", "Matching is delayed. Check Activity for the final result.")
+        case .unmatched:
+            return ("minus", "No match", "No shares changed hands. Check the latest price before trading again.")
+        case .unconfirmed, nil:
+            return ("questionmark", "Status unconfirmed",
+                    "Your order may have gone through. Check Activity and your balance before placing another order.")
+        }
+    }
+
     var body: some View {
-        VStack(spacing: Layout.Space.l) {
-            Spacer()
-
-            ZStack {
-                switch kind {
-                case .bought, .sold: Ripple(tint: tint)
-                case .placed, .received: Ripple(tint: Brand.ink, style: .waiting)
-                default: EmptyView()
-                }
-                MoodGlyph(mood: mood, size: 112)
-            }
-            .frame(height: 140)
-            .overlay { if kind == .bought { ConfettiBurst(tint: tint).frame(width: 360, height: 520) } }
-
-            VStack(spacing: Layout.Space.xs) {
-                Text(title)
-                    .font(Typography.title)
-                    .foregroundStyle(ink)
+        GeometryReader { geometry in
+            ScrollView {
+                VStack(spacing: 22) {
+                    emblem
+                    VStack(spacing: 8) {
+                        Text(message.title)
+                            .font(Typography.title)
+                            .foregroundStyle(Brand.ink)
+                            .accessibilityAddTraits(.isHeader)
+                        Text(message.detail)
+                            .font(Typography.callout)
+                            .foregroundStyle(Brand.inkSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .multilineTextAlignment(.center)
                     .stepIn(1, shown: shown)
-                Text(subtitle)
-                    .font(Typography.callout)
-                    .foregroundStyle(Brand.inkSecondary)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .stepIn(2, shown: shown)
+                    receipt.stepIn(2, shown: shown)
+                }
+                .padding(.horizontal, Layout.gutter)
+                .padding(.vertical, 24)
+                .frame(minHeight: geometry.size.height)
             }
-
-            if let result, kind != .unfilled {
-                receipt(result)
-                    .stepIn(3, shown: shown)
-            }
-
-            Spacer()
-
-            Button(kind == .failed ? "Try again" : "Done", action: onDismiss)
-                .buttonStyle(.primary)
-                .stepIn(4, shown: shown)
+            .scrollBounceBehavior(.basedOnSize)
         }
-        .padding(.horizontal, Layout.gutter)
-        .padding(.bottom, Layout.Space.l)
+        .safeAreaInset(edge: .bottom) {
+            if !processing {
+                Button(rejected ? "Edit order" : "Done", action: close)
+                    .buttonStyle(.primary)
+                    .padding(.horizontal, Layout.gutter)
+                    .padding(.vertical, Layout.Space.m)
+                    .background(.ultraThinMaterial)
+            }
+        }
         .onAppear {
+            guard !shown else { return }
             shown = true
-            playHaptic()
+            let enabled = environment.settings.hapticsEnabled
+            if rejected { Haptics.reject(enabled: enabled) }
+            else if result?.fill == .filled {
+                if side == .buy { Haptics.celebrate(enabled: enabled) }
+                else { Haptics.success(enabled: enabled) }
+            } else if waiting { Haptics.selection(enabled: enabled) }
+            else { Haptics.warning(enabled: enabled) }
         }
-        .accessibilityElement(children: .contain)
     }
 
-    /// One figure and its label, set on the panel: what you now hold, or
-    /// what you got, or what is waiting.
-    private func receipt(_ result: TradeResult) -> some View {
-        VStack(spacing: Layout.Space.xs) {
-            switch kind {
-            case .bought:
-                CountUp(value: result.shares) { "\(Format.shares($0)) \(outcomeLabel)" }
-                    .font(Typography.probability)
-                    .foregroundStyle(ink)
-                Text("For \(Format.currency(result.dollars)) · pays \(Format.currency(result.shares)) if \(outcomeLabel) wins")
-                    .font(Typography.footnote)
-                    .foregroundStyle(Brand.inkSecondary)
-                    .multilineTextAlignment(.center)
-            case .sold:
-                CountUp(value: result.dollars) { Format.currency($0) }
-                    .font(Typography.probability)
-                    .foregroundStyle(Brand.yesInk)
-                Text("For \(Format.shares(result.shares)) \(outcomeLabel)")
-                    .font(Typography.footnote)
-                    .foregroundStyle(Brand.inkSecondary)
-            default:
-                Text("\(Format.shares(result.shares)) \(outcomeLabel) at \(Format.cents(result.price))")
-                    .font(Typography.headline)
-                    .foregroundStyle(ink)
-                Text(result.side == .buy ? "Buy order · \(Format.currency(result.shares * result.price))" : "Sell order")
-                    .font(Typography.footnote)
-                    .foregroundStyle(Brand.inkSecondary)
+    private var emblem: some View {
+        ZStack {
+            Circle().fill(RadialGradient(colors: [accent.opacity(0.34), .clear],
+                                         center: .center, startRadius: 22, endRadius: 105))
+                .frame(width: 210, height: 210)
+            if waiting || matched {
+                Ripple(tint: accent, style: waiting ? .waiting : .once, size: 90)
+            }
+            if processing {
+                PulseMark(size: 76, split: shown && !reduceMotion ? 0.66 : 0.42)
+                    .animation(reduceMotion ? nil : .easeInOut(duration: 0.85).repeatForever(), value: shown)
+            } else {
+                Circle()
+                    .fill(.ultraThinMaterial)
+                    .overlay { Circle().stroke(accent.gradient, lineWidth: 2) }
+                    .frame(width: 92, height: 92)
+                    .shadow(color: accent.opacity(0.22), radius: 16, y: 8)
+                Image(systemName: message.symbol)
+                    .font(.system(size: 36, weight: .semibold, design: .rounded))
+                    .foregroundStyle(Brand.ink)
+                    .scaleEffect(shown || reduceMotion ? 1 : 0.5)
+                    .animation(reduceMotion ? nil : .spring(response: 0.46, dampingFraction: 0.65), value: shown)
+                if result?.fill == .filled && side == .buy && !reduceMotion {
+                    ConfettiBurst(tint: accent).frame(width: 300, height: 300)
+                }
             }
         }
-        .padding(Layout.Space.l)
-        .frame(maxWidth: .infinity)
-        .fieldPanel(theme, radius: Layout.Radius.large, strength: 0.07)
+        .frame(height: 146)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 
-    private var mood: Mood {
-        switch kind {
-        case .bought, .sold: .yay
-        case .placed, .received: .hello
-        case .unfilled: .hmm
-        case .failed: .oops
-        }
-    }
-
-    private var title: String {
-        switch kind {
-        case .bought: "Bought"
-        case .sold: "Sold"
-        case .placed: "Order placed"
-        case .received: "Order received"
-        case .unfilled: "Not filled"
-        case .failed: "Order not placed"
-        }
-    }
-
-    private var subtitle: String {
-        switch outcome {
-        case .failure(let message):
-            return message
-        case .accepted(let result):
-            switch kind {
-            case .bought: return "You're in on \(outcomeLabel)."
-            case .sold: return "Cash is back in your balance."
-            case .placed: return "Waiting on the book at \(Format.cents(result.price)). Track it in Activity."
-            case .received: return "Live games match after a short delay. Track it in Activity."
-            default: return "Nobody matched in time. Nothing was spent."
+    private var receipt: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Label(side == .buy ? "Buy" : "Sell", systemImage: side == .buy ? "arrow.down.left" : "arrow.up.right")
+                    .font(Typography.subheadlineMedium)
+                    .padding(.horizontal, 12).padding(.vertical, 6)
+                    .background(accent.opacity(0.18), in: Capsule())
+                Spacer()
+                Text(outcome).font(Typography.headline).multilineTextAlignment(.trailing)
+            }
+            Text(market).font(Typography.callout).fixedSize(horizontal: false, vertical: true)
+            if matched, let result {
+                DottedRule()
+                if let shares = result.shares, let dollars = result.dollars {
+                    CountUp(value: side == .buy ? shares : dollars) { value in
+                        side == .buy ? "\(Format.shares(value)) shares" : Format.currency(value)
+                    }
+                    .font(Typography.currencyLarge)
+                    .minimumScaleFactor(0.65)
+                    .foregroundStyle(side == .buy ? Brand.ink : Brand.yesInk)
+                    Text(side == .buy ? "Matched for \(Format.currency(dollars))" : "Sold \(Format.shares(shares)) shares")
+                        .font(Typography.callout)
+                    metric("Average price", Format.cents(dollars / shares))
+                    if side == .buy { metric("If \(outcome) wins", Format.currency(shares)) }
+                } else {
+                    Text("Check Activity for the final amounts.").font(Typography.callout)
+                }
+            } else if result?.fill == .resting, let order {
+                DottedRule()
+                metric("Limit price", Format.cents(order.price))
+                metric("Requested shares", Format.shares(order.shares))
             }
         }
+        .foregroundStyle(Brand.ink)
+        .padding(20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Brand.card, in: RoundedRectangle(cornerRadius: 24))
+        .overlay { RoundedRectangle(cornerRadius: 24).stroke(Brand.hairline.opacity(0.6)) }
     }
 
-    private func playHaptic() {
-        let enabled = environment.settings.hapticsEnabled
-        switch kind {
-        case .bought: Haptics.celebrate(enabled: enabled)
-        case .sold: Haptics.success(enabled: enabled)
-        case .placed, .received: Haptics.impact(enabled: enabled)
-        case .unfilled: Haptics.warning(enabled: enabled)
-        case .failed: Haptics.reject(enabled: enabled)
+    private func metric(_ name: String, _ value: String) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(name).foregroundStyle(Brand.inkSecondary)
+            Spacer()
+            Text(value).monospacedDigit()
         }
+        .font(Typography.callout)
+        .accessibilityElement(children: .combine)
     }
 }
