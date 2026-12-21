@@ -598,7 +598,14 @@ public extension Event {
     /// every outcome of an ordinary event, but only who-wins for a game,
     /// whose hundreds of lines no card shows.
     var displayedTokenIds: [String] {
-        let markets = (markets ?? []).filter { $0.closed != true }
+        // Gamma can still advertise a finished event after its books disappear.
+        // Live sports commonly pass their scheduled end while still trading.
+        guard ended != true else { return [] }
+        let now = Date()
+        let markets = openMarkets.filter { market in
+            guard market.enableOrderBook != false, market.acceptingOrders != false else { return false }
+            return isLiveGame || ((market.resolvedEndDate ?? resolvedEndDate).map { $0 > now } ?? true)
+        }
         let moneylines = markets.filter { $0.sportsMarketType == "moneyline" }
         let shown = markets.count > 30 ? (moneylines.isEmpty ? Array(markets.prefix(1)) : moneylines) : markets
         return shown.compactMap(\.yesTokenId)
