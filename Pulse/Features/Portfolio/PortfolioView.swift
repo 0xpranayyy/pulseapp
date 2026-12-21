@@ -15,6 +15,7 @@ final class PortfolioViewModel {
     /// Bumped by every load, so a slow response for an old filter can't
     /// overwrite a newer one.
     private var generation = 0
+    private var loadedAddress: String?
 
     /// Rows on screen belong to a different filter than the one selected.
     var isSwitchingFilter: Bool { isLoading && loadedFilter != statusFilter }
@@ -56,6 +57,16 @@ final class PortfolioViewModel {
     }
 
     func load(force: Bool = false) async {
+        if loadedAddress != session.address {
+            generation += 1
+            loadedAddress = session.address
+            portfolio = .empty
+            livePrices = [:]
+            loadedFilter = nil
+            hasLoadedOnce = false
+            isLoading = false
+            problem = nil
+        }
         guard let address = session.address else {
             portfolio = .empty
             hasLoadedOnce = true
@@ -89,7 +100,7 @@ final class PortfolioViewModel {
             var cursor: String?
             for _ in 0..<5 {
                 let page = try await data.positions(
-                    user: address, status: statusFilter, limit: 100, cursor: cursor
+                    user: address, status: filter, limit: 100, cursor: cursor
                 )
                 collected.append(contentsOf: page.items)
                 guard page.hasMore, let next = page.nextCursor else { break }
@@ -145,7 +156,11 @@ struct PortfolioView: View {
                 }
             }
             .tabScreen("Portfolio")
+            .navigationDestination(for: HoldingRoute.self) { route in
+                HoldingDestination(route: route)
+            }
         }
+        .id(environment.session.address)
         .resultToast($toast)
         .sheet(isPresented: $showsWithdraw) { WithdrawView() }
         .sheet(isPresented: $showsSignIn) { SignInView() }
@@ -242,13 +257,15 @@ struct PortfolioView: View {
             if let redeemError {
                 InlineNotice(message: redeemError, kind: .error)
             }
-            // Rows on the page, a dotted rule between each.
-            VStack(spacing: 0) {
-                ForEach(model.portfolio.byValue) { position in
-                    if position.id != model.portfolio.byValue.first?.id { DottedRule() }
+            let rows = model.portfolio.byValue
+            let total = model.portfolio.positionsValue
+            LazyVStack(spacing: 0) {
+                ForEach(rows) { position in
+                    if position.id != rows.first?.id { DottedRule() }
                     PositionRow(
                         position: position,
-                        total: model.portfolio.positionsValue,
+                        total: total,
+                        canTradePosition: model.loadedFilter == .open || model.loadedFilter == .mergeable,
                         canRedeemHere: environment.session.canWithdraw,
                         isRedeeming: redeeming == position.id,
                         onRedeem: { Task { await redeem(position, model: model) } }
@@ -500,16 +517,62 @@ struct PortfolioView: View {
     }
 }
 
-/// One holding.
-///
-/// A row on the page, matching the feed. Three numbers earn
-/// their place: what it is worth now, what it has made or lost, and what it
-/// pays if it wins. Entry price and share count sit underneath for anyone
-/// checking the maths.
+private struct HoldingRoute: Hashable {
+    let position: Position
+    var side: OrderSide?
+}
+
+private struct HoldingDestination: View {
+    let route: HoldingRoute
+    @Environment(AppEnvironment.self) private var environment
+    @State private var destination: MarketRoute?
+    @State private var failed = false
+    @State private var attempt = 0
+
+    var body: some View {
+        Group {
+            if let destination {
+                MarketDetailView(event: destination.event, initialMarket: destination.market,
+                                 autoOpenOutcome: destination.autoOpenOutcome,
+                                 initialSide: route.side ?? .buy,
+                                 initialYes: destination.market?.yesTokenId == route.position.tokenId)
+            } else if failed {
+                StateView(icon: "questionmark.circle", title: "Market unavailable",
+                          message: "We couldn’t match this position to a listed outcome.",
+                          actionTitle: "Try again", action: { attempt += 1 }, mood: .oops)
+            } else {
+                ProgressView("Opening market…")
+            }
+        }
+        .task(id: attempt) {
+            guard destination == nil else { return }
+            failed = false
+            let position = route.position
+            let gamma = environment.gamma
+            var event: Event?
+            if let id = position.eventId, !id.isEmpty {
+                event = try? await gamma.event(id: id)
+            }
+            if event?.marketHolding(position.tokenId) == nil, !Task.isCancelled,
+               let slug = position.eventSlug ?? position.slug, !slug.isEmpty {
+                event = try? await gamma.event(slug: slug)
+            }
+            guard !Task.isCancelled else { return }
+            guard let event, let market = event.marketHolding(position.tokenId) else {
+                failed = true
+                return
+            }
+            destination = MarketRoute(event: event, market: market,
+                                      autoOpenOutcome: route.side == nil ? nil : market.yesTokenId == position.tokenId)
+        }
+    }
+}
+
 struct PositionRow: View {
     let position: Position
     /// Total positions value, used for the share-of-portfolio read.
     var total: Double = 0
+    var canTradePosition = false
     /// Whether this account can redeem from inside Pulse (owner key available).
     var canRedeemHere: Bool = false
     var isRedeeming: Bool = false
@@ -521,6 +584,47 @@ struct PositionRow: View {
     private var share: Double { total > 0 ? position.currentValue / total : 0 }
 
     var body: some View {
+        VStack(alignment: .leading, spacing: Layout.Space.m) {
+            NavigationLink(value: HoldingRoute(position: position)) {
+                positionSummary
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(accessibilityDescription)
+            .accessibilityHint("Opens this market")
+
+            if canTradePosition, !position.redeemable, !position.archived, position.currentSize > 0 {
+                HStack(spacing: Layout.Space.s) {
+                    tradeLink(.buy)
+                    tradeLink(.sell)
+                }
+            }
+
+            redeemRow
+
+            if position.redeemable || share > 0.25 {
+                HStack(spacing: Layout.Space.s) {
+                    if position.redeemable {
+                        Label("Redeemable", systemImage: "checkmark.seal")
+                            .font(Typography.footnote)
+                            .foregroundStyle(Brand.yesInk)
+                    }
+                    if share > 0.25 {
+                        Label(
+                            "\(Format.probability(share)) of portfolio",
+                            systemImage: "briefcase"
+                        )
+                        .font(Typography.footnote)
+                        .foregroundStyle(Palette.caution)
+                    }
+                    Spacer()
+                }
+            }
+        }
+        .padding(.vertical, Layout.Space.l)
+    }
+
+    private var positionSummary: some View {
         VStack(alignment: .leading, spacing: Layout.Space.m) {
             HStack(alignment: .top, spacing: Layout.Space.m) {
                 MarketArt(
@@ -566,6 +670,9 @@ struct PositionRow: View {
                         .foregroundStyle(position.unrealizedPnl >= 0 ? Brand.yesInk : Brand.noInk)
                 }
                 .fixedSize()
+                Image(systemName: "chevron.right")
+                    .font(Typography.caption)
+                    .foregroundStyle(Brand.inkTertiary)
             }
 
             // Entry versus now, drawn as one thin line: the fill is the
@@ -573,44 +680,26 @@ struct PositionRow: View {
             // position's direction reads without comparing two numbers.
             VStack(alignment: .leading, spacing: Layout.Space.s) {
                 priceTrack
-                Text("\(Format.shares(position.currentSize)) shares · paid \(Format.cents(position.avgPrice)) · now \(Format.cents(position.currentPrice)) · pays \(Format.currency(position.payoutIfWon)) if right")
+                Text("\(Format.shares(position.currentSize)) shares · paid \(Format.tradePrice(position.avgPrice)) · now \(Format.tradePrice(position.currentPrice)) · pays \(Format.currency(position.payoutIfWon)) if right")
                     .font(Typography.footnote.monospacedDigit())
                     .foregroundStyle(Brand.inkTertiary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .padding(.leading, 40 + Layout.Space.m)
 
-            redeemRow
+        }
+    }
 
-            if position.redeemable || share > 0.25 {
-                HStack(spacing: Layout.Space.s) {
-                    if position.redeemable {
-                        Label("Redeemable", systemImage: "checkmark.seal")
-                            .font(Typography.footnote)
-                            .foregroundStyle(Brand.yesInk)
-                    }
-                    if share > 0.25 {
-                        Label(
-                            "\(Format.probability(share)) of portfolio",
-                            systemImage: "briefcase"
-                        )
-                        .font(Typography.footnote)
-                        .foregroundStyle(Palette.caution)
-                    }
-                    Spacer()
-                }
-            }
+    private func tradeLink(_ side: OrderSide) -> some View {
+        NavigationLink(value: HoldingRoute(position: position, side: side)) {
+            Label(side == .buy ? "Buy more" : "Sell", systemImage: side == .buy ? "plus" : "minus")
+                .font(Typography.subheadlineMedium)
+                .frame(maxWidth: .infinity, minHeight: Layout.Size.minimumTapTarget)
+                .foregroundStyle(side == .buy ? Brand.ink : Brand.onAccent)
+                .background(side == .buy ? Brand.card : Brand.ink, in: Capsule())
         }
-        .padding(.vertical, Layout.Space.l)
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(accessibilityDescription)
-        .accessibilityActions {
-            if position.redeemable, canRedeemHere, let onRedeem {
-                Button("Redeem", action: onRedeem)
-            }
-        }
+        .buttonStyle(.plain)
+        .accessibilityHint(position.displayTitle)
     }
 
     /// Redeemed winnings: Polymarket's AutoRedeemer usually does it; the
