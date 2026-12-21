@@ -81,6 +81,10 @@ struct TradeSheet: View {
                 #if DEBUG
                 if let result = ScreenshotRoute.result {
                     try? await Task.sleep(for: .seconds(1))
+                    if result == "bought" || result == "sold" {
+                        model?.showScreenshotResult(result == "sold" ? "selling" : "processing")
+                        do { try await Task.sleep(for: .seconds(2)) } catch { return }
+                    }
                     model?.showScreenshotResult(result)
                     return
                 }
@@ -1121,12 +1125,17 @@ private struct OrderResultView: View {
             if matched, let result {
                 DottedRule()
                 if let shares = result.shares, let dollars = result.dollars {
+                    Text(side == .buy ? "Shares bought" : "Matched proceeds")
+                        .font(Typography.footnote)
+                        .foregroundStyle(Brand.inkSecondary)
                     CountUp(value: side == .buy ? shares : dollars) { value in
-                        side == .buy ? "\(Format.shares(value)) shares" : Format.currency(value)
+                        side == .buy ? Format.shares(value) : Format.currency(value)
                     }
-                    .font(Typography.currencyLarge)
-                    .minimumScaleFactor(0.65)
+                    .font(Typography.currencyLarge.monospacedDigit())
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.55)
                     .foregroundStyle(side == .buy ? Brand.ink : Brand.yesInk)
+                    .accessibilityLabel(side == .buy ? "\(Format.shares(shares)) shares" : Format.currency(dollars))
                     Text(side == .buy ? "Matched for \(Format.currency(dollars))" : "Sold \(Format.shares(shares)) shares")
                         .font(Typography.callout)
                     metric("Average price", Format.tradePrice(dollars / shares))

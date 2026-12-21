@@ -110,15 +110,24 @@ sleep 20
 
 if [ "${ONLY:-}" = orders ]; then
   set -e
-  DATA=stress
+  DATA=ticket
   for mode in dark light; do
-    for screen in trade result-processing result-bought result-sold result-partial result-delayed result-placed result-unfilled result-uncertain result-failed; do
-      shoot "$mode" "$screen" 10
+    for screen in trade result-review result-processing result-bought result-sold result-partial result-delayed result-placed result-unfilled result-uncertain result-failed; do
+      if [[ "$mode" = dark && ( "$screen" = result-bought || "$screen" = result-sold ) ]]; then
+        xcrun simctl io "$UDID" recordVideo --codec=h264 "$OUT/$screen.mp4" &
+        recorder=$!
+        sleep 1
+        shoot "$mode" "$screen" 12
+        kill -INT "$recorder"
+        wait "$recorder" || test -s "$OUT/$screen.mp4"
+      else
+        shoot "$mode" "$screen" 10
+      fi
       test -s "$OUT/$mode-$screen.png"
     done
   done
   xcrun simctl ui "$UDID" content_size accessibility-extra-extra-extra-large
-  PREFIX=large- shoot dark result-failed 12
+  DATA=stress PREFIX=large- shoot dark result-failed 12
   test -s "$OUT/large-dark-result-failed.png"
   exit 0
 fi

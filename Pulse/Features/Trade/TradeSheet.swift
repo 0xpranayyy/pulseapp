@@ -43,9 +43,7 @@ final class TradeViewModel {
     }
 
     private(set) var phase: Phase = .editing
-    /// The order was submitted from the review step, so the sheet keeps
-    /// showing the review (with its spinner) instead of jumping back to the
-    /// editor while the order is in flight.
+    /// Reflect the user's review preference for this order.
     private(set) var isReviewing = false
     private(set) var book: OrderBook = .empty
     private(set) var isLoadingBook = false
@@ -241,6 +239,9 @@ final class TradeViewModel {
 
     /// Submit the frozen quote once, even if the button receives multiple taps.
     func submit() {
+        #if DEBUG
+        guard ScreenshotRoute.result == nil else { return }
+        #endif
         // Claim this confirmation before yielding, even with review turned off.
         guard phase == .confirming, isReady, let prepared else { return }
         phase = .submitting
@@ -301,7 +302,16 @@ final class TradeViewModel {
     /// the screenshot workflow (`result-bought` and so on). Debug only.
     func showScreenshotResult(_ name: String) {
         let price = 0.35
-        let side: OrderSide = name == "sold" ? .sell : .buy
+        let side: OrderSide = (name == "sold" || name == "selling") ? .sell : .buy
+        self.side = side
+        if name == "review" || name == "placed" {
+            prepared = TradingService.PreparedOrder(
+                market: request.market, tokenId: request.tokenId, outcomeLabel: request.outcomeLabel,
+                side: side, orderType: .gtc, price: price, shares: 20, notional: 7,
+                fees: .none, quote: nil, isMarketOrder: false
+            )
+            if name == "review" { phase = .confirming; return }
+        }
         let fill: OrderFill = switch name {
         case "placed": .resting
         case "partial": .partial
@@ -309,9 +319,8 @@ final class TradeViewModel {
         case "unfilled": .unmatched
         default: .filled
         }
-        if name == "processing" { phase = .submitting; return }
+        if name == "processing" || name == "selling" { phase = .submitting; return }
         if name == "uncertain" { phase = .uncertain; return }
-        self.side = side
         if name == "failed" {
             phase = .failed("Not enough pUSD for this order. Add funds and try again.")
         } else {

@@ -76,6 +76,12 @@ enum StressFixtures {
         )
         switch (url.host ?? "", url.path) {
         case ("gamma-api.polymarket.com", "/events"):
+            if StressData.mode == "ticket" {
+                let question = "Will Bitcoin reach $100,000 this month?"
+                return ok([event("ticket", title: question,
+                                 markets: [market("demo", question: question, yes: 0.35)],
+                                 volume: 420_000, tag: "crypto")])
+            }
             if let id = query["id"] { return ok(events.filter { $0["id"] as? String == id }) }
             if query["live"] == "true" { return ok(games) }
             if query["featured"] == "true" { return ok(Array(events.prefix(3))) }
