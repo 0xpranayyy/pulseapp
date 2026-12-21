@@ -113,12 +113,12 @@ if [ "${ONLY:-}" = orders ]; then
   DATA=stress
   for mode in dark light; do
     for screen in trade result-processing result-bought result-sold result-partial result-delayed result-placed result-unfilled result-uncertain result-failed; do
-      shoot "$mode" "$screen" 6
+      shoot "$mode" "$screen" 10
       test -s "$OUT/$mode-$screen.png"
     done
   done
   xcrun simctl ui "$UDID" content_size accessibility-extra-extra-extra-large
-  PREFIX=large- shoot dark result-failed 7
+  PREFIX=large- shoot dark result-failed 12
   test -s "$OUT/large-dark-result-failed.png"
   exit 0
 fi

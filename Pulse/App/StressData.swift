@@ -85,6 +85,14 @@ enum StressFixtures {
             return ok(all.filter { $0["id"] as? String == query["id"] })
         case ("gamma-api.polymarket.com", "/public-search"):
             return ok(["events": events])
+        case ("clob.polymarket.com", "/midpoints"), ("clob.polymarket.com", "/spreads"):
+            return ok([String: String]())
+        case ("clob.polymarket.com", "/last-trades-prices"):
+            return ok([] as [Any])
+        case ("clob.polymarket.com", let path) where path.hasPrefix("/clob-markets/"):
+            return ok(["fd": ["r": 0, "e": 1]])
+        case ("clob.polymarket.com", let path) where path.hasPrefix("/fees/builder-fees/"):
+            return ok(["builder_maker_fee_rate_bps": 0, "builder_taker_fee_rate_bps": 0])
         case ("clob.polymarket.com", "/book"):
             return ok(book)
         case ("data-api.polymarket.com", "/v2/prices-history"):
