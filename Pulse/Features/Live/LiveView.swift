@@ -94,10 +94,8 @@ struct LiveView: View {
             .navigationDestination(item: $route) { route in
                 MarketDetailView(event: route.event, initialMarket: route.market,
                                  autoOpenOutcome: route.autoOpenOutcome)
-                .marketZoomDestination(fallback: route.event.id)
             }
         }
-        .marketZoomHost()
         .task {
             environment.leagues.load()
             if model == nil { model = LiveViewModel(gamma: environment.gamma, clob: environment.clob) }
@@ -139,7 +137,7 @@ struct LiveView: View {
                                 }
                                 LiveGameBlock(
                                     event: game,
-                                    onOpen: { route = MarketRoute(event: game, market: game.primaryMarket) },
+                                    onOpen: { market in route = MarketRoute(event: game, market: market) },
                                     onBuy: { side in
                                         Haptics.selection(enabled: environment.settings.hapticsEnabled)
                                         route = MarketRoute(event: game, market: side.market,
@@ -217,7 +215,7 @@ struct LiveView: View {
 struct LiveGameBlock: View {
     @Environment(AppEnvironment.self) private var environment
     let event: Event
-    let onOpen: () -> Void
+    let onOpen: (Market?) -> Void
     let onBuy: (GameSide) -> Void
 
     private var sides: [GameSide] { event.gameSides }
@@ -236,7 +234,7 @@ struct LiveGameBlock: View {
 
     @ViewBuilder private var zoomed: some View {
         VStack(alignment: .leading, spacing: Layout.Space.m) {
-            Button(action: onOpen) {
+            Button(action: { onOpen(event.primaryMarket) }) {
                 VStack(alignment: .leading, spacing: Layout.Space.xs) {
                     Text(title)
                         .font(Typography.headline)
@@ -257,7 +255,7 @@ struct LiveGameBlock: View {
             }
 
             if moreMarkets > 0 {
-                Button(action: onOpen) {
+                Button(action: { onOpen(event.primaryMarket) }) {
                     HStack(spacing: Layout.Space.xs) {
                         Text("\(moreMarkets) more \(moreMarkets == 1 ? "market" : "markets")")
                         Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold))
@@ -303,14 +301,21 @@ struct LiveGameBlock: View {
         var teamIndex: Int? = nil
         if case .team(let i) = side.kind { teamIndex = i }
         return HStack(spacing: Layout.Space.m) {
-            badge(side)
-            Text(isDraw ? "Draw" : side.label)
-                .font(Typography.bodyMedium)
-                .foregroundStyle(isDraw ? Brand.inkSecondary : Brand.ink)
-                .lineLimit(1)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            Button { onOpen(side.market) } label: {
+                HStack(spacing: Layout.Space.m) {
+                    badge(side)
+                    Text(isDraw ? "Draw" : side.label)
+                        .font(Typography.bodyMedium)
+                        .foregroundStyle(isDraw ? Brand.inkSecondary : Brand.ink)
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity, alignment: .leading)
 
-            if let teamIndex, event.isLiveGame { score(teamIndex) }
+                    if let teamIndex, event.isLiveGame { score(teamIndex) }
+                }
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
 
             Button { onBuy(side) } label: { OddsText(probability: side.probability) }
                 .buttonStyle(OddsKeyStyle(probability: side.probability, tone: isDraw ? .draw : .side, height: 44))

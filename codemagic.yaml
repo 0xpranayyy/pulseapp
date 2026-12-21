@@ -78,7 +78,7 @@ workflows:
           mkdir -p crash-reports
           PY=$(head -1 "$(command -v app-store-connect)" | sed 's/^#!//')
           "$PY" - <<'PYEOF'
-          import os, json
+          import os, json, re
           from codemagic.apple.app_store_connect import AppStoreConnectApiClient, IssuerId, KeyIdentifier
 
           def env(name):
@@ -96,36 +96,60 @@ workflows:
           )
           api = client.API_URL
           def get(path, **params):
-              r = client.session.get(f"{api}{path}", params=params)
-              print("GET", path, r.status_code)
-              return r.json() if r.status_code < 300 else {"error": r.text[:500]}
+              try:
+                  return client.session.get(f"{api}{path}", params=params).json()
+              except Exception as exc:
+                  # The CLI raises for HTTP errors. Keep other reports usable.
+                  status = getattr(getattr(exc, "response", None), "status_code", None)
+                  return {"error": [type(exc).__name__, status]}
+
+          def summary(text):
+              # Retain only diagnostic fields, never tester comments, IDs or device logs.
+              decoder = json.JSONDecoder()
+              first, end = decoder.raw_decode(text.lstrip())
+              rest = text.lstrip()[end:].strip()
+              report = json.loads(rest) if rest else first
+              thread = next((t for t in report.get("threads", []) if t.get("triggered")), {})
+              frames = report.get("lastExceptionBacktrace") or thread.get("frames", [])
+              images = report.get("usedImages", [])
+              trace = []
+              for frame in frames[:50]:
+                  index = frame.get("imageIndex", -1)
+                  image = images[index] if 0 <= index < len(images) else {}
+                  trace.append([image.get("name"), frame.get("symbol"), frame.get("imageOffset")])
+              return {"build": report.get("bundleInfo", {}).get("CFBundleVersion"),
+                      "exception": report.get("exception", {}).get("type"),
+                      "signal": report.get("exception", {}).get("signal"),
+                      "termination": report.get("termination", {}).get("namespace"),
+                      "frames": trace}
 
           apps = get("/apps", **{"filter[bundleId]": os.environ["BUNDLE_ID"]})
-          app_id = apps["data"][0]["id"]
-          subs = get(f"/apps/{app_id}/betaFeedbackCrashSubmissions", limit=50, sort="-createdDate")
-          print(json.dumps({"crash_submissions": len(subs.get("data", [])), "error": subs.get("error")}))
-          for s in subs.get("data", []):
-              a = s["attributes"]
-              keep = {k: a.get(k) for k in ("createdDate", "comment", "deviceModel", "osVersion",
-                                            "appPlatform", "devicePlatform", "buildBundleId",
-                                            "architecture", "connectionType", "batteryPercentage")}
-              print("SUBMISSION", s["id"], json.dumps(keep))
-              log = get(f"/betaFeedbackCrashSubmissions/{s['id']}/crashLog")
-              text = (log.get("data") or {}).get("attributes", {}).get("logText") or json.dumps(log)[:800]
-              open(f"crash-reports/{a.get('createdDate','x').replace(':','-')}-{s['id']}.txt", "w").write(
-                  json.dumps(keep, indent=1) + "\n\n" + text)
-          # Builds, for matching a crash to its build number.
-          builds = get("/builds", **{"filter[app]": app_id, "sort": "-uploadedDate", "limit": 10})
-          for b in builds.get("data", []):
-              print("BUILD", b["id"], b["attributes"].get("version"), b["attributes"].get("uploadedDate"))
-              diag = get(f"/builds/{b['id']}/diagnosticSignatures", limit=20)
-              for d in diag.get("data", []):
-                  print("  DIAG", json.dumps(d["attributes"]))
+          if not apps.get("data"):
+              raise SystemExit("App lookup failed")
+          app = apps["data"][0]["id"]
+          subs = get(f"/apps/{app}/betaFeedbackCrashSubmissions", limit=20)
+          results = {"listingError": subs.get("error"), "reports": []}
+          for submission in subs.get("data", []):
+              log = get(f"/betaFeedbackCrashSubmissions/{submission['id']}/crashLog")
+              try:
+                  report = summary(log["data"]["attributes"]["logText"])
+              except (ValueError, KeyError, TypeError, AttributeError):
+                  attrs = (log.get("data") or {}).get("attributes", {})
+                  text = attrs.get("logText") or ""
+                  # Some TestFlight reports are symbolicated text instead of IPS JSON.
+                  fields = re.findall(r"^(Version|Exception Type|Exception Subtype|Termination Reason|Triggered by Thread|Crashed Thread):[ \t]*(.*)$", text, re.M)
+                  stacks = re.findall(r"^(?:Thread \d+ Crashed[^\n]*|Last Exception Backtrace:)\n((?:[ \t]*\d+[ \t]+[^\n]+\n)+)", text, re.M)
+                  report = {"error": log.get("error"), "fields": fields, "keys": list(attrs),
+                            "length": len(text), "frames": [block.splitlines()[:48] for block in stacks[:2]]}
+              results["reports"].append(report)
+          with open("crash-reports/summary.json", "w") as output:
+              json.dump(results, output)
+          print("Crash reports:", len(results["reports"]))
+          if results["listingError"]:
+              raise SystemExit("Crash listing failed")
           PYEOF
-          ls -la crash-reports
-          for f in crash-reports/*.txt; do [ -f "$f" ] && { echo "===== $f"; head -c 12000 "$f"; echo; }; done || true
     artifacts:
-      - crash-reports/*.txt
+      - crash-reports/summary.json
 
   ios-testflight:
     name: Pulse → TestFlight

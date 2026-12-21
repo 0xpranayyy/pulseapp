@@ -234,8 +234,7 @@ final class MarketDetailViewModel {
     }
 
     /// Every open market's Yes price in one batch from the order book
-    /// (chunks of 200, in parallel; about 0.2s even for a game's 500
-    /// lines). Rows and chart lines then read the book, not the listing.
+    /// in chunks of 200. Rows and chart lines then read the book.
     func refreshQuotes() async {
         let markets = (event.markets ?? []).filter { $0.closed != true }
         if marketByYesToken.isEmpty {
@@ -333,9 +332,6 @@ final class MarketDetailViewModel {
         }
     }
 
-    /// Loads the chart. Competing outcomes are fetched together, in
-    /// parallel; a two-sided line (Lakers / Timberwolves, Over / Under) is
-    /// one fetch drawn as both of its sides; anything else is the side in view.
     /// The chart's retry.
     func reloadHistory() async { await loadHistory() }
 
@@ -376,26 +372,17 @@ final class MarketDetailViewModel {
         defer { if generation == chartGeneration { isLoadingHistory = false } }
 
         // One request per distinct token: a two-sided line's sides share one.
-        let unique = Array(Set(tokens))
-        let data = data
-        let (fetched, failure) = await withTaskGroup(of: (String, Result<[PricePoint], Error>).self) { group in
-            for token in unique {
-                group.addTask {
-                    do { return (token, .success(try await data.priceHistory(tokenId: token, interval: interval))) }
-                    catch { return (token, .failure(error)) }
-                }
+        var fetched: [String: [PricePoint]] = [:]
+        var failure: Error?
+        for token in Set(tokens) {
+            guard generation == chartGeneration, !Task.isCancelled else { return }
+            do {
+                fetched[token] = try await data.priceHistory(tokenId: token, interval: interval)
+            } catch {
+                failure = failure ?? error
             }
-            var byToken: [String: [PricePoint]] = [:]
-            var failure: Error?
-            for await (token, result) in group {
-                switch result {
-                case .success(let points): byToken[token] = points
-                case .failure(let error): failure = failure ?? error
-                }
-            }
-            return (byToken, failure)
         }
-        guard generation == chartGeneration else { return }
+        guard generation == chartGeneration, !Task.isCancelled else { return }
         // Only when nothing at all came back: one side failing still draws.
         if fetched.isEmpty, let failure, (failure as? APIError) != .cancelled {
             historyProblem = ScreenProblem(failure, fallback: "Couldn't load the chart.")

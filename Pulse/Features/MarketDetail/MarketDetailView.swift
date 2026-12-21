@@ -737,7 +737,7 @@ struct MarketDetailView: View {
             ("Liquidity", Format.compactCurrency(market.liquidityTotal)),
             ("Spread", model.book.spread.map { Format.cents($0) } ?? "—"),
             ("Closes", "\(Format.timeRemaining(until: market.resolvedEndDate)) · \(Format.date(market.resolvedEndDate))"),
-            ("Minimum order", "\(Format.shares(market.minimumOrderSize)) shares")
+            ("Minimum order", (model.book.minimumOrderSize ?? market.minimumOrderSize).map { "\(Format.shares($0)) shares" } ?? "—")
         ]
         return VStack(alignment: .leading, spacing: Layout.Space.xs) {
             SectionHeader(title: "Market")
