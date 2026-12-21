@@ -84,6 +84,16 @@ shoot() { # appearance screen seconds
 xcrun simctl launch "$UDID" "$BUNDLE" -PulseScreen home > /dev/null
 sleep 20
 
+if [ "${ONLY:-}" = receipts ]; then
+  for mode in light dark; do
+    for screen in result-bought result-sold; do
+      shoot "$mode" "$screen" 18
+      test -s "$OUT/$mode-$screen.png" || exit 1
+    done
+  done
+  exit 0
+fi
+
 # ONLY=stability: keep each process alive through repeated quote and score refreshes.
 if [ "${ONLY:-}" = stability ]; then
   set -e
@@ -256,7 +266,7 @@ for mode in light dark; do
   shoot "$mode" game 16
   shoot "$mode" game-lines 18
   shoot "$mode" trade 18
-  for screen in result-bought result-placed result-failed; do shoot "$mode" "$screen" 18; done
+  for screen in result-bought result-sold result-placed result-failed; do shoot "$mode" "$screen" 18; done
 done
 
 # The opening animation, as a burst of screenshots from a cold launch in

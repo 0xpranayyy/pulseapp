@@ -587,6 +587,7 @@ struct PositionRow: View {
     /// Total positions value, used for the share-of-portfolio read.
     var total: Double = 0
     var canTradePosition = false
+    @State private var shareTicket: TradeTicket?
     /// Whether this account can redeem from inside Pulse (owner key available).
     var canRedeemHere: Bool = false
     var isRedeeming: Bool = false
@@ -613,6 +614,18 @@ struct PositionRow: View {
                 HStack(spacing: Layout.Space.s) {
                     tradeLink(.buy)
                     tradeLink(.sell)
+                    Button {
+                        shareTicket = TradeTicket(position: position)
+                    } label: {
+                        Image(systemName: "square.and.arrow.up")
+                            .font(Typography.headline)
+                            .foregroundStyle(Brand.ink)
+                            .frame(width: 46, height: 46)
+                            .background(Brand.card, in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Share position")
+                    .accessibilityHint(position.displayTitle)
                 }
             }
 
@@ -638,6 +651,12 @@ struct PositionRow: View {
             }
         }
         .padding(.vertical, Layout.Space.l)
+        .sheet(isPresented: Binding(get: { shareTicket != nil }, set: { if !$0 { shareTicket = nil } })) {
+            if let shareTicket {
+                TicketPreview(ticket: shareTicket) { self.shareTicket = nil }
+                    .presentationDragIndicator(.hidden)
+            }
+        }
     }
 
     private var positionSummary: some View {

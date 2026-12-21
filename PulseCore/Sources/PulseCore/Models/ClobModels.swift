@@ -465,7 +465,7 @@ public struct OrderPlacementResponse: Codable, Sendable {
 
     /// The CLOB sends amounts as strings ("10.5") or numbers, or "".
     private static func amount(_ c: KeyedDecodingContainer<CodingKeys>, _ key: CodingKeys) -> Double? {
-        if let text = try? c.decodeIfPresent(String.self, forKey: key) { return Double(text).flatMap { $0 > 0 ? $0 : nil } }
+        if let text = try? c.decodeIfPresent(String.self, forKey: key) { return Double(text).flatMap { $0.isFinite && $0 > 0 ? $0 : nil } }
         if let number = try? c.decodeIfPresent(Double.self, forKey: key) { return number > 0 ? number : nil }
         return nil
     }
@@ -473,15 +473,16 @@ public struct OrderPlacementResponse: Codable, Sendable {
     /// What became of an accepted order, from the exchange's `status`
     /// (docs.polymarket.com, "Place order"): matched at once, resting on
     /// the book, held for a live game's matching delay, or not matched.
-    /// Without a status, a market order counts as filled (fill-and-kill
-    /// either fills or errors) and a limit order as resting.
+    /// Without a status, never issue a trade receipt without evidence of a match.
     public func fill(isMarketOrder: Bool) -> OrderFill {
         switch status?.lowercased() {
         case "matched": .filled
         case "live": .resting
         case "delayed": .delayed
         case "unmatched": .unmatched
-        default: isMarketOrder ? .filled : .resting
+        default:
+            if isMarketOrder && makingAmount != nil && takingAmount != nil { .filled }
+            else { isMarketOrder ? .delayed : .resting }
         }
     }
 
