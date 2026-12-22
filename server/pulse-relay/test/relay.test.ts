@@ -37,7 +37,9 @@ describe('submit validation', () => {
   const factory = '0x00000000000Fb5C9ADea0298D729A0CB3823Cc07';
   const from = '0x7E5F4552091A69125d5DfCb7b8C2659029395Bdf';
   const pUSD = '0xC011a7E12a19f7B1f670d46F03B03f3342E82DFB';
-  const approve = `0x095ea7b3${'00'.repeat(32)}${'ff'.repeat(32)}`;
+  const word = (address: string) => `${'00'.repeat(12)}${address.slice(2).toLowerCase()}`;
+  const exchange = '0xE111180000d2663C0091e4f400237545B87B996B';
+  const approve = `0x095ea7b3${word(exchange)}${'ff'.repeat(32)}`;
 
   it('accepts a deploy and a batch addressed to the factory', () => {
     expect(validateSubmit(JSON.stringify({ type: 'WALLET-CREATE', from, to: factory }))).toBeUndefined();
@@ -50,7 +52,7 @@ describe('submit validation', () => {
   it('allows only Pulse functions on Pulse contracts in a batch', () => {
     expect(validateCall({ target: pUSD, value: '0', data: approve })).toBeUndefined();
     expect(validateCall({ target: pUSD.toLowerCase(), value: '0', data: `0xa9059cbb${'00'.repeat(64)}` })).toBeUndefined();
-    expect(validateCall({ target: '0x4D97DCd97eC945f40cF65F87097ACe5EA0476045', value: '0', data: `0xa22cb465${'00'.repeat(64)}` })).toBeUndefined();
+    expect(validateCall({ target: '0x4D97DCd97eC945f40cF65F87097ACe5EA0476045', value: '0', data: `0xa22cb465${word(exchange)}${'00'.repeat(31)}01` })).toBeUndefined();
     expect(validateCall({ target: '0xAdA100Db00Ca00073811820692005400218FcE1f', value: '0', data: `0x01b7037c${'00'.repeat(32)}` })).toBeUndefined();
 
     // Unknown contract, unknown function, value sent, malformed data.
@@ -59,6 +61,19 @@ describe('submit validation', () => {
     expect(validateCall({ target: pUSD, value: '1', data: approve })).toBeDefined();
     expect(validateCall({ target: pUSD, value: '0', data: '0x095e' })).toBeDefined();
     expect(validateCall({ target: factory, value: '0', data: '0x' })).toBeDefined();
+  });
+
+  it('allows approvals only to the spenders and operators Pulse sets', () => {
+    const stranger = '0x1111111111111111111111111111111111111111';
+    expect(validateCall({ target: pUSD, value: '0', data: `0x095ea7b3${word(stranger)}${'ff'.repeat(32)}` })).toBe('approval is not allowed');
+    expect(validateCall({ target: '0x4D97DCd97eC945f40cF65F87097ACe5EA0476045', value: '0', data: `0xa22cb465${word(stranger)}${'00'.repeat(31)}01` })).toBe('approval is not allowed');
+    // The position manager takes only its own three operators.
+    expect(validateCall({ target: '0x006F54F7f9A22e0000CC2AB60031000000ae9fEF', value: '0', data: `0xa22cb465${word(exchange)}${'00'.repeat(31)}01` })).toBe('approval is not allowed');
+    expect(validateCall({ target: '0x006F54F7f9A22e0000CC2AB60031000000ae9fEF', value: '0', data: `0xa22cb465${word('0xe3333700cA9d93003F00f0F71f8515005F6c00Aa')}${'00'.repeat(31)}01` })).toBeUndefined();
+    // Dirty high bytes in the address word.
+    expect(validateCall({ target: pUSD, value: '0', data: `0x095ea7b3ff${word(exchange).slice(2)}${'ff'.repeat(32)}` })).toBeDefined();
+    // Too short to name anyone.
+    expect(validateCall({ target: pUSD, value: '0', data: '0x095ea7b3' })).toBeDefined();
   });
 
   it('refuses oversized batches', () => {

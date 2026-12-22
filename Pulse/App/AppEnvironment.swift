@@ -391,7 +391,7 @@ final class SessionStore {
                     // ever disagree, and say so in the log.
                     if let deployed = tx.proxyAddress, deployed.lowercased() != owner.wallet.lowercased() {
                         let derivedWallet = owner.wallet
-                        Self.log.error("Deposit Wallet derived \(derivedWallet, privacy: .public) but deployed \(deployed, privacy: .public)")
+                        Self.log.error("Deposit Wallet derived \(derivedWallet, privacy: .private) but deployed \(deployed, privacy: .private)")
                         owner = TradingAccount(signer: signer, wallet: deployed, type: .depositWallet)
                         self.account = owner
                     }
@@ -410,7 +410,7 @@ final class SessionStore {
                 record = WalletSetup(wallet: owner.wallet, approved: true)
                 try? secretStore.setCodable(record, for: WalletSetup.key(signer))
             } catch {
-                Self.log.error("Wallet setup failed: \(String(describing: error), privacy: .public)")
+                Self.log.error("Wallet setup failed: \(String(describing: type(of: error)), privacy: .public): \(String(describing: error), privacy: .private)")
                 fail(Self.setupMessage(for: error), address: owner.wallet)
                 return
             }
@@ -432,7 +432,7 @@ final class SessionStore {
             } catch {
                 // Not fatal: the owner can sign orders itself. The next
                 // launch tries the session key again.
-                Self.log.error("Session key authorization failed: \(String(describing: error), privacy: .public)")
+                Self.log.error("Session key authorization failed: \(String(describing: type(of: error)), privacy: .public): \(String(describing: error), privacy: .private)")
             }
         }
 
@@ -593,7 +593,7 @@ final class SessionStore {
                     try await authorizeSessionKey(owner: owner, ownerSigner: ownerSigner)
                     return
                 } catch {
-                    Self.log.error("Linked session key failed: \(String(describing: error), privacy: .public)")
+                    Self.log.error("Linked session key failed: \(String(describing: type(of: error)), privacy: .public): \(String(describing: error), privacy: .private)")
                 }
             }
         }
@@ -786,7 +786,7 @@ final class SessionStore {
             lastError = nil
             healApprovalsInBackground()
         } catch {
-            Self.log.error("Exchange connection failed: \(String(describing: error), privacy: .public)")
+            Self.log.error("Exchange connection failed: \(String(describing: type(of: error)), privacy: .public): \(String(describing: error), privacy: .private)")
             fail((error as? APIError)?.userMessage ?? "Couldn't connect this account to Polymarket.",
                  address: account.wallet)
             // Trading isn't connected, but the money is still there: show it.
@@ -929,7 +929,7 @@ final class SessionStore {
             }
             return .approved
         } catch {
-            Self.log.error("Approval repair failed: \(String(describing: error), privacy: .public)")
+            Self.log.error("Approval repair failed: \(String(describing: type(of: error)), privacy: .public): \(String(describing: error), privacy: .private)")
             return .failed(Self.setupMessage(for: error))
         }
     }
@@ -994,7 +994,7 @@ final class SessionStore {
         do {
             try await relayer.revokeSessionSigner(owner: owner, ownerSigner: signer, sessionSigner: account.signer)
         } catch {
-            Self.log.error("Session key revocation failed: \(String(describing: error), privacy: .public)")
+            Self.log.error("Session key revocation failed: \(String(describing: type(of: error)), privacy: .public): \(String(describing: error), privacy: .private)")
         }
     }
 
