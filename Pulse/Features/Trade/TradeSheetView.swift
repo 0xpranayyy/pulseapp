@@ -146,6 +146,11 @@ struct TradeSheet: View {
                     identity
                     sideSelector(model)
                     amountField(model)
+                        .padding(.horizontal, Layout.Space.m)
+                        .padding(.vertical, Layout.Space.l)
+                        .background(LinearGradient(colors: [Brand.markLilac.opacity(0.19), Brand.card],
+                                                   startPoint: .topLeading, endPoint: .bottomTrailing),
+                                    in: RoundedRectangle(cornerRadius: 28))
                     quotePanel(model)
 
                     if model.side == .sell, model.canTrade, model.holdingsUnavailable, !model.isLoadingBook {
@@ -379,7 +384,7 @@ struct TradeSheet: View {
                         .tint(ink)
                         .keyboardType(.decimalPad)
                         .focused($focus, equals: .amount)
-                        .fixedSize()
+                        .fixedSize(horizontal: model.amountText.count < 6, vertical: true)
                         .contentTransition(.numericText(value: model.amount))
                         .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: model.amount)
                         .onChange(of: model.amountText) { _, _ in
@@ -785,7 +790,7 @@ struct TradeSheet: View {
                                 .font(Typography.callout)
                                 .foregroundStyle(Brand.inkSecondary)
                         }
-                        Text("Confirm to sign on this iPhone and send to Polymarket.")
+                        Text("Confirm to sign on this device and send to Polymarket.")
                             .font(Typography.footnote)
                             .foregroundStyle(Brand.inkTertiary)
                             .multilineTextAlignment(.center)
@@ -996,11 +1001,14 @@ private struct OrderResultView: View {
     private var waiting: Bool { processing || result?.fill == .delayed || result?.fill == .resting }
     private var matched: Bool { result?.fill == .filled || result?.fill == .partial }
 
-    private var mood: Mood {
-        if rejected { return .oops }
-        if processing { return .zzz }
-        if result?.fill == .filled { return .yay }
-        return waiting || matched ? .hello : .hmm
+    @State private var sharing = false
+
+    private var symbol: String {
+        if rejected { return "exclamationmark" }
+        if result?.fill == .filled { return "checkmark" }
+        if result?.fill == .partial { return "circle.lefthalf.filled" }
+        if waiting { return "clock" }
+        return result?.fill == .unmatched ? "minus" : "questionmark"
     }
 
     private var title: String {
@@ -1039,7 +1047,12 @@ private struct OrderResultView: View {
                 ScrollView {
                     VStack(spacing: Layout.Space.xxl) {
                         VStack(spacing: Layout.Space.m) {
-                            MoodGlyph(mood: mood, size: 96)
+                            TradeSeal(symbol: symbol, busy: processing, warning: rejected)
+                            if result?.fill == .filled {
+                                Text("Trade completed")
+                                    .font(Typography.subheadlineMedium)
+                                    .foregroundStyle(Brand.inkSecondary)
+                            }
                             headline
                                 .font(Typography.display)
                                 .tracking(Typography.displayTracking)
@@ -1054,7 +1067,18 @@ private struct OrderResultView: View {
                             }
                         }
                         .multilineTextAlignment(.center)
-                        receipt.stepIn(3, shown: shown)
+                        receipt
+                            .padding(Layout.Space.l)
+                            .background(Brand.card, in: RoundedRectangle(cornerRadius: 26))
+                            .overlay(RoundedRectangle(cornerRadius: 26).stroke(Brand.hairline, lineWidth: 0.5))
+                            .stepIn(3, shown: shown)
+                        if matched {
+                            Button { sharing = true } label: {
+                                Label("Share trade", systemImage: "square.and.arrow.up")
+                                    .font(Typography.bodyMedium)
+                                    .frame(minHeight: 44)
+                            }
+                        }
                     }
                     .foregroundStyle(Brand.ink)
                     .padding(.horizontal, Layout.gutter)
@@ -1069,6 +1093,10 @@ private struct OrderResultView: View {
                     .padding(.horizontal, Layout.gutter)
                     .padding(.vertical, Layout.Space.m)
             }
+        }
+        .sheet(isPresented: $sharing) {
+            PulseSharePage(market: market, caption: title, outcome: request.outcomeLabel,
+                           amount: result?.shares.map { Format.shares($0) + " shares" })
         }
         .onAppear {
             guard !shown else { return }
@@ -1158,6 +1186,155 @@ private struct OrderResultView: View {
             }
             .padding(.vertical, Layout.Space.m)
             .accessibilityElement(children: .combine)
+        }
+    }
+}
+
+// MARK: - Settlement and sharing
+
+private struct TradeSeal: View {
+    let symbol: String
+    var busy = false
+    var warning = false
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    @State private var settled = false
+
+    var body: some View {
+        ZStack(alignment: .bottomTrailing) {
+            ZStack {
+                ForEach(0..<3, id: \.self) { i in
+                    Circle().stroke(Brand.markLilac.opacity(0.38 - Double(i) * 0.1), lineWidth: 1)
+                        .frame(width: 88 + CGFloat(i) * 18, height: 88 + CGFloat(i) * 18)
+                        .scaleEffect(settled || reduced ? 1 : 0.58)
+                        .animation(reduced ? nil : .spring(duration: 0.55).delay(Double(i) * 0.055), value: settled)
+                }
+                PulseMark(size: 72, split: settled || reduced ? PulseMark.restingSplit : 0.5)
+            }
+            Group {
+                if busy { ProgressView().tint(Brand.ink) }
+                else {
+                    Image(systemName: symbol).font(.system(size: 17, weight: .bold))
+                        .foregroundStyle(warning ? Brand.noInk : Brand.ink)
+                }
+            }
+            .frame(width: 38, height: 38)
+            .background(Brand.card, in: Circle())
+            .overlay(Circle().stroke(Brand.hairline))
+            .padding(9)
+        }
+        .accessibilityHidden(true)
+        .onAppear { withAnimation(reduced ? nil : .spring(duration: 0.45)) { settled = true } }
+    }
+}
+
+struct RedemptionReceipt: View {
+    let market: String
+    let outcome: String
+    let shares: Double
+    @Environment(\.dismiss) private var dismiss
+    @State private var sharing = false
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: Layout.Space.l) {
+                TradeSeal(symbol: "checkmark")
+                Text("Position redeemed").font(Typography.display)
+                Text("Redemption confirmed").foregroundStyle(Brand.inkSecondary)
+                VStack(spacing: Layout.Space.m) {
+                    Text(market).font(Typography.bodyMedium)
+                    DottedRule()
+                    Text(outcome)
+                    Text("\(Format.shares(shares)) shares").font(Typography.title.monospacedDigit())
+                }
+                .padding(Layout.Space.l)
+                .background(Brand.card, in: RoundedRectangle(cornerRadius: 26))
+                Button { sharing = true } label: {
+                    Label("Share redemption", systemImage: "square.and.arrow.up").frame(minHeight: 44)
+                }
+            }
+            .multilineTextAlignment(.center)
+            .foregroundStyle(Brand.ink)
+            .padding(Layout.gutter)
+            .padding(.top, 36)
+        }
+        .background(Brand.canvas)
+        .safeAreaInset(edge: .bottom) {
+            Button("Done") { dismiss() }.buttonStyle(.primary).padding(Layout.gutter)
+        }
+        .sheet(isPresented: $sharing) {
+            PulseSharePage(market: market, caption: "Position redeemed", outcome: outcome,
+                           amount: Format.shares(shares) + " shares")
+        }
+    }
+}
+
+struct PulseSharePage: View {
+    let market: String
+    let caption: String
+    let outcome: String
+    var amount: String? = nil
+    var url: URL? = nil
+    @Environment(\.dismiss) private var dismiss
+    @State private var showAmount = false
+    @State private var dark = true
+    @State private var date = Date()
+    @State private var rendered: Image?
+
+    private var card: some View {
+        VStack(alignment: .leading, spacing: 24) {
+            HStack {
+                PulseMark(size: 32)
+                Text("Pulse").font(Typography.title2)
+                Spacer()
+                Text(date, style: .date).font(Typography.caption)
+            }
+            .padding(.bottom, 34)
+            Text(caption).font(Typography.bodyMedium)
+            Text(market).font(Typography.title).fixedSize(horizontal: false, vertical: true)
+            DottedRule()
+            Text(outcome).font(Typography.display).fixedSize(horizontal: false, vertical: true)
+            if showAmount, let amount { Text(amount).font(Typography.bodyMedium.monospacedDigit()) }
+        }
+        .foregroundStyle(Brand.ink)
+        .padding(26)
+        .background {
+            ZStack(alignment: .topTrailing) {
+                Brand.canvas
+                Circle().fill(Brand.markLilac.opacity(0.32))
+                    .frame(width: 230, height: 230).offset(x: 80, y: -94)
+            }.clipped()
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 28))
+        .environment(\.colorScheme, dark ? .dark : .light)
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: Layout.Space.l) {
+                    card.overlay(RoundedRectangle(cornerRadius: 28).stroke(Brand.hairline))
+                    Toggle("Dark card", isOn: $dark)
+                    if amount != nil { Toggle("Include share count", isOn: $showAmount) }
+                    if let rendered {
+                        ShareLink(item: rendered, preview: SharePreview("Pulse", image: rendered)) {
+                            Label("Share card", systemImage: "square.and.arrow.up")
+                                .frame(maxWidth: .infinity, minHeight: 54)
+                                .background(Brand.ink, in: Capsule()).foregroundStyle(Brand.canvas)
+                        }
+                    }
+                    if let url {
+                        ShareLink(item: url) { Label("Share market link", systemImage: "link").frame(minHeight: 44) }
+                    }
+                }
+                .padding(Layout.gutter)
+            }
+            .navigationTitle("Share").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .onChange(of: [dark, showAmount], initial: true) {
+                let renderer = ImageRenderer(content: card.frame(width: 360))
+                renderer.scale = 3
+                rendered = renderer.uiImage.map { Image(uiImage: $0) }
+            }
         }
     }
 }
