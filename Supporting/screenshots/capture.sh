@@ -117,11 +117,13 @@ if [ "${ONLY:-}" = orders ]; then
         xcrun simctl io "$UDID" recordVideo --codec=h264 "$OUT/$screen.mp4" &
         recorder=$!
         sleep 1
-        shoot "$mode" "$screen" 12
+        shoot "$mode" "$screen" 22
         kill -INT "$recorder"
         wait "$recorder" || test -s "$OUT/$screen.mp4"
       else
-        shoot "$mode" "$screen" 10
+        # A cold launch can take most of ten seconds on a busy runner; the
+        # result routes then need about four more to reach their screen.
+        shoot "$mode" "$screen" 18
       fi
       test -s "$OUT/$mode-$screen.png"
     done
