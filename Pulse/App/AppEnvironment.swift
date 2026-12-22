@@ -788,6 +788,7 @@ final class SessionStore {
             }
             state = .ready(address: account.wallet)
             lastError = nil
+            healApprovalsInBackground()
         } catch {
             Self.log.error("Exchange connection failed: \(String(describing: error), privacy: .public)")
             fail((error as? APIError)?.userMessage ?? "Couldn't connect this account to Polymarket.",
@@ -874,6 +875,63 @@ final class SessionStore {
         try await runOwnerBatch(
             [call], metadata: "Redeem \(position.title ?? "position") on Pulse", relayer: relayer
         )
+    }
+
+    // MARK: Trading repair
+
+    enum TradingRepair: Equatable {
+        /// The exchange's copy of the wallet was refreshed; nothing else was
+        /// missing. Worth one more try.
+        case refreshed
+        /// Missing approvals were granted on-chain. Worth one more try.
+        case approved
+        /// Couldn't be fixed from here; the reason says what to do.
+        case failed(String)
+    }
+
+    /// Puts right what makes the exchange answer "not enough balance /
+    /// allowance": refreshes its copy of the wallet, then grants any trading
+    /// approval the wallet is missing, read on-chain (a Deposit Wallet's
+    /// owner signs; for a linked account that is a Face ID prompt).
+    func repairTrading() async -> TradingRepair {
+        guard let account, let owner = ownerAccount else {
+            return .failed("Sign in to trade.")
+        }
+        try? await clob.updateBalanceAllowance(signatureType: account.type)
+        guard owner.type == .depositWallet else {
+            // Older Proxy and Safe wallets approve through polymarket.com.
+            return .refreshed
+        }
+        guard let missing = await chain.missingApprovals(wallet: owner.wallet) else {
+            return .refreshed
+        }
+        guard !missing.isEmpty else { return .refreshed }
+        guard let relayer else {
+            return .failed("This wallet needs its trading approvals, and the Pulse relay isn't reachable. Try again shortly.")
+        }
+        do {
+            try await runOwnerBatch(missing, metadata: "Turn on trading on Pulse", relayer: relayer)
+            if source == .pulse {
+                try? secretStore.setCodable(WalletSetup(wallet: owner.wallet, approved: true),
+                                            for: WalletSetup.key(owner.signer))
+            }
+            return .approved
+        } catch {
+            Self.log.error("Approval repair failed: \(String(describing: error), privacy: .public)")
+            return .failed(Self.setupMessage(for: error))
+        }
+    }
+
+    /// Checks a Pulse wallet's approvals in the background once it is ready,
+    /// so a wallet set up before an exchange was added gets it without a
+    /// failed order first. Pulse wallets only: the Privy owner signs
+    /// silently, where a linked account would need Face ID.
+    private func healApprovalsInBackground() {
+        guard source == .pulse, relayer != nil, let owner = ownerAccount, owner.type == .depositWallet else { return }
+        Task { [weak self, chain] in
+            guard let missing = await chain.missingApprovals(wallet: owner.wallet), !missing.isEmpty else { return }
+            _ = await self?.repairTrading()
+        }
     }
 
     /// Runs a batch the Deposit Wallet's Privy owner signs. A session key

@@ -44,6 +44,13 @@ final class ChainBalancesTests: XCTestCase {
     }
 
     /// Live: reads a real Polymarket wallet's pUSD. Skipped unless enabled.
+    func testLiveMissingApprovalsOnAFreshAddress() async throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["PULSE_LIVE_TESTS"] == "1")
+        // An address that has never approved anything is missing all of them.
+        let missing = await ChainBalances().missingApprovals(wallet: "0x000000000000000000000000000000000000dEaD")
+        XCTAssertEqual(missing?.count, TradingApprovals.calls.count)
+    }
+
     func testLiveCollateral() async throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["PULSE_LIVE_TESTS"] == "1")
         let value = try await ChainBalances().collateral(of: "0x3558fec30a1661bb2de3a90bf669efb798a401a5")

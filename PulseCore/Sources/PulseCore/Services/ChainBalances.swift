@@ -48,6 +48,32 @@ public struct ChainBalances: Sendable {
         throw lastError
     }
 
+    /// The trading approvals `wallet` is missing, read on-chain, as the
+    /// calls that grant them. Empty when everything is in place; nil when
+    /// no node answered clearly, so a caller never approves on a guess.
+    public func missingApprovals(wallet: String) async -> [ContractCall]? {
+        let requirements = TradingApprovals.requirements
+        let answers: [Bool?] = await withTaskGroup(of: (Int, Bool?).self) { group in
+            for (index, requirement) in requirements.enumerated() {
+                group.addTask {
+                    guard let data = requirement.checkCall(owner: wallet) else { return (index, nil) }
+                    for endpoint in endpoints {
+                        if let hex = try? await ethCall(endpoint: endpoint, to: requirement.token, data: data),
+                           let satisfied = requirement.isSatisfied(byReply: hex) {
+                            return (index, satisfied)
+                        }
+                    }
+                    return (index, nil)
+                }
+            }
+            var results = [Bool?](repeating: nil, count: requirements.count)
+            for await (index, value) in group { results[index] = value }
+            return results
+        }
+        guard !answers.contains(where: { $0 == nil }) else { return nil }
+        return zip(requirements, answers).compactMap { $1 == true ? nil : $0.call }
+    }
+
     private func ethCall(endpoint: URL, to: String, data: String) async throws -> String {
         struct Call: Encodable { let to: String; let data: String }
         struct Body: Encodable {
