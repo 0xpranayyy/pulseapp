@@ -72,7 +72,16 @@ struct WatchRootView: View {
                         Task { await store.load(force: true) }
                     }
                 } else {
+                    #if DEBUG
+                    if let index = Int(UserDefaults.standard.string(forKey: "MarketIndex") ?? ""),
+                       store.events.indices.contains(index) {
+                        WatchMarketDetail(event: store.events[index])
+                    } else {
+                        list
+                    }
+                    #else
                     list
+                    #endif
                 }
             }
             .navigationTitle("Pulse")
