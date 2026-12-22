@@ -80,6 +80,7 @@ enum StressFixtures {
                 let question = "Will Bitcoin reach $100,000 this month?"
                 return ok([event("ticket", title: question,
                                  markets: [market("demo", question: question, yes: 0.35)],
+                                 image: "https://polymarket-upload.s3.us-east-2.amazonaws.com/BTC+fullsize.png",
                                  volume: 420_000, tag: "crypto")])
             }
             if let id = query["id"] { return ok(events.filter { $0["id"] as? String == id }) }

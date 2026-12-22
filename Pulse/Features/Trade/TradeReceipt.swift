@@ -217,8 +217,9 @@ struct TradeReceiptScreen: View {
 
             // What was traded.
             HStack(alignment: .top, spacing: Layout.Space.m) {
+                // The market's own picture, the same one the colour comes from.
                 MarketArt(url: request.event.imageURL, category: request.event.category,
-                          fallbackText: market, size: 44, cornerRadius: Layout.Radius.small)
+                          fallbackText: market, size: 56, cornerRadius: Layout.Radius.medium)
                 VStack(alignment: .leading, spacing: Layout.Space.xs) {
                     Text(market)
                         .font(Typography.subheadlineMedium)
