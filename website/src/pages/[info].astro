@@ -1,0 +1,239 @@
+---
+export function getStaticPaths() {
+  return ["support", "privacy"].map((info) => ({ params: { info } }));
+}
+const privacy = Astro.params.info === "privacy";
+const title = privacy ? "Privacy Policy" : "Pulse Support";
+const contact = "support@pulseswipe.online";
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>{title} — Pulse</title>
+    <meta
+      name="description"
+      content={
+        privacy
+          ? "How Pulse uses account, wallet and transaction data, and how to request access or deletion."
+          : "Get help with Pulse sign-in, markets, orders and wallet transfers."
+      }
+    />
+    <link rel="icon" href="/pulse.svg" />
+  </head>
+  <body>
+    <header>
+      <a class="brand" href="/">
+        <img src="/pulse.svg" alt="" width="32" height="32" />
+        Pulse
+      </a>
+      <a href={privacy ? "/support" : "/privacy"}>
+        {privacy ? "Support" : "Privacy Policy"}
+      </a>
+    </header>
+    <main>
+      <h1>{title}</h1>
+      {privacy ? (
+        <>
+          <p>
+            This policy covers the Pulse app, its Apple Watch companion and the
+            Pulse website. Pulse is an independent interface for Polymarket. You
+            can browse public markets without signing in.
+          </p>
+          <h2>Account and sign-in</h2>
+          <p>
+            When you sign in, Pulse and its authentication provider Privy use
+            account identifiers, your sign-in method and an email address when
+            supplied to verify access, restore sessions and connect your wallet.
+            Your sign-in provider processes the information needed to
+            authenticate you.
+          </p>
+          <h2>Markets, wallets and orders</h2>
+          <p>
+            Pulse sends market requests to Polymarket to display prices and
+            charts. For signed-in features, Pulse uses wallet addresses,
+            balances, positions, order details and transaction history to show
+            your portfolio and carry out your instructions. This financial
+            information can be linked to your account.
+          </p>
+          <p>
+            Depending on the features you use, Privy, wallet connection services
+            such as Reown, Polymarket and blockchain infrastructure providers
+            process the data needed to connect your wallet, sign or relay
+            transactions and display results. Pulse’s relay runs on Cloudflare
+            and processes authentication tokens, network information and signed
+            requests to authorize operations and limit abuse.
+          </p>
+          <h2>On your device</h2>
+          <p>
+            Pulse stores preferences and uses device security features for
+            sensitive credentials. If you enable biometric confirmation, the
+            operating system handles verification. Pulse does not receive your
+            facial scan. Live Activities can show selected market information on
+            your Lock Screen. Check what is visible before sharing a card or
+            screenshot.
+          </p>
+          <h2>Website and support</h2>
+          <p>
+            The practice calculator runs in your browser. It does not send your
+            practice amount to a trading service. Our website uses locally
+            hosted fonts. Our hosting provider Vercel may process IP addresses,
+            browser details and request logs to serve and protect the site. When
+            you contact support, we receive your email address and the
+            information you choose to send.
+          </p>
+          <h2>Use and retention</h2>
+          <p>
+            Pulse uses this information to provide the service, protect
+            accounts, resolve support requests and meet legal obligations. Pulse
+            does not use your trading activity for cross-app advertising.
+            Account and support records may be retained while needed for these
+            purposes. Providers may have separate retention obligations. Public
+            blockchain records can remain accessible indefinitely, including
+            after account deletion.
+          </p>
+          <h2>Your choices</h2>
+          <p>
+            You can stop using Live Activities, sign out or contact us to
+            request access, correction or deletion of personal data. Signing out
+            alone does not delete an account. We may need to verify ownership.
+            Consider any open orders and wallet access before requesting
+            deletion. Some records may need to be retained for legal or security
+            reasons.
+          </p>
+          <p>
+            Trading is restricted to eligible users of legal age. If you believe
+            a child has provided personal information, contact us so we can
+            investigate. Updates to this policy will appear here.
+          </p>
+        </>
+      ) : (
+        <>
+          <p>
+            For help with Pulse on iPhone, iPad or Apple Watch, email{" "}
+            <a href={"mailto:" + contact}>{contact}</a>.
+          </p>
+          <h2>Sign-in and account access</h2>
+          <p>
+            Use the sign-in method you originally chose. If an email code has
+            expired, request a fresh code and use the most recent one. If the
+            problem continues, tell us which sign-in method you tried.
+          </p>
+          <h2>Orders and balances</h2>
+          <p>
+            If a trade is delayed or its status is unclear, check Activity, open
+            orders and your portfolio before trying again. Only matched shares
+            have traded. Check the unfilled portion of a limit order before
+            placing another order.
+          </p>
+          <h2>Deposits and withdrawals</h2>
+          <p>
+            Check the asset, network and transaction status before repeating a
+            transfer. If you need help, include the approximate time and any
+            non-sensitive error message. Never send passwords, private keys,
+            recovery phrases or verification codes.
+          </p>
+          <h2>Report a problem</h2>
+          <p>
+            Include your device model, operating system, Pulse version and the
+            steps that led to the issue. Remove personal and financial details
+            from screenshots. For account deletion, privacy or copyright
+            requests, include the request type in your subject line.
+          </p>
+        </>
+      )}
+      <div class="contact">
+        <h2>{privacy ? "Privacy requests" : "Contact support"}</h2>
+        <a href={"mailto:" + contact + "?subject=" + encodeURIComponent(title)}>
+          {contact}
+        </a>
+      </div>
+    </main>
+    <footer>
+      <a href="/">Back to Pulse</a>
+      <a href={privacy ? "/support" : "/privacy"}>
+        {privacy ? "Support" : "Privacy Policy"}
+      </a>
+    </footer>
+  </body>
+</html>
+<style>
+  @font-face {
+    font-family: Display;
+    src: url(/AlloDisplay-SemiBold.woff2);
+    font-display: swap;
+  }
+  @font-face {
+    font-family: Text;
+    src: url(/AlloText-Medium.woff2);
+    font-display: swap;
+  }
+  body {
+    margin: auto;
+    width: min(88%, 1080px);
+    background: #faf9fe;
+    color: #131218;
+    font:
+      17px/1.62 Text,
+      sans-serif;
+  }
+  header,
+  footer,
+  .brand {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  header,
+  footer {
+    padding: 26px 0;
+    border-bottom: 1px solid #dedbe8;
+  }
+  footer {
+    border-top: 1px solid #dedbe8;
+    border-bottom: 0;
+  }
+  .brand {
+    font: 32px Display;
+    gap: 9px;
+    letter-spacing: -1.6px;
+    text-decoration: none;
+  }
+  main {
+    margin: clamp(48px, 7vw, 106px) auto;
+    max-width: 730px;
+  }
+  h1,
+  h2 {
+    font: clamp(44px, 7vw, 82px)/1.04 Display;
+    letter-spacing: -0.055em;
+  }
+  h2 {
+    font-size: clamp(26px, 3vw, 34px);
+    margin: 42px 0 14px;
+    letter-spacing: -0.035em;
+  }
+  p {
+    color: #484453;
+    margin: 0 0 18px;
+  }
+  a {
+    color: inherit;
+    text-underline-offset: 4px;
+    overflow-wrap: anywhere;
+  }
+  main a {
+    color: #5434b7;
+  }
+  .contact {
+    background: #ece6ff;
+    padding: clamp(22px, 4vw, 42px);
+    border-radius: 26px;
+    margin-top: 48px;
+  }
+  .contact h2 {
+    margin-top: 0;
+  }
+</style>
