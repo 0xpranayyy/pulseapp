@@ -468,6 +468,8 @@ struct ProfileView: View {
                 .onChange(of: settings.hapticsEnabled) { _, isOn in
                     if isOn { Haptics.toggle(true, enabled: true) }
                 }
+            toggleRow("Sounds", icon: "speaker.wave.2", isOn: $settings.soundsEnabled)
+                .haptic(Haptics.selection(enabled:), on: settings.soundsEnabled)
         }
     }
 
