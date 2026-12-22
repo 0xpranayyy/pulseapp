@@ -99,7 +99,6 @@ struct TradeReceiptScreen: View {
     @State private var sharing = false
     @State private var copied = false
     @State private var printedAt = Date()
-    @State private var printerSound: SoundEffect?
 
     private var isBuy: Bool { result.side == .buy }
     private var shares: Double? { result.shares.flatMap { $0 > 0 ? $0 : nil } }
@@ -151,7 +150,7 @@ struct TradeReceiptScreen: View {
             }
         }
         .task { await start() }
-        .onDisappear { printerSound?.stop() }
+        .onDisappear { SoundEffect.receiptPrinter.stop() }
         .sheet(isPresented: $sharing) {
             PulseSharePage(market: market, caption: heading, outcome: request.outcomeLabel,
                            amount: shares.map { Format.shares($0) + " shares" })
@@ -484,10 +483,8 @@ struct TradeReceiptScreen: View {
         #endif
         let haptics = environment.settings.hapticsEnabled
         let sounds = environment.settings.soundsEnabled
-        if sounds, printerSound == nil {
-            printerSound = SoundEffect(named: "receipt-print")
-            printerSound?.prepare()
-        }
+        // Touching it loads it, off the main thread, while the colour is read.
+        let printerSound = sounds ? SoundEffect.receiptPrinter : nil
         if reduceMotion {
             fed = 1
             Haptics.success(enabled: haptics)
