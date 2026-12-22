@@ -34,18 +34,15 @@ final class WatchlistViewModel {
             if events.isEmpty { isLoading = true }
             var firstError: Error?
             var gone = 0
-            await withTaskGroup(of: Result<Event?, Error>.self) { group in
-                for id in missing {
-                    group.addTask { [gamma] in
-                        do { return .success(try await gamma.event(id: id)) } catch { return .failure(error) }
-                    }
-                }
-                for await result in group {
-                    switch result {
-                    case .success(let event?): cache[event.id] = event
-                    case .success(nil): gone += 1
-                    case .failure(let error): firstError = firstError ?? error
-                    }
+            let gamma = gamma
+            let results: [Result<Event?, Error>] = await concurrentMap(missing) { id in
+                do { return .success(try await gamma.event(id: id)) } catch { return .failure(error) }
+            }
+            for result in results {
+                switch result {
+                case .success(let event?): cache[event.id] = event
+                case .success(nil): gone += 1
+                case .failure(let error): firstError = firstError ?? error
                 }
             }
             guard revision == request else { return }

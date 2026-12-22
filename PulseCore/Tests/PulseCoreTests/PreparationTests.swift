@@ -73,8 +73,12 @@ final class PreparationTests: XCTestCase {
             XCTAssertTrue(signed.makerAmount.hasSuffix("0000"))
             XCTAssertTrue(signed.takerAmount.hasSuffix("0"))
         }
-        XCTAssertThrowsError(try prepareBuy(1, book: self.book))
-        XCTAssertThrowsError(try prepareBuy(2, book: self.book))
+        XCTAssertNoThrow(try prepareBuy(1, book: self.book))
+        XCTAssertNoThrow(try prepareBuy(2, book: self.book))
+        XCTAssertThrowsError(try prepareBuy(0.99, book: self.book))
+        let fiveShares = try JSONDecoder().decode(OrderBook.self, from: Data(
+            #"{"min_order_size":"5","tick_size":"0.01","asks":[{"price":"0.90","size":"100"}]}"#.utf8))
+        XCTAssertEqual(try prepareBuy(1, book: fiveShares).signingAmounts().makerAmount, "1000000")
         XCTAssertNoThrow(try prepareBuy(2.50, book: self.book))
     }
 

@@ -117,12 +117,16 @@ struct RootView: View {
         case "legal": .legal
         case "link", "link-key", "link-phrase", "link-phrase-full": .link
         case "avatars": .avatars
+        case "withdrawn": .withdrawn
         default: nil
         }
     }
 
     var body: some View {
         shell
+            .sheet(isPresented: .constant(ScreenshotRoute.is("share-preview") || ScreenshotRoute.is("redeem-preview"))) {
+                if ScreenshotRoute.is("share-preview") { PulseSharePage(market: "Will Bitcoin reach $100,000 this year?", caption: "Shares bought", outcome: "Yes", amount: "28.57 shares") } else { RedemptionReceipt(market: "Will Bitcoin reach $100,000 this year?", outcome: "Yes", shares: 28.57) }
+            }
             .environment(\.isOpening, showsSplash)
             .scaleEffect(settled ? 1 : 0.965)
             // While the app settles in, its edges must show the canvas,
@@ -183,6 +187,7 @@ struct RootView: View {
             case .signIn: SignInView()
             case .link: LinkAccountView()
             case .avatars: AvatarPicker()
+            case .withdrawn: WithdrawView()
             }
         }
         .sheet(isPresented: Binding(get: { chrome.showsDeposit }, set: { chrome.showsDeposit = $0 })) {

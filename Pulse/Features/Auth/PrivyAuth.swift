@@ -79,13 +79,31 @@ final class PrivyAuth {
 
     /// Restores an existing session. Privy persists its own, so a returning
     /// user is signed in before the first screen appears.
+    ///
+    /// At a cold launch Privy reports `notReady` until it has loaded its
+    /// stored session, and `authenticatedUnverified` while it checks that
+    /// session with its server. Reading either as "signed out" logged
+    /// returning users out at random; wait for a settled answer instead
+    /// (up to 8 seconds), and keep an unverified session rather than drop it.
     func restore() async {
         guard let privy else { return }
-        switch await privy.getAuthState() {
-        case .authenticated(let user):
-            await adopt(user)
-        case .unauthenticated, .notReady, .authenticatedUnverified:
-            state = .signedOut
+        let deadline = Date().addingTimeInterval(8)
+        while true {
+            switch await privy.getAuthState() {
+            case .authenticated(let user):
+                await adopt(user)
+                return
+            case .unauthenticated:
+                state = .signedOut
+                return
+            case .notReady, .authenticatedUnverified:
+                guard Date() < deadline, !Task.isCancelled else {
+                    // Still unsettled: if Privy holds a user, keep them.
+                    if let user = await privy.getUser() { await adopt(user) } else { state = .signedOut }
+                    return
+                }
+                try? await Task.sleep(nanoseconds: 250_000_000)
+            }
         }
     }
 
@@ -100,7 +118,7 @@ final class PrivyAuth {
             try await privy.email.sendCode(to: address)
             state = .awaitingCode(destination: address)
         } catch {
-            Self.log.error("\(String(describing: error), privacy: .public)")
+            Self.log.error("\(String(describing: type(of: error)), privacy: .private)")
             lastError = Self.message(for: error)
             state = .signedOut
         }
@@ -114,7 +132,7 @@ final class PrivyAuth {
             let user = try await privy.email.loginWithCode(code, sentTo: email)
             await adopt(user)
         } catch {
-            Self.log.error("\(String(describing: error), privacy: .public)")
+            Self.log.error("\(String(describing: type(of: error)), privacy: .private)")
             lastError = Self.message(for: error)
             // Back to the code screen, not all the way out: the user has
             // a code in hand and most likely just mistyped it.
@@ -134,7 +152,7 @@ final class PrivyAuth {
             )
             await adopt(user)
         } catch {
-            Self.log.error("\(String(describing: error), privacy: .public)")
+            Self.log.error("\(String(describing: type(of: error)), privacy: .private)")
             let message = Self.message(for: error)
             // A provider that fails for an unrecognised reason is almost
             // always one that isn't switched on yet: say which, and offer
@@ -161,21 +179,39 @@ final class PrivyAuth {
     // MARK: Wallet
 
     /// Adopts a signed-in user, creating the embedded wallet on first login.
+    ///
+    /// Right after a login the user's wallet list can still be empty while
+    /// Privy syncs it, and creating one then fails because one exists. That
+    /// failure used to sign the user out, so sign-in "worked on the second
+    /// or third try". Now a failed create re-reads the wallets a few times
+    /// before giving up.
     private func adopt(_ user: any PrivyUser) async {
-        do {
-            // `??` can't await on its right-hand side, so create the
-            // wallet in its own step when there isn't one yet.
-            var found = user.embeddedEthereumWallets.first
-            if found == nil { found = try await user.createEthereumWallet() }
-            guard let resolved = found else { throw SignerError.noKeyAvailable }
-            wallet = resolved
-            state = .signedIn(address: resolved.address)
-            lastError = nil
-        } catch {
-            Self.log.error("\(String(describing: error), privacy: .public)")
-            lastError = Self.message(for: error)
-            state = .signedOut
+        var current = user
+        var lastFailure: Error?
+        for attempt in 0..<4 {
+            if let existing = current.embeddedEthereumWallets.first {
+                wallet = existing
+                state = .signedIn(address: existing.address)
+                lastError = nil
+                return
+            }
+            if attempt == 0 {
+                do {
+                    let created = try await current.createEthereumWallet()
+                    wallet = created
+                    state = .signedIn(address: created.address)
+                    lastError = nil
+                    return
+                } catch {
+                    lastFailure = error
+                    Self.log.error("create wallet: \(String(describing: type(of: error)), privacy: .private)")
+                }
+            }
+            try? await Task.sleep(nanoseconds: UInt64(400_000_000 * (attempt + 1)))
+            if let privy, let refreshed = await privy.getUser() { current = refreshed }
         }
+        lastError = Self.message(for: lastFailure ?? SignerError.noKeyAvailable)
+        state = .signedOut
     }
 
     /// A signer backed by the embedded wallet, for `TradingService`.

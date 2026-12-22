@@ -21,6 +21,7 @@ struct ProfileView: View {
     @State private var showsWatchlist = false
     @State private var showsWithdraw = false
     @State private var confirmingDisconnect = false
+    @State private var showsDeleteAccount = false
     /// "Copied" shows on the button for a moment after copying.
     @State private var copiedAt: Date?
     @State private var stats: UserStats?
@@ -71,6 +72,7 @@ struct ProfileView: View {
             .sheet(isPresented: $showsKeySafety) { KeySafetyView() }
             .sheet(isPresented: $showsLegal) { LegalView() }
             .sheet(isPresented: $showsWithdraw) { WithdrawView() }
+            .sheet(isPresented: $showsDeleteAccount) { DeleteAccountView() }
             .confirmationDialog("Sign out?", isPresented: $confirmingDisconnect, titleVisibility: .visible) {
                 Button("Sign out", role: .destructive) {
                     Task { await environment.session.signOut() }
@@ -468,6 +470,8 @@ struct ProfileView: View {
                 .onChange(of: settings.hapticsEnabled) { _, isOn in
                     if isOn { Haptics.toggle(true, enabled: true) }
                 }
+            toggleRow("Sounds", icon: "speaker.wave.2", isOn: $settings.soundsEnabled)
+                .haptic(Haptics.selection(enabled:), on: settings.soundsEnabled)
         }
     }
 
@@ -479,21 +483,40 @@ struct ProfileView: View {
     }
 
     private var signOutSection: some View {
-        Button { confirmingDisconnect = true } label: {
-            HStack(spacing: Layout.Space.l) {
-                Image(systemName: "rectangle.portrait.and.arrow.right")
-                    .font(.system(size: 19, weight: .regular))
-                    .frame(width: IconTile.size, height: IconTile.size)
-                    .accessibilityHidden(true)
-                Text("Sign out")
-                    .font(Typography.bodyMedium)
-                Spacer(minLength: 0)
+        VStack(spacing: 0) {
+            Button { confirmingDisconnect = true } label: {
+                HStack(spacing: Layout.Space.l) {
+                    Image(systemName: "rectangle.portrait.and.arrow.right")
+                        .font(.system(size: 19, weight: .regular))
+                        .frame(width: IconTile.size, height: IconTile.size)
+                        .accessibilityHidden(true)
+                    Text("Sign out")
+                        .font(Typography.bodyMedium)
+                    Spacer(minLength: 0)
+                }
+                .foregroundStyle(Brand.noInk)
+                .frame(minHeight: 54)
+                .contentShape(Rectangle())
             }
-            .foregroundStyle(Brand.noInk)
-            .frame(minHeight: 54)
-            .contentShape(Rectangle())
+            .buttonStyle(RowPressStyle())
+
+            Button { showsDeleteAccount = true } label: {
+                HStack(spacing: Layout.Space.l) {
+                    Image(systemName: "trash")
+                        .font(.system(size: 18, weight: .regular))
+                        .frame(width: IconTile.size, height: IconTile.size)
+                        .accessibilityHidden(true)
+                    Text("Delete account")
+                        .font(Typography.bodyMedium)
+                    Spacer(minLength: 0)
+                }
+                .foregroundStyle(Brand.inkSecondary)
+                .frame(minHeight: 54)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(RowPressStyle())
+            .accessibilityHint("Permanently deletes your Pulse account")
         }
-        .buttonStyle(RowPressStyle())
     }
 
     /// The mark, the version, and who made it.

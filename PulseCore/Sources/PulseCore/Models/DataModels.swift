@@ -80,6 +80,12 @@ public struct Position: Decodable, Identifiable, Hashable, Sendable {
     public let tokenId: String
     public let conditionId: String
 
+    // Keep missing fields distinct from a genuine zero on receipts.
+    let reportedAverage: Double?
+    private(set) var reportedMark: Double?
+    private(set) var reportedValue: Double?
+    let reportedFees: Double?
+    let reportedCost: Double?
     public let currentSize: Double
     public let avgPrice: Double
     public let entryCostUsdc: Double
@@ -158,12 +164,17 @@ public struct Position: Decodable, Identifiable, Hashable, Sendable {
         tokenId = try c.decodeIfPresent(String.self, forKey: .tokenId) ?? ""
         conditionId = try c.decodeIfPresent(String.self, forKey: .conditionId) ?? ""
         currentSize = try c.decodeIfPresent(LenientDouble.self, forKey: .currentSize)?.value ?? 0
-        avgPrice = try c.decodeIfPresent(LenientDouble.self, forKey: .avgPrice)?.value ?? 0
+        reportedAverage = try c.decodeIfPresent(LenientDouble.self, forKey: .avgPrice)?.value
+        avgPrice = reportedAverage ?? 0
         entryCostUsdc = try c.decodeIfPresent(LenientDouble.self, forKey: .entryCostUsdc)?.value ?? 0
-        entryFeesUsdc = try c.decodeIfPresent(LenientDouble.self, forKey: .entryFeesUsdc)?.value ?? 0
-        totalCostUsdc = try c.decodeIfPresent(LenientDouble.self, forKey: .totalCostUsdc)?.value ?? 0
-        currentPrice = try c.decodeIfPresent(LenientDouble.self, forKey: .currentPrice)?.value ?? 0
-        currentValue = try c.decodeIfPresent(LenientDouble.self, forKey: .currentValue)?.value ?? 0
+        reportedFees = try c.decodeIfPresent(LenientDouble.self, forKey: .entryFeesUsdc)?.value
+        entryFeesUsdc = reportedFees ?? 0
+        reportedCost = try c.decodeIfPresent(LenientDouble.self, forKey: .totalCostUsdc)?.value
+        totalCostUsdc = reportedCost ?? 0
+        reportedMark = try c.decodeIfPresent(LenientDouble.self, forKey: .currentPrice)?.value
+        currentPrice = reportedMark ?? 0
+        reportedValue = try c.decodeIfPresent(LenientDouble.self, forKey: .currentValue)?.value
+        currentValue = reportedValue ?? 0
         totalSize = try c.decodeIfPresent(LenientDouble.self, forKey: .totalSize)?.value ?? 0
         realizedPnl = try c.decodeIfPresent(LenientDouble.self, forKey: .realizedPnl)?.value ?? 0
         unrealizedPnl = try c.decodeIfPresent(LenientDouble.self, forKey: .unrealizedPnl)?.value ?? 0
@@ -204,6 +215,8 @@ public struct Position: Decodable, Identifiable, Hashable, Sendable {
               abs(price - currentPrice) > 1e-9 else { return self }
         var next = self
         let delta = (price - currentPrice) * currentSize
+        next.reportedMark = price
+        next.reportedValue = currentSize * price
         next.currentPrice = price
         next.currentValue = currentSize * price
         next.unrealizedPnl = unrealizedPnl + delta

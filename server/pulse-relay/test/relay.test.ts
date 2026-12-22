@@ -1,7 +1,7 @@
 import { createHmac } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { builderHeaders, builderSignature } from '../src/hmac';
-import worker, { allow, routeMethod, validateCall, validateSessionSigner, validateSubmit } from '../src/index';
+import worker, { allow, claimWallet, MAX_WALLETS_PER_USER, routeMethod, validateCall, validateSessionSigner, validateSubmit, walletOf } from '../src/index';
 
 // A made-up secret in the URL-safe base64 alphabet Polymarket issues.
 const secret = 'c2VjcmV0LWZvci10ZXN0cy1vbmx5LW5vdC1yZWFs_-A=';
@@ -37,7 +37,9 @@ describe('submit validation', () => {
   const factory = '0x00000000000Fb5C9ADea0298D729A0CB3823Cc07';
   const from = '0x7E5F4552091A69125d5DfCb7b8C2659029395Bdf';
   const pUSD = '0xC011a7E12a19f7B1f670d46F03B03f3342E82DFB';
-  const approve = `0x095ea7b3${'00'.repeat(32)}${'ff'.repeat(32)}`;
+  const word = (address: string) => `${'00'.repeat(12)}${address.slice(2).toLowerCase()}`;
+  const exchange = '0xE111180000d2663C0091e4f400237545B87B996B';
+  const approve = `0x095ea7b3${word(exchange)}${'ff'.repeat(32)}`;
 
   it('accepts a deploy and a batch addressed to the factory', () => {
     expect(validateSubmit(JSON.stringify({ type: 'WALLET-CREATE', from, to: factory }))).toBeUndefined();
@@ -50,7 +52,7 @@ describe('submit validation', () => {
   it('allows only Pulse functions on Pulse contracts in a batch', () => {
     expect(validateCall({ target: pUSD, value: '0', data: approve })).toBeUndefined();
     expect(validateCall({ target: pUSD.toLowerCase(), value: '0', data: `0xa9059cbb${'00'.repeat(64)}` })).toBeUndefined();
-    expect(validateCall({ target: '0x4D97DCd97eC945f40cF65F87097ACe5EA0476045', value: '0', data: `0xa22cb465${'00'.repeat(64)}` })).toBeUndefined();
+    expect(validateCall({ target: '0x4D97DCd97eC945f40cF65F87097ACe5EA0476045', value: '0', data: `0xa22cb465${word(exchange)}${'00'.repeat(31)}01` })).toBeUndefined();
     expect(validateCall({ target: '0xAdA100Db00Ca00073811820692005400218FcE1f', value: '0', data: `0x01b7037c${'00'.repeat(32)}` })).toBeUndefined();
 
     // Unknown contract, unknown function, value sent, malformed data.
@@ -59,6 +61,19 @@ describe('submit validation', () => {
     expect(validateCall({ target: pUSD, value: '1', data: approve })).toBeDefined();
     expect(validateCall({ target: pUSD, value: '0', data: '0x095e' })).toBeDefined();
     expect(validateCall({ target: factory, value: '0', data: '0x' })).toBeDefined();
+  });
+
+  it('allows approvals only to the spenders and operators Pulse sets', () => {
+    const stranger = '0x1111111111111111111111111111111111111111';
+    expect(validateCall({ target: pUSD, value: '0', data: `0x095ea7b3${word(stranger)}${'ff'.repeat(32)}` })).toBe('approval is not allowed');
+    expect(validateCall({ target: '0x4D97DCd97eC945f40cF65F87097ACe5EA0476045', value: '0', data: `0xa22cb465${word(stranger)}${'00'.repeat(31)}01` })).toBe('approval is not allowed');
+    // The position manager takes only its own three operators.
+    expect(validateCall({ target: '0x006F54F7f9A22e0000CC2AB60031000000ae9fEF', value: '0', data: `0xa22cb465${word(exchange)}${'00'.repeat(31)}01` })).toBe('approval is not allowed');
+    expect(validateCall({ target: '0x006F54F7f9A22e0000CC2AB60031000000ae9fEF', value: '0', data: `0xa22cb465${word('0xe3333700cA9d93003F00f0F71f8515005F6c00Aa')}${'00'.repeat(31)}01` })).toBeUndefined();
+    // Dirty high bytes in the address word.
+    expect(validateCall({ target: pUSD, value: '0', data: `0x095ea7b3ff${word(exchange).slice(2)}${'ff'.repeat(32)}` })).toBeDefined();
+    // Too short to name anyone.
+    expect(validateCall({ target: pUSD, value: '0', data: '0x095ea7b3' })).toBeDefined();
   });
 
   it('refuses oversized batches', () => {
@@ -178,8 +193,55 @@ describe('authentication', () => {
     expect(checked).toBe(1);
   });
 
+  it('refuses account deletion without a login or with the wrong method', async () => {
+    const post = await worker.fetch(new Request('https://relay.test/account/delete', { method: 'POST' }), env);
+    expect(post.status).toBe(401);
+    const get = await worker.fetch(new Request('https://relay.test/account/delete'), env);
+    expect(get.status).toBe(405);
+  });
+
   it('answers health without a login', async () => {
     const response = await worker.fetch(new Request('https://relay.test/health'), env);
     expect(response.status).toBe(200);
   });
+});
+
+describe('wallet binding', () => {
+  const memory = () => {
+    const data = new Map<string, string>();
+    return { get: async (k: string) => data.get(k) ?? null, put: async (k: string, v: string) => { data.set(k, v); } };
+  };
+  const address = (n: number) => `0x${n.toString(16).padStart(40, '0')}`;
+
+  it('reads the owner from a submit and the wallet from a session-key change', () => {
+    expect(walletOf('/submit', JSON.stringify({ from: '0xABC' }))).toBe('0xabc');
+    expect(walletOf('/v1/session-signers/authorizations', JSON.stringify({ walletAddress: '0xDEF' }))).toBe('0xdef');
+    expect(walletOf('/submit', 'not json')).toBeUndefined();
+  });
+
+  it('lets a user keep using their wallets and caps new ones', async () => {
+    const store = memory();
+    for (let n = 1; n <= MAX_WALLETS_PER_USER; n++) expect(await claimWallet(store, 'did:a', address(n))).toBe(true);
+    expect(await claimWallet(store, 'did:a', address(1))).toBe(true);
+    expect(await claimWallet(store, 'did:a', address(99))).toBe(false);
+    // Another user has their own allowance, and may use the same wallet.
+    expect(await claimWallet(store, 'did:b', address(99))).toBe(true);
+    expect(await claimWallet(store, 'did:b', address(1))).toBe(true);
+  });
+
+  it('lets writes through when no store is bound or it fails', async () => {
+    expect(await claimWallet(undefined, 'did:a', address(1))).toBe(true);
+    const broken = { get: async () => { throw new Error('down'); }, put: async () => {} };
+    expect(await claimWallet(broken, 'did:a', address(1))).toBe(true);
+  });
+});
+
+it('allows only well-formed binary redemptions on the V2 router', () => {
+  const target = '0x12121212006e4CD160D18e3f00711DA5c3372600';
+  const data = '0xd217a3cc' + 'ab'.repeat(31) + '00' + '0'.repeat(63) + '1' + '0'.repeat(63) + '9';
+  expect(validateCall({ target, data })).toBeUndefined();
+  for (const bad of [data.slice(0, -2), data.slice(0, -1) + '0',
+    data.slice(0, 137) + '2' + data.slice(138), data.replace('d217a3cc', '095ea7b3')]) {
+    expect(validateCall({ target, data: bad })).toBeDefined();
+  }
 });

@@ -189,6 +189,13 @@ public actor RelayerClient {
         try await waitForAccountTransaction(id: id)
     }
 
+    /// Deletes the signed-in user's Pulse account: the relay asks Privy to
+    /// delete the user (their login and the wallet Privy holds for them)
+    /// and forgets the wallets it recorded for them. Irreversible.
+    public func deleteAccount() async throws {
+        _ = try await http.data(for: HTTPRequest(method: .post, path: "/account/delete", requiresAuth: true))
+    }
+
     private func signBatch(
         owner: TradingAccount, calls: [ContractCall], signer: EthereumSigner
     ) async throws -> (nonce: String, deadline: String, signature: String) {

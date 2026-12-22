@@ -20,8 +20,12 @@ struct TradeResult: Equatable {
     let fill: OrderFill
     let side: OrderSide
     let price: Double
+    /// The exchange's own figures for what matched; nil when it didn't send
+    /// them, so the receipt never presents the quote as a fill.
     let shares: Double?
     let dollars: Double?
+    let receivedAt = Date()
+    var amounts: ReceiptAmounts?
 }
 
 @MainActor
@@ -49,6 +53,9 @@ final class TradeViewModel {
     private(set) var isLoadingBook = false
     private(set) var holdingsUnavailable = false
     private(set) var heldShares: Double?
+    private(set) var bookUnavailable = false
+    private var heldPosition: Position?
+    private var loadedAddress: String?
     /// This market's platform fee and Pulse's builder rates, read live.
     private(set) var fees: FeeSchedule = .none
     private(set) var validationIssues: [OrderValidator.Issue] = []
@@ -89,7 +96,8 @@ final class TradeViewModel {
     // MARK: Derived
 
     private func inputValue(_ text: String) -> Double {
-        guard let value = Double(text.replacingOccurrences(of: ",", with: ".")),
+        guard text.allSatisfy({ $0 == "." || $0 == "," || ($0 >= "0" && $0 <= "9") }),
+              let value = Double(text.replacingOccurrences(of: ",", with: ".")),
               value.isFinite, value > 0 else { return 0 }
         return value
     }
@@ -97,6 +105,13 @@ final class TradeViewModel {
     var amount: Double { inputValue(amountText) }
     var limitPrice: Double { inputValue(limitPriceText) / 100 }
     var limitShares: Double { inputValue(limitSharesText) }
+
+    var sharePrecisionInvalid: Bool {
+        guard mode == .limit || side == .sell else { return false }
+        let text = mode == .limit ? limitSharesText : amountText
+        guard let separator = text.firstIndex(where: { $0 == "." || $0 == "," }) else { return false }
+        return text[separator...].count > 3
+    }
 
     var minimumShares: Double? { book.minimumOrderSize ?? request.market.minimumOrderSize }
     var availableBalance: Double? { session.availableBalance }
@@ -111,7 +126,12 @@ final class TradeViewModel {
     }
 
     var isReady: Bool {
-        !isLoadingBook && prepared != nil && validationIssues.isEmpty && canTrade
+        guard let prepared, validationIssues.isEmpty, canTrade, !isLoadingBook,
+              !bookUnavailable, loadedAddress == session.address else { return false }
+        if side == .buy, let availableBalance {
+            return prepared.totalCost <= availableBalance + 1e-9
+        }
+        return true
     }
 
     var blockingIssue: OrderValidator.Issue? {
@@ -125,15 +145,22 @@ final class TradeViewModel {
         return validationIssues.first
     }
 
-    /// Suggested amounts, clamped so a preset never exceeds what's available.
+    /// Suggested amounts: dollars for buys (a market buy needs $1 before
+    /// fees; the share minimum applies only to orders resting on the book),
+    /// and percentages of the shares held for sells.
     var presets: [Double] {
-        side == .buy ? [1, 2, 5, 25] : [25, 50, 75, 100]
+        side == .buy ? [1, 5, 10, 25] : [25, 50, 75, 100]
     }
 
     // MARK: Loading
 
     func load() async {
-        guard !isLoadingBook, phase == .editing else { return }
+        guard phase == .editing, !isLoadingBook else { return }
+        await session.refreshRegion()
+        loadedAddress = session.address
+        heldShares = nil
+        heldPosition = nil
+        prepared = nil
         isLoadingBook = true
         defer { isLoadingBook = false }
 
@@ -144,7 +171,9 @@ final class TradeViewModel {
             builderCode: trading.configuration.builderCode
         )
 
-        book = await bookResult ?? .empty
+        let snapshot = await bookResult
+        bookUnavailable = snapshot == nil
+        book = snapshot ?? .empty
         await positionResult
         fees = await feeResult
 
@@ -162,33 +191,51 @@ final class TradeViewModel {
     /// sheet opened. Only while editing: the review screen keeps the exact
     /// numbers that were reviewed.
     func refreshBook() async {
-        guard !isLoadingBook, phase == .editing, let fresh = try? await clob.book(tokenId: request.tokenId),
-              phase == .editing, !fresh.hasSameLevels(as: book) else { return }
+        guard phase == .editing, !isLoadingBook else { return }
+        let snapshot = try? await clob.book(tokenId: request.tokenId)
+        guard phase == .editing, !Task.isCancelled, !isLoadingBook else { return }
+        guard let fresh = snapshot else {
+            bookUnavailable = true
+            book = .empty
+            prepared = nil
+            return
+        }
+        guard bookUnavailable || !fresh.hasSameLevels(as: book) else { return }
+        bookUnavailable = false
         book = fresh
         recalculate()
     }
 
     private func loadHeldShares() async {
         holdingsUnavailable = false
-        heldShares = nil
-        guard let address = session.address else { return }
+        guard let address = loadedAddress else { return }
+        // Same page cap as Portfolio. A failed or truncated lookup is
+        // unknown, not evidence that the account holds zero shares.
         do {
             var cursor: String?
             var visited = Set<String>()
-            while true {
+            for _ in 0..<5 {
                 try Task.checkCancellation()
                 let page = try await data.positions(user: address, status: .open, limit: 100, cursor: cursor)
+                guard address == session.address else { return }
                 if let position = page.items.first(where: { $0.tokenId == request.tokenId }) {
+                    heldPosition = position
                     heldShares = position.currentSize
                     return
                 }
-                guard page.hasMore else { return }
+                guard page.hasMore else {
+                    heldShares = 0
+                    return
+                }
                 guard let next = page.nextCursor, !next.isEmpty, visited.insert(next).inserted else {
                     holdingsUnavailable = true
                     return
                 }
                 cursor = next
             }
+            holdingsUnavailable = true
+        } catch is CancellationError {
+            return
         } catch {
             holdingsUnavailable = true
         }
@@ -204,6 +251,7 @@ final class TradeViewModel {
         prepared = nil
         validationIssues = []
 
+        guard !sharePrecisionInvalid, !bookUnavailable, side == .buy || heldShares != nil else { return }
         guard canTrade else {
             validationIssues = [.notAuthenticated]
             return
@@ -243,6 +291,10 @@ final class TradeViewModel {
                     fees: fees
                 )
             }
+            if side == .buy, let availableBalance, order.totalCost > availableBalance + 1e-9 {
+                validationIssues = [.insufficientBalance(required: order.totalCost, available: availableBalance)]
+                return
+            }
             prepared = order
         } catch let error as TradingService.TradingError {
             if case .validation(let issues) = error { validationIssues = issues }
@@ -264,6 +316,7 @@ final class TradeViewModel {
         guard phase == .confirming else { return }
         isReviewing = false
         phase = .editing
+        recalculate()
     }
 
     /// Submit the frozen quote once, even if the button receives multiple taps.
@@ -274,12 +327,21 @@ final class TradeViewModel {
         // Claim this confirmation before yielding, even with review turned off.
         guard phase == .confirming, isReady, let prepared else { return }
         phase = .submitting
-        Task { await send(prepared) }
+        Task { await send(prepared, mayRepair: true) }
     }
 
-    private func send(_ prepared: TradingService.PreparedOrder) async {
+    private func send(_ prepared: TradingService.PreparedOrder, mayRepair: Bool) async {
         do {
+            let midpoint = book.bestBid != nil && book.bestAsk != nil ? book.midpoint : nil
             let response = try await trading.submit(prepared)
+            let amounts: ReceiptAmounts?
+            if let made = response.makingAmount, let taken = response.takingAmount {
+                amounts = ReceiptAmounts(side: prepared.side, shares: prepared.side == .buy ? taken : made,
+                                         dollars: prepared.side == .buy ? made : taken, midpoint: midpoint,
+                                         schedule: fees, prior: heldPosition)
+            } else {
+                amounts = nil
+            }
             phase = .succeeded(TradeResult(
                 orderId: response.orderId,
                 fill: response.fill(
@@ -288,7 +350,8 @@ final class TradeViewModel {
                 ),
                 side: prepared.side, price: prepared.price,
                 shares: prepared.side == .buy ? response.takingAmount : response.makingAmount,
-                dollars: prepared.side == .buy ? response.makingAmount : response.takingAmount
+                dollars: prepared.side == .buy ? response.makingAmount : response.takingAmount,
+                amounts: amounts
             ))
             await session.refreshBalances()
         } catch let error as TradingService.TradingError {
@@ -296,9 +359,9 @@ final class TradeViewModel {
         } catch let error as APIError {
             switch error {
             case .http(let status, _) where (400..<500).contains(status) && status != 408:
-                phase = .failed(Self.rejection(error.userMessage))
+                await reject(OrderRejection(reason: error.rawReason), prepared: prepared, mayRepair: mayRepair)
             case .server:
-                phase = .failed(Self.rejection(error.userMessage))
+                await reject(OrderRejection(reason: error.rawReason), prepared: prepared, mayRepair: mayRepair)
             case .unauthorized, .rateLimited, .invalidURL:
                 phase = .failed(error.userMessage)
             default:
@@ -309,28 +372,40 @@ final class TradeViewModel {
         }
     }
 
-    private static func rejection(_ reason: String) -> String {
-        let text = reason.lowercased()
-        if text.contains("balance") || text.contains("allowance") {
-            return "Check your available funds, shares and trading approvals before trying again."
+    /// Shows why the exchange said no. A missing approval or a stale
+    /// balance on the exchange's side is fixed first (approvals granted,
+    /// the exchange's copy refreshed) and the same order sent once more;
+    /// nothing is sent twice unless the first was turned down.
+    private func reject(_ rejection: OrderRejection, prepared: TradingService.PreparedOrder, mayRepair: Bool) async {
+        if rejection.isRepairable, mayRepair {
+            switch await session.repairTrading() {
+            case .refreshed, .approved:
+                await send(prepared, mayRepair: false)
+                return
+            case .failed(let reason):
+                phase = .failed(reason)
+                return
+            }
         }
-        if text.contains("accuracy") || text.contains("precision") || text.contains("invalid amounts") {
-            return "Polymarket rejected the amount or price precision. Review the latest quote and adjust your order."
+        switch rejection {
+        case .insufficientFunds, .balanceOrAllowance:
+            if prepared.side == .buy, let balance = session.availableBalance {
+                phase = .failed("This order needs \(Format.currency(prepared.notional)) and the account has \(Format.currency(balance)). Add funds or lower the amount.")
+            } else if prepared.side == .sell {
+                phase = .failed("You don't hold enough shares for this sell. Lower the amount and try again.")
+            } else {
+                phase = .failed(rejection.message)
+            }
+        default:
+            phase = .failed(rejection.message)
         }
-        if text.contains("minimum") || text.contains("too small") {
-            return "This order is below the market minimum. Check the required shares and adjust the amount."
-        }
-        if text.contains("no match") || text.contains("liquidity") {
-            return "There wasn’t enough liquidity at this price. Try a smaller amount or a limit order."
-        }
-        return "Polymarket declined this order. Check the market, price and amount before trying again."
     }
 
     #if DEBUG
-    /// Shows a result from a made-up $10 order at the current price, for
+    /// Shows a result from a sample 40-share order, for
     /// the screenshot workflow (`result-bought` and so on). Debug only.
     func showScreenshotResult(_ name: String) {
-        let price = 0.35
+        let price = name == "sold" ? 0.70 : 0.35
         let side: OrderSide = (name == "sold" || name == "selling") ? .sell : .buy
         self.side = side
         if ["review", "placed", "partial", "failed"].contains(name) {
@@ -355,7 +430,10 @@ final class TradeViewModel {
         } else {
             phase = .succeeded(TradeResult(orderId: "0xscreenshot", fill: fill, side: side,
                                            price: price, shares: name == "partial" ? 12 : 10 / price,
-                                           dollars: name == "partial" ? 4.20 : 10))
+                                           dollars: name == "partial" ? 4.20 : 10,
+                                           amounts: ReceiptAmounts(side: side, shares: name == "partial" ? 12 : 10 / price,
+                                                                   dollars: name == "partial" ? 4.20 : 10,
+                                                                   midpoint: 0.40, schedule: .none, prior: nil)))
         }
     }
     #endif

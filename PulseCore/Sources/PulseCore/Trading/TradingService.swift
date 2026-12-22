@@ -185,10 +185,7 @@ public actor TradingService {
         let price = OrderValidator.snapToTick(price: quote.worstPrice, tick: tick)
         if side == .buy {
             do {
-                let signed = try OrderAmounts.marketBuy(budget: notional, price: price, tickSize: tick)
-                if let minimum = book.minimumOrderSize ?? market.minimumOrderSize, signed.size < minimum {
-                    throw OrderValidator.Issue.sizeBelowMinimum(size: signed.size, minimum: minimum)
-                }
+                _ = try OrderAmounts.marketBuy(budget: notional, price: price, tickSize: tick)
             } catch let issue as OrderValidator.Issue {
                 throw TradingError.validation([issue])
             }
@@ -300,6 +297,13 @@ public actor TradingService {
             isProtocolV2: prepared.market.isProtocolV2,
             negRisk: prepared.market.negRisk ?? false
         )
+        // The exchange keeps its own copy of the wallet's pUSD balance and
+        // allowances, refreshed on request. A deposit or approval since the
+        // last refresh is invisible to it until then, and the order would
+        // be turned down as "not enough balance / allowance". Refresh first.
+        if prepared.side == .buy {
+            try? await clob.updateBalanceAllowance(signatureType: account.type)
+        }
         // Before a sell, make sure the exchange has seen the outcome
         // allowance for this position system (CTF or V2).
         if prepared.side == .sell {

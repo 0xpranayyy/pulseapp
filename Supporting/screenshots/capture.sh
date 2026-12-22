@@ -46,6 +46,21 @@ xcrun simctl status_bar "$UDID" override --time 9:41 --dataNetwork wifi \
   --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 \
   --batteryState charged --batteryLevel 100
 
+# ONLY=studio: the trade sheet, every order result and the share and redeem
+# previews, dark, on the ticket fixture (from the qa/pulse-studio branch).
+if [ "${ONLY:-}" = studio ]; then
+  DATA=ticket
+  shoot dark trade 35
+  for shot in result-review result-bought result-sold result-partial result-failed result-processing share-preview redeem-preview; do
+    shoot dark "$shot" 14
+  done
+  shoot light result-bought 14
+  shoot light result-failed 14
+  unset DATA
+  ls "$OUT"
+  exit 0
+fi
+
 if [ "${ONLY:-}" = taps ]; then
   # Add a simulator-only UI test target in the disposable CI checkout.
   ruby -rxcodeproj - <<'RUBY' || exit 1
@@ -117,11 +132,13 @@ if [ "${ONLY:-}" = orders ]; then
         xcrun simctl io "$UDID" recordVideo --codec=h264 "$OUT/$screen.mp4" &
         recorder=$!
         sleep 1
-        shoot "$mode" "$screen" 12
+        shoot "$mode" "$screen" 22
         kill -INT "$recorder"
         wait "$recorder" || test -s "$OUT/$screen.mp4"
       else
-        shoot "$mode" "$screen" 10
+        # A cold launch can take most of ten seconds on a busy runner; the
+        # result routes then need about four more to reach their screen.
+        shoot "$mode" "$screen" 18
       fi
       test -s "$OUT/$mode-$screen.png"
     done
@@ -129,6 +146,18 @@ if [ "${ONLY:-}" = orders ]; then
   xcrun simctl ui "$UDID" content_size accessibility-extra-extra-extra-large
   DATA=stress PREFIX=large- shoot dark result-failed 12
   test -s "$OUT/large-dark-result-failed.png"
+  ls "$OUT"
+  exit 0
+fi
+
+# ONLY=receipts: the bought and sold receipts, light and dark.
+if [ "${ONLY:-}" = receipts ]; then
+  for mode in light dark; do
+    for screen in result-bought result-sold; do
+      shoot "$mode" "$screen" 18
+      test -s "$OUT/$mode-$screen.png" || exit 1
+    done
+  done
   exit 0
 fi
 
@@ -162,7 +191,7 @@ fi
 if [ "${ONLY:-}" = audit ]; then
   for mode in light dark; do
     for screen in home home-lower home-bottom search market market-lower market-bottom \
-                  game game-lines trade result-bought portfolio activity profile signin legal; do
+                  game game-lines trade result-bought portfolio activity profile signin legal withdrawn; do
       shoot "$mode" "$screen" 14
     done
   done
@@ -304,7 +333,7 @@ for mode in light dark; do
   shoot "$mode" game 16
   shoot "$mode" game-lines 18
   shoot "$mode" trade 18
-  for screen in result-bought result-placed result-failed; do shoot "$mode" "$screen" 18; done
+  for screen in result-bought result-sold result-placed result-failed; do shoot "$mode" "$screen" 18; done
 done
 
 # The opening animation, as a burst of screenshots from a cold launch in

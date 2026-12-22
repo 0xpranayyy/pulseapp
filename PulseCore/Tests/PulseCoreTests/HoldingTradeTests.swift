@@ -2,6 +2,21 @@ import XCTest
 import PulseCore
 
 final class HoldingTradeTests: XCTestCase {
+    func testMatchHeldOutcomeAcrossMarkets() throws {
+        let json = """
+        {"id":"event","markets":[
+          {"id":"first","clobTokenIds":["a","b"]},
+          {"id":"second","version":"v2","positionIds":["c","d"],"clobTokenIds":["old","other"]}
+        ]}
+        """
+        let event = try JSONDecoder().decode(Event.self, from: Data(json.utf8))
+        XCTAssertEqual(event.marketHolding("a")?.id, "first")
+        XCTAssertEqual(event.marketHolding("d")?.noTokenId, "d")
+        XCTAssertNil(event.marketHolding("old"))
+        XCTAssertNil(event.marketHolding(""))
+        XCTAssertNil(event.marketHolding("unknown"))
+    }
+
     func testTicketPricesKeepSubCentTicks() {
         XCTAssertEqual(Format.tradePrice(0.0001), "0.01¢")
         XCTAssertEqual(Format.tradePrice(0.0025), "0.25¢")
