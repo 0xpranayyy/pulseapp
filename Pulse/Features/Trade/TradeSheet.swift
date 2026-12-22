@@ -274,10 +274,10 @@ final class TradeViewModel {
         // Claim this confirmation before yielding, even with review turned off.
         guard phase == .confirming, isReady, let prepared else { return }
         phase = .submitting
-        Task { await send(prepared) }
+        Task { await send(prepared, mayRepair: true) }
     }
 
-    private func send(_ prepared: TradingService.PreparedOrder) async {
+    private func send(_ prepared: TradingService.PreparedOrder, mayRepair: Bool) async {
         do {
             let response = try await trading.submit(prepared)
             phase = .succeeded(TradeResult(
@@ -296,9 +296,9 @@ final class TradeViewModel {
         } catch let error as APIError {
             switch error {
             case .http(let status, _) where (400..<500).contains(status) && status != 408:
-                phase = .failed(Self.rejection(error.userMessage))
+                await reject(OrderRejection(reason: error.rawReason), prepared: prepared, mayRepair: mayRepair)
             case .server:
-                phase = .failed(Self.rejection(error.userMessage))
+                await reject(OrderRejection(reason: error.rawReason), prepared: prepared, mayRepair: mayRepair)
             case .unauthorized, .rateLimited, .invalidURL:
                 phase = .failed(error.userMessage)
             default:
@@ -309,21 +309,33 @@ final class TradeViewModel {
         }
     }
 
-    private static func rejection(_ reason: String) -> String {
-        let text = reason.lowercased()
-        if text.contains("balance") || text.contains("allowance") {
-            return "Check your available funds, shares and trading approvals before trying again."
+    /// Shows why the exchange said no. A missing approval or a stale
+    /// balance on the exchange's side is fixed first (approvals granted,
+    /// the exchange's copy refreshed) and the same order sent once more;
+    /// nothing is sent twice unless the first was turned down.
+    private func reject(_ rejection: OrderRejection, prepared: TradingService.PreparedOrder, mayRepair: Bool) async {
+        if rejection.isRepairable, mayRepair {
+            switch await session.repairTrading() {
+            case .refreshed, .approved:
+                await send(prepared, mayRepair: false)
+                return
+            case .failed(let reason):
+                phase = .failed(reason)
+                return
+            }
         }
-        if text.contains("accuracy") || text.contains("precision") || text.contains("invalid amounts") {
-            return "Polymarket rejected the amount or price precision. Review the latest quote and adjust your order."
+        switch rejection {
+        case .insufficientFunds, .balanceOrAllowance:
+            if prepared.side == .buy, let balance = session.availableBalance {
+                phase = .failed("This order needs \(Format.currency(prepared.notional)) and the account has \(Format.currency(balance)). Add funds or lower the amount.")
+            } else if prepared.side == .sell {
+                phase = .failed("You don't hold enough shares for this sell. Lower the amount and try again.")
+            } else {
+                phase = .failed(rejection.message)
+            }
+        default:
+            phase = .failed(rejection.message)
         }
-        if text.contains("minimum") || text.contains("too small") {
-            return "This order is below the market minimum. Check the required shares and adjust the amount."
-        }
-        if text.contains("no match") || text.contains("liquidity") {
-            return "There wasn’t enough liquidity at this price. Try a smaller amount or a limit order."
-        }
-        return "Polymarket declined this order. Check the market, price and amount before trying again."
     }
 
     #if DEBUG
