@@ -216,6 +216,7 @@ struct HomeView: View {
     @Environment(AppChrome.self) private var chrome: AppChrome?
     @State private var model: HomeViewModel?
     @State private var route: MarketRoute?
+    @State private var removal: WatchlistStore.Removal?
     @State private var showsWatchlist = false
     /// "home", or a category id from `ExploreViewModel.Category`.
     @State private var homeTab = "home"
@@ -259,6 +260,7 @@ struct HomeView: View {
                 }
             }
             .background(Brand.canvas.ignoresSafeArea())
+            .watchlistUndo($removal)
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(isPresented: $showsWatchlist) { WatchlistView() }
             .navigationDestination(item: $league) { league in
@@ -298,6 +300,11 @@ struct HomeView: View {
                     autoOpenOutcome: opensTrade ? true : nil
                 )
             }
+        }
+        // The feed's scroll reader is absent while a topic is selected.
+        // Keep the tab-bar Home action available across the entire stack.
+        .onChange(of: chrome?.reselections[.home]) { _, _ in
+            if homeTab != "home" { sectionSelection.wrappedValue = "home" }
         }
         // A star added or removed anywhere shows here at once.
         .onChange(of: environment.watchlist.orderedIds) { _, ids in
@@ -347,30 +354,7 @@ struct HomeView: View {
     /// Each page is one scroll view from the first frame, so nothing under
     /// the header jumps as content arrives.
     private func page(_ model: HomeViewModel) -> some View {
-        Group {
-            if homeTab == "home" {
-                feed(model)
-                    // The feed disappears when a card pushes a market. Stop polling then.
-                    .task {
-                        var tick = 0
-                        while !Task.isCancelled {
-                            do { try await Task.sleep(for: .seconds(10)) } catch { return }
-                            tick += 1
-                            if tick % 3 == 0 { await model.refreshLive() }
-                            else { await model.refreshPrices() }
-                        }
-                    }
-                    .transition(sectionTransition)
-            } else {
-                CategoryFeed(
-                    slug: ExploreViewModel.Category.all.first { $0.id == homeTab }?.slug,
-                    onOpen: { route = $0 }
-                )
-                .id(homeTab)
-                .transition(sectionTransition)
-            }
-        }
-        .safeAreaBar(edge: .top, spacing: 0) {
+        VStack(spacing: 0) {
             VStack(spacing: 0) {
                 TopBar {
                     HStack(spacing: Layout.Space.s) {
@@ -388,6 +372,31 @@ struct HomeView: View {
                               hapticsEnabled: environment.settings.hapticsEnabled)
             }
             .background(Brand.canvas.ignoresSafeArea(edges: .top))
+
+            Group {
+                if homeTab == "home" {
+                    feed(model)
+                        // The feed disappears when a card pushes a market. Stop polling then.
+                        .task {
+                            var tick = 0
+                            while !Task.isCancelled {
+                                do { try await Task.sleep(for: .seconds(10)) } catch { return }
+                                tick += 1
+                                if tick % 3 == 0 { await model.refreshLive() }
+                                else { await model.refreshPrices() }
+                            }
+                        }
+                        .transition(sectionTransition)
+                } else {
+                    CategoryFeed(
+                        slug: ExploreViewModel.Category.all.first { $0.id == homeTab }?.slug,
+                        onOpen: { route = $0 }
+                    )
+                    .id(homeTab)
+                    .transition(sectionTransition)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 
@@ -445,6 +454,8 @@ struct HomeView: View {
                                         LiveGameCard(event: event)
                                             .contentShape(Rectangle())
                                     }
+                                    .accessibilityElement(children: .combine)
+                                    .accessibilityIdentifier("home.live.card")
                                     .buttonStyle(PressableStyle())
                                 }
                             }
@@ -647,7 +658,7 @@ struct HomeView: View {
             .buttonStyle(PressableStyle())
             .contextMenu {
                 Button {
-                    environment.watchlist.toggle(event.id)
+                    removal = environment.watchlist.toggle(event.id)
                     Haptics.toggle(environment.watchlist.contains(event.id),
                                    enabled: environment.settings.hapticsEnabled)
                 } label: {

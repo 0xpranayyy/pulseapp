@@ -420,7 +420,7 @@ public struct OpenOrdersPage: Decodable, Sendable {
 
 /// What happened to an order the exchange accepted.
 public enum OrderFill: String, Sendable, Equatable {
-    case filled, resting, delayed, unmatched
+    case filled, resting, delayed, unmatched, partial, unconfirmed
 }
 
 /// Response from `POST /order`.
@@ -465,7 +465,7 @@ public struct OrderPlacementResponse: Codable, Sendable {
 
     /// The CLOB sends amounts as strings ("10.5") or numbers, or "".
     private static func amount(_ c: KeyedDecodingContainer<CodingKeys>, _ key: CodingKeys) -> Double? {
-        if let text = try? c.decodeIfPresent(String.self, forKey: key) { return Double(text).flatMap { $0 > 0 ? $0 : nil } }
+        if let text = try? c.decodeIfPresent(String.self, forKey: key) { return Double(text).flatMap { $0.isFinite && $0 > 0 ? $0 : nil } }
         if let number = try? c.decodeIfPresent(Double.self, forKey: key) { return number > 0 ? number : nil }
         return nil
     }
@@ -473,15 +473,22 @@ public struct OrderPlacementResponse: Codable, Sendable {
     /// What became of an accepted order, from the exchange's `status`
     /// (docs.polymarket.com, "Place order"): matched at once, resting on
     /// the book, held for a live game's matching delay, or not matched.
-    /// Without a status, a market order counts as filled (fill-and-kill
-    /// either fills or errors) and a limit order as resting.
-    public func fill(isMarketOrder: Bool) -> OrderFill {
+    /// Compare cash for market buys and shares for every other order.
+    /// A price improvement can change the other leg without reducing the fill.
+    public func fill(isMarketOrder: Bool, side: OrderSide = .buy, requestedAmount: Double? = nil) -> OrderFill {
+        guard isAccepted else { return .unconfirmed }
         switch status?.lowercased() {
-        case "matched": .filled
-        case "live": .resting
-        case "delayed": .delayed
-        case "unmatched": .unmatched
-        default: isMarketOrder ? .filled : .resting
+        case "matched", "live":
+            if let requestedAmount {
+                let actual = side == .buy && !isMarketOrder ? takingAmount : makingAmount
+                if let actual, actual.isFinite, actual > 0, actual + 0.0000005 < requestedAmount {
+                    return .partial
+                }
+            }
+            return status?.lowercased() == "live" ? .resting : .filled
+        case "delayed": return .delayed
+        case "unmatched": return .unmatched
+        default: return .unconfirmed
         }
     }
 

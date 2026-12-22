@@ -46,6 +46,30 @@ xcrun simctl status_bar "$UDID" override --time 9:41 --dataNetwork wifi \
   --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 \
   --batteryState charged --batteryLevel 100
 
+if [ "${ONLY:-}" = taps ]; then
+  # Add a simulator-only UI test target in the disposable CI checkout.
+  ruby -rxcodeproj - <<'RUBY' || exit 1
+project = Xcodeproj::Project.open('Pulse.xcodeproj')
+app = project.targets.find { |t| t.name == 'Pulse' }
+tests = project.new_target(:ui_test_bundle, 'HomeTests', :ios, '26.0')
+tests.add_dependency(app)
+tests.add_file_references([project.main_group.new_file('Supporting/screenshots/HomeTests.swift')])
+tests.build_configurations.each do |config|
+  config.build_settings.merge!('PRODUCT_NAME'=>'HomeTests', 'TEST_TARGET_NAME'=>'Pulse', 'PRODUCT_BUNDLE_IDENTIFIER'=>'com.pulse.HomeTests', 'GENERATE_INFOPLIST_FILE'=>'YES', 'SWIFT_VERSION'=>'5.0')
+end
+project.save
+scheme = Xcodeproj::XCScheme.new
+scheme.add_build_target(app)
+scheme.add_test_target(tests)
+scheme.set_launch_target(app)
+scheme.save_as(project.path, 'HomeTests', true)
+RUBY
+  xcodebuild test -project Pulse.xcodeproj -scheme HomeTests -destination "id=$UDID" \
+    -derivedDataPath build/dd -skipPackagePluginValidation -skipMacroValidation \
+    -parallel-testing-enabled NO 2>&1 | tee build_logs/taps.log
+  exit $?
+fi
+
 xcodebuild build \
   -project Pulse.xcodeproj -scheme Pulse -configuration Debug \
   -destination "id=$UDID" -derivedDataPath build/dd \
@@ -59,7 +83,7 @@ xcrun simctl install "$UDID" "$APP"
 shoot() { # appearance screen seconds
   local name="${PREFIX:-}$1-$2"
   xcrun simctl ui "$UDID" appearance "$1"
-  xcrun simctl terminate "$UDID" "$BUNDLE" > /dev/null 2>&1
+  xcrun simctl terminate "$UDID" "$BUNDLE" > /dev/null 2>&1 || true
   if [ -n "${DATA:-}" ]; then
     xcrun simctl launch "$UDID" "$BUNDLE" -PulseScreen "$2" -PulseData "$DATA" > /dev/null
   else
@@ -83,6 +107,30 @@ shoot() { # appearance screen seconds
 # screenshot isn't taken mid-launch.
 xcrun simctl launch "$UDID" "$BUNDLE" -PulseScreen home > /dev/null
 sleep 20
+
+if [ "${ONLY:-}" = orders ]; then
+  set -e
+  DATA=ticket
+  for mode in dark light; do
+    for screen in trade result-review result-processing result-bought result-sold result-partial result-delayed result-placed result-unfilled result-uncertain result-failed; do
+      if [[ "$mode" = dark && ( "$screen" = result-bought || "$screen" = result-sold ) ]]; then
+        xcrun simctl io "$UDID" recordVideo --codec=h264 "$OUT/$screen.mp4" &
+        recorder=$!
+        sleep 1
+        shoot "$mode" "$screen" 12
+        kill -INT "$recorder"
+        wait "$recorder" || test -s "$OUT/$screen.mp4"
+      else
+        shoot "$mode" "$screen" 10
+      fi
+      test -s "$OUT/$mode-$screen.png"
+    done
+  done
+  xcrun simctl ui "$UDID" content_size accessibility-extra-extra-extra-large
+  DATA=stress PREFIX=large- shoot dark result-failed 12
+  test -s "$OUT/large-dark-result-failed.png"
+  exit 0
+fi
 
 # ONLY=stability: keep each process alive through repeated quote and score refreshes.
 if [ "${ONLY:-}" = stability ]; then

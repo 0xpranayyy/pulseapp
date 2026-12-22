@@ -62,6 +62,12 @@ public actor TradingService {
         public let isMarketOrder: Bool
         let tickSize: Double
 
+        /// Compare actual fills with rounded signed quantities, excluding fees.
+        public var requestedFillAmount: Double? {
+            guard let amounts = try? signingAmounts() else { return nil }
+            return isMarketOrder && side == .buy ? amounts.usdcAmount : amounts.size
+        }
+
         func signingAmounts() throws -> OrderAmounts.Amounts {
             if isMarketOrder && side == .buy {
                 return try OrderAmounts.marketBuy(budget: notional, price: price, tickSize: tickSize)

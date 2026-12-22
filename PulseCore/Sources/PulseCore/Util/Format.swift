@@ -88,6 +88,15 @@ public enum Format {
         }
     }
 
+    /// The ticket must distinguish every supported tick, down to 0.01¢.
+    public static func tradePrice(_ value: Double?) -> String {
+        guard let value, value.isFinite, (0...1).contains(value) else { return "—" }
+        let units = Int((value * 10_000).rounded())
+        if units % 100 == 0 { return "\(units / 100)¢" }
+        if units % 10 == 0 { return "\(units / 100).\(units % 100 / 10)¢" }
+        return String(format: "%.2f¢", Double(units) / 100)
+    }
+
     /// A raw market price in cents: `67¢`.
     public static func cents(_ value: Double?) -> String {
         guard let value, value.isFinite else { return "—" }

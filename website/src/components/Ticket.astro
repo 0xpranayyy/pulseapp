@@ -1,0 +1,228 @@
+<section id="demo" class="demo">
+  <div class="wrap trade">
+    <div>
+      <small>Interactive demo</small>
+      <h2>
+        See your order
+        <br />
+        before you trade.
+      </h2>
+      <p>
+        Pick a side and enter an amount to see how the price changes your share
+        count.
+      </p>
+      <p class="note">
+        Illustrative prices. No wallet connection or real trades. Fees and
+        slippage excluded.
+      </p>
+    </div>
+    <form>
+      <header>
+        <img src="/pulse.svg" alt="" width="30" />
+        Practice order <span>Demo</span>
+      </header>
+      <h3>Will Bitcoin reach $100,000 this year?</h3>
+      <div class="sides">
+        <button type="button" aria-pressed="true" data-price="40">
+          Yes · 40¢
+        </button>
+        <button type="button" aria-pressed="false" data-price="60">
+          No · 60¢
+        </button>
+      </div>
+      <label>
+        You spend{" "}
+        <span>
+          $
+          <input
+            aria-label="Dollars to spend"
+            required
+            type="number"
+            step="0.01"
+            min="0.01"
+            max="9999"
+            value="10"
+          />
+        </span>
+      </label>
+      <div class="summary" aria-live="polite">
+        <div>
+          Estimated shares <b id="count">25</b>
+        </div>
+        <div>
+          Value if correct <b id="win">$25.00</b>
+        </div>
+        <div>
+          Value if incorrect <b>$0.00</b>
+        </div>
+      </div>
+      <button class="pill">Review demo order</button>
+      <output hidden></output>
+    </form>
+  </div>
+</section>
+<style>
+  .demo small {
+    color: #baa9ff;
+  }
+  .demo {
+    background: #111114;
+    color: white;
+    padding: 120px 0;
+  }
+  .trade {
+    display: grid;
+    grid-template-columns: 1.15fr 1fr;
+    align-items: center;
+    gap: 6vw;
+  }
+  p {
+    color: #c5c3cf;
+    max-width: 420px;
+  }
+  .note {
+    font-size: 15px;
+    color: #a7a4af;
+  }
+  form {
+    background: #faf9ff;
+    color: #141318;
+    border-radius: 38px;
+    padding: clamp(22px, 4vw, 44px);
+    max-width: 490px;
+    min-width: 0;
+  }
+  header,
+  .summary div,
+  .sides {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  header span {
+    margin-left: auto;
+    color: #6953aa;
+    background: #ebe5ff;
+    border-radius: 24px;
+    padding: 6px 12px;
+    font-size: 14px;
+  }
+  h3 {
+    font: 28px/1.08 Display;
+    letter-spacing: -1px;
+    margin: 28px 0 22px;
+  }
+  .sides button {
+    flex: 1;
+    border-radius: 18px;
+    background: #eeedf3;
+    height: 48px;
+  }
+  .sides [aria-pressed="true"] {
+    background: #c6b7ff;
+    color: #21173c;
+  }
+  label {
+    display: block;
+    text-align: center;
+    margin: 26px 0 14px;
+    color: #676474;
+  }
+  label span {
+    display: flex;
+    justify-content: center;
+    font: 58px Display;
+    color: #111;
+  }
+  input {
+    width: 2ch;
+    min-width: 1ch;
+    background: none;
+    color: inherit;
+    border: 0;
+    font: inherit;
+    appearance: textfield;
+    padding: 0;
+  }
+  input::-webkit-inner-spin-button,
+  input::-webkit-outer-spin-button {
+    appearance: none;
+  }
+  .summary div {
+    justify-content: space-between;
+    border-top: 1px dashed #d5d3dd;
+    padding: 12px 0;
+    color: #635e6b;
+    font-size: 15px;
+  }
+  b {
+    font-weight: 400;
+    color: #131219;
+    font-variant-numeric: tabular-nums;
+  }
+  .pill {
+    width: 100%;
+    margin-top: 14px;
+  }
+  output {
+    line-height: 1.5;
+  }
+  output:not([hidden]) {
+    display: block;
+    margin-top: 20px;
+  }
+  @media (max-width: 800px) {
+    .trade {
+      grid-template-columns: 1fr;
+    }
+    .demo {
+      padding: 72px 0;
+    }
+  }
+</style>
+<script>
+  const f = document.querySelector("form")!,
+    amount = f.querySelector("input")!,
+    out = f.querySelector("output")!,
+    submit = f.querySelector(".pill")!;
+  let price = 40;
+  function update() {
+    const n = (amount.valueAsNumber * 100) / price,
+      ok = amount.validity.valid;
+    amount.style.width =
+      Math.min(7, Math.max(1, amount.value.length) + 0.2) + "ch";
+    document.querySelector("#count")!.textContent = ok ? n.toFixed(2) : "—";
+    document.querySelector("#win")!.textContent = ok ? "$" + n.toFixed(2) : "—";
+    out.hidden = true;
+    submit.textContent = "Review demo order";
+  }
+  const sides = f.querySelectorAll<HTMLButtonElement>("[data-price]");
+  sides.forEach(
+    (btn) =>
+      (btn.onclick = () => {
+        sides.forEach((x) => x.setAttribute("aria-pressed", String(x === btn)));
+        price = Number(btn.dataset.price);
+        update();
+      }),
+  );
+  amount.oninput = update;
+  f.onsubmit = (e) => {
+    e.preventDefault();
+    if (!out.hidden) {
+      update();
+      amount.focus();
+      return;
+    }
+    out.textContent =
+      "Demo only · Buy " +
+      (price === 40 ? "Yes" : "No") +
+      " at " +
+      price +
+      "¢ for $" +
+      amount.valueAsNumber.toFixed(2) +
+      ". You could lose the entire amount. No order was sent.";
+    out.hidden = false;
+    submit.textContent = "Edit demo order";
+  };
+  update();
+</script>

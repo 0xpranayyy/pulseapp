@@ -125,7 +125,7 @@ struct PortfolioView: View {
     /// The position being redeemed, and the last redemption error.
     @State private var redeeming: String?
     @State private var redeemError: String?
-    @State private var toast: ResultToast?
+    @State private var redeemed: Position?
     @State private var showsWithdraw = false
     @State private var withdrawNote: String?
     @State private var showsSignIn = false
@@ -146,7 +146,11 @@ struct PortfolioView: View {
             }
             .tabScreen("Portfolio")
         }
-        .resultToast($toast)
+        .sheet(item: $redeemed) { position in
+            RedemptionReceipt(market: position.title ?? "Resolved market",
+                              outcome: position.outcome ?? "Resolved position",
+                              shares: position.currentSize)
+        }
         .sheet(isPresented: $showsWithdraw) { WithdrawView() }
         .sheet(isPresented: $showsSignIn) { SignInView() }
         // Keyed on the account, so connecting or switching accounts reloads
@@ -203,6 +207,7 @@ struct PortfolioView: View {
             }
             .padding(.horizontal, Layout.gutter)
             .padding(.top, Layout.Space.xs)
+            .frame(maxWidth: 840)
             .padding(.bottom, Layout.Size.tabBarClearance)
         }
         .refreshable { await model.load(force: true) }
@@ -267,14 +272,8 @@ struct PortfolioView: View {
         let haptics = environment.settings.hapticsEnabled
         do {
             try await environment.session.redeem(position)
-            // A win collected is the best moment in the app: a rising
-            // celebration and confetti from the toast's mark.
             Haptics.celebrate(enabled: haptics)
-            toast = ResultToast(
-                kind: .collected,
-                title: "Collected \(Format.currency(position.currentValue))",
-                detail: position.title
-            )
+            redeemed = position
             await model.load(force: true)
         } catch let error as SessionStore.WithdrawError {
             Haptics.error(enabled: haptics)

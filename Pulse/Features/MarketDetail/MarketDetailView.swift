@@ -17,11 +17,14 @@ struct MarketDetailView: View {
     @State private var liveActivity = LiveActivityController()
     @State private var tradeRequest: TradeRequest?
     @State private var showsRules = false
+    @State private var showsShare = false
     @State private var toast: ResultToast?
     /// The event has no market to show (Gamma returned it without outcomes).
     @State private var isUnavailable = false
     /// The header has scrolled up under the navigation bar, so the bar
     /// carries the live price instead.
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var wideMarket = false
     @State private var headerCollapsed = false
     /// The event's markets in sections, worked out once: a game can carry
     /// five hundred, and the price ticks ten times a second.
@@ -76,6 +79,10 @@ struct MarketDetailView: View {
                 // The sheet draws its own grabber and cancel control; the
                 // system indicator would be a second one.
                 .presentationDragIndicator(.hidden)
+        }
+        .sheet(isPresented: $showsShare) {
+            PulseSharePage(market: event.displayTitle, caption: "Market snapshot",
+                           outcome: compactPrice ?? "View market", url: shareURL)
         }
         .sheet(isPresented: $showsRules) {
             MarketRulesSheet(event: event, market: model?.selectedMarket)
@@ -180,9 +187,7 @@ struct MarketDetailView: View {
                 }
                 .disabled(model?.canTrade != true)
                 Button("Rules & resolution", systemImage: "doc.text") { showsRules = true }
-                if let url = shareURL {
-                    ShareLink(item: url) { Label("Share market", systemImage: "square.and.arrow.up") }
-                }
+                Button("Share market", systemImage: "square.and.arrow.up") { showsShare = true }
             } label: {
                 Image(systemName: "ellipsis")
                     .font(.system(size: 17, weight: .medium))
@@ -209,9 +214,15 @@ struct MarketDetailView: View {
             // Sections breathe: the space between them does the work a box
             // would otherwise do.
             VStack(alignment: .leading, spacing: Layout.Space.xxl) {
-                Observing { header(model) }
-                // The odds over time sit right under the number they explain.
-                Observing { chartSection(model) }
+                // Changing the layout keeps the chart and its selection alive.
+                let overview = wideMarket && !typeSize.isAccessibilitySize
+                    ? AnyLayout(HStackLayout(alignment: .top, spacing: 0))
+                    : AnyLayout(VStackLayout(alignment: .leading, spacing: Layout.Space.xxl))
+                overview {
+                    Observing { header(model) }
+                    Observing { chartSection(model) }
+                        .frame(maxWidth: .infinity)
+                }
 
                 if !groups.isEmpty {
                     Observing { marketsSection(model) }
@@ -240,6 +251,8 @@ struct MarketDetailView: View {
                     .padding(.horizontal, Layout.gutter)
                     .id("bottom")
             }
+            .frame(maxWidth: 1120)
+            .onGeometryChange(for: Bool.self) { $0.size.width >= 860 } action: { wideMarket = $0 }
             .padding(.bottom, Layout.Space.xl)
         }
         .coordinateSpace(.named(Self.scrollSpace))
@@ -247,7 +260,7 @@ struct MarketDetailView: View {
         .scrollEdgeEffectStyle(.soft, for: [.top, .bottom])
         // A bar the content scrolls beneath, so the glass has something to
         // refract and the scroll-edge effect fades rows out under it.
-        .safeAreaBar(edge: .bottom) { Observing { tradeBar(model) } }
+        .safeAreaBar(edge: .bottom) { Observing { tradeBar(model) }.frame(maxWidth: 720) }
         .task {
             // Screenshot runs only: open scrolled to the markets, the
             // order book, or the bottom of the page.

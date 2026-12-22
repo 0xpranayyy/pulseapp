@@ -131,10 +131,7 @@ struct LiveView: View {
                                       message: "Games show here the moment they start.", mood: .zzz)
                                 .padding(.top, Layout.Space.xxl)
                         } else {
-                            ForEach(Array(model.shown.enumerated()), id: \.element.id) { index, game in
-                                if index > 0 {
-                                    Rectangle().fill(Brand.hairline.opacity(0.6)).frame(height: 0.5)
-                                }
+                            RowGroup(items: model.shown, minimumColumnWidth: 392) { _, game in
                                 LiveGameBlock(
                                     event: game,
                                     onOpen: { market in route = MarketRoute(event: game, market: market) },

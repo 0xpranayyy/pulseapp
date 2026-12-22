@@ -284,24 +284,25 @@ struct TopStoryCard: View {
                         .lineLimit(3)
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                    if isBinary, let quote = outcomes.first {
+                        chance(quote)
+                    } else {
+                        VStack(spacing: Layout.Space.m) {
+                            ForEach(outcomes, id: \.market.id) { quote in
+                                outcomeLine(quote)
+                            }
+                        }
+                    }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-
-            Spacer(minLength: 0)
+            .accessibilityIdentifier("home.lead")
 
             if isBinary, let quote = outcomes.first {
                 binaryKeys(quote)
-            } else {
-                VStack(spacing: Layout.Space.m) {
-                    ForEach(outcomes, id: \.market.id) { quote in
-                        outcomeLine(quote)
-                    }
-                }
-                .contentShape(Rectangle())
-                .onTapGesture(perform: onOpen)
             }
         }
         .padding(Layout.Space.xl - 4)
@@ -313,37 +314,37 @@ struct TopStoryCard: View {
         .accessibilityElement(children: .contain)
     }
 
-    /// The chance, its move today, then Yes and No as keys.
+    private func chance(_ quote: OutcomeQuote) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: Layout.Space.s) {
+            OddsText(probability: quote.probability)
+                .font(Typography.probabilityLarge)
+                .foregroundStyle(Brand.ink)
+            Text("chance")
+                .font(Typography.subheadline)
+                .foregroundStyle(Brand.inkTertiary)
+            Spacer(minLength: 0)
+            if let change = quote.dayChange, abs(change) >= 0.01 {
+                ChangeChip(change: change)
+            }
+        }
+    }
+
     private func binaryKeys(_ quote: OutcomeQuote) -> some View {
-        VStack(spacing: Layout.Space.m) {
-            HStack(alignment: .firstTextBaseline, spacing: Layout.Space.s) {
-                OddsText(probability: quote.probability)
-                    .font(Typography.probabilityLarge)
-                    .foregroundStyle(Brand.ink)
-                Text("chance")
-                    .font(Typography.subheadline)
-                    .foregroundStyle(Brand.inkTertiary)
-                Spacer(minLength: 0)
-                if let change = quote.dayChange, abs(change) >= 0.01 {
-                    ChangeChip(change: change)
+        HStack(spacing: Layout.Space.m) {
+            Button { buy(quote.market, true) } label: {
+                HStack(spacing: Layout.Space.xs) {
+                    Text("Yes").font(Typography.button)
+                    OddsText(probability: quote.probability)
                 }
             }
-            HStack(spacing: Layout.Space.m) {
-                Button { buy(quote.market, true) } label: {
-                    HStack(spacing: Layout.Space.xs) {
-                        Text("Yes").font(Typography.button)
-                        OddsText(probability: quote.probability)
-                    }
+            .buttonStyle(OddsKeyStyle(probability: quote.probability, tone: .yes, height: 48))
+            Button { buy(quote.market, false) } label: {
+                HStack(spacing: Layout.Space.xs) {
+                    Text("No").font(Typography.button)
+                    OddsText(probability: 1 - quote.probability)
                 }
-                .buttonStyle(OddsKeyStyle(probability: quote.probability, tone: .yes, height: 48))
-                Button { buy(quote.market, false) } label: {
-                    HStack(spacing: Layout.Space.xs) {
-                        Text("No").font(Typography.button)
-                        OddsText(probability: 1 - quote.probability)
-                    }
-                }
-                .buttonStyle(OddsKeyStyle(probability: 1 - quote.probability, tone: .no, height: 48))
             }
+            .buttonStyle(OddsKeyStyle(probability: 1 - quote.probability, tone: .no, height: 48))
         }
     }
 
