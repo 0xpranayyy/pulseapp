@@ -1,11 +1,47 @@
+<picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/pixel/pulse.png"><img width="100%" src="docs/pixel/pulse.gif" alt="Pulse — a cat watches the city from a trading desk at night."></picture>
+
 # Pulse
 
-A native SwiftUI client for Polymarket's prediction markets.
+A native SwiftUI client for Polymarket. Follow the odds on iPhone and Apple Watch, place orders on iPhone, and track positions as prices change.
 
-Pulse is an independent client built on Polymarket's public APIs. It is not
-affiliated with or endorsed by Polymarket.
+[Run locally](#run-locally) · [Developer guide](#developer-guide) · [API reference](docs/API_INTEGRATION.md) · [Watch the trailer](docs/pulse-trailer.mp4)
 
----
+![Pulse on iPhone showing onboarding, markets, price history, order entry, and portfolio](docs/quiet.png)
+
+**On iPhone**, explore markets, compare outcomes, review price history, and manage orders and positions. Live Activities put updates on the Lock Screen and Dynamic Island.
+
+**On Apple Watch**, browse markets and order books without opening the phone app. Trading stays on iPhone.
+
+Pulse is an independent client built on Polymarket’s public APIs. It is not affiliated with or endorsed by Polymarket.
+
+## Risk
+
+Prediction markets carry risk, and a position can lose its entire value.
+Prices are set by other traders, not by any forecast. Nothing in this app is
+financial advice. Availability depends on your jurisdiction and account
+eligibility, which Polymarket determines — this client does not work around
+those controls.
+
+## Run locally
+
+Use Xcode 26 or later with Swift 6. The app targets iOS 26 and watchOS 26.
+
+```bash
+git clone https://github.com/0xpranayyy/pulseapp.git
+cd pulseapp
+open Pulse.xcodeproj
+```
+
+Choose the **Pulse** scheme and an iPhone simulator. Run with **⌘R**. Swift Package Manager resolves the dependencies on the first build.
+
+See [configuration](docs/CONFIGURATION.md) for credentials and [the feature checklist](docs/CHECKLIST.md) for implementation status.
+
+<picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/pixel/tape.png"><img width="100%" src="docs/pixel/tape.gif" alt="An illustrated strip of moving market candles."></picture>
+
+## Developer guide
+
+<details>
+<summary><strong>Build and test results from December 2026</strong></summary>
 
 ## Build status
 
@@ -40,7 +76,10 @@ shipped: `Data` slices keep their parent's indices, so hashing anything from
 `dropFirst()` trapped; and the currency formatter rendered `US$` instead of
 `$` on a non-US locale.
 
----
+</details>
+
+<details>
+<summary><strong>Requirements and dependencies</strong></summary>
 
 ## Requirements
 
@@ -71,6 +110,11 @@ The app target adds one more:
 
 No configuration is needed to browse markets. To place orders, see
 [docs/CONFIGURATION.md](docs/CONFIGURATION.md).
+
+</details>
+
+<details>
+<summary><strong>Simulator hot reload</strong></summary>
 
 ## Hot reload in the Simulator
 
@@ -117,6 +161,11 @@ extra linker flag (`-interposable`) is set for Debug Simulator builds only.
 Release and device builds are unchanged. `Supporting/check_sources.py` fails
 if injection code appears anywhere else.
 
+</details>
+
+<details>
+<summary><strong>Core tests</strong></summary>
+
 ## Running the core tests
 
 On macOS, via Xcode, or from the command line on any platform with a Swift
@@ -145,6 +194,11 @@ the Codemagic `ios-compile-check` workflow):
 ```bash
 python3 Supporting/check_sources.py
 ```
+
+</details>
+
+<details>
+<summary><strong>Distribution and TestFlight</strong></summary>
 
 ## Making a distributable build
 
@@ -191,7 +245,10 @@ If a build fails, the step name in the Codemagic log says where: "Fetch signing 
 an API key, bundle ID or certificate key problem; "Build IPA" means a compile or signing
 problem; "Publishing" means App Store Connect rejected the upload (the log names the rule).
 
----
+</details>
+
+<details>
+<summary><strong>Architecture and source layout</strong></summary>
 
 ## Architecture
 
@@ -244,9 +301,14 @@ dependency and runs its tests anywhere. Views hold no business logic and
 reach for no singletons; `AppEnvironment` constructs every service and
 injects it down the tree.
 
+</details>
+
+<details>
+<summary><strong>Interface and interaction design</strong></summary>
+
 ### Design
 
-![Quiet, rendered with live markets](docs/quiet.png)
+[View the interface overview](docs/quiet.png)
 
 **Quiet**: black on white, and nothing on the page that doesn't mean
 something. It grew out of the founder's own tab bar from Figma — five ink
@@ -420,6 +482,11 @@ image and the Home tab's `PulseMark` image come from
 `Supporting/render/make_icon.js`, which draws them from the same geometry
 as the in-app mark (`Supporting/render/odds.js`).
 
+</details>
+
+<details>
+<summary><strong>Trading accounts and safety</strong></summary>
+
 ### Trading accounts
 
 Everyone signs in with email, Apple or Google through Privy, then trades from a new Pulse wallet
@@ -482,7 +549,7 @@ the Privy dashboard (Login methods → Socials; Apple's Client ID is the bundle 
   trade setting, and are signed by the owner key. A session key can't move
   funds out.
 
----
+</details>
 
 ## Documentation
 
@@ -492,11 +559,3 @@ the Privy dashboard (Login methods → Socials; Apple's Client ID is the bundle 
 * [docs/CONFIGURATION.md](docs/CONFIGURATION.md) — credentials and what is
   and is not a secret
 * [docs/CHECKLIST.md](docs/CHECKLIST.md) — feature status
-
-## Risk
-
-Prediction markets carry risk, and a position can lose its entire value.
-Prices are set by other traders, not by any forecast. Nothing in this app is
-financial advice. Availability depends on your jurisdiction and account
-eligibility, which Polymarket determines — this client does not work around
-those controls.
