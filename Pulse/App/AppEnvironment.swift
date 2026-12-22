@@ -838,7 +838,18 @@ final class SessionStore {
     /// Always asks for Face ID (or the passcode) first, whatever the trade
     /// setting: moving money out is the one action that must never happen
     /// from an unlocked phone left on a table.
-    func withdraw(dollars: Double, to recipient: String) async throws {
+    /// What a finished withdrawal left behind, for its receipt.
+    struct WithdrawalReceipt: Equatable {
+        let amount: Double
+        let recipient: String
+        let from: String
+        let transactionHash: String?
+        let relayId: String?
+        let date: Date
+    }
+
+    @discardableResult
+    func withdraw(dollars: Double, to recipient: String) async throws -> WithdrawalReceipt {
         guard canWithdraw, let relayer, let account else { throw WithdrawError.unavailable }
         if let problem = EthereumAddress.withdrawalProblem(recipient, from: account.wallet) {
             throw WithdrawError.invalid(problem)
@@ -855,7 +866,12 @@ final class SessionStore {
 
         // A linked account's key is read with Face ID anyway; don't ask twice.
         if !isLinked { try await Self.confirmWithDeviceOwner(reason: "Confirm your withdrawal") }
-        try await runOwnerBatch([call], metadata: "Withdraw from Pulse", relayer: relayer)
+        let to = recipient.trimmingCharacters(in: .whitespacesAndNewlines)
+        let tx = try await runOwnerBatch([call], metadata: "Withdraw from Pulse", relayer: relayer)
+        return WithdrawalReceipt(
+            amount: dollars, recipient: EthereumAddress.checksummed(to), from: account.wallet,
+            transactionHash: tx.transactionHash, relayId: tx.transactionID, date: Date()
+        )
     }
 
     /// Redeems a resolved winning position for pUSD.
@@ -932,12 +948,15 @@ final class SessionStore {
 
     /// Runs a batch the Deposit Wallet's Privy owner signs. A session key
     /// can't, by design.
-    private func runOwnerBatch(_ calls: [ContractCall], metadata: String, relayer: RelayerClient) async throws {
+    @discardableResult
+    private func runOwnerBatch(_ calls: [ContractCall], metadata: String,
+                               relayer: RelayerClient) async throws -> RelayerClient.Transaction {
         guard let owner = ownerAccount, let account else { throw WithdrawError.unavailable }
         let id = try await relayer.executeBatch(account: owner, calls: calls, metadata: metadata, signer: try ownerSigner())
-        try await relayer.waitForConfirmation(id: id)
+        let tx = try await relayer.waitForConfirmation(id: id)
         try? await clob.updateBalanceAllowance(signatureType: account.type)
         await refreshBalances()
+        return tx
     }
 
     enum WithdrawError: Error {

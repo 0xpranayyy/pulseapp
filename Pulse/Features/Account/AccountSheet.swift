@@ -8,6 +8,8 @@ import UIKit
 /// Where the account sheet can take you, besides the tabs.
 enum AccountDestination: String, Identifiable {
     case settings, watchlist, keySafety, legal, signIn, link, avatars
+    /// A finished withdrawal's receipt; opened only by the screenshot route.
+    case withdrawn
     var id: String { rawValue }
 }
 

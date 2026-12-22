@@ -17,7 +17,8 @@ import Foundation
 /// `profile` (Settings), `signin`, `keysafety`, `legal`, `market`, `game`
 /// (the busiest game), `game-lines` (the same, scrolled to its markets),
 /// `trade`, `result-bought`, `result-sold`, `result-placed`, `result-failed`
-/// (the trade sheet showing that result, from a made-up order).
+/// (the trade sheet showing that result, from a made-up order),
+/// `withdrawn` (a withdrawal receipt, from a made-up withdrawal).
 enum ScreenshotRoute {
     static var current: String? {
         #if DEBUG
@@ -60,7 +61,7 @@ enum ScreenshotRoute {
         case "portfolio": .portfolio
         case "activity": .activity
         case "live": .live
-        case "profile", "signin", "keysafety", "legal", "watchlist", "drawer", "link", "avatars": .home
+        case "profile", "signin", "keysafety", "legal", "watchlist", "drawer", "link", "avatars", "withdrawn": .home
         default: nil
         }
     }
