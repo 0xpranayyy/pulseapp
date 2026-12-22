@@ -54,7 +54,7 @@ workflows:
       xcode: latest
     scripts:
       - name: Build, launch and capture
-        script: OUT=shots Supporting/screenshots/capture.sh
+        script: OUT=shots bash Supporting/screenshots/capture.sh
     artifacts:
       - shots/*.png
       - shots/*.mp4
