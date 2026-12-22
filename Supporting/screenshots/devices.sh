@@ -33,7 +33,12 @@ take(){
  udid=$(xcrun simctl create "Pulse-$kind" "$device" "$runtime") || return 0
  xcrun simctl boot "$udid" || return 0
  xcrun simctl bootstatus "$udid" -b >/dev/null
- xcrun simctl help | grep -Ei "fold|posture|display|rotate" || true
+ xcrun simctl help ui 2>&1 || true
+ if [ "$kind" = duo ]; then
+   xcrun simctl io "$udid" screenConfig --display=3 help || true
+   xcrun simctl help 2>&1 | grep -Ei "duo|fold|posture|display|rotate|hinge" || true
+   xcrun simctl ui "$udid" foldState unfolded || xcrun simctl ui "$udid" posture unfolded || xcrun simctl io "$udid" screenConfig --display=3 activate || true
+ fi
  xcrun simctl help io 2>&1 | grep -Ei "fold|posture|display|rotate" || true
  xcrun simctl install "$udid" "$app" || return 0
  xcrun simctl status_bar "$udid" override --time 9:41 --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100
@@ -44,14 +49,15 @@ take(){
    xcrun simctl io "$udid" screenshot "shots/watch-$index.png"
   done
  else
-  screens=(live market search home)
+  screens=(live market)
+  if [ "$kind" = duo ]; then screens=(market live home search); fi
   for screen in "${screens[@]}"; do
    args=(-PulseScreen "$screen")
    case "$screen" in home|market|result-bought) mode=dark;; *) mode=light;; esac
    case "$screen" in result-*) args+=(-PulseData ticket);; esac
    xcrun simctl ui "$udid" appearance "$mode"
    xcrun simctl launch --terminate-running-process "$udid" "$bundle" "${args[@]}" || break
-   case "$screen" in home|result-*) sleep 30;; *) sleep 15;; esac
+   sleep 48
    if [ "$kind" = duo ]; then
     xcrun simctl io "$udid" screenshot --display=1 "shots/outer-$screen.png"
     xcrun simctl io "$udid" screenshot --display=3 "shots/inner-$screen.png"
