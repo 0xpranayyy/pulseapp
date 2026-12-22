@@ -24,6 +24,7 @@ struct MarketDetailView: View {
     /// The header has scrolled up under the navigation bar, so the bar
     /// carries the live price instead.
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var wideMarket = false
     @State private var headerCollapsed = false
     /// The event's markets in sections, worked out once: a game can carry
@@ -115,6 +116,11 @@ struct MarketDetailView: View {
             await model?.load()
         }
         .task(id: model == nil) {
+            // A soccer match's goals, spreads and the rest live in linked
+            // listings; they join the page as soon as they arrive.
+            if let merged = await model?.loadLinkedMarkets() {
+                withAnimation(reduceMotion ? nil : Motion.phase) { groups = MarketBoard.groups(for: merged) }
+            }
             // Every row's odds from the order book every 10 seconds, on
             // top of the socket streaming the ones on screen.
             while !Task.isCancelled {
