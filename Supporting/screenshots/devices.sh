@@ -42,14 +42,21 @@ take(){
    xcrun simctl io "$udid" screenshot "shots/watch-$index.png"
   done
  else
-  for screen in home game market live search result-review result-bought; do
+  screens=(home game market live search result-review result-bought)
+  if [ "$kind" = ipad ]; then screens=(home result-bought); fi
+  for screen in "${screens[@]}"; do
    args=(-PulseScreen "$screen")
    case "$screen" in home|market|result-bought) mode=dark;; *) mode=light;; esac
    case "$screen" in result-*) args+=(-PulseData ticket);; esac
    xcrun simctl ui "$udid" appearance "$mode"
    xcrun simctl launch --terminate-running-process "$udid" "$bundle" "${args[@]}" || break
-   sleep 15
-   xcrun simctl io "$udid" screenshot "shots/$kind-$screen.png"
+   case "$screen" in home|result-*) sleep 40;; *) sleep 18;; esac
+   if [ "$kind" = duo ]; then
+    xcrun simctl io "$udid" screenshot --display=1 "shots/outer-$screen.png"
+    xcrun simctl io "$udid" screenshot --display=3 "shots/inner-$screen.png"
+   else
+    xcrun simctl io "$udid" screenshot "shots/$kind-$screen.png"
+   fi
   done
  fi
  xcrun simctl shutdown "$udid"
@@ -57,5 +64,5 @@ take(){
 take ipad 'iPad Pro 13|iPad Pro \(13|iPad Pro.*12.9' "$APP" com.pulse.polymarket
 take duo 'iPhone Duo' "$APP" com.pulse.polymarket
 if [ -n "${download:-}" ];then wait "$download"; fi
-take watch 'Apple Watch.*(46mm|Ultra|45mm|44mm)' "${WATCH:-$APP/Watch/PulseWatch.app}" com.pulse.polymarket.watchkitapp
+if [ -z "${SKIP_WATCH:-}" ]; then take watch 'Apple Watch.*(46mm|Ultra|45mm|44mm)' "${WATCH:-$APP/Watch/PulseWatch.app}" com.pulse.polymarket.watchkitapp; fi
 ls -lh shots
