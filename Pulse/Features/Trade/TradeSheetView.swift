@@ -148,7 +148,13 @@ struct TradeSheet: View {
                     amountField(model)
                     quotePanel(model)
 
-                    if let issue = model.blockingIssue, model.amount > 0 || !model.amountText.isEmpty {
+                    if model.side == .sell, model.canTrade, model.holdingsUnavailable, !model.isLoadingBook {
+                        InlineNotice(message: "Couldn’t verify your shares. Check Portfolio before selling.",
+                                     actionTitle: "Retry") {
+                            Task { await model.load() }
+                        }
+                    }
+                    if let issue = model.blockingIssue {
                         issueBanner(issue)
                     }
 
@@ -363,11 +369,11 @@ struct TradeSheet: View {
                 HStack(alignment: .firstTextBaseline, spacing: Layout.Space.xxs) {
                     if isBuy {
                         Text("$")
-                            .font(Typography.amountHero)
+                            .font(Typography.amountHero.monospacedDigit())
                             .foregroundStyle(model.amountText.isEmpty ? Brand.inkTertiary : ink)
                     }
                     TextField("0", text: $model.amountText)
-                        .font(Typography.amountHero)
+                        .font(Typography.amountHero.monospacedDigit())
                         .tracking(Typography.heroTracking)
                         .foregroundStyle(ink)
                         .tint(ink)
@@ -455,6 +461,9 @@ struct TradeSheet: View {
             if environment.session.account == nil { return "Sign in to use your balance" }
             return environment.session.isSettingUp ? "Setting up your wallet" : "Checking your balance"
         }
+        if isSignedOut { return "Sign in to see your shares" }
+        if model.isLoadingBook { return "Checking your shares…" }
+        if model.holdingsUnavailable { return "Shares unavailable" }
         return model.heldShares.map { "\(Format.shares($0)) held" } ?? "No position"
     }
 
@@ -547,10 +556,15 @@ struct TradeSheet: View {
                         .font(Typography.callout)
                         .foregroundStyle(Brand.inkSecondary)
                     Spacer(minLength: Layout.Space.m)
-                    Text(line.value)
-                        .font(line.emphasised ? Typography.currency : Typography.callout.monospacedDigit())
-                        .foregroundStyle(line.tint ?? ink)
-                        .numericValue(line.value)
+                    if model.isLoadingBook && line.value == "—" {
+                        SkeletonBlock(width: 56, height: 14)
+                            .accessibilityHidden(true)
+                    } else {
+                        Text(line.value)
+                            .font(line.emphasised ? Typography.currency : Typography.callout.monospacedDigit())
+                            .foregroundStyle(line.tint ?? ink)
+                            .numericValue(line.value)
+                    }
                     if let detail = line.detail {
                         Text(detail)
                             .font(Typography.callout.monospacedDigit())
@@ -719,11 +733,6 @@ struct TradeSheet: View {
             .buttonStyle(primaryStyle(model))
             .disabled(!model.isReady || model.phase == .submitting)
             .buttonLoading(model.phase == .submitting)
-            // A light tick the moment the order becomes valid: the button
-            // has just woken up.
-            .haptic({ enabled in
-                if model.isReady { Haptics.selection(enabled: enabled) }
-            }, on: model.isReady)
         }
         .padding(.horizontal, Layout.gutter)
         .padding(.top, Layout.Space.s)
@@ -737,6 +746,7 @@ struct TradeSheet: View {
     }
 
     private func reviewTitle(_ model: TradeViewModel) -> String {
+        if model.isLoadingBook { return "Checking order…" }
         let verb = model.side == .buy ? "Buy" : "Sell"
         if !environment.settings.confirmBeforeTrading {
             guard let order = model.prepared else { return "\(verb) now" }

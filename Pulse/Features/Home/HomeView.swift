@@ -216,6 +216,7 @@ struct HomeView: View {
     @Environment(AppChrome.self) private var chrome: AppChrome?
     @State private var model: HomeViewModel?
     @State private var route: MarketRoute?
+    @State private var removal: WatchlistStore.Removal?
     @State private var showsWatchlist = false
     /// "home", or a category id from `ExploreViewModel.Category`.
     @State private var homeTab = "home"
@@ -259,6 +260,7 @@ struct HomeView: View {
                 }
             }
             .background(Brand.canvas.ignoresSafeArea())
+            .watchlistUndo($removal)
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(isPresented: $showsWatchlist) { WatchlistView() }
             .navigationDestination(item: $league) { league in
@@ -656,7 +658,7 @@ struct HomeView: View {
             .buttonStyle(PressableStyle())
             .contextMenu {
                 Button {
-                    environment.watchlist.toggle(event.id)
+                    removal = environment.watchlist.toggle(event.id)
                     Haptics.toggle(environment.watchlist.contains(event.id),
                                    enabled: environment.settings.hapticsEnabled)
                 } label: {

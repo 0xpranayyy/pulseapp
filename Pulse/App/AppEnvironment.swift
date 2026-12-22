@@ -1046,14 +1046,31 @@ final class WatchlistStore {
 
     func contains(_ id: String) -> Bool { eventIds.contains(id) }
 
-    func toggle(_ id: String) {
-        if eventIds.contains(id) {
+    struct Removal: Identifiable {
+        let id = UUID()
+        let eventID: String
+        let position: Int
+    }
+
+    @discardableResult
+    func toggle(_ id: String) -> Removal? {
+        if let position = orderedIds.firstIndex(of: id) {
             eventIds.remove(id)
-            orderedIds.removeAll { $0 == id }
-        } else {
-            eventIds.insert(id)
-            orderedIds.insert(id, at: 0)
+            orderedIds.remove(at: position)
+            defaults.set(orderedIds, forKey: defaultsKey)
+            return Removal(eventID: id, position: position)
         }
+        insert(id, at: 0)
+        return nil
+    }
+
+    func restore(_ removal: Removal) {
+        insert(removal.eventID, at: removal.position)
+    }
+
+    private func insert(_ id: String, at index: Int) {
+        guard eventIds.insert(id).inserted else { return }
+        orderedIds.insert(id, at: min(index, orderedIds.count))
         defaults.set(orderedIds, forKey: defaultsKey)
     }
 }
