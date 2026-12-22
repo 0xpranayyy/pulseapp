@@ -32,7 +32,7 @@ struct EnclaveSecretSealer: SecretSealer {
             _ = try sealer.enclaveKey()
             return sealer
         } catch {
-            log.error("Secure Enclave key unavailable: \(String(describing: error), privacy: .public)")
+            log.error("Secure Enclave key unavailable: \(String(describing: type(of: error)), privacy: .public): \(String(describing: error), privacy: .private)")
             return PlainSecretSealer()
         }
     }

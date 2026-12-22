@@ -51,6 +51,39 @@ export const ALLOWED_CALLS: Record<string, readonly string[]> = {
   '0xada2005600dec949baf300f4c6120000bdb6eaab': ['0x01b7037c'],
 };
 
+/**
+ * Who an approval may name, per token: exactly the spenders and operators
+ * Pulse sets (`TradingApprovals.requirements` in PulseCore). Without this a
+ * signed-in user could have the relay pay for an approval to any address.
+ */
+const PUSD = '0xc011a7e12a19f7b1f670d46f03b03f3342e82dfb';
+const CONDITIONAL_TOKENS = '0x4d97dcd97ec945f40cf65f87097ace5ea0476045';
+const POSITION_MANAGER = '0x006f54f7f9a22e0000cc2ab60031000000ae9fef';
+const STANDARD_EXCHANGE = '0xe111180000d2663c0091e4f400237545b87b996b';
+const NEG_RISK_EXCHANGE = '0xe2222d279d744050d28e00520010520000310f59';
+const EXCHANGE_V3 = '0xe3333700ca9d93003f00f0f71f8515005f6c00aa';
+const COLLATERAL_ADAPTER = '0xada100db00ca00073811820692005400218fce1f';
+const NEG_RISK_COLLATERAL_ADAPTER = '0xada2005600dec949baf300f4c6120000bdb6eaab';
+const PROTOCOL_V2_ROUTER = '0x12121212006e4cd160d18e3f00711da5c3372600';
+const BINARY_MODULE = '0x1000008dd9001b968442c1000017eae6e0da00ba';
+const NEG_RISK_MODULE = '0x200000900045e3b6259600682756002200028933';
+const AUTO_REDEEM_OPERATOR = '0xa1200000d0002264c9a1698e001292d00e1b00af';
+
+export const ALLOWED_APPROVEES: Record<string, readonly string[]> = {
+  [PUSD]: [
+    STANDARD_EXCHANGE, NEG_RISK_EXCHANGE, COLLATERAL_ADAPTER,
+    NEG_RISK_COLLATERAL_ADAPTER, PROTOCOL_V2_ROUTER, EXCHANGE_V3,
+  ],
+  [CONDITIONAL_TOKENS]: [
+    STANDARD_EXCHANGE, NEG_RISK_EXCHANGE, COLLATERAL_ADAPTER, NEG_RISK_COLLATERAL_ADAPTER,
+    AUTO_REDEEM_OPERATOR, BINARY_MODULE, NEG_RISK_MODULE,
+  ],
+  [POSITION_MANAGER]: [PROTOCOL_V2_ROUTER, EXCHANGE_V3, AUTO_REDEEM_OPERATOR],
+};
+
+const APPROVE = '0x095ea7b3';
+const SET_APPROVAL_FOR_ALL = '0xa22cb465';
+
 /** Largest request body the relay reads. Pulse's biggest batch is about 4 KB. */
 export const MAX_BODY_BYTES = 32 * 1024;
 const MAX_CALLS = 24;
@@ -223,7 +256,16 @@ export function validateCall(call: unknown): string | undefined {
   const allowed = ALLOWED_CALLS[target.toLowerCase()];
   if (!allowed) return 'call target is not allowed';
   if (!/^0x[0-9a-fA-F]{8}(?:[0-9a-fA-F]{2})*$/.test(data)) return 'invalid call data';
-  if (!allowed.includes(data.slice(0, 10).toLowerCase())) return 'call is not allowed';
+  const selector = data.slice(0, 10).toLowerCase();
+  if (!allowed.includes(selector)) return 'call is not allowed';
+  if (selector === APPROVE || selector === SET_APPROVAL_FOR_ALL) {
+    // The first argument is the spender or operator, left-padded to 32 bytes.
+    if (data.length < 10 + 64) return 'invalid call data';
+    const word = data.slice(10, 74).toLowerCase();
+    if (!/^0{24}/.test(word)) return 'invalid call data';
+    const approvee = `0x${word.slice(24)}`;
+    if (!(ALLOWED_APPROVEES[target.toLowerCase()] ?? []).includes(approvee)) return 'approval is not allowed';
+  }
   if (value !== undefined && value !== '0' && value !== 0) return 'calls cannot send value';
   return undefined;
 }

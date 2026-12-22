@@ -255,7 +255,16 @@ public extension Market {
         return question ?? slug ?? id
     }
 
-    var outcomeLabels: [String] { outcomes?.values ?? ["Yes", "No"] }
+    /// The two sides' names, always at least two: a market that arrives
+    /// with no outcomes, or only one, falls back to Yes and No for the
+    /// missing side instead of leaving screens to index past the end.
+    var outcomeLabels: [String] {
+        let names = (outcomes?.values ?? []).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        let fallback = ["Yes", "No"]
+        return names.count >= 2
+            ? names.enumerated().map { $0.element.isEmpty ? (fallback[safe: $0.offset] ?? "Outcome \($0.offset + 1)") : $0.element }
+            : (0..<2).map { i in names[safe: i].flatMap { $0.isEmpty ? nil : $0 } ?? fallback[i] }
+    }
     /// A Polymarket Protocol V2 market: signed against ExchangeV3 (domain
     /// version "3") and traded by position id.
     var isProtocolV2: Bool { version?.lowercased() == "v2" }
