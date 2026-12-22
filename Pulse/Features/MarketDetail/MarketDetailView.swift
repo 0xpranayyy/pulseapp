@@ -17,6 +17,7 @@ struct MarketDetailView: View {
     @State private var liveActivity = LiveActivityController()
     @State private var tradeRequest: TradeRequest?
     @State private var showsRules = false
+    @State private var showsShare = false
     @State private var toast: ResultToast?
     /// The event has no market to show (Gamma returned it without outcomes).
     @State private var isUnavailable = false
@@ -78,6 +79,10 @@ struct MarketDetailView: View {
                 // The sheet draws its own grabber and cancel control; the
                 // system indicator would be a second one.
                 .presentationDragIndicator(.hidden)
+        }
+        .sheet(isPresented: $showsShare) {
+            PulseSharePage(market: event.displayTitle, caption: "Market snapshot",
+                           outcome: compactPrice ?? "View market", url: shareURL)
         }
         .sheet(isPresented: $showsRules) {
             MarketRulesSheet(event: event, market: model?.selectedMarket)
@@ -182,9 +187,7 @@ struct MarketDetailView: View {
                 }
                 .disabled(model?.canTrade != true)
                 Button("Rules & resolution", systemImage: "doc.text") { showsRules = true }
-                if let url = shareURL {
-                    ShareLink(item: url) { Label("Share market", systemImage: "square.and.arrow.up") }
-                }
+                Button("Share market", systemImage: "square.and.arrow.up") { showsShare = true }
             } label: {
                 Image(systemName: "ellipsis")
                     .font(.system(size: 17, weight: .medium))
