@@ -80,6 +80,23 @@ public enum APIError: Error, Sendable, Equatable {
         }
     }
 
+    /// The server's own words, whole: `error`, `errorMsg` or `message` from
+    /// a JSON body, or a short plain-text body. For telling rejections
+    /// apart (see `OrderRejection`), never shown as it is.
+    public var rawReason: String? {
+        switch self {
+        case .server(let message): return message
+        case .http(_, let body):
+            guard let body = body?.trimmingCharacters(in: .whitespacesAndNewlines), !body.isEmpty else { return nil }
+            if let data = body.data(using: .utf8),
+               let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+                return (object["error"] ?? object["errorMsg"] ?? object["message"]) as? String
+            }
+            return body.hasPrefix("<") ? nil : String(body.prefix(400))
+        default: return nil
+        }
+    }
+
     /// Polymarket's own reason from an error body (`{"error": "…"}`), when
     /// it is short and readable enough to show.
     static func serverReason(_ body: String?) -> String? {
@@ -272,13 +289,25 @@ public actor HTTPClient {
             switch http.statusCode {
             case 200..<300:
                 return data
-            case 401, 403:
+            case 401:
+                throw APIError.unauthorized
+            case 403:
+                // Polymarket answers an order from a blocked region with 403
+                // and says so; that is a rejection to explain, not an
+                // expired login to repair.
+                let body = String(data: data.prefix(1000), encoding: .utf8)
+                if let text = body?.lowercased(),
+                   ["region", "restricted", "geoblock", "banned", "closed only"].contains(where: text.contains) {
+                    throw APIError.http(status: 403, body: body)
+                }
                 throw APIError.unauthorized
             case 429:
                 let retryAfter = (http.value(forHTTPHeaderField: "Retry-After")).flatMap(TimeInterval.init)
                 throw APIError.rateLimited(retryAfter: retryAfter)
             default:
-                let body = String(data: data.prefix(400), encoding: .utf8)
+                // Long enough for Polymarket's longest rejection (a missing
+                // approval names every spender), so it can be classified.
+                let body = String(data: data.prefix(1000), encoding: .utf8)
                 throw APIError.http(status: http.statusCode, body: body)
             }
         } catch let error as APIError {

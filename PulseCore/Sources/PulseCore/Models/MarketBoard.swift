@@ -131,15 +131,23 @@ public enum MarketBoard {
         let order: Order
         let matches: @Sendable (String) -> Bool
 
-        enum Order: Sendable { case asListed, mainLineFirst, byVolume }
+        enum Order: Sendable { case asListed, mainLineFirst, byVolume, byLikelihood }
     }
 
     /// Sportsbook order. Types not named here fall into "More".
     private static let sections: [Section] = [
         Section(id: "spreads", title: "Spread", order: .mainLineFirst) { $0 == "spreads" },
         Section(id: "totals", title: "Total", order: .mainLineFirst) { $0 == "totals" },
-        Section(id: "team_totals", title: "Team totals", order: .mainLineFirst) { $0 == "team_totals" },
-        Section(id: "first_half", title: "First half", order: .mainLineFirst) { $0.hasPrefix("first_half") },
+        Section(id: "btts", title: "Both teams to score", order: .asListed) {
+            $0.hasPrefix("both_teams_to_score")
+        },
+        Section(id: "team_totals", title: "Team totals", order: .mainLineFirst) {
+            $0 == "team_totals" || $0 == "soccer_team_totals"
+        },
+        Section(id: "halftime", title: "Halftime result", order: .asListed) { $0 == "soccer_halftime_result" },
+        Section(id: "first_half", title: "First half", order: .mainLineFirst) {
+            ($0.hasPrefix("first_half") || $0.hasPrefix("soccer_first_half")) && !$0.contains("corners")
+        },
         Section(id: "second_half", title: "Second half", order: .mainLineFirst) { $0.hasPrefix("second_half") },
         Section(id: "quarters", title: "Quarters", order: .mainLineFirst) {
             $0.range(of: #"^q\d_"#, options: .regularExpression) != nil
@@ -153,6 +161,9 @@ public enum MarketBoard {
         Section(id: "threes", title: "Threes", order: .byVolume) { $0 == "threes" },
         Section(id: "blocks", title: "Blocks", order: .byVolume) { $0 == "blocks" },
         Section(id: "steals", title: "Steals", order: .byVolume) { $0 == "steals" },
+        Section(id: "exact_score", title: "Exact score", order: .byLikelihood) { $0 == "soccer_exact_score" },
+        Section(id: "first_to_score", title: "First to score", order: .asListed) { $0 == "soccer_first_to_score" },
+        Section(id: "corners", title: "Corners", order: .mainLineFirst) { $0.contains("corners") },
     ]
 
     private static func sportsGroups(_ markets: [Market]) -> [MarketGroup] {
@@ -203,6 +214,7 @@ public enum MarketBoard {
         switch order {
         case .asListed: markets
         case .mainLineFirst: mainLineFirst(markets)
+        case .byLikelihood: byLikelihood(markets)
         case .byVolume:
             markets.enumerated().sorted { a, b in
                 let va = a.element.volumeTotal ?? 0

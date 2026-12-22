@@ -9,6 +9,8 @@ struct MarketDetailView: View {
     /// When set, the trade sheet opens straight away on this outcome, so a
     /// Yes/No tap in the feed lands where the user aimed.
     var autoOpenOutcome: Bool?
+    var initialSide: OrderSide = .buy
+    var initialYes = true
 
     @Environment(AppEnvironment.self) private var environment
     @Environment(\.dismiss) private var dismiss
@@ -24,6 +26,7 @@ struct MarketDetailView: View {
     /// The header has scrolled up under the navigation bar, so the bar
     /// carries the live price instead.
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var wideMarket = false
     @State private var headerCollapsed = false
     /// The event's markets in sections, worked out once: a game can carry
@@ -105,16 +108,21 @@ struct MarketDetailView: View {
                     gamma: environment.gamma,
                     clob: environment.clob,
                     data: environment.data,
-                    socket: MarketSocket()
+                    socket: MarketSocket(), initialYes: initialYes
                 )
                 if let isYes = autoOpenOutcome, let loaded = model {
-                    openTrade(loaded, isYes: isYes)
+                    openTrade(loaded, isYes: isYes, side: initialSide)
                 }
             }
             // Resume the stream when returning from a related market.
             await model?.load()
         }
         .task(id: model == nil) {
+            // A soccer match's goals, spreads and the rest live in linked
+            // listings; they join the page as soon as they arrive.
+            if let merged = await model?.loadLinkedMarkets() {
+                withAnimation(reduceMotion ? nil : Motion.phase) { groups = MarketBoard.groups(for: merged) }
+            }
             // Every row's odds from the order book every 10 seconds, on
             // top of the socket streaming the ones on screen.
             while !Task.isCancelled {
@@ -378,7 +386,7 @@ struct MarketDetailView: View {
                     .font(Typography.subheadline)
                     .foregroundStyle(Brand.inkSecondary)
                 if let change = model.selectedMarket.dayChange, abs(change) >= 0.005 {
-                    ChangeChip(change: change, suffix: "today")
+                    ChangeChip(change: model.isViewingYes ? change : -change, suffix: "today")
                 }
             }
         }
@@ -750,7 +758,7 @@ struct MarketDetailView: View {
             ("Liquidity", Format.compactCurrency(market.liquidityTotal)),
             ("Spread", model.book.spread.map { Format.cents($0) } ?? "—"),
             ("Closes", "\(Format.timeRemaining(until: market.resolvedEndDate)) · \(Format.date(market.resolvedEndDate))"),
-            ("Minimum order", (model.book.minimumOrderSize ?? market.minimumOrderSize).map { "\(Format.shares($0)) shares" } ?? "—")
+            ("Limit order minimum", (model.book.minimumOrderSize ?? market.minimumOrderSize).map { "\(Format.shares($0)) shares" } ?? "—")
         ]
         return VStack(alignment: .leading, spacing: Layout.Space.xs) {
             SectionHeader(title: "Market")
@@ -988,7 +996,7 @@ struct MarketDetailView: View {
     }
 
     /// Validate the tapped side independently of the side shown in the book.
-    private func openTrade(_ model: MarketDetailViewModel, isYes: Bool) {
+    private func openTrade(_ model: MarketDetailViewModel, isYes: Bool, side: OrderSide = .buy) {
         let labels = model.selectedMarket.outcomeLabels
         let label = isYes
             ? (labels.first ?? "Yes")
@@ -1009,7 +1017,7 @@ struct MarketDetailView: View {
             tokenId: tokenId,
             outcomeLabel: label,
             isYes: isYes,
-            side: .buy
+            side: side
         )
     }
 
@@ -1109,6 +1117,20 @@ struct OddsChart: View {
         return points.min {
             abs($0.date.timeIntervalSince(selectedDate)) < abs($1.date.timeIntervalSince(selectedDate))
         }?.date
+    }
+
+    /// Times for a range within a day ("14:00"), day and time up to two
+    /// days ("Mon 14:00"), dates up to a few months ("Dec 21") and month
+    /// and year beyond. The system default read "Dec 21 at 14".
+    private var axisDateFormat: Date.FormatStyle {
+        let dates = lines.flatMap { [$0.points.first?.date, $0.points.last?.date] }.compactMap { $0 }
+        let span = (dates.max() ?? .now).timeIntervalSince(dates.min() ?? .now)
+        switch span {
+        case ..<(26 * 3600): return .dateTime.hour().minute()
+        case ..<(2.5 * 86_400): return .dateTime.weekday(.abbreviated).hour().minute()
+        case ..<(120 * 86_400): return .dateTime.month(.abbreviated).day()
+        default: return .dateTime.month(.abbreviated).year(.twoDigits)
+        }
     }
 
     private var domain: ClosedRange<Double> {
@@ -1222,10 +1244,14 @@ struct OddsChart: View {
             }
         }
         .chartXAxis {
-            AxisMarks(values: .automatic(desiredCount: 4)) { _ in
-                AxisValueLabel()
-                    .font(Typography.caption)
-                    .foregroundStyle(Brand.inkTertiary)
+            AxisMarks(values: .automatic(desiredCount: 4)) { value in
+                AxisValueLabel {
+                    if let date = value.as(Date.self) {
+                        Text(date, format: axisDateFormat)
+                            .font(Typography.caption)
+                            .foregroundStyle(Brand.inkTertiary)
+                    }
+                }
             }
         }
         .chartXSelection(value: $selectedDate)

@@ -213,3 +213,39 @@ checksum, zero address, own wallet) with a full-address review and Face ID,
 the relay's route and call allowlists, ES256-pinned Privy tokens, and the
 builder code required on every order.
 
+
+## End-to-end review, 22 December 2026
+
+Found and fixed:
+
+- **Approvals to any address.** The relay allowed `approve` and
+  `setApprovalForAll` on Pulse's tokens but did not check who was being
+  approved, so a signed-in user could have the builder account pay gas for an
+  approval to any address. Each token now accepts only the spenders and
+  operators Pulse itself sets (`ALLOWED_APPROVEES` in the relay, mirroring
+  `TradingApprovals.requirements`), with the address word checked for dirty
+  high bytes. Deployed; covered by relay tests.
+- **Error details in the device log.** Eleven log lines wrote full error
+  descriptions, and two wrote wallet addresses, as public. They now keep only
+  the error's type public; details and addresses are private.
+- **Crash on malformed outcomes.** Screens read a market's first and second
+  outcome names directly. A market with no outcome names, or one, now falls
+  back to Yes and No for the missing side (`Market.outcomeLabels`, tested).
+
+Checked and sound: all 9 live checks against Polymarket (including that the
+builder code is enabled), 298 offline tests, keychain items device-only and
+never synced, no deep-link handler, no plain-HTTP exceptions, withdraw address
+rules, fill-and-kill market orders with a slippage cap, refresh loops tied to
+their screen, and sound and haptics off the main thread.
+
+Open, for the operator:
+
+- **Closed the same day: wallets per account.** The relay now records each
+  wallet a signed-in user acts for (the owner on a submit, the wallet on a
+  session-key change) in Cloudflare KV, and refuses a seventh
+  (`claimWallet`, `MAX_WALLETS_PER_USER`). A Pulse account uses two, a linked
+  Polymarket account two more. Checking Privy's records instead would have
+  broken linked accounts, whose owner keys Privy never sees. A KV outage lets
+  writes through, so withdrawals keep working; the rate limits still apply.
+- **Rotate the credentials pasted in chat:** the Builder API key, secret and
+  passphrase, and the Privy app secret.

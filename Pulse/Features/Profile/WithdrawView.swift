@@ -20,7 +20,23 @@ struct WithdrawView: View {
     @State private var reviewing = false
     @State private var isWorking = false
     @State private var error: String?
-    @State private var done = false
+    @State private var receipt: SessionStore.WithdrawalReceipt? = Self.screenshotReceipt
+
+    /// A made-up receipt for the `withdrawn` screenshot route. Debug only.
+    private static var screenshotReceipt: SessionStore.WithdrawalReceipt? {
+        #if DEBUG
+        guard ScreenshotRoute.is("withdrawn") else { return nil }
+        return SessionStore.WithdrawalReceipt(
+            amount: 6, recipient: "0x3b72Ac0e2D1Fa5E9b4C8d7E6f5A4b3C2d1E096Ed",
+            from: "0x8F2a6B1c0D9e8F7a6B5c4D3e2F1a0B9c8D7e6F5a",
+            transactionHash: "0x9c4e1f7a2b8d3c6e5f4a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e",
+            relayId: nil, date: Date())
+        #else
+        return nil
+        #endif
+    }
+    @State private var copied: String?
+    private var done: Bool { receipt != nil }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var session: SessionStore { environment.session }
@@ -68,10 +84,13 @@ struct WithdrawView: View {
             .navigationTitle("Withdraw")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(done ? "Done" : "Cancel") { dismiss() }
-                        .foregroundStyle(Brand.ink)
-                        .disabled(isWorking)
+                // The receipt has its own Done; one is enough.
+                if !done {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Cancel") { dismiss() }
+                            .foregroundStyle(Brand.ink)
+                            .disabled(isWorking)
+                    }
                 }
             }
         }
@@ -246,22 +265,188 @@ struct WithdrawView: View {
         }
     }
 
-    private var doneView: some View {
-        VStack(spacing: Layout.Space.l) {
-            MoodGlyph(mood: .yay, size: 96)
-            Text("Sent \(Format.currency(amount))")
-                .font(Typography.display)
-                .foregroundStyle(Brand.ink)
-            Text("It's on its way to \(EthereumAddress.short(EthereumAddress.checksummed(recipient))).")
-                .font(Typography.callout)
-                .foregroundStyle(Brand.inkSecondary)
-                .multilineTextAlignment(.center)
-            Button("Done") { dismiss() }
-                .buttonStyle(.primary)
-                .padding(.top, Layout.Space.l)
+    // MARK: Receipt
+
+    /// A receipt worth keeping: what moved, where, when, and the transaction
+    /// to check it by, each line copyable, with the explorer one tap away.
+    @ViewBuilder private var doneView: some View {
+        if let receipt {
+            VStack(spacing: Layout.Space.xl) {
+                // The mark arrives with one ring, the way a trade lands.
+                ZStack {
+                    Ripple(tint: Brand.yes, size: 132)
+                    Circle()
+                        .fill(Brand.yes)
+                        .frame(width: 76, height: 76)
+                    Image(systemName: "arrow.up.right")
+                        .font(.system(size: 30, weight: .semibold))
+                        .foregroundStyle(.white)
+                }
+                .frame(height: 132)
+                .accessibilityHidden(true)
+
+                VStack(spacing: Layout.Space.xs) {
+                    Text("Withdrawal sent")
+                        .font(Typography.subheadline)
+                        .foregroundStyle(Brand.inkSecondary)
+                    CountUp(value: receipt.amount, format: { Format.currency($0) })
+                        .font(Typography.amountHero)
+                        .foregroundStyle(Brand.ink)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.5)
+                    HStack(spacing: Layout.Space.xs) {
+                        Circle().fill(Brand.yes).frame(width: 7, height: 7)
+                        Text("Confirmed on Polygon")
+                            .font(Typography.footnote)
+                            .foregroundStyle(Brand.inkSecondary)
+                    }
+                }
+
+                VStack(spacing: 0) {
+                    receiptRow("Amount", value: "\(Format.currency(receipt.amount)) pUSD")
+                    DottedRule()
+                    addressRow("To", receipt.recipient)
+                    DottedRule()
+                    addressRow("From", receipt.from, caption: session.isLinked ? "Your Polymarket account" : "Your Pulse account")
+                    DottedRule()
+                    receiptRow("Network", value: "Polygon")
+                    DottedRule()
+                    receiptRow("Network fee", value: "Free", caption: "Pulse covers the gas")
+                    DottedRule()
+                    receiptRow("Date", value: receipt.date.formatted(date: .abbreviated, time: .omitted))
+                    DottedRule()
+                    receiptRow("Time", value: receipt.date.formatted(date: .omitted, time: .shortened))
+                    if let hash = receipt.transactionHash {
+                        DottedRule()
+                        copyRow("Transaction", display: EthereumAddress.short(hash), copy: hash)
+                    }
+                }
+                .padding(.horizontal, Layout.Space.l)
+                .background(
+                    RoundedRectangle(cornerRadius: Layout.Radius.card, style: .continuous)
+                        .fill(Brand.card)
+                )
+
+                VStack(spacing: Layout.Space.s) {
+                    Button("Done") { dismiss() }
+                        .buttonStyle(.primary)
+                    HStack(spacing: Layout.Space.s) {
+                        if let url = explorerURL(receipt) {
+                            Link(destination: url) {
+                                Label("Polygonscan", systemImage: "arrow.up.forward.square")
+                                    .frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(.pill)
+                        }
+                        ShareLink(item: shareText(receipt)) {
+                            Label("Share", systemImage: "square.and.arrow.up")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.pill)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.top, Layout.Space.l)
+            .sensoryFeedback(.selection, trigger: copied)
         }
-        .frame(maxWidth: .infinity)
-        .padding(.top, Layout.Space.xl)
+    }
+
+    private func receiptRow(_ label: String, value: String, caption: String? = nil) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: Layout.Space.m) {
+            Text(label)
+                .font(Typography.subheadline)
+                .foregroundStyle(Brand.inkSecondary)
+            Spacer(minLength: Layout.Space.s)
+            VStack(alignment: .trailing, spacing: Layout.Space.xxs) {
+                Text(value)
+                    .font(Typography.subheadlineMedium.monospacedDigit())
+                    .foregroundStyle(Brand.ink)
+                if let caption {
+                    Text(caption)
+                        .font(Typography.caption)
+                        .foregroundStyle(Brand.inkTertiary)
+                }
+            }
+            .multilineTextAlignment(.trailing)
+        }
+        .padding(.vertical, Layout.Space.m)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// An address in full, grouped in fours, with a copy button.
+    private func addressRow(_ label: String, _ address: String, caption: String? = nil) -> some View {
+        VStack(alignment: .leading, spacing: Layout.Space.xs) {
+            HStack {
+                Text(label)
+                    .font(Typography.subheadline)
+                    .foregroundStyle(Brand.inkSecondary)
+                if let caption {
+                    Text(caption)
+                        .font(Typography.caption)
+                        .foregroundStyle(Brand.inkTertiary)
+                }
+                Spacer()
+                copyButton(address)
+            }
+            Text(grouped(address))
+                .font(.system(.footnote, design: .monospaced, weight: .medium))
+                .foregroundStyle(Brand.ink)
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.vertical, Layout.Space.m)
+    }
+
+    private func copyRow(_ label: String, display: String, copy: String) -> some View {
+        HStack(spacing: Layout.Space.m) {
+            Text(label)
+                .font(Typography.subheadline)
+                .foregroundStyle(Brand.inkSecondary)
+            Spacer(minLength: Layout.Space.s)
+            Text(display)
+                .font(.system(.subheadline, design: .monospaced, weight: .medium))
+                .foregroundStyle(Brand.ink)
+            copyButton(copy)
+        }
+        .padding(.vertical, Layout.Space.m)
+    }
+
+    private func copyButton(_ value: String) -> some View {
+        Button {
+            #if canImport(UIKit)
+            UIPasteboard.general.string = value
+            #endif
+            copied = value
+            Task {
+                try? await Task.sleep(nanoseconds: 1_400_000_000)
+                if copied == value { copied = nil }
+            }
+        } label: {
+            Image(systemName: copied == value ? "checkmark" : "doc.on.doc")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(copied == value ? Brand.yesInk : Brand.inkSecondary)
+                .contentTransition(.symbolEffect(.replace))
+                .frame(width: 28, height: 28)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(copied == value ? "Copied" : "Copy")
+    }
+
+    private func explorerURL(_ receipt: SessionStore.WithdrawalReceipt) -> URL? {
+        if let hash = receipt.transactionHash { return URL(string: "https://polygonscan.com/tx/\(hash)") }
+        return URL(string: "https://polygonscan.com/address/\(receipt.from)#tokentxns")
+    }
+
+    private func shareText(_ receipt: SessionStore.WithdrawalReceipt) -> String {
+        var lines = [
+            "Pulse withdrawal",
+            "\(Format.currency(receipt.amount)) pUSD on Polygon",
+            "To \(receipt.recipient)",
+            receipt.date.formatted(date: .abbreviated, time: .shortened)
+        ]
+        if let hash = receipt.transactionHash { lines.append("https://polygonscan.com/tx/\(hash)") }
+        return lines.joined(separator: "\n")
     }
 
     private func errorNote(_ message: String) -> some View {
@@ -275,8 +460,7 @@ struct WithdrawView: View {
         isWorking = true
         defer { isWorking = false }
         do {
-            try await session.withdraw(dollars: amount, to: recipient)
-            done = true
+            receipt = try await session.withdraw(dollars: amount, to: recipient)
             Haptics.success(enabled: environment.settings.hapticsEnabled)
         } catch let withdrawError as SessionStore.WithdrawError {
             error = withdrawError.message

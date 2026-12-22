@@ -227,11 +227,58 @@ public struct ContractCall: Sendable, Hashable, Codable {
 /// The approvals a Deposit Wallet needs before it can trade.
 ///
 /// Mirrors `getRequiredTradingApprovals` in `@polymarket/client`, without the
-/// perps deposit contract Pulse does not use. Approving everything once is
-/// what the SDK does; checking each allowance first would cost a node query
-/// per approval for no user-visible benefit.
+/// perps deposit contract or optional AutoRedeemer. Setup must never
+/// restore an operator permission that the owner explicitly revoked.
 public enum TradingApprovals {
-    public static var calls: [ContractCall] {
+    /// One approval a trading wallet needs: a pUSD allowance for a spender,
+    /// or an outcome-token operator.
+    public enum Requirement: Sendable, Hashable {
+        case allowance(token: String, spender: String)
+        case operatorApproval(token: String, operator: String)
+
+        /// The call that grants it.
+        public var call: ContractCall? {
+            switch self {
+            case .allowance(let token, let spender): ContractCall.approveMax(token: token, spender: spender)
+            case .operatorApproval(let token, let op): ContractCall.setApprovalForAll(token: token, operator: op)
+            }
+        }
+
+        public var token: String {
+            switch self {
+            case .allowance(let token, _), .operatorApproval(let token, _): token
+            }
+        }
+
+        /// The read that says whether `owner` already has it:
+        /// `allowance(owner, spender)` or `isApprovedForAll(owner, operator)`.
+        public func checkCall(owner: String) -> String? {
+            switch self {
+            case .allowance(_, let spender):
+                guard let o = EIP712.encodeAddress(owner), let s = EIP712.encodeAddress(spender) else { return nil }
+                return (Data([0xdd, 0x62, 0xed, 0x3e]) + o + s).hexString(prefixed: true)
+            case .operatorApproval(_, let op):
+                guard let o = EIP712.encodeAddress(owner), let s = EIP712.encodeAddress(op) else { return nil }
+                return (Data([0xe9, 0x85, 0xe9, 0xc5]) + o + s).hexString(prefixed: true)
+            }
+        }
+
+        /// Whether a reply to `checkCall` means the approval is in place. An
+        /// allowance counts when it is effectively unlimited (at least 2^52
+        /// base units, $4.5 billion of pUSD): approvals are always granted at
+        /// the maximum, so anything smaller is a leftover, not a setting.
+        public func isSatisfied(byReply hex: String) -> Bool? {
+            let digits = hex.lowercased().hasPrefix("0x") ? hex.dropFirst(2) : Substring(hex)
+            guard !digits.isEmpty, digits.allSatisfy(\.isHexDigit) else { return nil }
+            let significant = digits.drop { $0 == "0" }
+            switch self {
+            case .allowance: return significant.count >= 14
+            case .operatorApproval: return !significant.isEmpty
+            }
+        }
+    }
+
+    public static var requirements: [Requirement] {
         let c = PolymarketContracts.self
         let erc20Spenders = [
             c.standardExchange, c.negRiskExchange, c.collateralAdapter,
@@ -239,14 +286,16 @@ public enum TradingApprovals {
         ]
         let ctfOperators = [
             c.standardExchange, c.negRiskExchange, c.collateralAdapter, c.negRiskCollateralAdapter,
-            c.autoRedeemOperator, c.binaryModule, c.negRiskModule
+            c.binaryModule, c.negRiskModule
         ]
-        let positionOperators = [c.protocolV2Router, c.exchangeV3, c.autoRedeemOperator]
+        let positionOperators = [c.protocolV2Router, c.exchangeV3]
 
-        return erc20Spenders.compactMap { ContractCall.approveMax(token: c.collateralToken, spender: $0) }
-            + ctfOperators.compactMap { ContractCall.setApprovalForAll(token: c.conditionalTokens, operator: $0) }
-            + positionOperators.compactMap { ContractCall.setApprovalForAll(token: c.positionManager, operator: $0) }
+        return erc20Spenders.map { .allowance(token: c.collateralToken, spender: $0) }
+            + ctfOperators.map { .operatorApproval(token: c.conditionalTokens, operator: $0) }
+            + positionOperators.map { .operatorApproval(token: c.positionManager, operator: $0) }
     }
+
+    public static var calls: [ContractCall] { requirements.compactMap(\.call) }
 }
 
 // MARK: - Deposit Wallet batch
@@ -292,5 +341,38 @@ public enum PUSD {
     public static func baseUnits(_ dollars: Double) -> UInt64? {
         guard dollars.isFinite, dollars > 0 else { return nil }
         return UInt64((dollars * 1_000_000).rounded(.down))
+    }
+}
+
+/// A V2 position ID is the 31-byte condition followed by its outcome byte.
+/// A standard CTF ID is unrelated to the condition's bytes.
+public enum RedemptionRoute: Equatable, Sendable {
+    case ctf
+    case router(condition: Data, outcome: UInt8)
+
+    public init?(conditionId: String, tokenId: String, outcomeIndex: Int?) {
+        guard let condition = Data(hexString: conditionId),
+              condition.count == 31 || condition.count == 32,
+              let token = EIP712.encodeUInt256(decimalString: tokenId),
+              let outcome = token.last else { return nil }
+        if condition.count == 32 && condition.prefix(31) != token.prefix(31) {
+            self = .ctf
+            return
+        }
+        guard condition.prefix(31) == token.prefix(31), outcome <= 1,
+              condition.count == 31 || condition.last == 0 || condition.last == 1,
+              outcomeIndex == nil || outcomeIndex == Int(outcome) else { return nil }
+        self = .router(condition: Data(condition.prefix(31)), outcome: outcome)
+    }
+
+    public func routerCall(balance: Data) -> ContractCall? {
+        guard case .router(let condition, let outcome) = self, condition.count == 31,
+              outcome <= 1, balance.count == 32, balance.contains(where: { $0 != 0 }) else { return nil }
+        var data = Data(Keccak256.hash("redeem(bytes31,uint256,uint256)").prefix(4))
+        data += condition
+        data.append(0)
+        data += EIP712.encodeUInt(UInt64(outcome))
+        data += balance
+        return ContractCall(target: PolymarketContracts.protocolV2Router, data: data.hexString(prefixed: true))
     }
 }

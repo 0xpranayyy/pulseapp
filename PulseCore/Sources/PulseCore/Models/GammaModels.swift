@@ -255,7 +255,16 @@ public extension Market {
         return question ?? slug ?? id
     }
 
-    var outcomeLabels: [String] { outcomes?.values ?? ["Yes", "No"] }
+    /// The two sides' names, always at least two: a market that arrives
+    /// with no outcomes, or only one, falls back to Yes and No for the
+    /// missing side instead of leaving screens to index past the end.
+    var outcomeLabels: [String] {
+        let names = (outcomes?.values ?? []).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        let fallback = ["Yes", "No"]
+        return names.count >= 2
+            ? names.enumerated().map { $0.element.isEmpty ? (fallback[safe: $0.offset] ?? "Outcome \($0.offset + 1)") : $0.element }
+            : (0..<2).map { i in names[safe: i].flatMap { $0.isEmpty ? nil : $0 } ?? fallback[i] }
+    }
     /// A Polymarket Protocol V2 market: signed against ExchangeV3 (domain
     /// version "3") and traded by position id.
     var isProtocolV2: Bool { version?.lowercased() == "v2" }
@@ -611,6 +620,31 @@ public extension Event {
         return shown.compactMap(\.yesTokenId)
     }
 
+    /// True when a game's other markets live in linked listings rather than
+    /// in the event itself: a soccer match carries only its three results,
+    /// with spreads, goals and the rest one level down. An NBA game already
+    /// lists its few hundred lines inline, and its linked listings repeat
+    /// them, so those are left alone.
+    public var mayHaveLinkedMarkets: Bool {
+        parentEventId?.value == nil && (markets?.count ?? 0) <= 12
+            && (markets ?? []).contains { $0.sportsMarketType?.isEmpty == false }
+    }
+
+    /// The event with its linked listings' markets added after its own,
+    /// each market once.
+    public func mergingLinked(_ linked: [Event]) -> Event {
+        var seen = Set((markets ?? []).map(\.id))
+        var all = markets ?? []
+        for child in linked where child.id != id {
+            for market in child.markets ?? [] where seen.insert(market.id).inserted {
+                all.append(market)
+            }
+        }
+        var copy = self
+        copy.markets = all
+        return copy
+    }
+
     /// The event with each market's Yes price taken from `prices` (token
     /// id to price), where it has one.
     func withLivePrices(_ prices: [String: Double]) -> Event {
@@ -626,3 +660,11 @@ public extension Event {
     }
 }
 
+
+public extension Event {
+    /// Match the actual order token, never a sibling market or a retired protocol ID.
+    func marketHolding(_ token: String) -> Market? {
+        guard !token.isEmpty else { return nil }
+        return markets?.first { $0.yesTokenId == token || $0.noTokenId == token }
+    }
+}

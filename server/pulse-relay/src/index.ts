@@ -27,7 +27,26 @@ export interface Env {
   READS?: RateLimiter;
   /** Requests per IP before the token is checked, so floods stay cheap. */
   CALLERS?: RateLimiter;
+  /** Wallets each user has used (`[[kv_namespaces]]`). Optional in tests. */
+  WALLETS?: WalletStore;
+  /** Privy app secret, for deleting a user's account. A Cloudflare secret. */
+  PRIVY_APP_SECRET?: string;
 }
+
+/** The two KV calls the relay uses. */
+export type WalletStore = {
+  get(key: string): Promise<string | null>;
+  put(key: string, value: string): Promise<void>;
+  delete?(key: string): Promise<void>;
+};
+
+/**
+ * How many wallet addresses one signed-in user may have the relay pay for.
+ * A Pulse account uses two (the owner and its Deposit Wallet); a linked
+ * Polymarket account two more; the rest is headroom for a re-created or
+ * second linked account.
+ */
+export const MAX_WALLETS_PER_USER = 6;
 
 type RateLimiter = { limit(options: { key: string }): Promise<{ success: boolean }> };
 
@@ -46,10 +65,45 @@ export const ALLOWED_CALLS: Record<string, readonly string[]> = {
   // Conditional Tokens and the position manager: setApprovalForAll
   '0x4d97dcd97ec945f40cf65f87097ace5ea0476045': ['0xa22cb465'],
   '0x006f54f7f9a22e0000cc2ab60031000000ae9fef': ['0xa22cb465'],
+  // Protocol V2 Router: redeem(bytes31,uint256,uint256) only.
+  '0x12121212006e4cd160d18e3f00711da5c3372600': ['0xd217a3cc'],
   // Collateral adapters: redeemPositions
   '0xada100db00ca00073811820692005400218fce1f': ['0x01b7037c'],
   '0xada2005600dec949baf300f4c6120000bdb6eaab': ['0x01b7037c'],
 };
+
+/**
+ * Who an approval may name, per token: exactly the spenders and operators
+ * Pulse sets (`TradingApprovals.requirements` in PulseCore). Without this a
+ * signed-in user could have the relay pay for an approval to any address.
+ */
+const PUSD = '0xc011a7e12a19f7b1f670d46f03b03f3342e82dfb';
+const CONDITIONAL_TOKENS = '0x4d97dcd97ec945f40cf65f87097ace5ea0476045';
+const POSITION_MANAGER = '0x006f54f7f9a22e0000cc2ab60031000000ae9fef';
+const STANDARD_EXCHANGE = '0xe111180000d2663c0091e4f400237545b87b996b';
+const NEG_RISK_EXCHANGE = '0xe2222d279d744050d28e00520010520000310f59';
+const EXCHANGE_V3 = '0xe3333700ca9d93003f00f0f71f8515005f6c00aa';
+const COLLATERAL_ADAPTER = '0xada100db00ca00073811820692005400218fce1f';
+const NEG_RISK_COLLATERAL_ADAPTER = '0xada2005600dec949baf300f4c6120000bdb6eaab';
+const PROTOCOL_V2_ROUTER = '0x12121212006e4cd160d18e3f00711da5c3372600';
+const BINARY_MODULE = '0x1000008dd9001b968442c1000017eae6e0da00ba';
+const NEG_RISK_MODULE = '0x200000900045e3b6259600682756002200028933';
+const AUTO_REDEEM_OPERATOR = '0xa1200000d0002264c9a1698e001292d00e1b00af';
+
+export const ALLOWED_APPROVEES: Record<string, readonly string[]> = {
+  [PUSD]: [
+    STANDARD_EXCHANGE, NEG_RISK_EXCHANGE, COLLATERAL_ADAPTER,
+    NEG_RISK_COLLATERAL_ADAPTER, PROTOCOL_V2_ROUTER, EXCHANGE_V3,
+  ],
+  [CONDITIONAL_TOKENS]: [
+    STANDARD_EXCHANGE, NEG_RISK_EXCHANGE, COLLATERAL_ADAPTER, NEG_RISK_COLLATERAL_ADAPTER,
+    AUTO_REDEEM_OPERATOR, BINARY_MODULE, NEG_RISK_MODULE,
+  ],
+  [POSITION_MANAGER]: [PROTOCOL_V2_ROUTER, EXCHANGE_V3, AUTO_REDEEM_OPERATOR],
+};
+
+const APPROVE = '0x095ea7b3';
+const SET_APPROVAL_FOR_ALL = '0xa22cb465';
 
 /** Largest request body the relay reads. Pulse's biggest batch is about 4 KB. */
 export const MAX_BODY_BYTES = 32 * 1024;
@@ -78,6 +132,7 @@ export default {
     const url = new URL(request.url);
 
     if (url.pathname === '/health') return json({ ok: true });
+    if (url.pathname === '/account/delete') return deleteAccount(request, env);
     if (!url.pathname.startsWith('/relayer/')) return json({ error: 'not found' }, 404);
 
     const relayerPath = url.pathname.slice('/relayer'.length);
@@ -111,6 +166,10 @@ export default {
       const problem = relayerPath === '/submit' ? validateSubmit(body) : validateSessionSigner(relayerPath, body);
       if (problem) return json({ error: problem }, 400);
       if (!(await allowWrite(user, env))) return json({ error: 'too many requests' }, 429);
+      const wallet = walletOf(relayerPath, body);
+      if (wallet && !(await claimWallet(env.WALLETS, user, wallet))) {
+        return json({ error: 'this account has reached its wallet limit' }, 403);
+      }
     } else if (!(await limited(env.READS, user))) {
       return json({ error: 'too many requests' }, 429);
     }
@@ -223,7 +282,23 @@ export function validateCall(call: unknown): string | undefined {
   const allowed = ALLOWED_CALLS[target.toLowerCase()];
   if (!allowed) return 'call target is not allowed';
   if (!/^0x[0-9a-fA-F]{8}(?:[0-9a-fA-F]{2})*$/.test(data)) return 'invalid call data';
-  if (!allowed.includes(data.slice(0, 10).toLowerCase())) return 'call is not allowed';
+  const selector = data.slice(0, 10).toLowerCase();
+  if (!allowed.includes(selector)) return 'call is not allowed';
+  if (selector === APPROVE || selector === SET_APPROVAL_FOR_ALL) {
+    // The first argument is the spender or operator, left-padded to 32 bytes.
+    if (data.length < 10 + 64) return 'invalid call data';
+    const word = data.slice(10, 74).toLowerCase();
+    if (!/^0{24}/.test(word)) return 'invalid call data';
+    const approvee = `0x${word.slice(24)}`;
+    if (!(ALLOWED_APPROVEES[target.toLowerCase()] ?? []).includes(approvee)) return 'approval is not allowed';
+  }
+  if (selector === '0xd217a3cc') {
+    // ABI bytes31 is right-padded, binary outcome is 0 or 1, amount is positive.
+    if (data.length !== 202 || data.slice(72, 74) !== '00' ||
+        !/^0{63}[01]$/.test(data.slice(74, 138)) || /^0+$/.test(data.slice(138))) {
+      return 'invalid redemption';
+    }
+  }
   if (value !== undefined && value !== '0' && value !== 0) return 'calls cannot send value';
   return undefined;
 }
@@ -259,6 +334,76 @@ export function validateSessionSigner(path: string, body: string, now: number = 
     }
   }
   return undefined;
+}
+
+// MARK: Account deletion
+
+/**
+ * Deletes the signed-in user's account (App Store guideline 5.1.1(v)):
+ * Privy deletes the user, their logins and the wallet it holds for them,
+ * and the relay forgets the wallets it recorded. Only the user's own
+ * token can delete their account; the user id comes from that token.
+ */
+export async function deleteAccount(request: Request, env: Env): Promise<Response> {
+  if (request.method !== 'POST') return json({ error: 'method not allowed' }, 405);
+  const ip = request.headers.get('CF-Connecting-IP') ?? 'unknown';
+  if (!(await limited(env.CALLERS, `ip:${ip}`))) return json({ error: 'too many requests' }, 429);
+  const user = await authenticate(request, env);
+  if (!user) return json({ error: 'unauthorized' }, 401);
+  if (!env.PRIVY_APP_SECRET) return json({ error: 'account deletion is not configured' }, 503);
+  if (!(await allowWrite(user, env))) return json({ error: 'too many requests' }, 429);
+
+  const upstream = await fetch(`https://api.privy.io/v1/users/${encodeURIComponent(user)}`, {
+    method: 'DELETE',
+    headers: {
+      Authorization: `Basic ${btoa(`${env.PRIVY_APP_ID}:${env.PRIVY_APP_SECRET}`)}`,
+      'privy-app-id': env.PRIVY_APP_ID,
+    },
+  });
+  // 404: already gone, which is what was asked for.
+  if (upstream.status !== 200 && upstream.status !== 204 && upstream.status !== 404) {
+    return json({ error: 'could not delete the account' }, 502);
+  }
+  try {
+    await env.WALLETS?.delete?.(`user:${user}`);
+  } catch {
+    // The record holds addresses only, and expires with the account.
+  }
+  return json({ deleted: true });
+}
+
+// MARK: Wallet binding
+
+/** The wallet a write acts for: the owner for submits, the wallet for session-key changes. */
+export function walletOf(path: string, body: string): string | undefined {
+  try {
+    const request = JSON.parse(body) as Record<string, unknown>;
+    const address = path === '/submit' ? request.from : request.walletAddress;
+    return typeof address === 'string' ? address.toLowerCase() : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Records `wallet` against `user` the first time they use it, and refuses a
+ * new one once they have `MAX_WALLETS_PER_USER`. Every batch still needs the
+ * wallet owner's own signature; this bounds how many wallets one account can
+ * have the builder account pay gas for. A store outage lets the write through:
+ * the per-user rate limits still apply, and withdrawals must keep working.
+ */
+export async function claimWallet(store: WalletStore | undefined, user: string, wallet: string): Promise<boolean> {
+  if (!store) return true;
+  const key = `user:${user}`;
+  try {
+    const known: string[] = JSON.parse((await store.get(key)) ?? '[]');
+    if (known.includes(wallet)) return true;
+    if (known.length >= MAX_WALLETS_PER_USER) return false;
+    await store.put(key, JSON.stringify([...known, wallet]));
+    return true;
+  } catch {
+    return true;
+  }
 }
 
 // MARK: Rate limit

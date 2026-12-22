@@ -52,3 +52,21 @@ final class WithdrawTests: XCTestCase {
         XCTAssertNil(ContractCall.redeemPositions(conditionId: "0x1234", negRisk: false))
     }
 }
+
+extension WithdrawTests {
+    func testRouterRedemption() throws {
+        let condition = "0x" + String(repeating: "00", count: 30) + "02"
+        let route = try XCTUnwrap(RedemptionRoute(conditionId: condition, tokenId: "513", outcomeIndex: 1))
+        let call = try XCTUnwrap(route.routerCall(balance: EIP712.encodeUInt(1234567)))
+        XCTAssertEqual(call.target, PolymarketContracts.protocolV2Router)
+        let first = String(condition.dropFirst(2)) + "00"
+        let second = String(repeating: "0", count: 63) + "1"
+        let third = String(repeating: "0", count: 58) + "12d687"
+        XCTAssertEqual(call.data, "0xd217a3cc" + first + second + third)
+        XCTAssertNil(route.routerCall(balance: EIP712.encodeUInt(0)))
+        XCTAssertNil(RedemptionRoute(conditionId: condition, tokenId: "513", outcomeIndex: 0))
+        XCTAssertNil(RedemptionRoute(conditionId: condition, tokenId: "514", outcomeIndex: 2))
+        XCTAssertEqual(RedemptionRoute(conditionId: condition + "00", tokenId: "513", outcomeIndex: 1), route)
+        XCTAssertEqual(RedemptionRoute(conditionId: condition + "ab", tokenId: "999", outcomeIndex: 0), .ctf)
+    }
+}
