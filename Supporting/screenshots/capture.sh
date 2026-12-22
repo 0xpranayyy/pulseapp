@@ -162,7 +162,7 @@ fi
 if [ "${ONLY:-}" = audit ]; then
   for mode in light dark; do
     for screen in home home-lower home-bottom search market market-lower market-bottom \
-                  game game-lines trade result-bought portfolio activity profile signin legal; do
+                  game game-lines trade result-bought portfolio activity profile signin legal withdrawn; do
       shoot "$mode" "$screen" 14
     done
   done

@@ -117,6 +117,7 @@ struct RootView: View {
         case "legal": .legal
         case "link", "link-key", "link-phrase", "link-phrase-full": .link
         case "avatars": .avatars
+        case "withdrawn": .withdrawn
         default: nil
         }
     }
@@ -183,6 +184,7 @@ struct RootView: View {
             case .signIn: SignInView()
             case .link: LinkAccountView()
             case .avatars: AvatarPicker()
+            case .withdrawn: WithdrawView()
             }
         }
         .sheet(isPresented: Binding(get: { chrome.showsDeposit }, set: { chrome.showsDeposit = $0 })) {
