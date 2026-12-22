@@ -156,6 +156,7 @@ final class TradeViewModel {
 
     func load() async {
         guard phase == .editing, !isLoadingBook else { return }
+        await session.refreshRegion()
         loadedAddress = session.address
         heldShares = nil
         heldPosition = nil

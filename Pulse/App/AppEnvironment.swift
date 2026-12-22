@@ -231,6 +231,14 @@ final class SessionStore {
     private(set) var availableBalance: Double?
     private(set) var portfolioValue: Double?
 
+    /// Where Polymarket says this phone is. Orders from a blocked region are
+    /// refused by Polymarket, so Pulse doesn't offer them; browsing,
+    /// withdrawing and redeeming still work. Unknown (no answer) blocks
+    /// nothing: Polymarket checks again when an order arrives.
+    private(set) var region: RegionStatus?
+    private var regionCheckedAt: Date?
+    var regionBlocked: Bool { region?.blocked == true }
+
     /// Reads cash straight from Polygon, so it shows without CLOB credentials.
     private let chain = ChainBalances()
     private let secretStore: any SecretStore
@@ -282,7 +290,7 @@ final class SessionStore {
     }
 
     var address: String? { state.address }
-    var canTrade: Bool { state.canTrade }
+    var canTrade: Bool { state.canTrade && !regionBlocked }
     var isSettingUp: Bool { if case .settingUp = state { true } else { false } }
     var hasInstantTrading: Bool { account?.signerKind == .sessionKey }
     var isLinked: Bool { if case .linked = source { true } else { false } }
@@ -320,6 +328,7 @@ final class SessionStore {
         // first await so a concurrent call sees it.
         if let current, current == adoptedSigner { return }
         adoptedSigner = current
+        Task { await refreshRegion() }
 
         guard let signer = current else {
             await reset()
@@ -1013,6 +1022,53 @@ final class SessionStore {
     /// the owner), so a copy of it could not trade even before it expires.
     func signOut() async {
         await revokeSessionKey()
+        try? secretStore.remove(SecretKey.clobCredentials)
+        if let wallet = account?.wallet { try? secretStore.remove(SessionKeyStore.key(wallet)) }
+        forgetLinkedAccount()
+        await auth.signOut()
+        await adoptWallet()
+    }
+
+    /// Asks Polymarket whether it takes orders from here, at most every ten
+    /// minutes unless forced.
+    func refreshRegion(force: Bool = false) async {
+        if !force, let at = regionCheckedAt, Date().timeIntervalSince(at) < 600 { return }
+        guard let status = try? await Geoblock.check() else { return }
+        region = status
+        regionCheckedAt = Date()
+    }
+
+    enum DeleteAccountError: Error {
+        case unavailable
+        case failed
+
+        var message: String {
+            switch self {
+            case .unavailable:
+                "Account deletion isn't available right now. Email support@pulseswipe.online and we'll delete it for you."
+            case .failed:
+                "Your account couldn't be deleted. Check your connection and try again, or email support@pulseswipe.online."
+            }
+        }
+    }
+
+    /// Deletes the Pulse account: the session key is switched off, Privy
+    /// deletes the login and the wallet it holds, and every key and record
+    /// on this iPhone is removed. A linked Polymarket account itself is
+    /// untouched; only Pulse's copy of its key goes. Irreversible: whatever
+    /// is still in a Pulse wallet can't be recovered afterwards.
+    func deleteAccount() async throws {
+        guard let relayer, auth.state.address != nil else { throw DeleteAccountError.unavailable }
+        try await Self.confirmWithDeviceOwner(reason: "Delete your Pulse account")
+        await revokeSessionKey()
+        do {
+            try await relayer.deleteAccount()
+        } catch let APIError.http(status, _) where status == 503 {
+            throw DeleteAccountError.unavailable
+        } catch {
+            Self.log.error("Account deletion failed: \(String(describing: type(of: error)), privacy: .private)")
+            throw DeleteAccountError.failed
+        }
         try? secretStore.remove(SecretKey.clobCredentials)
         if let wallet = account?.wallet { try? secretStore.remove(SessionKeyStore.key(wallet)) }
         forgetLinkedAccount()
