@@ -53,22 +53,15 @@ public struct ChainBalances: Sendable {
     /// no node answered clearly, so a caller never approves on a guess.
     public func missingApprovals(wallet: String) async -> [ContractCall]? {
         let requirements = TradingApprovals.requirements
-        let answers: [Bool?] = await withTaskGroup(of: (Int, Bool?).self) { group in
-            for (index, requirement) in requirements.enumerated() {
-                group.addTask {
-                    guard let data = requirement.checkCall(owner: wallet) else { return (index, nil) }
-                    for endpoint in endpoints {
-                        if let hex = try? await ethCall(endpoint: endpoint, to: requirement.token, data: data),
-                           let satisfied = requirement.isSatisfied(byReply: hex) {
-                            return (index, satisfied)
-                        }
-                    }
-                    return (index, nil)
+        let answers: [Bool?] = await concurrentMap(requirements) { requirement in
+            guard let data = requirement.checkCall(owner: wallet) else { return nil }
+            for endpoint in endpoints {
+                if let hex = try? await ethCall(endpoint: endpoint, to: requirement.token, data: data),
+                   let satisfied = requirement.isSatisfied(byReply: hex) {
+                    return satisfied
                 }
             }
-            var results = [Bool?](repeating: nil, count: requirements.count)
-            for await (index, value) in group { results[index] = value }
-            return results
+            return nil
         }
         guard !answers.contains(where: { $0 == nil }) else { return nil }
         return zip(requirements, answers).compactMap { $1 == true ? nil : $0.call }

@@ -490,22 +490,18 @@ final class SessionStore {
 
         var lookupFailed = false
         var found: [(Int, LinkPreview)] = []
-        await withTaskGroup(of: (Int, LinkPreview?, Bool).self) { group in
-            for (i, hex) in keys.enumerated() {
-                group.addTask { [weak self] in
-                    do {
-                        return (i, try await self?.preview(forKey: hex), false)
-                    } catch is LinkError {
-                        return (i, nil, false)
-                    } catch {
-                        return (i, nil, true)
-                    }
-                }
+        let lookups: [(LinkPreview?, Bool)] = await concurrentMap(keys) { [weak self] hex in
+            do {
+                return (try await self?.preview(forKey: hex), false)
+            } catch is LinkError {
+                return (nil, false)
+            } catch {
+                return (nil, true)
             }
-            for await (i, preview, failed) in group {
-                if let preview { found.append((i, preview)) }
-                if failed { lookupFailed = true }
-            }
+        }
+        for (i, lookup) in lookups.enumerated() {
+            if let preview = lookup.0 { found.append((i, preview)) }
+            if lookup.1 { lookupFailed = true }
         }
         found.sort { $0.0 < $1.0 }
         // Offline is not "no account": say so instead.
