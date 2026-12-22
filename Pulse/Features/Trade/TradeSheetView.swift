@@ -487,10 +487,10 @@ struct TradeSheet: View {
                     Text("Market buy · $1 minimum before fees")
                         .font(Typography.caption)
                         .foregroundStyle(Brand.inkSecondary)
-                } else if let minimum = model.minimumShares, minimum > 0 {
-                    Text("Market minimum · \(Format.shares(minimum)) shares")
+                } else {
+                    Text("Market sell · $1 minimum")
                         .font(Typography.caption)
-                        .foregroundStyle(Brand.inkTertiary)
+                        .foregroundStyle(Brand.inkSecondary)
                 }
                 Text(availabilityText(model))
                     .font(Typography.footnote.monospacedDigit())

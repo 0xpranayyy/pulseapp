@@ -317,6 +317,30 @@ final class OrderValidatorTests: XCTestCase {
         XCTAssertTrue(OrderValidator.validateMarketOrder(amount: 10, context: context, quote: quote).isEmpty)
     }
 
+    /// A holder of fewer shares than the resting minimum can still sell at
+    /// market when the sale is worth $1: 3.66 shares at 48¢ is $1.76.
+    func testMarketSellBelowShareMinimumIsAllowed() {
+        let context = OrderValidator.Context(
+            market: market(minSize: 5), side: .sell, book: book,
+            isAuthenticated: true, heldShares: 3.66
+        )
+        let quote = QuoteEngine.sell(shares: 3.66, book: book)
+        XCTAssertEqual(OrderValidator.validateMarketOrder(amount: 3.66, context: context, quote: quote), [])
+    }
+
+    /// Under $1 the exchange refuses a marketable sell, so the app says so.
+    func testMarketSellUnderOneDollarIsFlagged() {
+        let context = OrderValidator.Context(
+            market: market(minSize: 5), side: .sell, book: book,
+            isAuthenticated: true, heldShares: 2
+        )
+        let quote = QuoteEngine.sell(shares: 2, book: book)
+        XCTAssertTrue(
+            OrderValidator.validateMarketOrder(amount: 2, context: context, quote: quote)
+                .contains(.marketSellBelowDollar)
+        )
+    }
+
     func testMarketOrderFlagsEmptyBook() {
         let context = OrderValidator.Context(
             market: market(), side: .buy, book: .empty,
