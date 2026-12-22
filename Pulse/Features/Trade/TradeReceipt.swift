@@ -104,6 +104,11 @@ struct TradeReceiptScreen: View {
     private var shares: Double? { result.shares.flatMap { $0 > 0 ? $0 : nil } }
     private var dollars: Double? { result.dollars.flatMap { $0 > 0 ? $0 : nil } }
     private var isPlaced: Bool { result.fill == .resting }
+    /// The average price of the fill, or the order's own price.
+    private var sharePrice: Double? {
+        if let shares, let dollars { return min(max(dollars / shares, 0), 1) }
+        return order?.price
+    }
 
     private var status: String {
         switch result.fill {
@@ -152,8 +157,12 @@ struct TradeReceiptScreen: View {
         .task { await start() }
         .onDisappear { SoundEffect.receiptPrinter.stop() }
         .sheet(isPresented: $sharing) {
-            PulseSharePage(market: market, caption: heading, outcome: request.outcomeLabel,
-                           amount: shares.map { Format.shares($0) + " shares" })
+            PulseSharePage(
+                moment: isPlaced ? .placed : (isBuy ? .bought : .sold),
+                market: market, outcome: request.outcomeLabel,
+                price: sharePrice, shares: shares, dollars: isBuy ? nil : dollars,
+                imageURL: request.event.imageURL, palette: palette
+            )
         }
     }
 

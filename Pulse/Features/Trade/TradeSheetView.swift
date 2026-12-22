@@ -1104,6 +1104,14 @@ private struct OrderResultView: View {
         return nil
     }
 
+    /// The average price of the fill, or the order's own price.
+    private var sharePrice: Double? {
+        if let shares = result?.shares, shares > 0, let dollars = result?.dollars, dollars > 0 {
+            return min(max(dollars / shares, 0), 1)
+        }
+        return order?.price
+    }
+
     private var processing: Bool { phase == .submitting }
     private var rejected: Bool {
         if case .failed = phase { return true }
@@ -1216,8 +1224,13 @@ private struct OrderResultView: View {
             }
         }
         .sheet(isPresented: $sharing) {
-            PulseSharePage(market: market, caption: title, outcome: request.outcomeLabel,
-                           amount: result?.shares.map { Format.shares($0) + " shares" })
+            PulseSharePage(
+                moment: result?.fill == .resting ? .placed : (side == .buy ? .bought : .sold),
+                market: market, outcome: request.outcomeLabel,
+                price: sharePrice, shares: result?.shares,
+                dollars: side == .sell ? result?.dollars : nil,
+                imageURL: request.event.imageURL
+            )
         }
         .onAppear {
             guard !shown else { return }
@@ -1383,79 +1396,8 @@ struct RedemptionReceipt: View {
             Button("Done") { dismiss() }.buttonStyle(.primary).padding(Layout.gutter)
         }
         .sheet(isPresented: $sharing) {
-            PulseSharePage(market: market, caption: "Position redeemed", outcome: outcome,
-                           amount: Format.shares(shares) + " shares")
-        }
-    }
-}
-
-struct PulseSharePage: View {
-    let market: String
-    let caption: String
-    let outcome: String
-    var amount: String? = nil
-    var url: URL? = nil
-    @Environment(\.dismiss) private var dismiss
-    @State private var showAmount = false
-    @State private var dark = true
-    @State private var date = Date()
-    @State private var rendered: Image?
-
-    private var card: some View {
-        VStack(alignment: .leading, spacing: 24) {
-            HStack {
-                PulseMark(size: 32)
-                Text("Pulse").font(Typography.title2)
-                Spacer()
-                Text(date, style: .date).font(Typography.caption)
-            }
-            .padding(.bottom, 34)
-            Text(caption).font(Typography.bodyMedium)
-            Text(market).font(Typography.title).fixedSize(horizontal: false, vertical: true)
-            DottedRule()
-            Text(outcome).font(Typography.display).fixedSize(horizontal: false, vertical: true)
-            if showAmount, let amount { Text(amount).font(Typography.bodyMedium.monospacedDigit()) }
-        }
-        .foregroundStyle(Brand.ink)
-        .padding(26)
-        .background {
-            ZStack(alignment: .topTrailing) {
-                Brand.canvas
-                Circle().fill(Brand.markLilac.opacity(0.32))
-                    .frame(width: 230, height: 230).offset(x: 80, y: -94)
-            }.clipped()
-        }
-        .clipShape(RoundedRectangle(cornerRadius: 28))
-        .environment(\.colorScheme, dark ? .dark : .light)
-    }
-
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(spacing: Layout.Space.l) {
-                    card.overlay(RoundedRectangle(cornerRadius: 28).stroke(Brand.hairline))
-                    Toggle("Dark card", isOn: $dark)
-                    if amount != nil { Toggle("Include share count", isOn: $showAmount) }
-                    if let rendered {
-                        ShareLink(item: rendered, preview: SharePreview("Pulse", image: rendered)) {
-                            Label("Share card", systemImage: "square.and.arrow.up")
-                                .frame(maxWidth: .infinity, minHeight: 54)
-                                .background(Brand.ink, in: Capsule()).foregroundStyle(Brand.canvas)
-                        }
-                    }
-                    if let url {
-                        ShareLink(item: url) { Label("Share market link", systemImage: "link").frame(minHeight: 44) }
-                    }
-                }
-                .padding(Layout.gutter)
-            }
-            .navigationTitle("Share").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
-            .onChange(of: [dark, showAmount], initial: true) {
-                let renderer = ImageRenderer(content: card.frame(width: 360))
-                renderer.scale = 3
-                rendered = renderer.uiImage.map { Image(uiImage: $0) }
-            }
+            PulseSharePage(moment: .redeemed, market: market, outcome: outcome,
+                           shares: shares, dollars: shares)
         }
     }
 }

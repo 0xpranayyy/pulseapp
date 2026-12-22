@@ -51,12 +51,22 @@ xcrun simctl status_bar "$UDID" override --time 9:41 --dataNetwork wifi \
 if [ "${ONLY:-}" = studio ]; then
   DATA=ticket
   shoot dark trade 35
-  for shot in result-review result-bought result-sold result-partial result-failed result-processing share-preview redeem-preview; do
+  for shot in result-review result-bought result-sold result-partial result-failed result-processing share-preview share-ink share-paper redeem-preview; do
     shoot dark "$shot" 14
   done
   shoot light result-bought 14
   shoot light result-failed 14
   unset DATA
+  ls "$OUT"
+  exit 0
+fi
+
+# ONLY=share: the share card in each style, dark and light.
+if [ "${ONLY:-}" = share ]; then
+  for shot in share-preview share-ink share-paper; do
+    shoot dark "$shot" 14
+  done
+  shoot light share-preview 14
   ls "$OUT"
   exit 0
 fi
