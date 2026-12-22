@@ -9,6 +9,8 @@ struct MarketDetailView: View {
     /// When set, the trade sheet opens straight away on this outcome, so a
     /// Yes/No tap in the feed lands where the user aimed.
     var autoOpenOutcome: Bool?
+    var initialSide: OrderSide = .buy
+    var initialYes = true
 
     @Environment(AppEnvironment.self) private var environment
     @Environment(\.dismiss) private var dismiss
@@ -106,10 +108,10 @@ struct MarketDetailView: View {
                     gamma: environment.gamma,
                     clob: environment.clob,
                     data: environment.data,
-                    socket: MarketSocket()
+                    socket: MarketSocket(), initialYes: initialYes
                 )
                 if let isYes = autoOpenOutcome, let loaded = model {
-                    openTrade(loaded, isYes: isYes)
+                    openTrade(loaded, isYes: isYes, side: initialSide)
                 }
             }
             // Resume the stream when returning from a related market.
@@ -384,7 +386,7 @@ struct MarketDetailView: View {
                     .font(Typography.subheadline)
                     .foregroundStyle(Brand.inkSecondary)
                 if let change = model.selectedMarket.dayChange, abs(change) >= 0.005 {
-                    ChangeChip(change: change, suffix: "today")
+                    ChangeChip(change: model.isViewingYes ? change : -change, suffix: "today")
                 }
             }
         }
@@ -756,7 +758,7 @@ struct MarketDetailView: View {
             ("Liquidity", Format.compactCurrency(market.liquidityTotal)),
             ("Spread", model.book.spread.map { Format.cents($0) } ?? "—"),
             ("Closes", "\(Format.timeRemaining(until: market.resolvedEndDate)) · \(Format.date(market.resolvedEndDate))"),
-            ("Minimum order", (model.book.minimumOrderSize ?? market.minimumOrderSize).map { "\(Format.shares($0)) shares" } ?? "—")
+            ("Limit order minimum", (model.book.minimumOrderSize ?? market.minimumOrderSize).map { "\(Format.shares($0)) shares" } ?? "—")
         ]
         return VStack(alignment: .leading, spacing: Layout.Space.xs) {
             SectionHeader(title: "Market")
@@ -994,7 +996,7 @@ struct MarketDetailView: View {
     }
 
     /// Validate the tapped side independently of the side shown in the book.
-    private func openTrade(_ model: MarketDetailViewModel, isYes: Bool) {
+    private func openTrade(_ model: MarketDetailViewModel, isYes: Bool, side: OrderSide = .buy) {
         let labels = model.selectedMarket.outcomeLabels
         let label = isYes
             ? (labels.first ?? "Yes")
@@ -1015,7 +1017,7 @@ struct MarketDetailView: View {
             tokenId: tokenId,
             outcomeLabel: label,
             isYes: isYes,
-            side: .buy
+            side: side
         )
     }
 

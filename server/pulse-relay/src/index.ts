@@ -62,6 +62,8 @@ export const ALLOWED_CALLS: Record<string, readonly string[]> = {
   // Conditional Tokens and the position manager: setApprovalForAll
   '0x4d97dcd97ec945f40cf65f87097ace5ea0476045': ['0xa22cb465'],
   '0x006f54f7f9a22e0000cc2ab60031000000ae9fef': ['0xa22cb465'],
+  // Protocol V2 Router: redeem(bytes31,uint256,uint256) only.
+  '0x12121212006e4cd160d18e3f00711da5c3372600': ['0xd217a3cc'],
   // Collateral adapters: redeemPositions
   '0xada100db00ca00073811820692005400218fce1f': ['0x01b7037c'],
   '0xada2005600dec949baf300f4c6120000bdb6eaab': ['0x01b7037c'],
@@ -285,6 +287,13 @@ export function validateCall(call: unknown): string | undefined {
     if (!/^0{24}/.test(word)) return 'invalid call data';
     const approvee = `0x${word.slice(24)}`;
     if (!(ALLOWED_APPROVEES[target.toLowerCase()] ?? []).includes(approvee)) return 'approval is not allowed';
+  }
+  if (selector === '0xd217a3cc') {
+    // ABI bytes31 is right-padded, binary outcome is 0 or 1, amount is positive.
+    if (data.length !== 202 || data.slice(72, 74) !== '00' ||
+        !/^0{63}[01]$/.test(data.slice(74, 138)) || /^0+$/.test(data.slice(138))) {
+      return 'invalid redemption';
+    }
   }
   if (value !== undefined && value !== '0' && value !== 0) return 'calls cannot send value';
   return undefined;

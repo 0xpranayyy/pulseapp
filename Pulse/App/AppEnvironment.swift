@@ -410,7 +410,7 @@ final class SessionStore {
                 record = WalletSetup(wallet: owner.wallet, approved: true)
                 try? secretStore.setCodable(record, for: WalletSetup.key(signer))
             } catch {
-                Self.log.error("Wallet setup failed: \(String(describing: type(of: error)), privacy: .public): \(String(describing: error), privacy: .private)")
+                Self.log.error("Wallet setup failed: \(String(describing: type(of: error)), privacy: .private)")
                 fail(Self.setupMessage(for: error), address: owner.wallet)
                 return
             }
@@ -432,7 +432,7 @@ final class SessionStore {
             } catch {
                 // Not fatal: the owner can sign orders itself. The next
                 // launch tries the session key again.
-                Self.log.error("Session key authorization failed: \(String(describing: type(of: error)), privacy: .public): \(String(describing: error), privacy: .private)")
+                Self.log.error("Session key authorization failed: \(String(describing: type(of: error)), privacy: .private)")
             }
         }
 
@@ -593,7 +593,7 @@ final class SessionStore {
                     try await authorizeSessionKey(owner: owner, ownerSigner: ownerSigner)
                     return
                 } catch {
-                    Self.log.error("Linked session key failed: \(String(describing: type(of: error)), privacy: .public): \(String(describing: error), privacy: .private)")
+                    Self.log.error("Linked session key failed: \(String(describing: type(of: error)), privacy: .private)")
                 }
             }
         }
@@ -786,7 +786,7 @@ final class SessionStore {
             lastError = nil
             healApprovalsInBackground()
         } catch {
-            Self.log.error("Exchange connection failed: \(String(describing: type(of: error)), privacy: .public): \(String(describing: error), privacy: .private)")
+            Self.log.error("Exchange connection failed: \(String(describing: type(of: error)), privacy: .private)")
             fail((error as? APIError)?.userMessage ?? "Couldn't connect this account to Polymarket.",
                  address: account.wallet)
             // Trading isn't connected, but the money is still there: show it.
@@ -866,6 +866,7 @@ final class SessionStore {
 
         // A linked account's key is read with Face ID anyway; don't ask twice.
         if !isLinked { try await Self.confirmWithDeviceOwner(reason: "Confirm your withdrawal") }
+        guard self.account == account else { throw WithdrawError.unavailable }
         let to = recipient.trimmingCharacters(in: .whitespacesAndNewlines)
         let tx = try await runOwnerBatch([call], metadata: "Withdraw from Pulse", relayer: relayer)
         return WithdrawalReceipt(
@@ -874,16 +875,47 @@ final class SessionStore {
         )
     }
 
-    /// Redeems a resolved winning position for pUSD.
-    ///
-    /// Polymarket's AutoRedeemer normally does this by itself (Pulse wallets
-    /// approve it during setup); this is the manual fallback. No Face ID:
-    /// the money only moves into the user's own wallet.
+    func redemptionMode(wallet: String) async throws -> AutoRedemption {
+        guard wallet == address else { throw WithdrawError.unavailable }
+        return try await chain.autoRedemption(holder: wallet)
+    }
+
+    func setAutoRedemption(_ enabled: Bool, wallet: String) async throws {
+        let calls = AutoRedemption.approvals(enabled: enabled)
+        guard canWithdraw, let relayer, calls.count == 2, wallet == address,
+              ownerAccount?.wallet == wallet else { throw WithdrawError.unavailable }
+        if !isLinked { try await Self.confirmWithDeviceOwner(reason: "Change automatic redemption") }
+        guard wallet == address, ownerAccount?.wallet == wallet else { throw WithdrawError.unavailable }
+        try await runOwnerBatch(calls, metadata: enabled ? "Enable automatic redemption" : "Disable automatic redemption",
+                                relayer: relayer)
+    }
+
+    /// Manual collection remains available even when the operator is approved.
     func redeem(_ position: Position) async throws {
-        guard canWithdraw, let relayer else { throw WithdrawError.unavailable }
-        guard position.redeemable,
-              let call = ContractCall.redeemPositions(conditionId: position.conditionId, negRisk: position.negativeRisk)
+        guard canWithdraw, let relayer, let wallet = account?.wallet,
+              wallet.lowercased() == position.proxyWallet.lowercased() else {
+            throw WithdrawError.invalid("Check that the account holding this position is connected.")
+        }
+        guard position.redeemable, position.currentSize > 0, position.currentValue > 0,
+              let route = RedemptionRoute(conditionId: position.conditionId, tokenId: position.tokenId,
+                                          outcomeIndex: position.outcomeIndex)
         else { throw WithdrawError.invalid("This position isn't ready to redeem.") }
+        let call: ContractCall
+        switch route {
+        case .ctf:
+            guard let adapter = ContractCall.redeemPositions(conditionId: position.conditionId,
+                                                             negRisk: position.negativeRisk) else {
+                throw WithdrawError.invalid("Couldn’t verify the market condition.")
+            }
+            call = adapter
+        case .router:
+            let balance = try await chain.positionBalance(holder: wallet, tokenId: position.tokenId)
+            guard let redemption = route.routerCall(balance: balance) else {
+                throw WithdrawError.invalid("No shares left to redeem. Refresh your portfolio to check the balance.")
+            }
+            call = redemption
+        }
+        guard account?.wallet == wallet else { throw WithdrawError.invalid("Account changed. Refresh your portfolio.") }
         try await runOwnerBatch(
             [call], metadata: "Redeem \(position.title ?? "position") on Pulse", relayer: relayer
         )
@@ -951,9 +983,11 @@ final class SessionStore {
     @discardableResult
     private func runOwnerBatch(_ calls: [ContractCall], metadata: String,
                                relayer: RelayerClient) async throws -> RelayerClient.Transaction {
-        guard let owner = ownerAccount, let account else { throw WithdrawError.unavailable }
+        guard let owner = ownerAccount, let account, owner.wallet == account.wallet,
+              owner.type == .depositWallet, address == account.wallet else { throw WithdrawError.unavailable }
         let id = try await relayer.executeBatch(account: owner, calls: calls, metadata: metadata, signer: try ownerSigner())
         let tx = try await relayer.waitForConfirmation(id: id)
+        guard self.account == account else { return tx }
         try? await clob.updateBalanceAllowance(signatureType: account.type)
         await refreshBalances()
         return tx
@@ -994,7 +1028,7 @@ final class SessionStore {
         do {
             try await relayer.revokeSessionSigner(owner: owner, ownerSigner: signer, sessionSigner: account.signer)
         } catch {
-            Self.log.error("Session key revocation failed: \(String(describing: type(of: error)), privacy: .public): \(String(describing: error), privacy: .private)")
+            Self.log.error("Session key revocation failed: \(String(describing: type(of: error)), privacy: .private)")
         }
     }
 

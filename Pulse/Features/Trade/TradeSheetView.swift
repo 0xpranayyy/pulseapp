@@ -44,7 +44,7 @@ struct TradeSheet: View {
             if let model {
                 content(model)
                     // Edit → review → result move as steps, not cuts.
-                    .animation(Motion.phase, value: step(model))
+                    .animation(reduceMotion ? nil : Motion.phase, value: step(model))
             } else {
                 ProgressView()
                     .tint(ink)
@@ -53,6 +53,9 @@ struct TradeSheet: View {
         }
         .interactiveDismissDisabled(model?.phase == .submitting)
         .background(Brand.canvas.ignoresSafeArea())
+        .interactiveDismissDisabled(model?.phase == .submitting)
+        .onChange(of: environment.session.canTrade) { _, _ in model?.recalculate() }
+        .onChange(of: environment.session.availableBalance) { _, _ in model?.recalculate() }
         .task(id: model?.phase == .editing) {
             // The quote follows the book every 2 seconds while editing.
             guard model?.phase == .editing else { return }
@@ -62,8 +65,8 @@ struct TradeSheet: View {
                 await model?.refreshBook()
             }
         }
-        .task {
-            if model == nil {
+        .task(id: environment.session.address) {
+            if model == nil || model?.phase == .editing || model?.phase == .confirming {
                 model = TradeViewModel(
                     request: request,
                     clob: environment.clob,
@@ -72,7 +75,9 @@ struct TradeSheet: View {
                     session: environment.session,
                     settings: environment.settings
                 )
-                await model?.load()
+                guard let current = model else { return }
+                await current.load()
+                guard !Task.isCancelled, current === model else { return }
                 #if DEBUG
                 if let result = ScreenshotRoute.result {
                     try? await Task.sleep(for: .seconds(1))
@@ -143,7 +148,7 @@ struct TradeSheet: View {
 
             ScrollView {
                 VStack(spacing: Layout.Space.l) {
-                    identity
+                    marketCard(model)
                     sideSelector(model)
                     amountField(model)
                         .padding(.horizontal, Layout.Space.m)
@@ -151,7 +156,18 @@ struct TradeSheet: View {
                         .background(LinearGradient(colors: [Brand.markLilac.opacity(0.19), Brand.card],
                                                    startPoint: .topLeading, endPoint: .bottomTrailing),
                                     in: RoundedRectangle(cornerRadius: 28))
+                    if model.sharePrecisionInvalid {
+                        Text("Enter shares with up to two decimal places.")
+                            .font(Typography.footnote)
+                            .foregroundStyle(Brand.noInk)
+                    }
                     quotePanel(model)
+                    Text(model.mode == .market
+                         ? "Fills immediately at the available prices within your limit. Any unfilled amount is cancelled."
+                         : "Can fill immediately or stay open until filled or cancelled.")
+                        .font(Typography.caption)
+                        .foregroundStyle(Brand.inkSecondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
 
                     if model.side == .sell, model.canTrade, model.holdingsUnavailable, !model.isLoadingBook {
                         InlineNotice(message: "Couldn’t verify your shares. Check Portfolio before selling.",
@@ -159,7 +175,7 @@ struct TradeSheet: View {
                             Task { await model.load() }
                         }
                     }
-                    if let issue = model.blockingIssue {
+                    if let issue = model.blockingIssue, model.mode == .limit || !model.amountText.isEmpty {
                         issueBanner(issue)
                     }
 
@@ -185,10 +201,14 @@ struct TradeSheet: View {
         ZStack {
             Text(sheetTitle)
                 .font(Typography.headline)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+                .padding(.horizontal, 48)
                 .tracking(Typography.displayTracking / 2)
                 .foregroundStyle(ink)
             HStack {
                 CircleIconButton(systemName: "xmark", accessibilityLabel: "Cancel") { dismiss() }
+                    .disabled(model?.phase == .submitting)
                 Spacer()
             }
         }
@@ -203,8 +223,47 @@ struct TradeSheet: View {
         return model.side == .buy ? "Buy \(request.outcomeLabel)" : "Sell \(request.outcomeLabel)"
     }
 
-    /// What is being traded, in one quiet line: the sheet's title already
-    /// says which side.
+    private func marketCard(_ model: TradeViewModel) -> some View {
+        VStack(alignment: .leading, spacing: Layout.Space.m) {
+            identity
+            DottedRule()
+            if model.bookUnavailable {
+                Label("Prices unavailable · Retrying…", systemImage: "arrow.clockwise")
+                    .font(Typography.footnote)
+                    .foregroundStyle(Brand.inkSecondary)
+            } else {
+                let layout = typeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: Layout.Space.s))
+                    : AnyLayout(HStackLayout(spacing: Layout.Space.s))
+                layout {
+                    priceCell("Best bid", model.book.bestBid, active: model.side == .sell)
+                    priceCell("Best ask", model.book.bestAsk, active: model.side == .buy)
+                    priceCell("Spread", model.book.spread, active: false)
+                }
+            }
+        }
+        .padding(Layout.Space.m)
+        .background(
+            LinearGradient(colors: [isYes ? Brand.yesTint : Brand.noTint, Brand.card],
+                           startPoint: .topLeading, endPoint: .bottomTrailing),
+            in: RoundedRectangle(cornerRadius: Layout.Radius.large, style: .continuous)
+        )
+    }
+
+    private func priceCell(_ title: String, _ price: Double?, active: Bool) -> some View {
+        VStack(alignment: .leading, spacing: Layout.Space.xxs) {
+            Text(title).font(Typography.caption).foregroundStyle(Brand.inkSecondary)
+            Text(Format.tradePrice(price))
+                .font(Typography.bodyMedium.monospacedDigit())
+                .foregroundStyle(active ? Brand.ink : Brand.inkSecondary)
+                .numericValue(price ?? 0)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(Layout.Space.s)
+        .background(Brand.canvas.opacity(active ? 0.88 : 0), in: RoundedRectangle(cornerRadius: 12))
+        .accessibilityElement(children: .combine)
+    }
+
     private var identity: some View {
         HStack(spacing: Layout.Space.m) {
             MarketArt(
@@ -218,14 +277,14 @@ struct TradeSheet: View {
             // cleanly, never one line cut in the middle of a word.
             VStack(alignment: .leading, spacing: 0) {
                 Text(identityQuestion)
-                    .font(Typography.subheadline)
-                    .foregroundStyle(Brand.inkSecondary)
-                    .lineLimit(identityOutcome == nil ? 2 : 1)
+                    .font(Typography.bodyMedium)
+                    .foregroundStyle(Brand.ink)
+                    .fixedSize(horizontal: false, vertical: true)
                 if let identityOutcome {
                     Text(identityOutcome)
                         .font(Typography.caption)
                         .foregroundStyle(Brand.inkTertiary)
-                        .lineLimit(1)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -330,6 +389,7 @@ struct TradeSheet: View {
             withAnimation(Motion.quick) {
                 guard model.side != side else { return }
                 model.amountText = ""
+                model.limitSharesText = ""
                 model.side = side
                 model.recalculate()
             }
@@ -423,21 +483,10 @@ struct TradeSheet: View {
                 .contentShape(Rectangle())
                 .onTapGesture { focus = .amount }
 
-                if isBuy, let spend = model.minimumSpend, let minimum = model.minimumShares {
-                    // Polymarket's minimum is in shares; say it in dollars at
-                    // today's price, and let a tap fill it in.
-                    let below = model.amount > 0 && model.amount < spend
-                    Button {
-                        model.amountText = String(format: "%.2f", spend)
-                        model.recalculate()
-                        Haptics.selection(enabled: environment.settings.hapticsEnabled)
-                    } label: {
-                        Text("Minimum here \(Format.currency(spend)) · \(Format.shares(minimum)) shares")
-                            .font(Typography.caption.monospacedDigit())
-                            .foregroundStyle(below ? Brand.ink : Brand.inkTertiary)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityHint("Fills in the smallest amount this market accepts")
+                if isBuy {
+                    Text("Market buy · $1 minimum before fees")
+                        .font(Typography.caption)
+                        .foregroundStyle(Brand.inkSecondary)
                 } else if let minimum = model.minimumShares, minimum > 0 {
                     Text("Market minimum · \(Format.shares(minimum)) shares")
                         .font(Typography.caption)
@@ -447,25 +496,43 @@ struct TradeSheet: View {
                     .font(Typography.footnote.monospacedDigit())
                     .foregroundStyle(Brand.inkTertiary)
 
+            } else {
+                HStack {
+                    Text(isBuy ? "Limit buy" : "Limit sell")
+                        .font(Typography.subheadlineMedium)
+                        .foregroundStyle(ink)
+                    Spacer()
+                    Text(availabilityText(model))
+                        .font(Typography.footnote.monospacedDigit())
+                        .foregroundStyle(Brand.inkTertiary)
+                }
+                limitFields(model)
+            }
+            if model.mode == .market || !isBuy {
+                // Two columns at accessibility sizes, so the chips stay legible.
                 let columns = typeSize.isAccessibilitySize ? 2 : 4
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Layout.Space.s), count: columns)) {
                     ForEach(model.presets, id: \.self) { preset in
                         let text = isBuy
-                            ? String(Int(preset.rounded()))
+                            ? String(Int(preset))
                             : OrderValidator.sellPreset(held: model.heldShares, percent: Int(preset)) ?? ""
                         let unavailable = isBuy ? (model.availableBalance.map { preset > $0 } ?? false) : text.isEmpty
-                        let selected = !model.amountText.isEmpty && model.amountText == text
+                        let input = model.mode == .market ? model.amountText : model.limitSharesText
+                        let selected = !text.isEmpty && input == text
                         Button {
-                            model.amountText = text
-                            model.recalculate()
-                            if focus != .amount { Haptics.selection(enabled: environment.settings.hapticsEnabled) }
+                            if model.mode == .market {
+                                model.amountText = text
+                            } else {
+                                model.limitSharesText = text
+                            }
+                            Haptics.selection(enabled: environment.settings.hapticsEnabled)
                         } label: {
                             Text(isBuy ? "$\(Int(preset))" : "\(Int(preset))%")
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.65)
                                 .font(Typography.subheadlineMedium.monospacedDigit())
                                 .foregroundStyle(selected ? Brand.onAccent : ink)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.75)
-                                .frame(maxWidth: .infinity, minHeight: 44)
+                                .frame(maxWidth: .infinity, minHeight: 36)
                                 .background(Capsule().fill(selected ? Brand.ink : Brand.card))
                                 .padding(.vertical, Layout.Space.xs)
                                 .contentShape(Capsule())
@@ -478,17 +545,6 @@ struct TradeSheet: View {
                     }
                 }
                 .padding(.top, Layout.Space.s)
-            } else {
-                HStack {
-                    Text(isBuy ? "Limit buy" : "Limit sell")
-                        .font(Typography.subheadlineMedium)
-                        .foregroundStyle(ink)
-                    Spacer()
-                    Text(availabilityText(model))
-                        .font(Typography.footnote.monospacedDigit())
-                        .foregroundStyle(Brand.inkTertiary)
-                }
-                limitFields(model)
             }
         }
         .padding(.vertical, Layout.Space.m)
@@ -610,35 +666,36 @@ struct TradeSheet: View {
                             .foregroundStyle(line.detailTint ?? Brand.inkTertiary)
                     }
                 }
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
+                .fixedSize(horizontal: false, vertical: true)
                 .padding(.vertical, Layout.Space.m)
                 .accessibilityElement(children: .combine)
             }
         }
+        .padding(.horizontal, Layout.Space.m)
+        .background(Brand.card, in: RoundedRectangle(cornerRadius: Layout.Radius.large, style: .continuous))
         .animation(Motion.value, value: model.prepared?.totalCost)
     }
 
     private func quoteLines(_ model: TradeViewModel) -> [QuoteLine] {
         let isBuy = model.side == .buy
         guard let order = model.prepared else {
-            let dash = Brand.inkTertiary
             return [
-                QuoteLine(label: "Shares", value: "—", tint: dash),
-                QuoteLine(label: "Average price", value: "—", tint: dash),
-                QuoteLine(label: isBuy ? "If \(request.outcomeLabel), you get" : "Gross proceeds", value: "—", tint: dash),
-                QuoteLine(label: isBuy ? "Total cost" : "You receive", value: "—", tint: dash, emphasised: true)
+                QuoteLine(label: isBuy ? "Shares" : "Shares to sell", value: "—"),
+                QuoteLine(label: model.mode == .market ? "Est. average price" : "Limit price", value: "—"),
+                QuoteLine(label: isBuy ? "Total cost" : "Net proceeds", value: "—", emphasised: true)
             ]
         }
-        var lines: [QuoteLine] = []
-        lines.append(QuoteLine(label: "Shares", value: Format.shares(order.shares)))
-        if !isBuy {
-            lines.append(QuoteLine(label: "Gross proceeds", value: Format.currency(order.notional)))
+        var lines = [QuoteLine(label: isBuy ? "Shares" : "Shares to sell", value: Format.shares(order.shares))]
+        if let quote = order.quote {
+            lines.append(QuoteLine(label: "Est. average price", value: Format.tradePrice(quote.averagePrice)))
         }
         lines.append(QuoteLine(
-            label: order.isMarketOrder ? "Average price (est.)" : "Limit price",
-            value: Format.tradePrice(order.quote?.averagePrice ?? order.price)
+            label: order.isMarketOrder ? (isBuy ? "Max buy price" : "Min sell price") : "Limit price",
+            value: Format.tradePrice(order.price)
         ))
+        if !isBuy, let held = model.heldShares {
+            lines.append(QuoteLine(label: "Shares left if filled", value: Format.shares(max(0, held - order.shares))))
+        }
         if isBuy, order.totalCost > 0 {
             let profit = order.payoutIfWon - order.totalCost
             lines.append(QuoteLine(
@@ -670,7 +727,7 @@ struct TradeSheet: View {
             ))
         }
         lines.append(QuoteLine(
-            label: isBuy ? "Total cost" : "You receive",
+            label: isBuy ? "Total cost" : "Est. net proceeds",
             value: Format.currency(isBuy ? order.totalCost : order.netProceeds),
             emphasised: true
         ))
@@ -909,10 +966,11 @@ struct OrderSummaryCard: View {
     var body: some View {
         VStack(spacing: 0) {
             row("Outcome", order.outcomeLabel, emphasised: true)
-            row(
-                order.isMarketOrder ? "Est. average price" : "Limit price",
-                Format.tradePrice(order.quote?.averagePrice ?? order.price)
-            )
+            if let quote = order.quote {
+                row("Est. average price", Format.tradePrice(quote.averagePrice))
+            }
+            row(order.isMarketOrder ? (order.side == .buy ? "Max buy price" : "Min sell price") : "Limit price",
+                Format.tradePrice(order.price))
             row(
                 order.isMarketOrder ? "Est. shares" : "Shares",
                 Format.shares(order.shares)
@@ -940,9 +998,8 @@ struct OrderSummaryCard: View {
                 emphasised: true
             )
 
-            divider
-
             if order.side == .buy, order.notional > 0 {
+                divider
                 row("If \(order.outcomeLabel), you get", Format.currency(order.payoutIfWon), tint: Brand.yesInk)
                 let profit = order.payoutIfWon - order.totalCost
                 row(

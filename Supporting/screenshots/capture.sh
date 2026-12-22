@@ -146,6 +146,18 @@ if [ "${ONLY:-}" = orders ]; then
   xcrun simctl ui "$UDID" content_size accessibility-extra-extra-extra-large
   DATA=stress PREFIX=large- shoot dark result-failed 12
   test -s "$OUT/large-dark-result-failed.png"
+  ls "$OUT"
+  exit 0
+fi
+
+# ONLY=receipts: the bought and sold receipts, light and dark.
+if [ "${ONLY:-}" = receipts ]; then
+  for mode in light dark; do
+    for screen in result-bought result-sold; do
+      shoot "$mode" "$screen" 18
+      test -s "$OUT/$mode-$screen.png" || exit 1
+    done
+  done
   exit 0
 fi
 
@@ -321,7 +333,7 @@ for mode in light dark; do
   shoot "$mode" game 16
   shoot "$mode" game-lines 18
   shoot "$mode" trade 18
-  for screen in result-bought result-placed result-failed; do shoot "$mode" "$screen" 18; done
+  for screen in result-bought result-sold result-placed result-failed; do shoot "$mode" "$screen" 18; done
 done
 
 # The opening animation, as a burst of screenshots from a cold launch in

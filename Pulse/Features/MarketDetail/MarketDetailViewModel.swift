@@ -123,8 +123,10 @@ final class MarketDetailViewModel {
         gamma: GammaService,
         clob: ClobService,
         data: DataService,
-        socket: MarketSocket
+        socket: MarketSocket,
+        initialYes: Bool = true
     ) {
+        self.isViewingYes = initialYes
         self.event = event
         self.selectedMarket = market
         self.gamma = gamma
