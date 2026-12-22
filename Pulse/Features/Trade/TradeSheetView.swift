@@ -758,12 +758,14 @@ struct TradeSheet: View {
     /// Signed out, or signed in with a wallet that isn't trading-ready yet.
     private var promptTitle: String {
         let session = environment.session
+        if session.regionBlocked { return "Trading isn't available here" }
         if session.isSettingUp { return "Setting up your wallet" }
         return session.account == nil ? "Sign in to trade" : "Your wallet isn't ready yet"
     }
 
     private var promptMessage: String {
         let session = environment.session
+        if let region = session.region, region.blocked { return region.notice }
         if session.isSettingUp { return "One-time setup in progress. This takes under a minute." }
         if session.account != nil {
             return session.lastError ?? "Finish setup from Account (the button at the top right), then come back to trade."

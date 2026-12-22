@@ -29,12 +29,15 @@ export interface Env {
   CALLERS?: RateLimiter;
   /** Wallets each user has used (`[[kv_namespaces]]`). Optional in tests. */
   WALLETS?: WalletStore;
+  /** Privy app secret, for deleting a user's account. A Cloudflare secret. */
+  PRIVY_APP_SECRET?: string;
 }
 
 /** The two KV calls the relay uses. */
 export type WalletStore = {
   get(key: string): Promise<string | null>;
   put(key: string, value: string): Promise<void>;
+  delete?(key: string): Promise<void>;
 };
 
 /**
@@ -129,6 +132,7 @@ export default {
     const url = new URL(request.url);
 
     if (url.pathname === '/health') return json({ ok: true });
+    if (url.pathname === '/account/delete') return deleteAccount(request, env);
     if (!url.pathname.startsWith('/relayer/')) return json({ error: 'not found' }, 404);
 
     const relayerPath = url.pathname.slice('/relayer'.length);
@@ -330,6 +334,42 @@ export function validateSessionSigner(path: string, body: string, now: number = 
     }
   }
   return undefined;
+}
+
+// MARK: Account deletion
+
+/**
+ * Deletes the signed-in user's account (App Store guideline 5.1.1(v)):
+ * Privy deletes the user, their logins and the wallet it holds for them,
+ * and the relay forgets the wallets it recorded. Only the user's own
+ * token can delete their account; the user id comes from that token.
+ */
+export async function deleteAccount(request: Request, env: Env): Promise<Response> {
+  if (request.method !== 'POST') return json({ error: 'method not allowed' }, 405);
+  const ip = request.headers.get('CF-Connecting-IP') ?? 'unknown';
+  if (!(await limited(env.CALLERS, `ip:${ip}`))) return json({ error: 'too many requests' }, 429);
+  const user = await authenticate(request, env);
+  if (!user) return json({ error: 'unauthorized' }, 401);
+  if (!env.PRIVY_APP_SECRET) return json({ error: 'account deletion is not configured' }, 503);
+  if (!(await allowWrite(user, env))) return json({ error: 'too many requests' }, 429);
+
+  const upstream = await fetch(`https://api.privy.io/v1/users/${encodeURIComponent(user)}`, {
+    method: 'DELETE',
+    headers: {
+      Authorization: `Basic ${btoa(`${env.PRIVY_APP_ID}:${env.PRIVY_APP_SECRET}`)}`,
+      'privy-app-id': env.PRIVY_APP_ID,
+    },
+  });
+  // 404: already gone, which is what was asked for.
+  if (upstream.status !== 200 && upstream.status !== 204 && upstream.status !== 404) {
+    return json({ error: 'could not delete the account' }, 502);
+  }
+  try {
+    await env.WALLETS?.delete?.(`user:${user}`);
+  } catch {
+    // The record holds addresses only, and expires with the account.
+  }
+  return json({ deleted: true });
 }
 
 // MARK: Wallet binding

@@ -193,6 +193,13 @@ describe('authentication', () => {
     expect(checked).toBe(1);
   });
 
+  it('refuses account deletion without a login or with the wrong method', async () => {
+    const post = await worker.fetch(new Request('https://relay.test/account/delete', { method: 'POST' }), env);
+    expect(post.status).toBe(401);
+    const get = await worker.fetch(new Request('https://relay.test/account/delete'), env);
+    expect(get.status).toBe(405);
+  });
+
   it('answers health without a login', async () => {
     const response = await worker.fetch(new Request('https://relay.test/health'), env);
     expect(response.status).toBe(200);
