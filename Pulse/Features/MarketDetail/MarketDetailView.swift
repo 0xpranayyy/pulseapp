@@ -1117,6 +1117,20 @@ struct OddsChart: View {
         }?.date
     }
 
+    /// Times for a range within a day ("14:00"), day and time up to two
+    /// days ("Mon 14:00"), dates up to a few months ("Dec 21") and month
+    /// and year beyond. The system default read "Dec 21 at 14".
+    private var axisDateFormat: Date.FormatStyle {
+        let dates = lines.flatMap { [$0.points.first?.date, $0.points.last?.date] }.compactMap { $0 }
+        let span = (dates.max() ?? .now).timeIntervalSince(dates.min() ?? .now)
+        switch span {
+        case ..<(26 * 3600): return .dateTime.hour().minute()
+        case ..<(2.5 * 86_400): return .dateTime.weekday(.abbreviated).hour().minute()
+        case ..<(120 * 86_400): return .dateTime.month(.abbreviated).day()
+        default: return .dateTime.month(.abbreviated).year(.twoDigits)
+        }
+    }
+
     private var domain: ClosedRange<Double> {
         let values = lines.flatMap { $0.points.map(\.p) }
         guard let low = values.min(), let high = values.max() else { return 0...1 }
@@ -1228,10 +1242,14 @@ struct OddsChart: View {
             }
         }
         .chartXAxis {
-            AxisMarks(values: .automatic(desiredCount: 4)) { _ in
-                AxisValueLabel()
-                    .font(Typography.caption)
-                    .foregroundStyle(Brand.inkTertiary)
+            AxisMarks(values: .automatic(desiredCount: 4)) { value in
+                AxisValueLabel {
+                    if let date = value.as(Date.self) {
+                        Text(date, format: axisDateFormat)
+                            .font(Typography.caption)
+                            .foregroundStyle(Brand.inkTertiary)
+                    }
+                }
             }
         }
         .chartXSelection(value: $selectedDate)

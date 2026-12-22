@@ -348,7 +348,8 @@ struct TradeReceiptScreen: View {
                                        note: Format.percentChange(profit / order.totalCost)))
                 }
             }
-            record.append(Line(name: "Good until", value: "Cancelled"))
+            record.append(Line(name: "Stays open", value: "Until you cancel it",
+                               note: "Or until the market closes"))
         } else {
             if result.fill == .partial, let shares, let requested = order?.requestedFillAmount, order?.isMarketOrder == false {
                 trade.append(Line(name: "Filled", value: "\(Format.shares(shares)) of \(Format.shares(requested))",
