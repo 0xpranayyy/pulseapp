@@ -109,7 +109,7 @@ struct TradeReceiptScreen: View {
         switch result.fill {
         case .filled: "Filled"
         case .partial: "Partly filled"
-        case .resting: "Placed · waiting to match"
+        case .resting: "Placed"
         case .delayed: "Received"
         default: "Sent"
         }
@@ -293,7 +293,7 @@ struct TradeReceiptScreen: View {
 
     private var headlineFigure: String {
         if isPlaced { return Format.shares(order?.shares ?? 0) }
-        if isBuy { return shares.map(Format.shares) ?? "—" }
+        if isBuy { return shares.map { Format.shares($0) } ?? "—" }
         return dollars.map { Format.currency($0) } ?? "—"
     }
 
