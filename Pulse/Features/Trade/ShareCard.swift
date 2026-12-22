@@ -32,7 +32,7 @@ enum ShareMoment: Equatable {
 /// same colour the receipt uses; Ink and Paper are the brand's two quiet
 /// ones, for markets whose picture gives a muddy colour.
 enum ShareStyle: String, CaseIterable, Identifiable {
-    case market, ink, paper
+    case paper, market, ink
     var id: String { rawValue }
 
     var name: String {
@@ -346,8 +346,8 @@ struct PulseSharePage: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(AppEnvironment.self) private var environment
-    @State private var style: ShareStyle = .market
-    @State private var showsAmounts = false
+    @State private var style: ShareStyle = .paper
+    @State private var showsAmounts = true
     @State private var date = Date()
     @State private var resolved: ReceiptPalette = .fallback
     #if canImport(UIKit)
@@ -423,7 +423,7 @@ struct PulseSharePage: View {
                 Toggle(isOn: $showsAmounts) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Show amounts").font(Typography.bodyMedium)
-                        Text("Shares and dollars, off by default")
+                        Text("Shares and what they pay")
                             .font(Typography.footnote)
                             .foregroundStyle(Brand.inkTertiary)
                     }
@@ -497,10 +497,10 @@ struct PulseSharePage: View {
     /// colour, then the image to share.
     private func prepare() async {
         if let palette { resolved = palette }
-        // Screenshot runs open each style: share-ink, share-paper (with
-        // amounts on), and share-preview for Market.
+        // Screenshot runs open each style: share-preview (Paper, the
+        // default), share-ink, and share-market.
         if ScreenshotRoute.is("share-ink") { style = .ink }
-        if ScreenshotRoute.is("share-paper") { style = .paper; showsAmounts = true }
+        if ScreenshotRoute.is("share-market") { style = .market }
         #if canImport(UIKit)
         if let imageURL {
             let image = ImagePipeline.shared.cached(imageURL, maxPixel: 256)
