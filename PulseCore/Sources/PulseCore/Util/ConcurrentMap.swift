@@ -1,0 +1,24 @@
+import Foundation
+
+/// Runs `transform` on every item at once and returns the results in the
+/// items' order.
+///
+/// Built on plain child `Task`s rather than a task group. TestFlight showed
+/// a crash inside the runtime's `TaskGroup::offer` (a finished child
+/// reporting to a group already torn down) on screens whose work SwiftUI
+/// cancels on every tab switch; this path never touches a task group.
+/// Cancelling the caller cancels every task.
+public func concurrentMap<Item: Sendable, Result: Sendable>(
+    _ items: [Item],
+    _ transform: @escaping @Sendable (Item) async -> Result
+) async -> [Result] {
+    let tasks = items.map { item in Task { await transform(item) } }
+    return await withTaskCancellationHandler {
+        var results: [Result] = []
+        results.reserveCapacity(tasks.count)
+        for task in tasks { results.append(await task.value) }
+        return results
+    } onCancel: {
+        for task in tasks { task.cancel() }
+    }
+}

@@ -108,14 +108,11 @@ final class ExploreViewModel {
     /// tabs shows its chips on the first frame.
     func prefetchSubtopics() async {
         let slugs = Category.all.compactMap(\.slug).filter { subtopicCache[$0] == nil }
-        await withTaskGroup(of: (String, [Tag]).self) { group in
-            for slug in slugs {
-                group.addTask { [gamma] in (slug, (try? await gamma.relatedTags(slug: slug)) ?? []) }
-            }
-            for await (slug, tags) in group {
-                subtopicCache[slug] = tags
-                if category.slug == slug, subtopics != tags { subtopics = tags }
-            }
+        let gamma = gamma
+        let fetched = await concurrentMap(slugs) { slug in (slug, (try? await gamma.relatedTags(slug: slug)) ?? []) }
+        for (slug, tags) in fetched {
+            subtopicCache[slug] = tags
+            if category.slug == slug, subtopics != tags { subtopics = tags }
         }
     }
 
