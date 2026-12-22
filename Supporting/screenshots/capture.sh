@@ -46,6 +46,21 @@ xcrun simctl status_bar "$UDID" override --time 9:41 --dataNetwork wifi \
   --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 \
   --batteryState charged --batteryLevel 100
 
+# ONLY=studio: the trade sheet, every order result and the share and redeem
+# previews, dark, on the ticket fixture (from the qa/pulse-studio branch).
+if [ "${ONLY:-}" = studio ]; then
+  DATA=ticket
+  shoot dark trade 35
+  for shot in result-review result-bought result-sold result-partial result-failed result-processing share-preview redeem-preview; do
+    shoot dark "$shot" 14
+  done
+  shoot light result-bought 14
+  shoot light result-failed 14
+  unset DATA
+  ls "$OUT"
+  exit 0
+fi
+
 if [ "${ONLY:-}" = taps ]; then
   # Add a simulator-only UI test target in the disposable CI checkout.
   ruby -rxcodeproj - <<'RUBY' || exit 1

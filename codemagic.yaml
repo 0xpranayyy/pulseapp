@@ -54,7 +54,14 @@ workflows:
       xcode: latest
     scripts:
       - name: Build, launch and capture
-        script: bash Supporting/screenshots/devices.sh
+        # DEVICES=1 runs the iPad, Duo and Watch sweep instead; ONLY=<mode>
+        # picks one capture mode (see capture.sh).
+        script: |
+          if [ -n "${DEVICES:-}" ]; then
+            bash Supporting/screenshots/devices.sh
+          else
+            OUT=shots bash Supporting/screenshots/capture.sh
+          fi
     artifacts:
       - shots/*.png
       - shots/*.mp4
