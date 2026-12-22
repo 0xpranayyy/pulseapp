@@ -95,6 +95,7 @@ struct WatchlistView: View {
             }
             .padding(.horizontal, Layout.gutter)
             .padding(.top, Layout.Space.s)
+            .frame(maxWidth: 840)
             .padding(.bottom, Layout.Size.tabBarClearance)
         }
         .refreshable { await model?.load(ids: ids); await model?.refreshPrices() }
