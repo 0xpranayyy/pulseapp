@@ -99,6 +99,7 @@ struct TradeReceiptScreen: View {
     @State private var sharing = false
     @State private var copied = false
     @State private var printedAt = Date()
+    @State private var printerSound: SoundEffect?
 
     private var isBuy: Bool { result.side == .buy }
     private var shares: Double? { result.shares.flatMap { $0 > 0 ? $0 : nil } }
@@ -150,6 +151,7 @@ struct TradeReceiptScreen: View {
             }
         }
         .task { await start() }
+        .onDisappear { printerSound?.stop() }
         .sheet(isPresented: $sharing) {
             PulseSharePage(market: market, caption: heading, outcome: request.outcomeLabel,
                            amount: shares.map { Format.shares($0) + " shares" })
@@ -254,13 +256,24 @@ struct TradeReceiptScreen: View {
 
             PerforatedRule()
 
-            VStack(spacing: 0) {
-                ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
-                    if index > 0 { DottedRule(color: Paper.rule) }
-                    row(line)
+            // The details, in three short groups: the trade, what it can
+            // pay, and the record.
+            VStack(alignment: .leading, spacing: Layout.Space.m) {
+                ForEach(sections, id: \.title) { section in
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(section.title)
+                            .font(Typography.captionMedium)
+                            .foregroundStyle(Paper.secondary)
+                            .padding(.bottom, Layout.Space.xxs)
+                            .accessibilityAddTraits(.isHeader)
+                        ForEach(Array(section.lines.enumerated()), id: \.offset) { index, line in
+                            if index > 0 { DottedRule(color: Paper.rule) }
+                            row(line)
+                        }
+                    }
                 }
             }
-            .padding(.vertical, Layout.Space.xs)
+            .padding(.vertical, Layout.Space.m)
 
             PerforatedRule()
 
@@ -301,36 +314,80 @@ struct TradeReceiptScreen: View {
     private struct Line {
         let name: String
         let value: String
+        var note: String?
         var tint: Color?
     }
 
-    private var lines: [Line] {
-        var out = [Line(name: "Status", value: status)]
+    private struct Section {
+        let title: String
+        let lines: [Line]
+    }
+
+    private var outcomeTint: Color { request.isYes ? Brand.yesInk : Brand.noInk }
+
+    /// What the receipt says, by what happened. Every figure comes from the
+    /// exchange's answer (shares and dollars matched) or, for an order still
+    /// waiting, from the order as it was signed.
+    private var sections: [Section] {
+        var trade: [Line] = [Line(name: "Status", value: status)]
+        var payout: [Line] = []
+        var record: [Line] = []
+        let fee = order?.fees.total ?? 0
+
         if isPlaced, let order {
-            out.append(Line(name: "Limit price", value: Format.tradePrice(order.price)))
-            out.append(Line(name: isBuy ? "Cost if filled" : "Proceeds if filled",
-                            value: Format.currency(isBuy ? order.totalCost : order.netProceeds)))
-            if isBuy { out.append(Line(name: "Pays if \(request.outcomeLabel) wins", value: Format.currency(order.shares))) }
+            trade.append(Line(name: "Limit price", value: Format.tradePrice(order.price),
+                              note: "\(Format.probability(order.price)) chance"))
+            trade.append(Line(name: isBuy ? "Shares to buy" : "Shares to sell", value: Format.shares(order.shares)))
+            trade.append(Line(name: isBuy ? "Cost if filled" : "Proceeds if filled",
+                              value: Format.currency(isBuy ? order.totalCost : order.netProceeds)))
+            if isBuy {
+                payout.append(Line(name: "Pays if \(request.outcomeLabel) wins", value: Format.currency(order.shares),
+                                   tint: outcomeTint))
+                let profit = order.shares - order.totalCost
+                if order.totalCost > 0 {
+                    payout.append(Line(name: "Profit if it wins", value: Format.currency(profit, showSign: true),
+                                       note: Format.percentChange(profit / order.totalCost)))
+                }
+            }
+            record.append(Line(name: "Good until", value: "Cancelled"))
         } else {
             if result.fill == .partial, let shares, let requested = order?.requestedFillAmount, order?.isMarketOrder == false {
-                out.append(Line(name: "Filled", value: "\(Format.shares(shares)) of \(Format.shares(requested))"))
+                trade.append(Line(name: "Filled", value: "\(Format.shares(shares)) of \(Format.shares(requested))",
+                                  note: "The rest \(order?.isMarketOrder == true ? "was cancelled" : "is still on the book")"))
             } else if !isBuy, let shares {
-                out.append(Line(name: "Shares sold", value: Format.shares(shares)))
+                trade.append(Line(name: "Shares sold", value: Format.shares(shares)))
             }
             if let shares, let dollars {
-                out.append(Line(name: "Average price", value: Format.tradePrice(dollars / shares)))
-                out.append(Line(name: isBuy ? "Cost" : "Sale value", value: Format.currency(dollars)))
+                let average = dollars / shares
+                trade.append(Line(name: "Average price", value: Format.tradePrice(average),
+                                  note: "\(Format.probability(average)) chance"))
+                trade.append(Line(name: isBuy ? "Cost" : "Sale value", value: Format.currency(dollars)))
+                if fee >= 0.005 { trade.append(Line(name: "Fees", value: Format.currency(fee))) }
+                if isBuy {
+                    payout.append(Line(name: "Pays if \(request.outcomeLabel) wins", value: Format.currency(shares),
+                                       note: "$1 a share", tint: outcomeTint))
+                    let profit = shares - dollars - fee
+                    payout.append(Line(name: "Profit if it wins", value: Format.currency(profit, showSign: true),
+                                       note: Format.percentChange(profit / (dollars + fee))))
+                    payout.append(Line(name: "If it loses", value: Format.currency(-(dollars + fee), showSign: true),
+                                       note: "Shares settle at $0"))
+                } else {
+                    payout.append(Line(name: "Received", value: Format.currency(max(dollars - fee, 0)),
+                                       note: "Added to your cash", tint: nil))
+                }
             }
-            if let fee = order?.fees.total, fee >= 0.005 {
-                out.append(Line(name: "Fees", value: Format.currency(fee)))
-            }
-            if isBuy, let shares {
-                out.append(Line(name: "Pays if \(request.outcomeLabel) wins", value: Format.currency(shares),
-                                tint: request.isYes ? Brand.yesInk : Brand.noInk))
-            }
+            record.append(Line(name: "Order type", value: order?.isMarketOrder == false ? "Limit" : "Market",
+                               note: order?.isMarketOrder == false ? nil : "Filled at the best prices on the book"))
         }
-        out.append(Line(name: "Order type", value: order?.isMarketOrder == false ? "Limit" : "Market"))
-        return out
+        if let ends = request.market.resolvedEndDate ?? request.event.resolvedEndDate {
+            record.append(Line(name: "Market ends", value: Format.date(ends)))
+        }
+        if let wallet = environment.session.address {
+            record.append(Line(name: "Account", value: EthereumAddress.short(wallet)))
+        }
+        return [Section(title: "Trade", lines: trade),
+                Section(title: "Payout", lines: payout),
+                Section(title: "Record", lines: record)].filter { !$0.lines.isEmpty }
     }
 
     private func row(_ line: Line) -> some View {
@@ -342,10 +399,17 @@ struct TradeReceiptScreen: View {
                 .font(Typography.subheadline)
                 .foregroundStyle(Paper.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            Text(line.value)
-                .font(Typography.subheadlineMedium.monospacedDigit())
-                .foregroundStyle(line.tint ?? Paper.ink)
-                .multilineTextAlignment(.trailing)
+            VStack(alignment: typeSize.isAccessibilitySize ? .leading : .trailing, spacing: 2) {
+                Text(line.value)
+                    .font(Typography.subheadlineMedium.monospacedDigit())
+                    .foregroundStyle(line.tint ?? Paper.ink)
+                if let note = line.note {
+                    Text(note)
+                        .font(Typography.caption)
+                        .foregroundStyle(Paper.secondary)
+                }
+            }
+            .multilineTextAlignment(typeSize.isAccessibilitySize ? .leading : .trailing)
         }
         .padding(.vertical, Layout.Space.s)
         .accessibilityElement(children: .combine)
@@ -419,12 +483,20 @@ struct TradeReceiptScreen: View {
         }
         #endif
         let haptics = environment.settings.hapticsEnabled
+        let sounds = environment.settings.soundsEnabled
+        if sounds, printerSound == nil {
+            printerSound = SoundEffect(named: "receipt-print")
+            printerSound?.prepare()
+        }
         if reduceMotion {
             fed = 1
             Haptics.success(enabled: haptics)
             return
         }
         try? await Task.sleep(for: .milliseconds(180))
+        // The sound is cut to this exact schedule: 12 quick feeds, 4 slow
+        // ones, then the tear.
+        printerSound?.play(enabled: sounds)
         let steps = 16
         for step in 1...steps {
             guard !Task.isCancelled else { return }

@@ -1190,6 +1190,12 @@ final class SettingsStore {
         didSet { defaults.set(hapticsEnabled, forKey: "pulse.haptics") }
     }
 
+    /// Sound effects: today only the receipt printer. They also follow the
+    /// phone's silent switch.
+    var soundsEnabled: Bool {
+        didSet { defaults.set(soundsEnabled, forKey: "pulse.sounds") }
+    }
+
     /// How outcome prices are written on buttons and cards: a chance (27%),
     /// a price (27¢) or what a dollar pays back (3.70x).
     var oddsFormat: OddsFormat {
@@ -1241,6 +1247,7 @@ final class SettingsStore {
         self.slippageLimit = slippage > 0 ? slippage : 0.05
         self.confirmBeforeTrading = defaults.object(forKey: "pulse.confirmBeforeTrading") as? Bool ?? true
         self.hapticsEnabled = defaults.object(forKey: "pulse.haptics") as? Bool ?? true
+        self.soundsEnabled = defaults.object(forKey: "pulse.sounds") as? Bool ?? true
         self.oddsFormat = defaults.string(forKey: "pulse.oddsFormat").flatMap(OddsFormat.init(rawValue:)) ?? .percent
         self.hasOnboarded = defaults.bool(forKey: "pulse.hasOnboarded")
         self.interests = defaults.stringArray(forKey: "pulse.interests") ?? []
