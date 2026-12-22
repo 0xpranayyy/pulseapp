@@ -204,7 +204,7 @@ final class PrivyAuth {
                     return
                 } catch {
                     lastFailure = error
-                    Self.log.error("create wallet: \(String(describing: error), privacy: .public)")
+                    Self.log.error("create wallet: \(String(describing: type(of: error)), privacy: .private)")
                 }
             }
             try? await Task.sleep(nanoseconds: UInt64(400_000_000 * (attempt + 1)))
