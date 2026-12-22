@@ -166,8 +166,6 @@ struct TradeSheet: View {
                     // Signed out, the action bar itself offers sign-in; this
                     // panel is for a wallet that exists but isn't ready.
                     if !model.canTrade, !isSignedOut { connectPrompt }
-
-                    RiskNotice(compact: true, ink: ink)
                 }
                 .padding(.horizontal, Layout.gutter)
                 .padding(.bottom, Layout.Space.xl)
@@ -748,6 +746,7 @@ struct TradeSheet: View {
                     .font(Typography.caption)
                     .foregroundStyle(Brand.inkSecondary)
                     .multilineTextAlignment(.center)
+                riskLine
             }
             .padding(.horizontal, Layout.gutter)
             .padding(.top, Layout.Space.s)
@@ -756,6 +755,22 @@ struct TradeSheet: View {
         } else {
             reviewBar(model)
         }
+    }
+
+    /// The short risk line, in the bar with the button so it is always on
+    /// screen, whole, at the moment of trading. In the scroll it ended up
+    /// half under the bar.
+    private var riskLine: some View {
+        HStack(alignment: .firstTextBaseline, spacing: Layout.Space.xs) {
+            Image(systemName: "info.circle")
+                .font(.system(size: 11, weight: .medium))
+                .accessibilityHidden(true)
+            Text(RiskNotice.shortText)
+        }
+        .font(Typography.caption)
+        .foregroundStyle(Brand.inkTertiary)
+        .multilineTextAlignment(.center)
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     private func reviewBar(_ model: TradeViewModel) -> some View {
@@ -774,6 +789,7 @@ struct TradeSheet: View {
             .buttonStyle(primaryStyle(model))
             .disabled(!model.isReady || model.phase == .submitting)
             .buttonLoading(model.phase == .submitting)
+            riskLine
         }
         .padding(.horizontal, Layout.gutter)
         .padding(.top, Layout.Space.s)

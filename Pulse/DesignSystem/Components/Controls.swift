@@ -237,7 +237,9 @@ struct LiveBadge: View {
                 .font(.system(size: 7))
                 .foregroundStyle(Brand.accent)
                 .symbolEffect(.pulse, options: .repeating, isActive: !reduceMotion)
-            Text("Live")
+            // "Prices", not just "Live": on a market that runs for years a
+            // bare "Live" reads as a game in progress.
+            Text("Live prices")
                 .overlineStyle()
         }
         .padding(.horizontal, Layout.Space.m)
