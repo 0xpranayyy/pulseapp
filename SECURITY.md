@@ -213,3 +213,38 @@ checksum, zero address, own wallet) with a full-address review and Face ID,
 the relay's route and call allowlists, ES256-pinned Privy tokens, and the
 builder code required on every order.
 
+
+## End-to-end review, 22 December 2026
+
+Found and fixed:
+
+- **Approvals to any address.** The relay allowed `approve` and
+  `setApprovalForAll` on Pulse's tokens but did not check who was being
+  approved, so a signed-in user could have the builder account pay gas for an
+  approval to any address. Each token now accepts only the spenders and
+  operators Pulse itself sets (`ALLOWED_APPROVEES` in the relay, mirroring
+  `TradingApprovals.requirements`), with the address word checked for dirty
+  high bytes. Deployed; covered by relay tests.
+- **Error details in the device log.** Eleven log lines wrote full error
+  descriptions, and two wrote wallet addresses, as public. They now keep only
+  the error's type public; details and addresses are private.
+- **Crash on malformed outcomes.** Screens read a market's first and second
+  outcome names directly. A market with no outcome names, or one, now falls
+  back to Yes and No for the missing side (`Market.outcomeLabels`, tested).
+
+Checked and sound: all 9 live checks against Polymarket (including that the
+builder code is enabled), 298 offline tests, keychain items device-only and
+never synced, no deep-link handler, no plain-HTTP exceptions, withdraw address
+rules, fill-and-kill market orders with a slippage cap, refresh loops tied to
+their screen, and sound and haptics off the main thread.
+
+Open, for the operator:
+
+- **The relay doesn't tie a batch to the signed-in user's own wallet.** A
+  batch still needs the wallet owner's signature, so nobody can move someone
+  else's funds, but one Privy account could have the builder account pay gas
+  for other wallets it controls (only for Pulse's allowed calls, 20 a minute).
+  Closing this needs the relay to look up the user's wallets with Privy's
+  server API, which needs a Privy app secret stored as a Cloudflare secret.
+- **Rotate the credentials pasted in chat:** the Builder API key, secret and
+  passphrase, and the Privy app secret.
