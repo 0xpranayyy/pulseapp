@@ -27,7 +27,23 @@ export interface Env {
   READS?: RateLimiter;
   /** Requests per IP before the token is checked, so floods stay cheap. */
   CALLERS?: RateLimiter;
+  /** Wallets each user has used (`[[kv_namespaces]]`). Optional in tests. */
+  WALLETS?: WalletStore;
 }
+
+/** The two KV calls the relay uses. */
+export type WalletStore = {
+  get(key: string): Promise<string | null>;
+  put(key: string, value: string): Promise<void>;
+};
+
+/**
+ * How many wallet addresses one signed-in user may have the relay pay for.
+ * A Pulse account uses two (the owner and its Deposit Wallet); a linked
+ * Polymarket account two more; the rest is headroom for a re-created or
+ * second linked account.
+ */
+export const MAX_WALLETS_PER_USER = 6;
 
 type RateLimiter = { limit(options: { key: string }): Promise<{ success: boolean }> };
 
@@ -144,6 +160,10 @@ export default {
       const problem = relayerPath === '/submit' ? validateSubmit(body) : validateSessionSigner(relayerPath, body);
       if (problem) return json({ error: problem }, 400);
       if (!(await allowWrite(user, env))) return json({ error: 'too many requests' }, 429);
+      const wallet = walletOf(relayerPath, body);
+      if (wallet && !(await claimWallet(env.WALLETS, user, wallet))) {
+        return json({ error: 'this account has reached its wallet limit' }, 403);
+      }
     } else if (!(await limited(env.READS, user))) {
       return json({ error: 'too many requests' }, 429);
     }
@@ -301,6 +321,40 @@ export function validateSessionSigner(path: string, body: string, now: number = 
     }
   }
   return undefined;
+}
+
+// MARK: Wallet binding
+
+/** The wallet a write acts for: the owner for submits, the wallet for session-key changes. */
+export function walletOf(path: string, body: string): string | undefined {
+  try {
+    const request = JSON.parse(body) as Record<string, unknown>;
+    const address = path === '/submit' ? request.from : request.walletAddress;
+    return typeof address === 'string' ? address.toLowerCase() : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Records `wallet` against `user` the first time they use it, and refuses a
+ * new one once they have `MAX_WALLETS_PER_USER`. Every batch still needs the
+ * wallet owner's own signature; this bounds how many wallets one account can
+ * have the builder account pay gas for. A store outage lets the write through:
+ * the per-user rate limits still apply, and withdrawals must keep working.
+ */
+export async function claimWallet(store: WalletStore | undefined, user: string, wallet: string): Promise<boolean> {
+  if (!store) return true;
+  const key = `user:${user}`;
+  try {
+    const known: string[] = JSON.parse((await store.get(key)) ?? '[]');
+    if (known.includes(wallet)) return true;
+    if (known.length >= MAX_WALLETS_PER_USER) return false;
+    await store.put(key, JSON.stringify([...known, wallet]));
+    return true;
+  } catch {
+    return true;
+  }
 }
 
 // MARK: Rate limit

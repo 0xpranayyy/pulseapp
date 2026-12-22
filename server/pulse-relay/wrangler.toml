@@ -32,3 +32,9 @@ type = "ratelimit"
 namespace_id = "1003"
 simple = { limit = 240, period = 60 }
 
+
+# Which wallets each signed-in user has used, so one account can't have the
+# builder account pay gas for an open-ended number of wallets.
+[[kv_namespaces]]
+binding = "WALLETS"
+id = "1b32ff69f00f43ca83362a1c953a1cfc"

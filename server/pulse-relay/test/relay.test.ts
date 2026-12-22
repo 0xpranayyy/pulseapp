@@ -1,7 +1,7 @@
 import { createHmac } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { builderHeaders, builderSignature } from '../src/hmac';
-import worker, { allow, routeMethod, validateCall, validateSessionSigner, validateSubmit } from '../src/index';
+import worker, { allow, claimWallet, MAX_WALLETS_PER_USER, routeMethod, validateCall, validateSessionSigner, validateSubmit, walletOf } from '../src/index';
 
 // A made-up secret in the URL-safe base64 alphabet Polymarket issues.
 const secret = 'c2VjcmV0LWZvci10ZXN0cy1vbmx5LW5vdC1yZWFs_-A=';
@@ -196,5 +196,35 @@ describe('authentication', () => {
   it('answers health without a login', async () => {
     const response = await worker.fetch(new Request('https://relay.test/health'), env);
     expect(response.status).toBe(200);
+  });
+});
+
+describe('wallet binding', () => {
+  const memory = () => {
+    const data = new Map<string, string>();
+    return { get: async (k: string) => data.get(k) ?? null, put: async (k: string, v: string) => { data.set(k, v); } };
+  };
+  const address = (n: number) => `0x${n.toString(16).padStart(40, '0')}`;
+
+  it('reads the owner from a submit and the wallet from a session-key change', () => {
+    expect(walletOf('/submit', JSON.stringify({ from: '0xABC' }))).toBe('0xabc');
+    expect(walletOf('/v1/session-signers/authorizations', JSON.stringify({ walletAddress: '0xDEF' }))).toBe('0xdef');
+    expect(walletOf('/submit', 'not json')).toBeUndefined();
+  });
+
+  it('lets a user keep using their wallets and caps new ones', async () => {
+    const store = memory();
+    for (let n = 1; n <= MAX_WALLETS_PER_USER; n++) expect(await claimWallet(store, 'did:a', address(n))).toBe(true);
+    expect(await claimWallet(store, 'did:a', address(1))).toBe(true);
+    expect(await claimWallet(store, 'did:a', address(99))).toBe(false);
+    // Another user has their own allowance, and may use the same wallet.
+    expect(await claimWallet(store, 'did:b', address(99))).toBe(true);
+    expect(await claimWallet(store, 'did:b', address(1))).toBe(true);
+  });
+
+  it('lets writes through when no store is bound or it fails', async () => {
+    expect(await claimWallet(undefined, 'did:a', address(1))).toBe(true);
+    const broken = { get: async () => { throw new Error('down'); }, put: async () => {} };
+    expect(await claimWallet(broken, 'did:a', address(1))).toBe(true);
   });
 });

@@ -240,11 +240,12 @@ their screen, and sound and haptics off the main thread.
 
 Open, for the operator:
 
-- **The relay doesn't tie a batch to the signed-in user's own wallet.** A
-  batch still needs the wallet owner's signature, so nobody can move someone
-  else's funds, but one Privy account could have the builder account pay gas
-  for other wallets it controls (only for Pulse's allowed calls, 20 a minute).
-  Closing this needs the relay to look up the user's wallets with Privy's
-  server API, which needs a Privy app secret stored as a Cloudflare secret.
+- **Closed the same day: wallets per account.** The relay now records each
+  wallet a signed-in user acts for (the owner on a submit, the wallet on a
+  session-key change) in Cloudflare KV, and refuses a seventh
+  (`claimWallet`, `MAX_WALLETS_PER_USER`). A Pulse account uses two, a linked
+  Polymarket account two more. Checking Privy's records instead would have
+  broken linked accounts, whose owner keys Privy never sees. A KV outage lets
+  writes through, so withdrawals keep working; the rate limits still apply.
 - **Rotate the credentials pasted in chat:** the Builder API key, secret and
   passphrase, and the Privy app secret.
