@@ -203,6 +203,7 @@ struct PortfolioView: View {
             }
             .padding(.horizontal, Layout.gutter)
             .padding(.top, Layout.Space.xs)
+            .frame(maxWidth: 840)
             .padding(.bottom, Layout.Size.tabBarClearance)
         }
         .refreshable { await model.load(force: true) }
