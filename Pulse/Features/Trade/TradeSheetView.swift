@@ -1078,6 +1078,16 @@ private struct OrderResultView: View {
     }
 
     var body: some View {
+        // A matched or placed order prints its receipt; waiting, refused
+        // and unknown outcomes keep the plain status screen.
+        if let result, matched || result.fill == .resting {
+            TradeReceiptScreen(result: result, market: market, request: request, order: order, close: close)
+        } else {
+            statusScreen
+        }
+    }
+
+    private var statusScreen: some View {
         VStack(spacing: 0) {
             GeometryReader { geometry in
                 ScrollView {
