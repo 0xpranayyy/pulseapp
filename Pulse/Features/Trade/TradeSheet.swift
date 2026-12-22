@@ -47,6 +47,7 @@ final class TradeViewModel {
     private(set) var isReviewing = false
     private(set) var book: OrderBook = .empty
     private(set) var isLoadingBook = false
+    private(set) var holdingsUnavailable = false
     private(set) var heldShares: Double?
     /// This market's platform fee and Pulse's builder rates, read live.
     private(set) var fees: FeeSchedule = .none
@@ -110,10 +111,19 @@ final class TradeViewModel {
     }
 
     var isReady: Bool {
-        prepared != nil && validationIssues.isEmpty && canTrade
+        !isLoadingBook && prepared != nil && validationIssues.isEmpty && canTrade
     }
 
-    var blockingIssue: OrderValidator.Issue? { validationIssues.first }
+    var blockingIssue: OrderValidator.Issue? {
+        guard canTrade, !isLoadingBook else { return nil }
+        switch mode {
+        case .market:
+            guard !amountText.isEmpty else { return nil }
+        case .limit:
+            guard !limitSharesText.isEmpty else { return nil }
+        }
+        return validationIssues.first
+    }
 
     /// Suggested amounts, clamped so a preset never exceeds what's available.
     var presets: [Double] {
@@ -123,6 +133,7 @@ final class TradeViewModel {
     // MARK: Loading
 
     func load() async {
+        guard !isLoadingBook, phase == .editing else { return }
         isLoadingBook = true
         defer { isLoadingBook = false }
 
@@ -151,18 +162,36 @@ final class TradeViewModel {
     /// sheet opened. Only while editing: the review screen keeps the exact
     /// numbers that were reviewed.
     func refreshBook() async {
-        guard phase == .editing, let fresh = try? await clob.book(tokenId: request.tokenId),
+        guard !isLoadingBook, phase == .editing, let fresh = try? await clob.book(tokenId: request.tokenId),
               phase == .editing, !fresh.hasSameLevels(as: book) else { return }
         book = fresh
         recalculate()
     }
 
     private func loadHeldShares() async {
+        holdingsUnavailable = false
+        heldShares = nil
         guard let address = session.address else { return }
-        let page = try? await data.positions(user: address, status: .open, limit: 100)
-        heldShares = page?.items
-            .first { $0.tokenId == request.tokenId }?
-            .currentSize
+        do {
+            var cursor: String?
+            var visited = Set<String>()
+            while true {
+                try Task.checkCancellation()
+                let page = try await data.positions(user: address, status: .open, limit: 100, cursor: cursor)
+                if let position = page.items.first(where: { $0.tokenId == request.tokenId }) {
+                    heldShares = position.currentSize
+                    return
+                }
+                guard page.hasMore else { return }
+                guard let next = page.nextCursor, !next.isEmpty, visited.insert(next).inserted else {
+                    holdingsUnavailable = true
+                    return
+                }
+                cursor = next
+            }
+        } catch {
+            holdingsUnavailable = true
+        }
     }
 
     // MARK: Validation
