@@ -43,11 +43,11 @@ take(){
   done
  else
   for screen in home game market live search result-review result-bought; do
-   args=()
+   args=(-PulseScreen "$screen")
    case "$screen" in home|market|result-bought) mode=dark;; *) mode=light;; esac
-   case "$screen" in result-*) args=(-PulseData ticket);; esac
+   case "$screen" in result-*) args+=(-PulseData ticket);; esac
    xcrun simctl ui "$udid" appearance "$mode"
-   xcrun simctl launch --terminate-running-process "$udid" "$bundle" -PulseScreen "$screen" "${args[@]}" || break
+   xcrun simctl launch --terminate-running-process "$udid" "$bundle" "${args[@]}" || break
    sleep 15
    xcrun simctl io "$udid" screenshot "shots/$kind-$screen.png"
   done
