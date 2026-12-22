@@ -611,6 +611,31 @@ public extension Event {
         return shown.compactMap(\.yesTokenId)
     }
 
+    /// True when a game's other markets live in linked listings rather than
+    /// in the event itself: a soccer match carries only its three results,
+    /// with spreads, goals and the rest one level down. An NBA game already
+    /// lists its few hundred lines inline, and its linked listings repeat
+    /// them, so those are left alone.
+    public var mayHaveLinkedMarkets: Bool {
+        parentEventId?.value == nil && (markets?.count ?? 0) <= 12
+            && (markets ?? []).contains { $0.sportsMarketType?.isEmpty == false }
+    }
+
+    /// The event with its linked listings' markets added after its own,
+    /// each market once.
+    public func mergingLinked(_ linked: [Event]) -> Event {
+        var seen = Set((markets ?? []).map(\.id))
+        var all = markets ?? []
+        for child in linked where child.id != id {
+            for market in child.markets ?? [] where seen.insert(market.id).inserted {
+                all.append(market)
+            }
+        }
+        var copy = self
+        copy.markets = all
+        return copy
+    }
+
     /// The event with each market's Yes price taken from `prices` (token
     /// id to price), where it has one.
     func withLivePrices(_ prices: [String: Double]) -> Event {

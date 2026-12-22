@@ -129,6 +129,9 @@ struct PortfolioView: View {
     @State private var showsWithdraw = false
     @State private var withdrawNote: String?
     @State private var showsSignIn = false
+    @State private var showsLink = false
+    /// Set once the banner below is dismissed; kept per install.
+    @AppStorage("pulse.portfolio.linkBannerDismissed") private var linkBannerDismissed = false
     @Environment(AppChrome.self) private var chrome: AppChrome?
 
     var body: some View {
@@ -153,6 +156,7 @@ struct PortfolioView: View {
         }
         .sheet(isPresented: $showsWithdraw) { WithdrawView() }
         .sheet(isPresented: $showsSignIn) { SignInView() }
+        .sheet(isPresented: $showsLink) { LinkAccountView() }
         // Keyed on the account, so connecting or switching accounts reloads
         // at once instead of showing the signed-out result until a refresh.
         .task(id: environment.session.address) {
@@ -169,6 +173,57 @@ struct PortfolioView: View {
                 await model?.refreshPrices()
             }
         }
+    }
+
+    /// For people who already trade on Polymarket and signed in with email,
+    /// Apple or Google: their existing balance and positions live in another
+    /// wallet until they link it. Shown on Portfolio, where they'd look for
+    /// that money, until linked or dismissed.
+    private var linkBanner: some View {
+        HStack(alignment: .top, spacing: Layout.Space.m) {
+            ZStack {
+                Circle().fill(Brand.markLilac.opacity(0.22))
+                Image(systemName: "link")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Brand.ink)
+            }
+            .frame(width: 36, height: 36)
+            .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: Layout.Space.xxs) {
+                Text("Already trade on Polymarket?")
+                    .font(Typography.subheadlineMedium)
+                    .foregroundStyle(Brand.ink)
+                Text("Link your account to see its balance, positions and orders here.")
+                    .font(Typography.footnote)
+                    .foregroundStyle(Brand.inkSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button {
+                    showsLink = true
+                } label: {
+                    Text("Link account")
+                        .font(Typography.footnote.weight(.semibold))
+                }
+                .buttonStyle(.text(Brand.ink))
+                .padding(.top, Layout.Space.xxs)
+            }
+            Spacer(minLength: 0)
+            Button {
+                withAnimation(Motion.quick) { linkBannerDismissed = true }
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Brand.inkTertiary)
+                    .frame(width: 28, height: 28)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Dismiss")
+        }
+        .padding(Layout.Space.l)
+        .background(
+            RoundedRectangle(cornerRadius: Layout.Radius.large, style: .continuous)
+                .fill(Brand.card)
+        )
     }
 
     private var signedOut: some View {
@@ -216,6 +271,11 @@ struct PortfolioView: View {
     @ViewBuilder
     private func loaded(_ model: PortfolioViewModel) -> some View {
         summaryCard(model.portfolio)
+
+        if !environment.session.isLinked && !linkBannerDismissed {
+            linkBanner
+                .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
+        }
 
         if !model.portfolio.positions.isEmpty {
             allocationStrip(model.portfolio)

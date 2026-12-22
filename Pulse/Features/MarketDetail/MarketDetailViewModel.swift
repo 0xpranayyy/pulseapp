@@ -233,6 +233,22 @@ final class MarketDetailViewModel {
         _ = await (historyLoad, holdersLoad, tradesLoad, relatedLoad, quotesLoad)
     }
 
+    /// A soccer match's other markets (spreads, goals, both teams to score,
+    /// halftime, exact score, first to score, corners) come from linked
+    /// listings. Adds them to the event and returns it, or nil when the
+    /// event has none.
+    func loadLinkedMarkets() async -> Event? {
+        guard event.mayHaveLinkedMarkets,
+              let linked = try? await gamma.linkedEvents(parentId: event.id), !linked.isEmpty,
+              !Task.isCancelled else { return nil }
+        let merged = event.mergingLinked(linked)
+        guard (merged.markets?.count ?? 0) > (event.markets?.count ?? 0) else { return nil }
+        event = merged
+        marketByYesToken = [:]
+        await refreshQuotes()
+        return merged
+    }
+
     /// Every open market's Yes price in one batch from the order book
     /// in chunks of 200. Rows and chart lines then read the book.
     func refreshQuotes() async {

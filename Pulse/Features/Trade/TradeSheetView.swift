@@ -359,6 +359,18 @@ struct TradeSheet: View {
 
     // MARK: Amount
 
+    /// The amount's size: full until it would crowd the sheet, then a step
+    /// smaller for every few more characters.
+    static func amountFont(characters: Int) -> Font {
+        let size: CGFloat = switch characters {
+        case ...6: Typography.Size.figure
+        case 7...8: Typography.Size.figure * 0.8
+        case 9...10: Typography.Size.figure * 0.65
+        default: Typography.Size.figure * 0.5
+        }
+        return BrandFont.display(.semibold, size: size, relativeTo: .largeTitle).monospacedDigit()
+    }
+
     /// The amount is the sheet: one large figure in the middle, what you
     /// have under it, and a row of round numbers to reach for.
     private func amountField(_ model: TradeViewModel) -> some View {
@@ -371,27 +383,36 @@ struct TradeSheet: View {
                     .font(Typography.footnote)
                     .foregroundStyle(Brand.inkTertiary)
 
+                // The "$" and the digits share one size, stepped down only
+                // as the number grows. The field sits over a hidden copy of
+                // its own text, so it is exactly as wide as what's typed and
+                // never shrinks its digits to fit (a scale factor on a text
+                // field does, which left "$" large and "5" small).
+                let amountFont = Self.amountFont(characters: model.amountText.count + (isBuy ? 1 : 0))
                 HStack(alignment: .firstTextBaseline, spacing: Layout.Space.xxs) {
                     if isBuy {
                         Text("$")
-                            .font(Typography.amountHero.monospacedDigit())
+                            .font(amountFont)
                             .foregroundStyle(model.amountText.isEmpty ? Brand.inkTertiary : ink)
                     }
-                    TextField("0", text: $model.amountText)
-                        .font(Typography.amountHero.monospacedDigit())
+                    Text(model.amountText.isEmpty ? "0" : model.amountText)
+                        .font(amountFont)
                         .tracking(Typography.heroTracking)
-                        .foregroundStyle(ink)
-                        .tint(ink)
-                        .keyboardType(.decimalPad)
-                        .focused($focus, equals: .amount)
-                        .fixedSize(horizontal: model.amountText.count < 6, vertical: true)
-                        .contentTransition(.numericText(value: model.amount))
-                        .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: model.amount)
-                        .onChange(of: model.amountText) { _, _ in
-                            model.recalculate()
-                            if focus == .amount { Haptics.selection(enabled: environment.settings.hapticsEnabled) }
+                        .hidden()
+                        .overlay(alignment: .leading) {
+                            TextField("0", text: $model.amountText)
+                                .font(amountFont)
+                                .tracking(Typography.heroTracking)
+                                .foregroundStyle(ink)
+                                .tint(ink)
+                                .keyboardType(.decimalPad)
+                                .focused($focus, equals: .amount)
+                                .onChange(of: model.amountText) { _, _ in
+                                    model.recalculate()
+                                    if focus == .amount { Haptics.selection(enabled: environment.settings.hapticsEnabled) }
+                                }
+                                .accessibilityLabel(isBuy ? "Amount to spend, in dollars" : "Shares to sell")
                         }
-                        .accessibilityLabel(isBuy ? "Amount to spend, in dollars" : "Shares to sell")
                     if !isBuy {
                         Text("sh")
                             .font(Typography.title2)
@@ -399,12 +420,27 @@ struct TradeSheet: View {
                     }
                 }
                 .lineLimit(1)
-                .minimumScaleFactor(0.5)
+                .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: model.amountText.count)
                 .frame(maxWidth: .infinity)
                 .contentShape(Rectangle())
                 .onTapGesture { focus = .amount }
 
-                if let minimum = model.minimumShares, minimum > 0 {
+                if isBuy, let spend = model.minimumSpend, let minimum = model.minimumShares {
+                    // Polymarket's minimum is in shares; say it in dollars at
+                    // today's price, and let a tap fill it in.
+                    let below = model.amount > 0 && model.amount < spend
+                    Button {
+                        model.amountText = String(format: "%.2f", spend)
+                        model.recalculate()
+                        Haptics.selection(enabled: environment.settings.hapticsEnabled)
+                    } label: {
+                        Text("Minimum here \(Format.currency(spend)) · \(Format.shares(minimum)) shares")
+                            .font(Typography.caption.monospacedDigit())
+                            .foregroundStyle(below ? Brand.ink : Brand.inkTertiary)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Fills in the smallest amount this market accepts")
+                } else if let minimum = model.minimumShares, minimum > 0 {
                     Text("Market minimum · \(Format.shares(minimum)) shares")
                         .font(Typography.caption)
                         .foregroundStyle(Brand.inkTertiary)
@@ -417,7 +453,7 @@ struct TradeSheet: View {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Layout.Space.s), count: columns)) {
                     ForEach(model.presets, id: \.self) { preset in
                         let text = isBuy
-                            ? String(Int(preset))
+                            ? String(Int(preset.rounded()))
                             : OrderValidator.sellPreset(held: model.heldShares, percent: Int(preset)) ?? ""
                         let unavailable = isBuy ? (model.availableBalance.map { preset > $0 } ?? false) : text.isEmpty
                         let selected = !model.amountText.isEmpty && model.amountText == text

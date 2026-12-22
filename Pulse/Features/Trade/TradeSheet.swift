@@ -125,9 +125,35 @@ final class TradeViewModel {
         return validationIssues.first
     }
 
-    /// Suggested amounts, clamped so a preset never exceeds what's available.
+    /// The least a market buy can spend here. Polymarket's minimum is in
+    /// shares (`min_order_size`, usually 5), so in dollars it depends on the
+    /// price: 5 shares at 97¢ is $4.85, at 12¢ it is 60¢. Walks the asks the
+    /// way the order would fill, rounds up to the cent and adds one cent so
+    /// rounding at signing still clears the minimum.
+    var minimumSpend: Double? {
+        guard side == .buy, let minimum = minimumShares, minimum > 0, !book.asks.isEmpty else { return nil }
+        var need = minimum
+        var cost = 0.0
+        for level in book.asks {
+            let take = min(need, level.size)
+            cost += take * level.price
+            need -= take
+            if need <= 1e-9 { break }
+        }
+        if need > 1e-9, let last = book.asks.last { cost += need * last.price }
+        return (cost * 100).rounded(.up) / 100 + 0.01
+    }
+
+    /// Suggested amounts. Buys start at the market's own minimum in whole
+    /// dollars (a 97¢ outcome starts at $5, a 12¢ one at $1), so every chip
+    /// is an amount Polymarket accepts.
     var presets: [Double] {
-        side == .buy ? [1, 2, 5, 25] : [25, 50, 75, 100]
+        guard side == .buy else { return [25, 50, 75, 100] }
+        let floor = max(1, (minimumSpend ?? 1).rounded(.up))
+        let ladder: [Double] = [1, 2, 5, 10, 25, 50, 100, 250]
+        var chips = ladder.filter { $0 > floor }
+        chips.insert(floor, at: 0)
+        return Array(chips.prefix(4))
     }
 
     // MARK: Loading

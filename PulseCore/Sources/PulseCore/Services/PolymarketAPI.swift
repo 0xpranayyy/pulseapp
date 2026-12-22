@@ -185,6 +185,16 @@ public actor GammaService {
         return events.first
     }
 
+    /// The listings that hang off a game: for a soccer match, "more
+    /// markets" (spreads, goals, both teams to score), halftime result,
+    /// exact score, first to score, corners. Gamma keeps them as separate
+    /// events whose `parentEventId` is the game's id.
+    public func linkedEvents(parentId: String) async throws -> [Event] {
+        try await client.get(
+            "/events", query: ["parent_event_id": parentId, "limit": "20"], as: [Event].self, freshness: .list
+        )
+    }
+
     public func market(id: String) async throws -> Market? {
         let markets = try await client.get(
             "/markets", query: ["id": id], as: [Market].self, freshness: .list
