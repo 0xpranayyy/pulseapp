@@ -99,6 +99,10 @@ public struct HTTPRequest: Sendable {
         case get = "GET", post = "POST", delete = "DELETE", put = "PUT"
     }
 
+    // An interrupted placement may already have reached the matching engine.
+    // Read-only batch requests (including POST /midpoints) can still retry.
+    var allowsAutomaticRetry: Bool { !(method == .post && path == "/order") }
+
     public var method: Method
     public var path: String
     public var query: [String: String?]
@@ -240,7 +244,7 @@ public actor HTTPClient {
                 return try await performOnce(request)
             } catch let error as APIError {
                 attempt += 1
-                guard error.isRetryable, attempt <= maxRetries else { throw error }
+                guard request.allowsAutomaticRetry, error.isRetryable, attempt <= maxRetries else { throw error }
 
                 var delay = pow(2.0, Double(attempt - 1)) * 0.4
                 if case .rateLimited(let retryAfter) = error, let retryAfter {

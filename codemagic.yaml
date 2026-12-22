@@ -57,6 +57,7 @@ workflows:
         script: OUT=shots Supporting/screenshots/capture.sh
     artifacts:
       - shots/*.png
+      - shots/*.mp4
       - build_logs/*.log
 
   # Reads TestFlight crash reports (the ones testers share from the crash

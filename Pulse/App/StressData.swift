@@ -76,6 +76,12 @@ enum StressFixtures {
         )
         switch (url.host ?? "", url.path) {
         case ("gamma-api.polymarket.com", "/events"):
+            if StressData.mode == "ticket" {
+                let question = "Will Bitcoin reach $100,000 this month?"
+                return ok([event("ticket", title: question,
+                                 markets: [market("demo", question: question, yes: 0.35)],
+                                 volume: 420_000, tag: "crypto")])
+            }
             if let id = query["id"] { return ok(events.filter { $0["id"] as? String == id }) }
             if query["live"] == "true" { return ok(games) }
             if query["featured"] == "true" { return ok(Array(events.prefix(3))) }
@@ -85,6 +91,14 @@ enum StressFixtures {
             return ok(all.filter { $0["id"] as? String == query["id"] })
         case ("gamma-api.polymarket.com", "/public-search"):
             return ok(["events": events])
+        case ("clob.polymarket.com", "/midpoints"), ("clob.polymarket.com", "/spreads"):
+            return ok([String: String]())
+        case ("clob.polymarket.com", "/last-trades-prices"):
+            return ok([] as [Any])
+        case ("clob.polymarket.com", let path) where path.hasPrefix("/clob-markets/"):
+            return ok(["fd": ["r": 0, "e": 1]])
+        case ("clob.polymarket.com", let path) where path.hasPrefix("/fees/builder-fees/"):
+            return ok(["builder_maker_fee_rate_bps": 0, "builder_taker_fee_rate_bps": 0])
         case ("clob.polymarket.com", "/book"):
             return ok(book)
         case ("data-api.polymarket.com", "/v2/prices-history"):

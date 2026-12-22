@@ -20,8 +20,8 @@ struct TradeResult: Equatable {
     let fill: OrderFill
     let side: OrderSide
     let price: Double
-    let shares: Double
-    let dollars: Double
+    let shares: Double?
+    let dollars: Double?
 }
 
 @MainActor
@@ -39,15 +39,15 @@ final class TradeViewModel {
         case submitting
         case succeeded(TradeResult)
         case failed(String)
+        case uncertain
     }
 
     private(set) var phase: Phase = .editing
-    /// The order was submitted from the review step, so the sheet keeps
-    /// showing the review (with its spinner) instead of jumping back to the
-    /// editor while the order is in flight.
+    /// Reflect the user's review preference for this order.
     private(set) var isReviewing = false
     private(set) var book: OrderBook = .empty
     private(set) var isLoadingBook = false
+    private(set) var holdingsUnavailable = false
     private(set) var heldShares: Double?
     /// This market's platform fee and Pulse's builder rates, read live.
     private(set) var fees: FeeSchedule = .none
@@ -111,10 +111,19 @@ final class TradeViewModel {
     }
 
     var isReady: Bool {
-        prepared != nil && validationIssues.isEmpty && canTrade
+        !isLoadingBook && prepared != nil && validationIssues.isEmpty && canTrade
     }
 
-    var blockingIssue: OrderValidator.Issue? { validationIssues.first }
+    var blockingIssue: OrderValidator.Issue? {
+        guard canTrade, !isLoadingBook else { return nil }
+        switch mode {
+        case .market:
+            guard !amountText.isEmpty else { return nil }
+        case .limit:
+            guard !limitSharesText.isEmpty else { return nil }
+        }
+        return validationIssues.first
+    }
 
     /// Suggested amounts, clamped so a preset never exceeds what's available.
     var presets: [Double] {
@@ -124,6 +133,7 @@ final class TradeViewModel {
     // MARK: Loading
 
     func load() async {
+        guard !isLoadingBook, phase == .editing else { return }
         isLoadingBook = true
         defer { isLoadingBook = false }
 
@@ -152,18 +162,36 @@ final class TradeViewModel {
     /// sheet opened. Only while editing: the review screen keeps the exact
     /// numbers that were reviewed.
     func refreshBook() async {
-        guard phase == .editing, let fresh = try? await clob.book(tokenId: request.tokenId),
+        guard !isLoadingBook, phase == .editing, let fresh = try? await clob.book(tokenId: request.tokenId),
               phase == .editing, !fresh.hasSameLevels(as: book) else { return }
         book = fresh
         recalculate()
     }
 
     private func loadHeldShares() async {
+        holdingsUnavailable = false
+        heldShares = nil
         guard let address = session.address else { return }
-        let page = try? await data.positions(user: address, status: .open, limit: 100)
-        heldShares = page?.items
-            .first { $0.tokenId == request.tokenId }?
-            .currentSize
+        do {
+            var cursor: String?
+            var visited = Set<String>()
+            while true {
+                try Task.checkCancellation()
+                let page = try await data.positions(user: address, status: .open, limit: 100, cursor: cursor)
+                if let position = page.items.first(where: { $0.tokenId == request.tokenId }) {
+                    heldShares = position.currentSize
+                    return
+                }
+                guard page.hasMore else { return }
+                guard let next = page.nextCursor, !next.isEmpty, visited.insert(next).inserted else {
+                    holdingsUnavailable = true
+                    return
+                }
+                cursor = next
+            }
+        } catch {
+            holdingsUnavailable = true
+        }
     }
 
     // MARK: Validation
@@ -172,6 +200,7 @@ final class TradeViewModel {
     /// and display in one place means the confirmation screen can only ever
     /// show numbers that came from a validated order.
     func recalculate() {
+        guard phase == .editing else { return }
         prepared = nil
         validationIssues = []
 
@@ -237,9 +266,11 @@ final class TradeViewModel {
         phase = .editing
     }
 
-    /// Signs and submits. Any failure surfaces verbatim — the sheet never
-    /// reports a success the exchange did not confirm.
+    /// Submit the frozen quote once, even if the button receives multiple taps.
     func submit() {
+        #if DEBUG
+        guard ScreenshotRoute.result == nil else { return }
+        #endif
         // Claim this confirmation before yielding, even with review turned off.
         guard phase == .confirming, isReady, let prepared else { return }
         phase = .submitting
@@ -251,23 +282,48 @@ final class TradeViewModel {
             let response = try await trading.submit(prepared)
             phase = .succeeded(TradeResult(
                 orderId: response.orderId,
-                fill: response.fill(isMarketOrder: prepared.isMarketOrder),
-                side: prepared.side,
-                price: prepared.price,
-                // The exchange's own figures for what matched, when it
-                // sends them; the quote's otherwise.
-                shares: (prepared.side == .buy ? response.takingAmount : response.makingAmount) ?? prepared.shares,
-                dollars: (prepared.side == .buy ? response.makingAmount : response.takingAmount)
-                    ?? (prepared.side == .buy ? prepared.totalCost : prepared.netProceeds)
+                fill: response.fill(
+                    isMarketOrder: prepared.isMarketOrder, side: prepared.side,
+                    requestedAmount: prepared.requestedFillAmount
+                ),
+                side: prepared.side, price: prepared.price,
+                shares: prepared.side == .buy ? response.takingAmount : response.makingAmount,
+                dollars: prepared.side == .buy ? response.makingAmount : response.takingAmount
             ))
             await session.refreshBalances()
         } catch let error as TradingService.TradingError {
             phase = .failed(error.userMessage)
         } catch let error as APIError {
-            phase = .failed(error.userMessage)
+            switch error {
+            case .http(let status, _) where (400..<500).contains(status) && status != 408:
+                phase = .failed(Self.rejection(error.userMessage))
+            case .server:
+                phase = .failed(Self.rejection(error.userMessage))
+            case .unauthorized, .rateLimited, .invalidURL:
+                phase = .failed(error.userMessage)
+            default:
+                phase = .uncertain
+            }
         } catch {
-            phase = .failed("The order couldn't be submitted.")
+            phase = .uncertain
         }
+    }
+
+    private static func rejection(_ reason: String) -> String {
+        let text = reason.lowercased()
+        if text.contains("balance") || text.contains("allowance") {
+            return "Check your available funds, shares and trading approvals before trying again."
+        }
+        if text.contains("accuracy") || text.contains("precision") || text.contains("invalid amounts") {
+            return "Polymarket rejected the amount or price precision. Review the latest quote and adjust your order."
+        }
+        if text.contains("minimum") || text.contains("too small") {
+            return "This order is below the market minimum. Check the required shares and adjust the amount."
+        }
+        if text.contains("no match") || text.contains("liquidity") {
+            return "There wasn’t enough liquidity at this price. Try a smaller amount or a limit order."
+        }
+        return "Polymarket declined this order. Check the market, price and amount before trying again."
     }
 
     #if DEBUG
@@ -275,16 +331,31 @@ final class TradeViewModel {
     /// the screenshot workflow (`result-bought` and so on). Debug only.
     func showScreenshotResult(_ name: String) {
         let price = 0.35
-        let side: OrderSide = name == "sold" ? .sell : .buy
+        let side: OrderSide = (name == "sold" || name == "selling") ? .sell : .buy
+        self.side = side
+        if ["review", "placed", "partial", "failed"].contains(name) {
+            prepared = TradingService.PreparedOrder(
+                market: request.market, tokenId: request.tokenId, outcomeLabel: request.outcomeLabel,
+                side: side, orderType: .gtc, price: price, shares: 20, notional: 7,
+                fees: .none, quote: nil, isMarketOrder: false
+            )
+            if name == "review" { phase = .confirming; return }
+        }
         let fill: OrderFill = switch name {
         case "placed": .resting
+        case "partial": .partial
+        case "delayed": .delayed
+        case "unfilled": .unmatched
         default: .filled
         }
+        if name == "processing" || name == "selling" { phase = .submitting; return }
+        if name == "uncertain" { phase = .uncertain; return }
         if name == "failed" {
             phase = .failed("Not enough pUSD for this order. Add funds and try again.")
         } else {
             phase = .succeeded(TradeResult(orderId: "0xscreenshot", fill: fill, side: side,
-                                           price: price, shares: 10 / price, dollars: 10))
+                                           price: price, shares: name == "partial" ? 12 : 10 / price,
+                                           dollars: name == "partial" ? 4.20 : 10))
         }
     }
     #endif
@@ -292,7 +363,7 @@ final class TradeViewModel {
     func reset() {
         isReviewing = false
         phase = .editing
-        amountText = ""
-        prepared = nil
+        recalculate()
+        Task { await refreshBook() }
     }
 }

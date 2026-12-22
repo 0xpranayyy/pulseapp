@@ -455,8 +455,7 @@ struct ExploreView: View {
                     .contentTransition(.opacity)
             }
 
-            ForEach(model.events) { event in
-                if event.id != model.events.first?.id { DottedRule() }
+            RowGroup(items: model.events, minimumColumnWidth: 372) { _, event in
                 EventRow(event: event, onOpen: { selected in
                     route = MarketRoute(event: event, market: selected)
                 }) { market, isYes in
@@ -551,7 +550,7 @@ private struct SortSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: Layout.Space.l) {
-                    RowGroup(items: GammaService.Sort.allCases.map(SortOption.init), separatorInset: 40) { _, option in
+                    RowGroup(items: GammaService.Sort.allCases.map(SortOption.init), separatorInset: 40, maximumColumns: 1) { _, option in
                         Button {
                             withAnimation(Motion.quick) { selection = option.sort }
                         } label: {

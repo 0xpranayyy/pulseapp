@@ -12,6 +12,7 @@ final class WatchlistViewModel {
     /// Starred markets Polymarket no longer lists.
     private(set) var delisted = 0
 
+    private var revision = 0
     private let gamma: GammaService
     private let clob: ClobService
     /// Events fetched once and kept, so unstarring and re-starring, or the
@@ -26,6 +27,8 @@ final class WatchlistViewModel {
     /// The events for these ids, in this order. Only ids not seen before
     /// are fetched; a removed star simply drops its row.
     func load(ids: [String]) async {
+        revision += 1
+        let request = revision
         let missing = ids.filter { cache[$0] == nil }
         if !missing.isEmpty {
             if events.isEmpty { isLoading = true }
@@ -45,6 +48,7 @@ final class WatchlistViewModel {
                     }
                 }
             }
+            guard revision == request else { return }
             delisted = gone
             let shown = ids.contains { cache[$0] != nil }
             problem = shown ? nil : firstError.map {
@@ -72,6 +76,7 @@ final class WatchlistViewModel {
 struct WatchlistView: View {
     @Environment(AppEnvironment.self) private var environment
     @State private var model: WatchlistViewModel?
+    @State private var removal: WatchlistStore.Removal?
     @State private var route: MarketRoute?
 
     private var ids: [String] { environment.watchlist.orderedIds }
@@ -81,7 +86,7 @@ struct WatchlistView: View {
             LazyVStack(alignment: .leading, spacing: 0) {
                 if let model, !ids.isEmpty, !model.events.isEmpty || model.isLoading {
                     Text(summary)
-                        .font(Typography.caption)
+                        .font(Typography.caption.monospacedDigit())
                         .foregroundStyle(Brand.inkTertiary)
                         .contentTransition(.numericText())
                         .padding(.bottom, Layout.Space.xs)
@@ -90,10 +95,12 @@ struct WatchlistView: View {
             }
             .padding(.horizontal, Layout.gutter)
             .padding(.top, Layout.Space.s)
+            .frame(maxWidth: 840)
             .padding(.bottom, Layout.Size.tabBarClearance)
         }
         .refreshable { await model?.load(ids: ids); await model?.refreshPrices() }
         .background(ColourField())
+        .watchlistUndo($removal)
         .navigationTitle("Watchlist")
         .navigationBarTitleDisplayMode(.large)
         .scrollEdgeEffectStyle(.soft, for: .top)
@@ -174,7 +181,56 @@ struct WatchlistView: View {
     }
 
     private func unstar(_ event: Event) {
-        withAnimation(Motion.standard) { environment.watchlist.toggle(event.id) }
+        guard environment.watchlist.contains(event.id) else { return }
+        removal = environment.watchlist.toggle(event.id)
         Haptics.toggle(false, enabled: environment.settings.hapticsEnabled)
+    }
+}
+
+extension View {
+    func watchlistUndo(_ removal: Binding<WatchlistStore.Removal?>) -> some View {
+        modifier(WatchlistUndo(removal: removal))
+    }
+}
+
+private struct WatchlistUndo: ViewModifier {
+    @Binding var removal: WatchlistStore.Removal?
+    @Environment(AppEnvironment.self) private var environment
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+
+    func body(content: Content) -> some View {
+        content
+            .safeAreaInset(edge: .bottom) {
+                if let item = removal, !environment.watchlist.contains(item.eventID) {
+                    HStack(spacing: Layout.Space.m) {
+                        Text("Removed from watchlist")
+                            .font(Typography.callout)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Button("Undo") {
+                            environment.watchlist.restore(item)
+                            Haptics.toggle(true, enabled: environment.settings.hapticsEnabled)
+                            removal = nil
+                        }
+                        .font(Typography.button)
+                        .frame(minHeight: Layout.Size.minimumTapTarget)
+                        .buttonStyle(PressableStyle())
+                        .accessibilityLabel("Undo removal from watchlist")
+                    }
+                    .foregroundStyle(Brand.ink)
+                    .padding(.horizontal, Layout.Space.l)
+                    .padding(.vertical, Layout.Space.s)
+                    .background(Brand.card, in: RoundedRectangle(cornerRadius: Layout.Radius.medium))
+                    .padding(.horizontal, Layout.gutter)
+                    .padding(.bottom, Layout.Space.s)
+                    .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+                    .task(id: item.id) {
+                        do { try await Task.sleep(for: .seconds(voiceOver ? 30 : 8)) }
+                        catch { return }
+                        if removal?.id == item.id { removal = nil }
+                    }
+                }
+            }
+            .animation(reduceMotion ? nil : Motion.quick, value: removal?.id)
     }
 }

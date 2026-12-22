@@ -216,7 +216,7 @@ struct RootView: View {
             Tab(value: AppTab.home) {
                 HomeView()
             } label: {
-                Image("PulseMark", label: Text("Home"))
+                Label("Home", image: "PulseMark")
             }
             Tab(value: AppTab.portfolio) {
                 PortfolioView()
@@ -239,6 +239,7 @@ struct RootView: View {
                 tabIcon("magnifyingglass", "Search")
             }
         }
+        .tabViewStyle(.sidebarAdaptable)
         // Line icons in both states: the glass pill marks the selection, so
         // a filled variant would say it twice.
         .environment(\.symbolVariants, .none)
@@ -274,9 +275,8 @@ struct RootView: View {
     /// A line icon. The bar asks for the filled variant of every symbol;
     /// asking on the image itself is what keeps it a line.
     private func tabIcon(_ symbol: String, _ name: String) -> some View {
-        Image(systemName: symbol)
+        Label(name, systemImage: symbol)
             .environment(\.symbolVariants, .none)
-            .accessibilityLabel(name)
     }
 
     /// Notices a tap on the tab that is already showing, so that screen can

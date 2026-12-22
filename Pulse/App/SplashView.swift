@@ -53,6 +53,13 @@ struct SplashView: View {
             Brand.canvas
                 .opacity(opening ? 0 : 1)
 
+            if !reduceMotion {
+                Circle()
+                    .stroke(Brand.markLilac.opacity(0.32), lineWidth: 1.5)
+                    .frame(width: size, height: size)
+                    .scaleEffect(phase == .launch ? 0.94 : (opening ? 2.3 : 1.45))
+                    .opacity(phase == .priced ? 1 : 0)
+            }
             ZStack {
                 OddsSide(split: split, side: .leading)
                     .fill(Brand.ink)

@@ -475,18 +475,33 @@ struct RowGroup<Item: Identifiable, Row: View>: View {
     let items: [Item]
     /// Where the rules start, measured from the leading edge.
     var separatorInset: CGFloat = 0
+
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var columns = 1
+    var minimumColumnWidth: CGFloat = 352
+    var maximumColumns = 3
     @ViewBuilder let row: (Int, Item) -> Row
 
     var body: some View {
-        VStack(spacing: 0) {
+        let count = typeSize.isAccessibilitySize ? 1 : min(columns, max(1, items.count))
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: 0),
+                                                     spacing: 24, alignment: .topLeading),
+                                 count: count), spacing: 0) {
             ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                row(index, item)
-                if index < items.count - 1 {
-                    DottedRule()
-                        .padding(.leading, separatorInset)
+                VStack(alignment: .leading, spacing: 0) {
+                    if index >= count {
+                        DottedRule().padding(.leading, separatorInset)
+                    }
+                    row(index, item)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
+        // Measure the usable width inside the current window, after safe
+        // areas, sidebar and gutters. Update only when a column fits or drops.
+        .onGeometryChange(for: Int.self) { proxy in
+            min(maximumColumns, max(1, Int((proxy.size.width + 24) / (minimumColumnWidth + 24))))
+        } action: { columns = $0 }
     }
 }
 
