@@ -139,3 +139,75 @@ public struct ChainBalances: Sendable {
         return NSDecimalNumber(decimal: value / scale).doubleValue
     }
 }
+
+extension ChainBalances {
+    /// Keep the ERC-1155 quantity in exact base units through redemption.
+    public func positionBalance(holder: String, tokenId: String) async throws -> Data {
+        guard let owner = EIP712.encodeAddress(holder),
+              let token = EIP712.encodeUInt256(decimalString: tokenId) else { throw APIError.invalidURL }
+        let call = "0x00fdd58e" + (owner + token).hexString(prefixed: false)
+        var lastError: Error = APIError.unreachable
+        for endpoint in endpoints {
+            do {
+                let hex = try await ethCall(endpoint: endpoint, to: PolymarketContracts.positionManager, data: call)
+                guard let word = Data(hexString: hex), word.count == 32 else {
+                    throw APIError.decoding("Invalid position balance")
+                }
+                return word
+            } catch APIError.cancelled {
+                throw APIError.cancelled
+            } catch {
+                lastError = error
+            }
+        }
+        throw lastError
+    }
+}
+
+public enum AutoRedemption: Equatable, Sendable {
+    case enabled, manual, partial
+
+    init(ctf: Bool, manager: Bool) {
+        self = ctf == manager ? (ctf ? .enabled : .manual) : .partial
+    }
+
+    public static func approvals(enabled: Bool) -> [ContractCall] {
+        let c = PolymarketContracts.self
+        return [c.conditionalTokens, c.positionManager].compactMap {
+            ContractCall.setApprovalForAll(token: $0, operator: c.autoRedeemOperator, approved: enabled)
+        }
+    }
+
+    static func decodeApproval(_ hex: String) -> Bool? {
+        guard let word = Data(hexString: hex), word.count == 32, word.dropLast().allSatisfy({ $0 == 0 }),
+              let flag = word.last, flag <= 1 else { return nil }
+        return flag == 1
+    }
+}
+
+extension ChainBalances {
+    /// Read both ERC-1155 operator grants. Neither an RPC failure nor a
+    /// partially approved wallet should be shown as a manual-only wallet.
+    public func autoRedemption(holder: String) async throws -> AutoRedemption {
+        let c = PolymarketContracts.self
+        guard let owner = EIP712.encodeAddress(holder),
+              let op = EIP712.encodeAddress(c.autoRedeemOperator) else { throw APIError.invalidURL }
+        let data = "0xe985e9c5" + (owner + op).hexString(prefixed: false)
+        var failure: Error = APIError.unreachable
+        for endpoint in endpoints {
+            do {
+                async let ctf = ethCall(endpoint: endpoint, to: c.conditionalTokens, data: data)
+                async let manager = ethCall(endpoint: endpoint, to: c.positionManager, data: data)
+                let replies = try await (ctf, manager)
+                guard let a = AutoRedemption.decodeApproval(replies.0),
+                      let b = AutoRedemption.decodeApproval(replies.1) else {
+                    throw APIError.decoding("Invalid operator status")
+                }
+                return AutoRedemption(ctf: a, manager: b)
+            } catch APIError.cancelled {
+                throw APIError.cancelled
+            } catch { failure = error }
+        }
+        throw failure
+    }
+}

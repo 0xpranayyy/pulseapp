@@ -228,3 +228,13 @@ describe('wallet binding', () => {
     expect(await claimWallet(broken, 'did:a', address(1))).toBe(true);
   });
 });
+
+it('allows only well-formed binary redemptions on the V2 router', () => {
+  const target = '0x12121212006e4CD160D18e3f00711DA5c3372600';
+  const data = '0xd217a3cc' + 'ab'.repeat(31) + '00' + '0'.repeat(63) + '1' + '0'.repeat(63) + '9';
+  expect(validateCall({ target, data })).toBeUndefined();
+  for (const bad of [data.slice(0, -2), data.slice(0, -1) + '0',
+    data.slice(0, 137) + '2' + data.slice(138), data.replace('d217a3cc', '095ea7b3')]) {
+    expect(validateCall({ target, data: bad })).toBeDefined();
+  }
+});

@@ -22,16 +22,28 @@ final class CategoryFeedModel {
         self.clob = clob
     }
 
-    func load() async {
+    @ObservationIgnored private var revision = 0
+
+    func load(rowsOnly: Bool = false) async {
+        revision += 1
+        let current = revision
+        if events.isEmpty && state != .loaded { state = .loading }
         do {
             let fetched = try await gamma.events(limit: 40, sort: .volume24hr, tagSlug: slug)
+            guard !Task.isCancelled, revision == current else { return }
             let open = fetched.filter { !$0.isSideListing && !$0.isSettled() && !$0.openMarkets.isEmpty }
+            if events.isEmpty {
+                events = open
+                state = .loaded
+            }
+            if rowsOnly { return }
             let prices = await clob.quotes(tokenIds: open.flatMap(\.displayedTokenIds))
+            guard !Task.isCancelled, revision == current else { return }
             let next = open.map { $0.withLivePrices(prices) }
-            if next != events { withAnimation(Motion.standard) { events = next } }
+            if next != events { events = next }
             state = .loaded
         } catch {
-            guard events.isEmpty else { return }
+            guard !Task.isCancelled, revision == current, events.isEmpty else { return }
             if case .cancelled? = error as? APIError { return }
             state = .failed(ScreenProblem(error, fallback: "Couldn't load these markets. Pull down to try again."))
         }
@@ -39,8 +51,9 @@ final class CategoryFeedModel {
 
     func refreshPrices() async {
         guard !events.isEmpty else { return }
+        let current = revision
         let prices = await clob.quotes(tokenIds: events.flatMap(\.displayedTokenIds))
-        guard !prices.isEmpty else { return }
+        guard !Task.isCancelled, current == revision, !prices.isEmpty else { return }
         let next = events.map { $0.withLivePrices(prices) }
         if next != events { events = next }
     }
@@ -55,7 +68,9 @@ struct CategoryFeed: View {
     /// Room for a floating bar at the bottom.
     var bottomPadding: CGFloat = Layout.Size.tabBarClearance + Layout.Space.l
 
-    @State private var model: CategoryFeedModel?
+    var cached: CategoryFeedModel?
+    @State private var local: CategoryFeedModel?
+    private var model: CategoryFeedModel? { cached ?? local }
 
     var body: some View {
         ScrollView {
@@ -70,13 +85,20 @@ struct CategoryFeed: View {
         }
         .refreshable { await model?.load() }
         .task(id: slug) {
-            let next = CategoryFeedModel(slug: slug, gamma: environment.gamma, clob: environment.clob)
-            model = next
-            await next.load()
+            let next = model ?? CategoryFeedModel(slug: slug, gamma: environment.gamma, clob: environment.clob)
+            if cached == nil { local = next }
+            if cached != nil && next.state == .loaded {
+                await next.refreshPrices()
+            } else if cached == nil || next.state == .loading {
+                await next.load()
+            }
+            var ticks = 0
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(10))
                 guard !Task.isCancelled else { return }
-                await next.refreshPrices()
+                ticks += 1
+                if ticks.isMultiple(of: 6) { await next.load() }
+                else { await next.refreshPrices() }
             }
         }
     }

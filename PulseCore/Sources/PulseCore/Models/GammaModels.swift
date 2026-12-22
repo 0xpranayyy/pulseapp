@@ -660,3 +660,11 @@ public extension Event {
     }
 }
 
+
+public extension Event {
+    /// Match the actual order token, never a sibling market or a retired protocol ID.
+    func marketHolding(_ token: String) -> Market? {
+        guard !token.isEmpty else { return nil }
+        return markets?.first { $0.yesTokenId == token || $0.noTokenId == token }
+    }
+}
