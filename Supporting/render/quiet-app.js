@@ -81,7 +81,7 @@ function chart(W, H, lead, others = [], fill = true, color = t.lilac) {
 }
 
 // ---------- frame and chrome ----------
-const statusBar = (c = t.ink) => `<div class="sb" style="color:${c}"><span>9:41</span><div class="island"></div><span class="sbr"><svg width="18" height="12" viewBox="0 0 18 12"><rect x="0" y="8" width="3" height="4" rx="1" fill="${c}"/><rect x="5" y="5.5" width="3" height="6.5" rx="1" fill="${c}"/><rect x="10" y="3" width="3" height="9" rx="1" fill="${c}"/><rect x="15" y="0" width="3" height="12" rx="1" fill="${c}"/></svg><svg width="26" height="12" viewBox="0 0 26 12"><rect x=".5" y=".5" width="22" height="11" rx="3.5" fill="none" stroke="${c}" opacity=".4"/><rect x="2" y="2" width="17" height="8" rx="2" fill="${c}"/><rect x="24" y="4" width="1.6" height="4" rx=".8" fill="${c}" opacity=".4"/></svg></span></div>`;
+const statusBar = (c = t.ink) => `<div class="sb" style="color:${c}"><span>${NOW_T}</span><div class="island"></div><span class="sbr"><svg width="18" height="12" viewBox="0 0 18 12"><rect x="0" y="8" width="3" height="4" rx="1" fill="${c}"/><rect x="5" y="5.5" width="3" height="6.5" rx="1" fill="${c}"/><rect x="10" y="3" width="3" height="9" rx="1" fill="${c}"/><rect x="15" y="0" width="3" height="12" rx="1" fill="${c}"/></svg><svg width="26" height="12" viewBox="0 0 26 12"><rect x=".5" y=".5" width="22" height="11" rx="3.5" fill="none" stroke="${c}" opacity=".4"/><rect x="2" y="2" width="17" height="8" rx="2" fill="${c}"/><rect x="24" y="4" width="1.6" height="4" rx=".8" fill="${c}" opacity=".4"/></svg></span></div>`;
 const tabBar = (on) => {
   const tabs = [['home', 'Home', I.home], ['live', 'Live', I.live], ['portfolio', 'Portfolio', I.pie], ['activity', 'Activity', I.list]];
   return `<div class="tabbar"><div class="tabs" style="${t.bar}">${tabs.map(([k, l, ic]) => `<div class="tab" style="${k === on ? `background:${t.seg}` : ''}">${ic(k === on ? t.ink : t.ink2)}<span style="color:${k === on ? t.ink : t.ink2}">${l}</span></div>`).join('')}</div><div class="tsearch" style="${t.bar}">${on === 'search' ? `<div class="tsOn" style="background:${t.seg}">${I.search(t.ink)}</div>` : I.search(t.ink2)}</div></div>`;
@@ -120,12 +120,20 @@ function qr(s) {
 }
 
 // ---------- shared data ----------
-const B = D.binary, M = D.multi, G = D.game, H = D.home, L = D.live, N = D.nba;
+const B = D.binary, M = D.multi, G = D.game, H = D.home, N = D.nba;
+const L = D.live.filter((x, i, a) => a.findIndex((y) => y.title === x.title) === i);
+const nba = (name) => N.find((g) => g.title === name) || N[0];
+const MAGIC = nba('Hornets vs. Magic');
+const FETCHED = new Date(D.fetchedAt.replace(' UTC', 'Z').replace(' ', 'T'));
+const et = (d, o) => new Date(d).toLocaleString('en-US', { timeZone: 'America/New_York', ...o });
+const NOW_T = et(FETCHED, { hour: 'numeric', minute: '2-digit', hour12: true }).replace(/ [AP]M/, '');
+const TODAY = et(FETCHED, { weekday: 'long', month: 'short', day: 'numeric' });
+const clock = (iso) => et(iso, { hour: 'numeric', minute: '2-digit' });
 const weekMove = Math.round((B.hist[B.hist.length - 1] - B.hist[0]) * 100);
 const PORT = [
   { img: B.image, title: 'US x Iran ceasefire through Jan 15', side: 'Yes', sh: 80, avg: .41, now: B.p },
   { img: M.image, title: 'Fed decision in January', side: 'No change', sh: 120, avg: .09, now: M.outcomes[1].p },
-  { img: N[1].image, title: 'Hornets vs. Magic', side: 'Magic', sh: 50, avg: .55, now: N[1].p[1] },
+  { img: MAGIC.image, title: 'Hornets vs. Magic', side: 'Magic', sh: 50, avg: .55, now: MAGIC.p[1] },
   { img: H[2].image, title: 'Democratic nominee 2028', side: 'Jon Ossoff', sh: 40, avg: .20, now: H[2].p },
 ];
 const cash = 412.35;
@@ -142,17 +150,11 @@ const liveRow = (x, first) => {
 const time = (iso) => new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' });
 
 // ===================== screens =====================
+const APPLE = `<svg width="17" height="20" viewBox="0 0 17 20"><path fill="#0B0B0D" d="M14.1 10.6c0-2.5 2-3.7 2.1-3.8-1.2-1.7-3-1.9-3.6-2-1.5-.2-3 .9-3.8.9s-2-.9-3.3-.9C3.8 4.9 2.2 5.9 1.3 7.4c-1.8 3.2-.5 7.8 1.3 10.4.9 1.3 1.9 2.7 3.2 2.6 1.3-.1 1.8-.8 3.3-.8s2 .8 3.3.8c1.4 0 2.3-1.3 3.1-2.6 1-1.5 1.4-2.9 1.4-3-.1 0-2.8-1.1-2.8-4.2zM11.6 3.2c.7-.9 1.2-2 1-3.2-1 0-2.3.7-3 1.5-.6.7-1.2 1.9-1.1 3 1.2.1 2.3-.6 3.1-1.3z"/></svg>`;
 const S = {};
 
 // ---------- first run ----------
 S.opening = () => phone(`<div class="center" style="top:374px">${mark(96)}</div>`);
-S.welcome = () => phone(`
-  <div class="m20" style="margin-top:58px">${mark(40)}</div>
-  <div class="m20 hero2" style="color:${t.ink};margin-top:28px">Trade what<br>happens next.</div>
-  <div class="m20 body" style="color:${t.ink2};margin-top:14px">Real markets on Polymarket.<br>Sign in with Apple, Google or email.</div>
-  <div class="m20" style="margin-top:44px">${H.slice(0, 3).map((m, i) => `<div class="wrow" style="${i ? `border-top:1px solid ${t.rule}` : ''}"><span class="wt" style="color:${t.ink2}">${m.title.replace('...?', '?')}</span><span class="wp" style="color:${t.ink}">${pct(m.p)}</span></div>`).join('')}</div>
-  <div class="bottom">${btn(`<svg width="17" height="20" viewBox="0 0 17 20"><path fill="#0B0B0D" d="M14.1 10.6c0-2.5 2-3.7 2.1-3.8-1.2-1.7-3-1.9-3.6-2-1.5-.2-3 .9-3.8.9s-2-.9-3.3-.9C3.8 4.9 2.2 5.9 1.3 7.4c-1.8 3.2-.5 7.8 1.3 10.4.9 1.3 1.9 2.7 3.2 2.6 1.3-.1 1.8-.8 3.3-.8s2 .8 3.3.8c1.4 0 2.3-1.3 3.1-2.6 1-1.5 1.4-2.9 1.4-3-.1 0-2.8-1.1-2.8-4.2zM11.6 3.2c.7-.9 1.2-2 1-3.2-1 0-2.3.7-3 1.5-.6.7-1.2 1.9-1.1 3 1.2.1 2.3-.6 3.1-1.3z"/></svg> Continue with Apple`)}<div style="display:flex;gap:10px;margin-top:10px">${btn('Google', 'glass', 'flex:1')}${btn('Email', 'glass', 'flex:1')}</div>
-  <div class="fine" style="color:${t.ink3}">Already on Polymarket? <span style="color:${t.ink}">Link your account</span></div></div>`);
 S.email = () => phone(`${navRow('')}
   <div class="m20 h1" style="color:${t.ink};margin-top:26px">Your email</div>
   <div class="m20 body" style="color:${t.ink2};margin-top:8px">We'll send a 6-digit code. No password.</div>
@@ -170,17 +172,108 @@ S.link = () => phone(`${navRow('')}
   <div class="m20 words">${Array.from({ length: 12 }, (_, i) => `<div class="wd" style="border-bottom:1px solid ${i === 7 ? t.lilac : t.rule}"><span style="color:${t.ink3}">${i + 1}</span><span style="color:${i < 7 ? t.ink : t.ink4}">${i < 7 ? '•••••' : ''}</span></div>`).join('')}</div>
   <div class="m20 note2" style="color:${t.ink2}">${I.lock(t.ink2).replace('width="34" height="34"', 'width="16" height="16"')}<span>Stays on this iPhone, sealed by Face ID. The phrase itself is never saved.</span></div>
   <div class="bottom">${btn('Link account', 'disabled')}<div class="fine" style="color:${t.ink3}">7 of 12 words</div></div>`);
-S.setup = () => {
-  const steps = [['Creating your wallet', 'done'], ['Enabling trading', 'done'], ['Turning on instant trading', 'now'], ['Connecting to Polymarket', 'next']];
-  return phone(`<div class="m20" style="margin-top:96px">${mark(56, t.ink, t.lilac, .55)}</div>
-  <div class="m20 h1" style="color:${t.ink};margin-top:30px">Setting up</div>
-  <div class="m20 body" style="color:${t.ink2};margin-top:8px">About 20 seconds. Pulse pays the network fees.</div>
-  <div class="m20" style="margin-top:34px">${steps.map(([s, st], i) => `<div class="step" style="${i ? `border-top:1px solid ${t.rule}` : ''}"><div class="sdot" style="${st === 'done' ? `background:${t.lilac}` : st === 'now' ? `border:2px solid ${t.lilac};border-right-color:transparent` : `border:1.5px solid ${t.ink4}`}">${st === 'done' ? I.check('#0B0B0D', 13) : ''}</div><span style="color:${st === 'next' ? t.ink3 : t.ink}">${s}</span></div>`).join('')}</div>`);
-};
 function kbd(num = false) {
   const rows = num ? [['1', '2', '3'], ['4', '5', '6'], ['7', '8', '9'], ['', '0', '⌫']] : [['q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p'], ['a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l'], ['⇧', 'z', 'x', 'c', 'v', 'b', 'n', 'm', '⌫'], ['123', '@', 'space', '.', 'go']];
   return `<div class="kbd ${num ? 'num' : ''}">${rows.map((r) => `<div class="krow">${r.map((k) => `<div class="kk ${k.length > 1 ? 'wide' : ''} ${k === 'space' ? 'sp' : ''}" style="${k === '' ? 'background:none' : ''}">${k === 'space' ? '' : k}</div>`).join('')}</div>`).join('')}</div>`;
 }
+
+
+// ---------- onboarding (time-aware) ----------
+const E = D.ending, MV = D.movers, C = D.cats;
+// Market titles read like a sentence: "Elon Musk tweets, Dec 21–23?".
+const MON = { January: 'Jan', February: 'Feb', March: 'Mar', April: 'Apr', May: 'May', June: 'Jun', July: 'Jul', August: 'Aug', September: 'Sep', October: 'Oct', November: 'Nov', December: 'Dec' };
+const tidy = (x, lead = '') => x.replace(' # tweets', ' tweets,').replace(/(\w+) (\d+) - \1 (\d+), \d{4}/, (m, mo, a, b) => `${MON[mo] || mo} ${a}\u2013${b}`)
+  .replace(/ on (\w+) (\d+)\?/, (m, mo, d) => ` on ${MON[mo] || mo} ${d}?`).replace('___', lead);
+const gameNames = () => G.title.split(' vs. ').map(team);
+const card = (top, body, w = 260) => `<div class="mcard" style="width:${w}px">${top}${body}</div>`;
+const ctop = (left, right = '') => `<div class="ctop"><span>${left}</span><span style="color:${t.ink3}">${right}</span></div>`;
+const cbar = (p, col = t.lilac) => `<div class="cbar"><div style="width:${Math.max(p * 100, 2)}%;background:${col}"></div></div>`;
+const liveCard = (w) => { const [a, b] = gameNames(), [sa, sb] = G.score.split('-');
+  return card(ctop(`<i class="rd"></i>Live · ${G.elapsed}′`, 'Soccer'),
+    `<div class="cteams"><div><span>${a}</span><b>${sa}</b></div><div><span>${b}</span><b>${sb}</b></div></div>
+     <div class="crow"><span style="color:${t.ink2}">${a} to win</span><b>${pct(G.lines[0].p)}</b></div>${cbar(G.lines[0].p)}`, w); };
+const endCard = (x, w) => card(ctop(`Ends ${clock(x.end)} today`, ''),
+  `<div class="cq">${tidy(x.title, x.lead)}</div>
+   <div class="crow"><span style="color:${t.ink2}">${x.lead}</span><b>${pct(x.p)}</b></div>${cbar(x.p)}`, w);
+const tonightCard = (g, w) => card(ctop(`Tonight · ${clock(g.start)}`, 'NBA'),
+  `${g.outcomes.map((o, j) => `<div class="crow" style="margin-top:${j ? 8 : 14}px"><span style="color:${t.ink}">${o}</span><b style="color:${g.p[j] >= g.p[1 - j] ? t.ink : t.ink3}">${pct(g.p[j])}</b></div>`).join('')}
+   <div class="cbar two"><div style="width:${g.p[0] * 100}%;background:${t.ink3}"></div><div style="flex:1;background:${t.lilac}"></div></div>`, w);
+const chip = (label, opts = {}) => `<span class="chip" style="${opts.on ? `background:rgba(167,151,255,.16);color:${t.ink};box-shadow:inset 0 0 0 1px rgba(167,151,255,.55)` : `background:rgba(255,255,255,.06);color:${t.ink}`}">${opts.dot ? '<i class="rd"></i>' : ''}${opts.on ? I.check(t.lilac, 13) : ''}${label}${opts.n != null ? `<em style="color:${t.ink3}">${opts.n}</em>` : ''}</span>`;
+
+S.welcome = () => phone(`
+  <div class="m20" style="margin-top:26px;display:flex;justify-content:space-between;align-items:center">${mark(34)}<span class="date" style="color:${t.ink2};margin:0">${TODAY}</span></div>
+  <div class="m20 hero2" style="color:${t.ink};margin-top:22px;font-size:40px">Trade what<br>happens next.</div>
+  <div class="m20 body" style="color:${t.ink2};margin-top:10px">Happening right now on Polymarket:</div>
+  <div class="deck">${liveCard(268)}${endCard(E[0], 268)}${tonightCard(MAGIC, 268)}</div>
+  <div class="m20 chips2">${chip(`${L.length} live now`, { dot: true })}${chip(`${E.length} end today`)}${chip(`NBA from ${clock(MAGIC.start)}`)}</div>
+  <div class="bottom">${btn(`${APPLE} Continue with Apple`)}<div style="display:flex;gap:10px;margin-top:10px">${btn('Google', 'glass', 'flex:1')}${btn('Email', 'glass', 'flex:1')}</div>
+  <div class="fine" style="color:${t.ink3}">Already on Polymarket? <span style="color:${t.ink}">Link your account</span></div></div>`);
+
+S.interests = () => {
+  const picked = ['Sports', 'Crypto', 'Economy'];
+  const order = ['Politics', 'Sports', 'Crypto', 'Geopolitics', 'Tech', 'Economy', 'Culture'];
+  const feed = [
+    [MAGIC.image, MAGIC.title, `Tonight ${clock(MAGIC.start)} · Magic`, pct(MAGIC.p[1])],
+    [E[1].image, tidy(E[1].title, E[1].lead), `Ends ${clock(E[1].end)} today`, pct(E[1].p)],
+    [M.image, M.title, `${M.outcomes[0].label} · Jan 28`, pct(M.outcomes[0].p)],
+  ];
+  return phone(`<div class="nav"><div class="cb" style="${t.glass}">${I.back(t.ink)}</div><span class="skip" style="color:${t.ink2}">Skip</span></div>
+  <div class="m20 h1" style="color:${t.ink};margin-top:18px">What do you follow?</div>
+  <div class="m20 body" style="color:${t.ink2};margin-top:8px">Pick a few and we\u2019ll put them first. Numbers are markets trending right now.</div>
+  <div class="m20 chipgrid">${order.map((k) => chip(k === 'Tech' ? 'Tech and AI' : k, { on: picked.includes(k), n: C[k] })).join('')}</div>
+  ${sectionHead('Your feed right now', '', 26)}
+  <div class="m20">${feed.map(([img, ti, sub, v], i) => row({ img, title: ti, sub, val: v, first: i === 0 })).join('')}</div>
+  <div class="bottom">${btn('Continue · 3 picked')}</div>`);
+};
+
+S.how = () => {
+  const o = M.outcomes[0], price = o.p, spend = 10, sh = spend / price;
+  return phone(`<div class="nav"><div class="cb" style="${t.glass}">${I.back(t.ink)}</div><span class="skip" style="color:${t.ink2}">Skip</span></div>
+  <div class="m20 h1" style="color:${t.ink};margin-top:18px">The price is the chance</div>
+  <div class="m20 body" style="color:${t.ink2};margin-top:8px">A real market, right now.</div>
+  <div class="m20 howcard"><div style="display:flex;gap:12px;align-items:center">${art(M.image, 36, 9)}<div><div class="rt" style="color:${t.ink}">${M.title}</div><div class="rs" style="color:${t.ink3}">${vol(M.volume)} traded · ends Jan 28</div></div></div>
+    <div class="howrow"><span style="color:${t.ink}">${o.label}</span><span class="howp" style="color:${t.ink}">${cents(price)}</span></div>
+    <div class="howcap" style="color:${t.ink2}">${pct(price)} chance, priced by traders</div></div>
+  <div class="m20 steps3">
+    ${[['1', `Buy Yes at ${cents(price)}`, `$${spend} gets you ${sh.toFixed(1)} shares.`],
+       ['2', 'If it happens, each share pays $1', `You\u2019d get ${usd(sh)}, a profit of ${usd(sh - spend)}.`],
+       ['3', 'If it doesn\u2019t, you lose what you paid', `Sell any time before then at the market price.`]].map(([n, a, b], i) => `<div class="st3" style="${i ? `border-top:1px solid ${t.rule}` : ''}"><span class="stn" style="color:${t.lilac}">${n}</span><div><div style="color:${t.ink};font:500 16px AT">${a}</div><div style="color:${t.ink2};font:400 14px/1.4 AT;margin-top:3px">${b}</div></div></div>`).join('')}</div>
+  <div class="bottom">${btn('Got it')}</div>`);
+};
+
+S.setup = () => {
+  const steps = [['Creating your wallet', 'done'], ['Enabling trading', 'done'], ['Turning on instant trading', 'now'], ['Connecting to Polymarket', 'next']];
+  return phone(`<div class="m20" style="margin-top:70px">${mark(48, t.ink, t.lilac, .55)}</div>
+  <div class="m20 h1" style="color:${t.ink};margin-top:24px">Setting up</div>
+  <div class="m20 body" style="color:${t.ink2};margin-top:8px">About 20 seconds. Pulse pays the network fees.</div>
+  <div class="m20" style="margin-top:22px">${steps.map(([x, st], i) => `<div class="step" style="${i ? `border-top:1px solid ${t.rule}` : ''}"><div class="sdot" style="${st === 'done' ? `background:${t.lilac}` : st === 'now' ? `border:2px solid ${t.lilac};border-right-color:transparent` : `border:1.5px solid ${t.ink4}`}">${st === 'done' ? I.check('#0B0B0D', 13) : ''}</div><span style="color:${st === 'next' ? t.ink3 : t.ink}">${x}</span></div>`).join('')}</div>
+  ${sectionHead('Moving today', '', 30)}
+  <div class="m20">${MV.map((x, i) => row({ img: x.image, title: tidy(x.title, x.lead), sub: x.lead, val: pct(x.p), valSub: pts(x.d), first: i === 0 })).join('')}</div>`);
+};
+
+S.notify = () => {
+  const [a, b] = gameNames();
+  const notes = [
+    [`${a} ${G.score.replace('-', '–')} ${b} · ${G.elapsed}′`, `${a} now ${pct(G.lines[0].p)} to win.`, 'now'],
+    [`Ends at ${clock(E[0].end)}`, `${tidy(E[0].title).replace(/\?$/, '')}: ${E[0].lead} leads at ${pct(E[0].p)}.`, '2m ago'],
+    [`Tonight ${clock(MAGIC.start)}`, `${MAGIC.title} tips off. Magic ${pct(MAGIC.p[1])}.`, '1h ago'],
+  ];
+  return phone(`<div class="nav"><div class="cb" style="${t.glass}">${I.back(t.ink)}</div><span class="skip" style="color:${t.ink2}">Skip</span></div>
+  <div class="m20 h1" style="color:${t.ink};margin-top:18px">Stay in sync</div>
+  <div class="m20 body" style="color:${t.ink2};margin-top:8px">A nudge when a game you follow scores, a market ends or your position moves. Never more than a few a day.</div>
+  <div class="m20 notes">${notes.map(([ti, body, when], i) => `<div class="note" style="opacity:${1 - i * .18};transform:scale(${1 - i * .02})"><div class="nic">${mark(22)}</div><div style="flex:1;min-width:0"><div class="nh"><b>${ti}</b><span>${when}</span></div><div class="nb">${body}</div></div></div>`).join('')}</div>
+  <div class="bottom">${btn('Turn on notifications')}<div style="height:10px"></div>${btn('Not now', 'glass')}</div>`);
+};
+
+S.ready = () => {
+  const picks = [liveCard(330), tonightCard(MAGIC, 330)];
+  return phone(`<div class="m20" style="margin-top:58px">${mark(40)}</div>
+  <div class="m20 h1" style="color:${t.ink};margin-top:22px;font-size:34px">You\u2019re in, alex.</div>
+  <div class="m20 body" style="color:${t.ink2};margin-top:8px">Picked from Sports, Crypto and Economy, happening today.</div>
+  <div class="m20 picks">${picks.join('')}
+    <div class="mini2">${art(E[1].image, 34, 9)}<div style="flex:1;min-width:0"><div class="rt" style="color:${t.ink}">${tidy(E[1].title, E[1].lead)}</div><div class="rs" style="color:${t.ink3}">Ends ${clock(E[1].end)} today</div></div><b class="rv" style="color:${t.ink}">${pct(E[1].p)}</b></div></div>
+  <div class="bottom">${btn(`${I.down('#0B0B0D')} Add money`)}<div style="height:10px"></div>${btn('Look around first', 'glass')}</div>`);
+};
 
 // ---------- browse ----------
 S.home = () => phone(`
@@ -241,7 +334,7 @@ S.game = () => {
   <div class="m20 tbar"><div style="flex:${G.lines[0].p};background:${t.lilac}"></div><div style="flex:${Math.max(G.lines[1].p, .015)};background:${t.ink3}"></div><div style="flex:${Math.max(G.lines[2].p, .015)};background:${t.ink4}"></div></div>
   <div class="m20" style="margin-top:22px">${[[hn, G.lines[0].p], ['Draw', G.lines[1].p], [an, G.lines[2].p]].map(([n, p], i) => `<div class="orow" style="${i ? `border-top:1px solid ${t.rule}` : ''}"><div class="on" style="flex:1;color:${t.ink}">${n}</div><div class="op" style="color:${i ? t.ink2 : t.ink}">${pct(p)}</div><div class="ob" style="${t.yesBtn}">${cents(p)}</div></div>`).join('')}</div>
   ${sectionHead('Plays', '', 24)}
-  <div class="m20">${[['52′', `Goal · ${hn}`, '3–0'], ['31′', `Goal · ${hn}`, '2–0'], ['12′', `Goal · ${hn}`, '1–0']].map(([m, e, s], i) => `<div class="play" style="${i ? `border-top:1px solid ${t.rule}` : ''}"><span style="color:${t.ink3};width:40px">${m}</span><span style="color:${t.ink};flex:1">${e}</span><span style="color:${t.ink2}">${s}</span></div>`).join('')}</div>`);
+  <div class="m20">${[12, 31, 52, 70].slice(0, Number(hs)).map((m, i) => [`${m}′`, `Goal · ${hn}`, `${i + 1}–0`]).reverse().map(([m, e, s], i) => `<div class="play" style="${i ? `border-top:1px solid ${t.rule}` : ''}"><span style="color:${t.ink3};width:40px">${m}</span><span style="color:${t.ink};flex:1">${e}</span><span style="color:${t.ink2}">${s}</span></div>`).join('')}</div>`);
 };
 S.resolved = () => phone(`${navRow()}${metaLine(H[1].image, 'Geopolitics · Ended Dec 22')}
   <div class="m20 title" style="color:${t.ink};margin-top:12px">US-Iran ceasefire continues through December 22?</div>
@@ -300,13 +393,13 @@ S.portfolio = () => phone(`${largeTitle('Portfolio')}
   <div class="m20">${PORT.map((p, i) => row({ img: p.img, title: p.title, sub: `${p.side} · ${p.sh} sh · ${cents(p.avg)} → ${cents(p.now)}`, val: usd(p.sh * p.now), valSub: `<span style="color:${p.now >= p.avg ? t.yes : t.no}">${p.now >= p.avg ? '+' : '−'}${usd(Math.abs(p.sh * (p.now - p.avg)))}</span>`, first: i === 0 })).join('')}</div>`, { tab: 'portfolio' });
 S.orders = () => phone(`${largeTitle('Activity')}
   <div class="m20" style="margin-top:10px">${seg(['Open orders · 3', 'History'], 0)}</div>
-  <div class="m20" style="margin-top:8px">${[[B.image, 'US x Iran ceasefire through Jan 15', 'Buy Yes at 42¢', 12, 40, '49¢'], [N[1].image, 'Hornets vs. Magic', 'Buy Magic at 55¢', 0, 30, '60¢'], [M.image, 'Fed decision in January', 'Sell No change at 16¢', 25, 60, '11.5¢']].map(([img, ti, o, f, s, mk], i) => `<div class="row" style="${i ? `border-top:1px solid ${t.rule}` : ''}">${art(img)}<div style="flex:1;min-width:0"><div class="rt" style="color:${t.ink}">${ti}</div><div class="rs" style="color:${t.ink2}">${o}</div><div class="rs" style="color:${t.ink3};display:flex;align-items:center;gap:6px;margin-top:5px">${ring(f / s, 14)}${f} of ${s} filled · market ${mk}</div></div><div class="cancel" style="color:${t.ink2}">Cancel</div></div>`).join('')}</div>
+  <div class="m20" style="margin-top:8px">${[[B.image, 'US x Iran ceasefire through Jan 15', 'Buy Yes at 42¢', 12, 40, '49¢'], [MAGIC.image, 'Hornets vs. Magic', 'Buy Magic at 55¢', 0, 30, '60¢'], [M.image, 'Fed decision in January', 'Sell No change at 16¢', 25, 60, '11.5¢']].map(([img, ti, o, f, s, mk], i) => `<div class="row" style="${i ? `border-top:1px solid ${t.rule}` : ''}">${art(img)}<div style="flex:1;min-width:0"><div class="rt" style="color:${t.ink}">${ti}</div><div class="rs" style="color:${t.ink2}">${o}</div><div class="rs" style="color:${t.ink3};display:flex;align-items:center;gap:6px;margin-top:5px">${ring(f / s, 14)}${f} of ${s} filled · market ${mk}</div></div><div class="cancel" style="color:${t.ink2}">Cancel</div></div>`).join('')}</div>
   <div class="m20 fine2" style="color:${t.ink3};margin-top:16px">Swipe left on an order to cancel it.</div>`, { tab: 'activity' });
 S.history = () => {
   const day = (d, items) => `${sectionHead(d, '', 20)}<div class="m20">${items.map(([img, a, b, v, c], i) => row({ img, title: a, sub: b, val: `<span style="color:${c || t.ink}">${v}</span>`, first: i === 0 })).join('')}</div>`;
   return phone(`${largeTitle('Activity')}<div class="m20" style="margin-top:10px">${seg(['Open orders · 3', 'History'], 1)}</div>
   ${day('Today', [[B.image, 'Bought Yes', 'US x Iran ceasefire · 51.02 sh at 49¢', '−$25.00'], [H[1].image, 'Collected', 'US-Iran ceasefire through Dec 22', '+$60.00', t.yes]])}
-  ${day('Yesterday', [[M.image, 'Sold No change', 'Fed decision · 40 sh at 12¢', '+$4.80'], [N[1].image, 'Bought Magic', 'Hornets vs. Magic · 50 sh at 55¢', '−$27.50']])}
+  ${day('Yesterday', [[M.image, 'Sold No change', 'Fed decision · 40 sh at 12¢', '+$4.80'], [MAGIC.image, 'Bought Magic', 'Hornets vs. Magic · 50 sh at 55¢', '−$27.50']])}
   ${day('Dec 20', [[H[2].image, 'Deposited', 'pUSD on Polygon', '+$300.00', t.yes]])}`, { tab: 'activity' });
 };
 S.deposit = () => phone(`${navRow('')}
@@ -357,12 +450,13 @@ S.region = () => phone(`${navRow()}${metaLine(B.image, 'Geopolitics')}
   <div class="m20 herorow"><div class="hero" style="color:${t.ink}">49<span class="hpc" style="color:${t.ink2}">%</span></div><div class="cap" style="color:${t.ink2}">chance</div></div>
   <div style="margin-top:20px;padding-left:18px;opacity:.7">${chart(372, 130, B.hist)}</div>
   <div class="dock2" style="${t.bar}">${I.globe(t.ink2).replace('width="34" height="34"', 'width="22" height="22"')}<div><div style="color:${t.ink};font:500 15px AT">Trading isn\u2019t available in your region</div><div style="color:${t.ink2};font:400 13px AT;margin-top:2px">You can still follow markets and prices.</div></div></div>`);
-S.signedOut = () => phone(`${stateBlock(I.lock(t.ink2), 'Signed out for safety', 'Your session ended after 30 days. Sign in again to trade. Your money and positions are unchanged.', `${btn(`<svg width="17" height="20" viewBox="0 0 17 20"><path fill="#0B0B0D" d="M14.1 10.6c0-2.5 2-3.7 2.1-3.8-1.2-1.7-3-1.9-3.6-2-1.5-.2-3 .9-3.8.9s-2-.9-3.3-.9C3.8 4.9 2.2 5.9 1.3 7.4c-1.8 3.2-.5 7.8 1.3 10.4.9 1.3 1.9 2.7 3.2 2.6 1.3-.1 1.8-.8 3.3-.8s2 .8 3.3.8c1.4 0 2.3-1.3 3.1-2.6 1-1.5 1.4-2.9 1.4-3-.1 0-2.8-1.1-2.8-4.2zM11.6 3.2c.7-.9 1.2-2 1-3.2-1 0-2.3.7-3 1.5-.6.7-1.2 1.9-1.1 3 1.2.1 2.3-.6 3.1-1.3z"/></svg> Continue with Apple`, 'primary', 'width:260px')}<div style="height:10px"></div>${btn('Other ways to sign in', 'glass', 'width:260px')}`, 250)}`);
+S.signedOut = () => phone(`${stateBlock(I.lock(t.ink2), 'Signed out for safety', 'Your session ended after 30 days. Sign in again to trade. Your money and positions are unchanged.', `${btn(`${APPLE} Continue with Apple`, 'primary', 'width:260px')}<div style="height:10px"></div>${btn('Other ways to sign in', 'glass', 'width:260px')}`, 250)}`);
 
 // ===================== boards =====================
 const boards = [
-  ['first-run', 'First run', 'Opening, sign-in and setup. Short, calm and honest about what happens.', [
-    ['opening', 'Opening'], ['welcome', 'Welcome'], ['email', 'Email'], ['code', 'Code'], ['link', 'Link Polymarket'], ['setup', 'Setting up']]],
+  ['onboarding', 'Onboarding', `Alive from the first second: what\u2019s live, ending and on tonight, ${TODAY}. Pick interests, learn the one idea, get set up while the markets move.`, [
+    ['opening', 'Opening'], ['welcome', 'Welcome · live today'], ['interests', 'What you follow'], ['how', 'How it works'], ['email', 'Email'],
+    ['code', 'Code'], ['link', 'Or link Polymarket'], ['setup', 'Setting up'], ['notify', 'Notifications'], ['ready', 'You\u2019re in']], 5],
   ['browse', 'Browse', 'Live games first, then what\u2019s trending. Plain rows: picture, question, one number.', [
     ['home', 'Home'], ['search', 'Search'], ['results', 'Typing a search'], ['live', 'Live'], ['watchlist', 'Watchlist']]],
   ['market', 'Market', 'One big number, the chart and the buttons. Every kind of market reads the same way.', [
@@ -444,16 +538,31 @@ const css = `@font-face{font-family:AT;font-weight:400;src:url(${font('AlloText-
 .addr{display:flex;justify-content:space-between;align-items:center;padding:14px 0;margin-top:30px}.mono{font:500 17px ui-monospace,Menlo,monospace;margin-top:4px;letter-spacing:-.01em}.mono.sm{font-size:13px}
 .prof{display:flex;gap:16px;align-items:center;margin-top:18px}.grp{margin-top:26px}.arow{display:flex;justify-content:space-between;align-items:center;height:52px;font:400 16px AT}
 .sk{background:linear-gradient(90deg,rgba(255,255,255,.06),rgba(255,255,255,.1),rgba(255,255,255,.06))}
+.date{font:500 14px AT;margin-top:14px}.deck{display:flex;gap:10px;padding:14px 20px 0;overflow:hidden}
+.mcard{flex:none;border-radius:22px;padding:14px 16px 16px;background:rgba(255,255,255,.045);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.08)}
+.ctop{display:flex;justify-content:space-between;font:500 12px AT;color:#A3A3AD}.rd{display:inline-block;width:7px;height:7px;border-radius:4px;background:#FF6B6F;margin-right:6px;vertical-align:1px;box-shadow:0 0 0 3px rgba(255,107,111,.2)}
+.cteams{margin-top:12px}.cteams>div{display:flex;justify-content:space-between;font:500 16px AT;color:#F4F4F6;height:24px}.cteams b{font:600 18px AD}
+.cq{font:500 16px/1.3 AT;color:#F4F4F6;margin-top:12px;height:42px;overflow:hidden}
+.crow{display:flex;justify-content:space-between;align-items:baseline;font:400 14px AT;margin-top:12px}.crow b{font:600 18px AD;color:#F4F4F6}
+.cbar{height:3px;border-radius:2px;background:rgba(255,255,255,.08);margin-top:8px;overflow:hidden;display:flex}.cbar>div{height:100%;border-radius:2px}.cbar.two{gap:3px;background:none;margin-top:12px}
+.chips2{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}.chip{height:32px;padding:0 12px;border-radius:16px;display:inline-flex;align-items:center;gap:6px;font:500 14px AT}.chip em{font-style:normal;font-size:13px;margin-left:2px}.chip .rd{margin-right:0}
+.chipgrid{display:flex;flex-wrap:wrap;gap:8px;margin-top:24px}.chipgrid .chip{height:40px;padding:0 15px;border-radius:20px;font-size:15px}
+.skip{font:500 16px AT;align-self:center}
+.howcard{margin-top:22px;border-radius:24px;padding:16px;background:rgba(255,255,255,.045);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.08)}.howrow{display:flex;justify-content:space-between;align-items:baseline;margin-top:18px;font:500 17px AT}.howp{font:600 44px AD;letter-spacing:-.03em}.howcap{font:400 14px AT;margin-top:2px}
+.steps3{margin-top:18px}.st3{display:flex;gap:14px;padding:14px 0}.stn{font:600 17px AD;width:14px;flex:none}
+.notes{margin-top:30px;display:flex;flex-direction:column;gap:10px}.note{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border-radius:22px;background:rgba(40,40,46,.85);box-shadow:inset 0 .5px 0 rgba(255,255,255,.12)}
+.nic{width:38px;height:38px;border-radius:10px;background:#0B0B0D;display:flex;align-items:center;justify-content:center;flex:none;box-shadow:inset 0 0 0 .5px rgba(255,255,255,.12)}.nh{display:flex;justify-content:space-between;gap:8px;font:400 12px AT;color:#8A8A94}.nh b{font:600 14px AT;color:#F4F4F6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.nb{font:400 14px/1.35 AT;color:#D4D4DA;margin-top:2px}
+.picks{display:flex;flex-direction:column;gap:10px;margin-top:24px}.mini2{display:flex;gap:12px;align-items:center;padding:12px 16px;border-radius:22px;background:rgba(255,255,255,.045);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.08)}
 .offb{display:flex;align-items:center;gap:8px;height:44px;border-radius:22px;padding:0 16px;margin-top:14px;font:500 14px AT}`;
 
 (async () => {
   const b = await chromium.launch();
-  for (const [key, name, line, screens] of boards) {
+  for (const [key, name, line, screens, cols = 4] of boards) {
     if (ONLY && key !== ONLY) continue;
-    const html = `<!doctype html><html><head><meta charset="utf-8"><style>${css}</style></head><body style="width:${4 * 390 + 3 * 56 + 192}px">
+    const html = `<!doctype html><html><head><meta charset="utf-8"><style>${css}</style></head><body style="width:${cols * 390 + (cols - 1) * 56 + 192}px">
       <div class="head"><div><div class="k">Pulse · quiet</div><h1>${name}</h1><p>${line}</p></div><div class="src">Live Polymarket data<br>${D.fetchedAt}<br>Account figures are samples on real prices.</div></div>
-      <div class="grid">${screens.map(([k, l], i) => `<div>${S[k]()}<div class="lab"><span>${String(i + 1).padStart(2, '0')}</span>${l}</div></div>`).join('')}</div></body></html>`;
-    const p = await b.newPage({ viewport: { width: 4 * 390 + 3 * 56 + 192, height: 1200 }, deviceScaleFactor: SCALE });
+      <div class="grid" style="grid-template-columns:repeat(${cols},390px)">${screens.map(([k, l], i) => `<div>${S[k]()}<div class="lab"><span>${String(i + 1).padStart(2, '0')}</span>${l}</div></div>`).join('')}</div></body></html>`;
+    const p = await b.newPage({ viewport: { width: cols * 390 + (cols - 1) * 56 + 192, height: 1200 }, deviceScaleFactor: SCALE });
     await p.setContent(html, { waitUntil: 'networkidle' });
     await p.evaluate(() => document.fonts.ready);
     const file = path.join(OUT, `quiet-${key}.png`);
