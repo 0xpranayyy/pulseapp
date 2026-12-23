@@ -47,10 +47,12 @@ struct SignInView: View {
         ZStack(alignment: .top) {
             Brand.canvas.ignoresSafeArea()
 
-            VStack(spacing: 0) {
+            GeometryReader { proxy in
                 ScrollView {
                     VStack(spacing: Layout.Space.l) {
                         scene
+
+                        Spacer(minLength: Layout.Space.l)
 
                         Group {
                             if let destination = visibleCodeDestination {
@@ -64,13 +66,15 @@ struct SignInView: View {
                             }
                         }
                         .padding(.horizontal, Layout.gutter)
+
+                        footer
                     }
-                    .padding(.bottom, Layout.Space.xl)
+                    .padding(.bottom, Layout.Space.m)
+                    .frame(minHeight: proxy.size.height + proxy.safeAreaInsets.top, alignment: .top)
                 }
                 .scrollDismissesKeyboard(.interactively)
+                .scrollBounceBehavior(.basedOnSize)
                 .ignoresSafeArea(edges: .top)
-
-                footer
             }
 
             header
@@ -110,7 +114,7 @@ struct SignInView: View {
             AccountPass(status: passStatus, isWorking: auth.state == .working)
                 .scaleEffect(isAwaitingCode ? 0.78 : 1, anchor: .top)
                 .frame(height: isAwaitingCode ? AccountPass.height * 0.78 : AccountPass.height, alignment: .top)
-                .padding(.top, isAwaitingCode ? 72 : 88)
+                .padding(.top, isAwaitingCode ? 72 : 104)
 
             if !isAwaitingCode {
                 VStack(spacing: Layout.Space.s) {
@@ -189,11 +193,11 @@ struct SignInView: View {
 
     private var entryStep: some View {
         VStack(spacing: Layout.Space.m) {
-            AppleSignInButton(cornerRadius: 28, dark: colorScheme == .dark) {
+            AppleSignInButton(cornerRadius: Self.buttonHeight / 2, dark: colorScheme == .dark) {
                 Task { await auth.signIn(with: .apple) }
             }
             .id(colorScheme)
-            .frame(height: 56)
+            .frame(height: Self.buttonHeight)
             .disabled(auth.state == .working || !auth.isConfigured)
             .opacity(auth.state == .working || !auth.isConfigured ? 0.5 : 1)
 
@@ -221,17 +225,9 @@ struct SignInView: View {
                     withAnimation(Motion.standard) { showsEmail = true }
                     focus = .email
                 }
-                .buttonStyle(.text(Brand.inkSecondary, font: Typography.headline))
+                .buttonStyle(.text(Brand.inkSecondary, font: Typography.bodyMedium))
                 .frame(minHeight: 44)
             }
-
-            Text("Already on Polymarket? Link it after you sign in.")
-                .font(Typography.footnote)
-                .foregroundStyle(Brand.inkSecondary)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-
-            legalLine
 
             if !auth.isConfigured {
                 notConfiguredNote
@@ -239,33 +235,36 @@ struct SignInView: View {
         }
     }
 
-    /// Google, outlined under Apple's solid button: the second way in.
+    /// Both ways in share one height.
+    private static let buttonHeight: CGFloat = 50
+
+    /// Google, outlined under Apple's solid button: the second way in. Set
+    /// in the system font at the size Apple's button draws at this height,
+    /// so the two read as one pair rather than two different typefaces.
     private var googleButton: some View {
-        Button {
+        let disabled = auth.state == .working || !auth.isConfigured
+        return Button {
             Task { await auth.signIn(with: .google) }
         } label: {
-            HStack(spacing: Layout.Space.s) {
-                Text("G")
-                    .font(.system(size: 19, weight: .semibold, design: .rounded))
-                Text("Continue with Google")
+            HStack(spacing: 6) {
+                Text("G").font(.system(size: 19, weight: .semibold, design: .rounded))
+                Text("Continue with Google").font(.system(size: 19, weight: .medium))
             }
-            .font(Typography.headline)
             .foregroundStyle(Brand.ink)
-            .frame(maxWidth: .infinity, minHeight: 56)
-            .background(Capsule().fill(Brand.canvas))
+            .frame(maxWidth: .infinity, minHeight: Self.buttonHeight)
             .overlay(Capsule().strokeBorder(Brand.hairline, lineWidth: 1))
             .contentShape(Capsule())
         }
         .buttonStyle(PressableStyle())
-        .disabled(auth.state == .working || !auth.isConfigured)
-        .opacity(auth.state == .working || !auth.isConfigured ? 0.5 : 1)
+        .disabled(disabled)
+        .opacity(disabled ? 0.5 : 1)
     }
 
     /// The terms, one tap away, and the protection explainer.
     /// The legal sentence with its two links underlined, so they read as
     /// tappable.
     private static let legalText: AttributedString = {
-        var text = (try? AttributedString(markdown: "Prediction markets carry risk. By continuing you accept the [risks and terms](pulse-sheet://legal). · [How your account is protected](pulse-sheet://protection)"))
+        var text = (try? AttributedString(markdown: "Trading carries risk. You accept the [terms](pulse-sheet://legal) · [How you're protected](pulse-sheet://protection)"))
             ?? AttributedString("Prediction markets carry risk. By continuing you accept the risks and terms.")
         for run in text.runs where run.link != nil {
             text[run.range].swiftUI.underlineStyle = Text.LineStyle(pattern: .solid)
@@ -422,6 +421,14 @@ struct SignInView: View {
             if auth.state == .working, codeDestination != nil {
                 ProgressView().tint(ink)
                     .padding(.vertical, Layout.Space.s)
+            }
+            if !isAwaitingCode {
+                Text("Already on Polymarket? Link it after you sign in.")
+                    .font(Typography.footnote)
+                    .foregroundStyle(Brand.inkSecondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                legalLine
             }
         }
         .frame(maxWidth: .infinity)
@@ -590,16 +597,17 @@ struct AccountPass: View {
     @State private var sheen: CGFloat = -1
     @State private var run: CGFloat = 0
 
-    private let face = Brand.canvas
+    private let face = Brand.ink
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 28, style: .continuous) }
 
     var body: some View {
         ZStack {
-            shape.fill(Brand.ink)
+            shape.fill(Brand.card)
+            shape.strokeBorder(Brand.hairline, lineWidth: 1)
 
             HeartbeatLine()
                 .trim(from: 0, to: drawn)
-                .stroke(face.opacity(0.16), style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+                .stroke(Brand.markLilac.opacity(0.7), style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
                 .padding(.horizontal, 24)
                 .frame(height: 56)
 
@@ -607,7 +615,7 @@ struct AccountPass: View {
             if isWorking && !reduceMotion {
                 HeartbeatLine()
                     .trim(from: max(0, run - 0.18), to: run)
-                    .stroke(Brand.markLilac, style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
+                    .stroke(face, style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
                     .padding(.horizontal, 24)
                     .frame(height: 56)
                     .transition(.opacity)
@@ -643,7 +651,7 @@ struct AccountPass: View {
             // The sheen: a soft diagonal band crossing the card.
             GeometryReader { proxy in
                 LinearGradient(
-                    colors: [.clear, face.opacity(0.10), .clear],
+                    colors: [.clear, face.opacity(0.06), .clear],
                     startPoint: .leading, endPoint: .trailing
                 )
                 .frame(width: proxy.size.width * 0.45)
@@ -657,7 +665,8 @@ struct AccountPass: View {
         .frame(maxWidth: Self.width)
         .frame(height: Self.height)
         .compositingGroup()
-        .shadow(color: .black.opacity(0.14), radius: 24, y: 14)
+        // A soft lilac light under the card, the brand's one colour.
+        .shadow(color: Brand.markLilac.opacity(0.18), radius: 40, y: 18)
         .rotation3DEffect(.degrees(appeared ? 0 : 16), axis: (x: 1, y: 0, z: 0), perspective: 0.6)
         .offset(y: appeared ? 0 : 28)
         .opacity(appeared ? 1 : 0)

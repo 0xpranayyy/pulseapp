@@ -1,4 +1,5 @@
 import SwiftUI
+import Network
 import PulseCore
 #if canImport(UIKit)
 import UIKit
@@ -262,6 +263,18 @@ struct RootView: View {
                 selection = tab
             }
         }
+        .onChange(of: chrome.requestedTab) { _, tab in
+            guard let tab else { return }
+            selection = tab
+            chrome.requestedTab = nil
+        }
+        .overlay(alignment: .top) {
+            if let since = chrome.offlineSince, environment.settings.hasOnboarded {
+                OfflineBanner(since: since)
+                    .padding(.top, Layout.Space.xs)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
         .environment(chrome)
         .environment(\.oddsFormat, environment.settings.oddsFormat)
         .overlay {
@@ -315,6 +328,49 @@ final class AppChrome {
     var showsDeposit = false
 
     func openAccount() { showsAccount = true }
+
+    /// A tab a screen asked to show, such as Search from an empty Portfolio.
+    var requestedTab: AppTab?
+    func go(to tab: AppTab) { requestedTab = tab }
+
+    /// No network, and since when: the banner says how old the prices are.
+    private(set) var offlineSince: Date?
+    private let monitor = NWPathMonitor()
+
+    init() {
+        monitor.pathUpdateHandler = { [weak self] path in
+            let online = path.status == .satisfied
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                if online {
+                    withAnimation(Motion.standard) { self.offlineSince = nil }
+                } else if self.offlineSince == nil {
+                    withAnimation(Motion.standard) { self.offlineSince = Date() }
+                }
+            }
+        }
+        monitor.start(queue: DispatchQueue(label: "pulse.network"))
+    }
+}
+
+/// "You're offline · prices from 9:38": a quiet line under the status bar
+/// while there's no network. Screens keep what they last loaded.
+struct OfflineBanner: View {
+    let since: Date
+
+    var body: some View {
+        HStack(spacing: Layout.Space.s) {
+            Image(systemName: "wifi.slash")
+                .font(.system(size: 12, weight: .medium))
+            Text("You're offline · prices from \(since.formatted(date: .omitted, time: .shortened))")
+                .font(Typography.footnote.monospacedDigit())
+        }
+        .foregroundStyle(Brand.ink)
+        .padding(.horizontal, Layout.Space.l)
+        .frame(minHeight: 34)
+        .glassEffect(.regular, in: Capsule())
+        .accessibilityElement(children: .combine)
+    }
 }
 
 extension View {
