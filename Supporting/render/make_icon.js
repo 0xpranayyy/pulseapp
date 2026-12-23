@@ -33,6 +33,8 @@ const C = {
   ink: '#111113', inkDark: '#F4F4F6',
   lilac: '#B9A9FF', lilacDark: '#A797FF',
   canvas: '#FFFFFF', canvasDark: '#0B0B0D',
+  // Brand.hairline: the launch mark is unpriced grey; the opening colours it.
+  hairline: '#D4D4D9', hairlineDark: '#34343B',
   white: '#FFFFFF',
 };
 
@@ -76,7 +78,7 @@ const json = (o) => JSON.stringify(o, null, 2) + '\n';
   // Launch screen mark at 50/50, transparent, over LaunchBackground.
   fs.mkdirSync(LAUNCHSET, { recursive: true });
   const launchImages = [];
-  for (const [suffix, left, right, dark] of [['', C.ink, C.lilac, false], ['-Dark', C.inkDark, C.lilacDark, true]]) {
+  for (const [suffix, left, right, dark] of [['', C.hairline, C.hairline, false], ['-Dark', C.hairlineDark, C.hairlineDark, true]]) {
     for (const scale of [1, 2, 3]) {
       const px = LAUNCH_PT * scale;
       const file = `LaunchMark${suffix}@${scale}x.png`;
