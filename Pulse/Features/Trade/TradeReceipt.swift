@@ -155,8 +155,11 @@ struct TradeReceiptScreen: View {
                     Label(heading, systemImage: headingSymbol)
                         .labelStyle(.titleAndIcon)
                         .font(Typography.subheadlineMedium)
-                        .foregroundStyle(.white)
-                        .symbolRenderingMode(.hierarchical)
+                        // The top takes the artwork's colour, which can be
+                        // as light as a gold seal: its own deep shade reads
+                        // on every one, where white fades on the light ones.
+                        .foregroundStyle(palette.deep)
+                        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                         .padding(.top, Layout.Space.l)
                         .padding(.bottom, Layout.Space.l)
                         .accessibilityAddTraits(.isHeader)
@@ -181,6 +184,7 @@ struct TradeReceiptScreen: View {
                     }
                     .padding(.top, -PrinterSlot.lip)
                     controls
+                        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                         .padding(.horizontal, Layout.gutter)
                         .padding(.bottom, Layout.Space.l)
                         .opacity(fed > 0.92 ? 1 : 0)
@@ -225,21 +229,23 @@ struct TradeReceiptScreen: View {
     /// the same margin each side, with the slit the paper leaves through.
     private func printerSlot(width: CGFloat) -> some View {
         RoundedRectangle(cornerRadius: PrinterSlot.height / 2, style: .continuous)
-            .fill(LinearGradient(colors: [palette.deep.opacity(0.82), palette.deep],
+            .fill(LinearGradient(colors: [palette.deep.opacity(0.5), palette.deep.opacity(0.72)],
                                  startPoint: .top, endPoint: .bottom))
             .overlay(alignment: .bottom) {
-                // The slit, and a hairline of light on the lip above it.
+                // The slit the paper leaves through.
                 Capsule()
-                    .fill(.black.opacity(0.5))
-                    .frame(width: width + Layout.Space.xs, height: 4)
+                    .fill(.black.opacity(0.42))
+                    .frame(width: width + Layout.Space.xs, height: 3)
                     .padding(.bottom, PrinterSlot.lip - 2)
             }
             .overlay {
+                // A hairline of light along the lip's top edge.
                 RoundedRectangle(cornerRadius: PrinterSlot.height / 2, style: .continuous)
-                    .strokeBorder(.white.opacity(0.14), lineWidth: 1)
+                    .strokeBorder(LinearGradient(colors: [.white.opacity(0.28), .white.opacity(0.04)],
+                                                 startPoint: .top, endPoint: .bottom), lineWidth: 1)
             }
             .frame(width: width + Layout.Space.l, height: PrinterSlot.height)
-            .shadow(color: .black.opacity(0.16), radius: 4, y: 2)
+            .shadow(color: .black.opacity(0.1), radius: 3, y: 1)
             .accessibilityHidden(true)
     }
 
@@ -266,15 +272,18 @@ struct TradeReceiptScreen: View {
 
     private var paper: some View {
         VStack(alignment: .leading, spacing: 0) {
-            // Who and when.
-            HStack(alignment: .center, spacing: Layout.Space.s) {
-                PulseMark(size: 20)
-                Text("Pulse")
-                    .font(Typography.bodyMedium)
-                Spacer()
-                Text(printedAt.formatted(date: .abbreviated, time: .shortened))
-                    .font(Typography.caption.monospacedDigit())
-                    .foregroundStyle(Paper.secondary)
+            // Who and when; the time drops under the name when the type is
+            // too large for one line.
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .center, spacing: Layout.Space.s) {
+                    brand
+                    Spacer(minLength: Layout.Space.m)
+                    stamp
+                }
+                VStack(alignment: .leading, spacing: Layout.Space.xs) {
+                    brand
+                    stamp
+                }
             }
             .padding(.bottom, Layout.Space.m)
 
@@ -381,6 +390,21 @@ struct TradeReceiptScreen: View {
                 .shadow(color: .black.opacity(0.18), radius: 18, y: 12)
         }
         .environment(\.colorScheme, .light)
+    }
+
+    private var brand: some View {
+        HStack(spacing: Layout.Space.s) {
+            PulseMark(size: 20)
+            Text("Pulse").font(Typography.bodyMedium)
+        }
+        .fixedSize()
+    }
+
+    private var stamp: some View {
+        Text(printedAt.formatted(date: .abbreviated, time: .shortened))
+            .font(Typography.caption.monospacedDigit())
+            .foregroundStyle(Paper.secondary)
+            .fixedSize()
     }
 
     private var headlineCaption: String {
@@ -527,7 +551,7 @@ struct TradeReceiptScreen: View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 19, weight: .semibold))
-                .foregroundStyle(.white)
+                .foregroundStyle(palette.pill)
                 .contentTransition(.symbolEffect(.replace))
                 .frame(width: PrinterSlot.control, height: PrinterSlot.control)
                 .glassEffect(.regular.tint(palette.deep.opacity(0.28)).interactive(), in: Circle())
