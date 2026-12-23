@@ -100,6 +100,9 @@ xcodebuild build \
   -destination "id=$UDID" -derivedDataPath build/dd \
   -skipPackagePluginValidation -skipMacroValidation \
   CODE_SIGNING_ALLOWED=NO 2>&1 | tee build_logs/screenshots-build.log | grep -E "error:|\*\* BUILD"
+# A failed build must stop the run: capturing would only film the last
+# good app, or nothing.
+grep -q "\*\* BUILD SUCCEEDED \*\*" build_logs/screenshots-build.log || { echo "Build failed"; exit 1; }
 APP=$(find build/dd/Build/Products -maxdepth 2 -name "Pulse.app" -path "*iphonesimulator*" | head -1)
 [ -n "$APP" ] || { echo "No Pulse.app built"; exit 1; }
 xcrun simctl install "$UDID" "$APP"

@@ -69,7 +69,7 @@ enum SceneLines: Hashable {
 
     /// The games worth a scene: a sport it can draw, with its winner
     /// market, big enough that people are watching.
-    static func lines(for event: Event) -> (SceneKind, SceneLines)? {
+    static func lines(for event: Event) -> (kind: SceneKind, lines: SceneLines)? {
         guard !event.isSideListing, let kind = SceneKind(event.sportFamily) else { return nil }
         let lines: SceneLines
         if kind == .soccer {

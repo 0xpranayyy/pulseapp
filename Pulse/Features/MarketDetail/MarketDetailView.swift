@@ -502,7 +502,7 @@ struct MarketDetailView: View {
                         .contentTransition(.numericText())
                         .animation(reduceMotion ? nil : Motion.expressive, value: scores)
                         // A goal seen live lifts the score a moment.
-                        .phaseAnimator([1.0, 1.22, 1.0], trigger: game?.goals.count ?? 0) { view, scale in
+                        .phaseAnimator([1.0, 1.22, 1.0], trigger: game?.marks.count ?? 0) { view, scale in
                             view.scaleEffect(reduceMotion ? 1 : scale)
                         } animation: { scale in
                             scale > 1 ? .snappy(duration: 0.18) : .bouncy(duration: 0.5, extraBounce: 0.12)
