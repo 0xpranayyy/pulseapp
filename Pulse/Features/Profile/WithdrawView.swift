@@ -203,6 +203,16 @@ struct WithdrawView: View {
 
     // MARK: Review
 
+    private func reviewLine(_ label: String, _ value: String) -> some View {
+        HStack {
+            Text(label).font(Typography.callout).foregroundStyle(Brand.inkSecondary)
+            Spacer()
+            Text(value).font(Typography.bodyMedium.monospacedDigit()).foregroundStyle(Brand.ink)
+        }
+        .frame(minHeight: 40)
+        .accessibilityElement(children: .combine)
+    }
+
     private var review: some View {
         VStack(alignment: .leading, spacing: Layout.Space.xl) {
             VStack(spacing: Layout.Space.xs) {
@@ -237,6 +247,12 @@ struct WithdrawView: View {
                         RoundedRectangle(cornerRadius: Layout.Radius.medium, style: .continuous)
                             .fill(Brand.card)
                     )
+                VStack(spacing: 0) {
+                    reviewLine("You receive", Format.currency(amount))
+                    DottedRule()
+                    reviewLine("Network fee", "Free · Pulse pays it")
+                }
+                .padding(.top, Layout.Space.s)
                 Text("Withdrawals can't be reversed. Check the address against where you copied it.")
                     .font(Typography.caption)
                     .foregroundStyle(Brand.inkSecondary)
