@@ -141,17 +141,16 @@ struct LiveView: View {
                                 .padding(.top, Layout.Space.xxl)
                                 .swapsIn()
                         } else {
+                            // Quiet rows: when, then each side with its score
+                            // and chance. The game opens on a tap; buying
+                            // happens there, with the whole picture in view.
                             RowGroup(items: model.shown, minimumColumnWidth: 392) { _, game in
-                                LiveGameBlock(
-                                    event: game,
-                                    onOpen: { market in route = MarketRoute(event: game, market: market) },
-                                    onBuy: { side in
-                                        Haptics.selection(enabled: environment.settings.hapticsEnabled)
-                                        route = MarketRoute(event: game, market: side.market,
-                                                            autoOpenOutcome: side.buysFirstOutcome)
-                                    }
-                                )
+                                Button {
+                                    route = MarketRoute(event: game, market: game.primaryMarket)
+                                } label: { LiveGameRow(event: game) }
+                                    .buttonStyle(PressableStyle())
                             }
+                            .padding(.horizontal, Layout.gutter)
                         }
                     }
                 }
@@ -391,20 +390,20 @@ struct LiveGameBlock: View {
 /// A game's shape while Live loads.
 struct LiveGameSkeleton: View {
     var body: some View {
-        VStack(alignment: .leading, spacing: Layout.Space.m) {
-            SkeletonBlock(width: 230, height: 18)
-            SkeletonBlock(width: 150, height: 12)
+        // The quiet row's shape: a kicker, then two team lines.
+        VStack(alignment: .leading, spacing: Layout.Space.s) {
+            SkeletonBlock(width: 120, height: 11)
             ForEach(0..<2, id: \.self) { _ in
-                HStack(spacing: Layout.Space.m) {
-                    SkeletonBlock(width: 30, height: 30, cornerRadius: 15)
+                HStack(spacing: Layout.Space.s + 2) {
+                    SkeletonBlock(width: 20, height: 20, cornerRadius: 10)
                     SkeletonBlock(width: 130, height: 14)
                     Spacer()
-                    SkeletonBlock(width: 88, height: 44, cornerRadius: 14)
+                    SkeletonBlock(width: 36, height: 14)
                 }
             }
         }
         .padding(.horizontal, Layout.gutter)
-        .padding(.vertical, Layout.Space.l + 2)
+        .padding(.vertical, Layout.Space.m)
         .accessibilityHidden(true)
     }
 }
