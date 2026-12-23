@@ -114,6 +114,14 @@ struct LiveView: View {
         }
     }
 
+    private static func phase(_ model: LiveViewModel) -> Int {
+        switch model.state {
+        case .loading where model.games.isEmpty: 0
+        case .failed where model.games.isEmpty: 1
+        default: model.shown.isEmpty ? 2 : 3
+        }
+    }
+
     private func content(_ model: LiveViewModel) -> some View {
         ScrollViewReader { proxy in
             ScrollView {
@@ -121,15 +129,17 @@ struct LiveView: View {
                     Color.clear.frame(height: 0).id("live.top")
                     switch model.state {
                     case .loading where model.games.isEmpty:
-                        ForEach(0..<3, id: \.self) { _ in LiveGameSkeleton() }
+                        ForEach(0..<3, id: \.self) { _ in LiveGameSkeleton().swapsIn() }
                     case .failed(let problem) where model.games.isEmpty:
                         StateView.problem(problem) { Task { await model.load() } }
                             .padding(.top, Layout.Space.xxl)
+                            .swapsIn()
                     default:
                         if model.shown.isEmpty {
                             StateView(icon: "dot.radiowaves.left.and.right", title: "Nothing live right now",
                                       message: "Games show here the moment they start.", mood: .zzz)
                                 .padding(.top, Layout.Space.xxl)
+                                .swapsIn()
                         } else {
                             RowGroup(items: model.shown, minimumColumnWidth: 392) { _, game in
                                 LiveGameBlock(
@@ -146,6 +156,7 @@ struct LiveView: View {
                     }
                 }
                 .padding(.bottom, Layout.Size.tabBarClearance + Layout.Space.l)
+                .animation(Motion.standard, value: Self.phase(model))
             }
             .refreshable { await model.load() }
             .safeAreaBar(edge: .top, spacing: 0) {

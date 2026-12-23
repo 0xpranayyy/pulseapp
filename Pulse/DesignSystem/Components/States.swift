@@ -162,6 +162,24 @@ struct MoodGlyph: View {
 /// The mood carries the feeling so the words can stay plain. Every state
 /// offers an action or a reason. A dead end with no way forward is a bug,
 /// not a design.
+/// Content replacing other content (placeholders to rows, rows to an
+/// error) rises a few points into place as it fades in, instead of
+/// snapping. The container animates the swap with
+/// `.animation(Motion.standard, value: phase)`.
+struct SwapIn: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content.transition(reduceMotion
+            ? .opacity
+            : .asymmetric(insertion: .opacity.combined(with: .offset(y: 8)), removal: .opacity))
+    }
+}
+
+extension View {
+    func swapsIn() -> some View { modifier(SwapIn()) }
+}
+
 struct StateView: View {
     let icon: String
     let title: String

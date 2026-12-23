@@ -24,6 +24,14 @@ final class PortfolioViewModel {
         }
     }
 
+    /// The account's open positions, for the summary at the top. Kept
+    /// apart from `portfolio`, which follows the filter: switching to Lost
+    /// must not turn the headline into "-100% all time".
+    private(set) var summary: Portfolio = .empty
+    private var hasSummary = false
+    /// Winnings waiting to be redeemed, so the banner shows from any filter.
+    private(set) var redeemableValue: Double = 0
+
     private let data: DataService
     private let clob: ClobService
     private let session: SessionStore
@@ -52,6 +60,21 @@ final class PortfolioViewModel {
         livePrices.merge(quotes) { _, new in new }
         let next = portfolio.repriced(quotes)
         if next != portfolio { portfolio = next }
+        if loadedFilter == .open, summary != portfolio { summary = portfolio }
+    }
+
+    /// Up to five pages of one status: a portfolio screen doesn't need
+    /// thousands of rows, and unbounded paging on a long history would stall.
+    private func fetch(_ status: PositionStatus, user: String) async throws -> [Position] {
+        var collected: [Position] = []
+        var cursor: String?
+        for _ in 0..<5 {
+            let page = try await data.positions(user: user, status: status, limit: 100, cursor: cursor)
+            collected.append(contentsOf: page.items)
+            guard page.hasMore, let next = page.nextCursor else { break }
+            cursor = next
+        }
+        return collected
     }
 
     func load(force: Bool = false) async {
@@ -59,6 +82,9 @@ final class PortfolioViewModel {
             generation += 1
             loadedAddress = session.address
             portfolio = .empty
+            summary = .empty
+            hasSummary = false
+            redeemableValue = 0
             livePrices = [:]
             loadedFilter = nil
             hasLoadedOnce = false
@@ -90,20 +116,20 @@ final class PortfolioViewModel {
         // whenever the portfolio is.
         Task { await session.refreshBalances() }
 
-        do {
-            // Walk the cursor to a sane cap: a portfolio view does not need
-            // thousands of rows, and unbounded paging on a wallet with a long
-            // history would stall the screen.
-            var collected: [Position] = []
-            var cursor: String?
-            for _ in 0..<5 {
-                let page = try await data.positions(
-                    user: address, status: filter, limit: 100, cursor: cursor
-                )
-                collected.append(contentsOf: page.items)
-                guard page.hasMore, let next = page.nextCursor else { break }
-                cursor = next
+        // Winnings to redeem, for the banner, beside the main load.
+        if filter != .redeemable {
+            Task {
+                guard let won = try? await fetch(.redeemable, user: address),
+                      address == session.address else { return }
+                redeemableValue = won.filter { $0.redeemable }.reduce(0) { $0 + $1.currentValue }
             }
+        }
+
+        do {
+            let collected = try await fetch(filter, user: address)
+            // Opened on another filter first: the summary still needs the
+            // open positions.
+            let open = filter != .open && !hasSummary ? try? await fetch(.open, user: address) : nil
 
             let value = try? await data.portfolioValue(user: address)
             guard current == generation, address == session.address else { return }
@@ -115,6 +141,17 @@ final class PortfolioViewModel {
                 reportedValue: value,
                 availableBalance: session.availableBalance
             ).repriced(livePrices)
+            if filter == .open {
+                summary = portfolio
+                hasSummary = true
+            } else if let open {
+                summary = Portfolio(positions: open, reportedValue: value,
+                                    availableBalance: session.availableBalance).repriced(livePrices)
+                hasSummary = true
+            }
+            if filter == .redeemable {
+                redeemableValue = collected.filter { $0.redeemable }.reduce(0) { $0 + $1.currentValue }
+            }
         } catch let error as APIError {
             guard current == generation else { return }
             guard error != .cancelled else { return }
@@ -149,10 +186,25 @@ struct PortfolioView: View {
     @State private var showsLink = false
     /// Set once the banner below is dismissed; kept per install.
     @AppStorage("pulse.portfolio.linkBannerDismissed") private var linkBannerDismissed = false
+    @Environment(\.dynamicTypeSize) private var typeSize
+    /// Side by side normally; stacked at the accessibility text sizes, where
+    /// two columns would cut words in half.
+    private func flow<Content: View>(
+        spacing: CGFloat, alignment: VerticalAlignment = .center,
+        @ViewBuilder _ content: () -> Content
+    ) -> some View {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: spacing))
+            : AnyLayout(HStackLayout(alignment: alignment, spacing: spacing))
+        return layout(content)
+    }
     @Environment(AppChrome.self) private var chrome: AppChrome?
 
+    /// Screenshot routes: a pushed holding (sell sheets) and the filter.
+    @State private var path: [HoldingRoute] = []
+
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             Group {
                 if environment.session.address == nil {
                     signedOut
@@ -186,8 +238,8 @@ struct PortfolioView: View {
             Button("Cancel", role: .cancel) {}
         } message: { enabled in
             Text(enabled
-                 ? "This gives Polymarket’s AutoRedeemer operator approval over all positions on both token contracts for this wallet. It can move position tokens. You can revoke access here."
-                 : "Revoke Polymarket’s AutoRedeemer on both position contracts. You’ll need to redeem future wins manually.")
+                 ? "Polymarket’s auto-redeemer gets permission to move this wallet’s position tokens, so it can redeem wins for you. You can turn it off here at any time."
+                 : "Polymarket’s auto-redeemer loses that permission. You’ll redeem future wins yourself.")
         }
         .task(id: environment.session.address) {
             mode = nil
@@ -205,8 +257,27 @@ struct PortfolioView: View {
             if model == nil {
                 model = PortfolioViewModel(data: environment.data, clob: environment.clob, session: environment.session)
             }
+            switch ScreenshotRoute.current {
+            case "portfolio-redeemable": model?.statusFilter = .redeemable
+            case "portfolio-lost": model?.statusFilter = .redeemableLost
+            case "portfolio-closed": model?.statusFilter = .closed
+            default: break
+            }
             await model?.load(force: true)
             await model?.refreshPrices()
+            // Sell sheets: the first holding, or the one worth under $1.
+            if let positions = model?.portfolio.positions, !positions.isEmpty {
+                switch ScreenshotRoute.current {
+                case "portfolio-sell": path = [HoldingRoute(position: positions[0], side: .sell)]
+                case "portfolio-buy": path = [HoldingRoute(position: positions[0], side: .buy)]
+                case "portfolio-sell-small":
+                    if let small = positions.min(by: { $0.currentValue < $1.currentValue }) {
+                        path = [HoldingRoute(position: small, side: .sell)]
+                    }
+                case "portfolio-holding": path = [HoldingRoute(position: positions[0])]
+                default: break
+                }
+            }
             // While Portfolio is on screen, value and P&L follow the order
             // book every 10 seconds. Ends when the tab goes away.
             var ticks = 0
@@ -290,23 +361,34 @@ struct PortfolioView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
+    private func phase(_ model: PortfolioViewModel) -> Int {
+        if model.isLoading && !model.hasLoadedOnce { return 0 }
+        return model.problem != nil && model.portfolio.positions.isEmpty ? 1 : 2
+    }
+
     /// One scroll view for loading, error and loaded: swapping scroll views
     /// re-attaches the large title and the header jumps.
     private func content(_ model: PortfolioViewModel) -> some View {
+        ScrollViewReader { proxy in
         ScrollView {
             LazyVStack(spacing: Layout.Space.l) {
                 if model.isLoading && !model.hasLoadedOnce {
-                    SkeletonBlock(height: 190, cornerRadius: Layout.Radius.large, ink: ink)
-                    ForEach(0..<4, id: \.self) { _ in
-                        SkeletonBlock(height: 96, cornerRadius: Layout.Radius.large, ink: ink)
+                    Group {
+                        SkeletonBlock(height: 190, cornerRadius: Layout.Radius.large, ink: ink)
+                        ForEach(0..<4, id: \.self) { _ in
+                            SkeletonBlock(height: 96, cornerRadius: Layout.Radius.large, ink: ink)
+                        }
                     }
+                    .swapsIn()
                 } else if let problem = model.problem, model.portfolio.positions.isEmpty {
                     StateView.problem(problem, ink: ink) { Task { await model.load(force: true) } }
                         .padding(.top, Layout.Space.xl)
+                        .swapsIn()
                 } else {
-                    loaded(model)
+                    loaded(model).swapsIn()
                 }
             }
+            .animation(Motion.standard, value: phase(model))
             .padding(.horizontal, Layout.gutter)
             .padding(.top, Layout.Space.xs)
             .frame(maxWidth: 840)
@@ -316,20 +398,23 @@ struct PortfolioView: View {
             await model.load(force: true)
             if let wallet = environment.session.address { await readMode(wallet) }
         }
+        // Screenshot route: the positions and what follows them.
+        .task(id: model.hasLoadedOnce) {
+            guard ScreenshotRoute.is("portfolio-lower"), model.hasLoadedOnce else { return }
+            try? await Task.sleep(for: .seconds(0.6))
+            proxy.scrollTo("positions", anchor: .top)
+        }
+        }
     }
 
     @ViewBuilder
     private func loaded(_ model: PortfolioViewModel) -> some View {
-        summaryCard(model.portfolio)
-
-        if !environment.session.isLinked && !linkBannerDismissed {
-            linkBanner
-                .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
-        }
+        summaryCard(model)
 
         positionsHeader(model)
+            .id("positions")
         if model.statusFilter == .redeemableLost {
-            Text("Settled losses move here automatically. They pay $0 and need no claim.")
+            Text("Settled losses move here automatically. They pay $0 and need nothing from you.")
                 .font(Typography.footnote).foregroundStyle(Brand.inkSecondary)
         }
         if let redeemError {
@@ -383,6 +468,12 @@ struct PortfolioView: View {
         // A setting, not news: it sits after the positions it affects.
         redemptionSettings
             .padding(.top, Layout.Space.l)
+
+        // An offer, not the account: after everything that is.
+        if !environment.session.isLinked && !linkBannerDismissed {
+            linkBanner
+                .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
+        }
     }
 
     private var ink: Color { theme.onField }
@@ -444,9 +535,9 @@ struct PortfolioView: View {
 
     private var modeDescription: String {
         switch mode {
-        case .enabled: "Winnings are collected for you"
-        case .manual: "Collect winnings from Redeemable"
-        case .partial: "Some wins may need collecting by hand"
+        case .enabled: "Wins are redeemed for you"
+        case .manual: "Redeem wins from the Redeemable tab"
+        case .partial: "Some wins may need redeeming by hand"
         case nil: "Checking…"
         }
     }
@@ -523,7 +614,8 @@ struct PortfolioView: View {
     private var cash: Double? { environment.session.availableBalance }
 
     /// The account in one figure, then where it sits, then what it's done.
-    private func summaryCard(_ portfolio: Portfolio) -> some View {
+    private func summaryCard(_ model: PortfolioViewModel) -> some View {
+        let portfolio = model.summary
         let invested = portfolio.totalValue
         let total = (cash ?? 0) + invested
         return VStack(alignment: .leading, spacing: Layout.Space.xl) {
@@ -541,7 +633,7 @@ struct PortfolioView: View {
                     .minimumScaleFactor(0.5)
                 if let totalReturn = portfolio.totalReturn {
                     let up = portfolio.totalPnl >= 0
-                    HStack(spacing: Layout.Space.xs) {
+                    flow(spacing: Layout.Space.xs) {
                         Image(systemName: up ? "arrow.up.right" : "arrow.down.right")
                             .font(Typography.caption)
                         Text(Format.currency(portfolio.totalPnl, showSign: true))
@@ -561,7 +653,7 @@ struct PortfolioView: View {
             moneyPanel(cash: cash, invested: invested, total: total)
 
             // Results, as three even columns between two rules.
-            HStack(alignment: .top, spacing: Layout.Space.m) {
+            flow(spacing: Layout.Space.m, alignment: .top) {
                 StatTile(
                     label: "Unrealised",
                     value: Format.currency(portfolio.unrealizedPnl, showSign: true),
@@ -583,17 +675,28 @@ struct PortfolioView: View {
             .overlay(alignment: .top) { DottedRule() }
             .overlay(alignment: .bottom) { DottedRule() }
 
-            if portfolio.redeemableValue > 0 {
-                HStack(spacing: Layout.Space.s) {
-                    Image(systemName: "checkmark.seal.fill")
-                        .foregroundStyle(Brand.yesInk)
-                    Text("\(Format.currency(portfolio.redeemableValue)) ready to collect")
-                        .font(Typography.subheadlineMedium)
-                        .foregroundStyle(ink)
-                    Spacer()
+            if model.redeemableValue > 0, model.statusFilter != .redeemable {
+                Button {
+                    Haptics.selection(enabled: environment.settings.hapticsEnabled)
+                    withAnimation(Motion.quick) { model.statusFilter = .redeemable }
+                } label: {
+                    HStack(spacing: Layout.Space.s) {
+                        Image(systemName: "checkmark.seal.fill")
+                            .foregroundStyle(Brand.yesInk)
+                        Text("\(Format.currency(model.redeemableValue)) ready to redeem")
+                            .font(Typography.subheadlineMedium)
+                            .foregroundStyle(ink)
+                        Spacer(minLength: Layout.Space.s)
+                        Image(systemName: "chevron.right")
+                            .font(Typography.caption)
+                            .foregroundStyle(Brand.inkTertiary)
+                    }
+                    .padding(Layout.Space.m)
+                    .background(Brand.yesTint, in: RoundedRectangle(cornerRadius: Layout.Radius.medium, style: .continuous))
+                    .contentShape(Rectangle())
                 }
-                .padding(Layout.Space.m)
-                .background(Brand.yesTint, in: RoundedRectangle(cornerRadius: Layout.Radius.medium, style: .continuous))
+                .buttonStyle(.plain)
+                .accessibilityHint("Shows the positions to redeem")
             }
         }
     }
@@ -603,10 +706,12 @@ struct PortfolioView: View {
     private func moneyPanel(cash: Double?, invested: Double, total: Double) -> some View {
         let cashShare = total > 0 ? (cash ?? 0) / total : 0
         return VStack(alignment: .leading, spacing: Layout.Space.l) {
-            HStack(alignment: .top, spacing: 0) {
+            flow(spacing: typeSize.isAccessibilitySize ? Layout.Space.m : 0, alignment: .top) {
                 moneyFigure("Cash", value: cash, dot: Brand.ink)
-                Rectangle().fill(Brand.hairline).frame(width: 1, height: 44)
-                    .padding(.horizontal, Layout.Space.l)
+                if !typeSize.isAccessibilitySize {
+                    Rectangle().fill(Brand.hairline).frame(width: 1, height: 44)
+                        .padding(.horizontal, Layout.Space.l)
+                }
                 moneyFigure("In positions", value: invested, dot: Brand.markLilac)
             }
             // Ink for cash, lilac for positions: never green or red, which
@@ -623,7 +728,7 @@ struct PortfolioView: View {
             .animation(Motion.value, value: cashShare)
             .accessibilityHidden(true)
 
-            HStack(spacing: Layout.Space.s) {
+            flow(spacing: Layout.Space.s) {
                 Button {
                     Haptics.selection(enabled: environment.settings.hapticsEnabled)
                     chrome?.showsDeposit = true
@@ -944,7 +1049,7 @@ struct PositionRow: View {
                 Text("Redemption confirmed · Updating balance")
                     .font(Typography.footnote)
             } else if position.currentValue <= 0 || position.currentSize <= 0 {
-                Text("No winnings to collect").font(Typography.footnote)
+                Text("No winnings to redeem").font(Typography.footnote)
             } else if canRedeemHere, let onRedeem {
                 Button(action: onRedeem) {
                     if isRedeeming {

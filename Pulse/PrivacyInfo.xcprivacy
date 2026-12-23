@@ -4,7 +4,7 @@
   Pulse's privacy manifest. Pulse has no analytics and no tracking.
   Collected data is what sign-in and trading need, sent to the services that
   provide them (Privy for sign-in, Polymarket for trading), never to Pulse.
-  Third-party SDKs (Privy, Reown) ship their own manifests.
+  Third-party SDKs (Privy) ship their own manifests.
 -->
 <plist version="1.0">
 <dict>

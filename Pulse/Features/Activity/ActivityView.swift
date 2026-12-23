@@ -34,15 +34,31 @@ final class ActivityViewModel {
         }
     }
 
+    /// The markets open orders rest on, by condition id: an order only
+    /// carries its outcome ("Yes"), which says nothing without the question.
+    private(set) var orderMarkets: [String: Market] = [:]
+
     private let data: DataService
     private let clob: ClobService
+    private let gamma: GammaService
     private let session: SessionStore
     private var cursor: String?
 
-    init(data: DataService, clob: ClobService, session: SessionStore) {
+    init(data: DataService, clob: ClobService, gamma: GammaService, session: SessionStore) {
         self.data = data
         self.clob = clob
+        self.gamma = gamma
         self.session = session
+    }
+
+    /// Looks up the markets of orders not seen yet. Rows show without a
+    /// name until it arrives, so a slow lookup never holds up the list.
+    private func resolveOrderMarkets() async {
+        let missing = Set(openOrders.compactMap(\.market)).subtracting(orderMarkets.keys)
+        guard !missing.isEmpty, let found = try? await gamma.markets(conditionIds: Array(missing)) else { return }
+        for market in found {
+            if let id = market.conditionId { orderMarkets[id] = market }
+        }
     }
 
     func load(force: Bool = false) async {
@@ -80,6 +96,7 @@ final class ActivityViewModel {
                 hasMore = page.hasMore
             case .openOrders:
                 openOrders = try await clob.openOrders()
+                Task { await resolveOrderMarkets() }
             }
             loadedScopes.insert(scope)
         } catch let error as APIError where error == .cancelled {
@@ -151,6 +168,7 @@ final class ActivityViewModel {
 }
 
 struct ActivityView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @HotReloadObserver private var hotReload
     private var theme: Palette.Theme { Palette.Tabs.activity }
     @Environment(AppEnvironment.self) private var environment
@@ -197,8 +215,10 @@ struct ActivityView: View {
                 model = ActivityViewModel(
                     data: environment.data,
                     clob: environment.clob,
+                    gamma: environment.gamma,
                     session: environment.session
                 )
+                if ScreenshotRoute.is("activity-history") { model?.scope = .history }
             }
             await model?.load(force: true)
         }
@@ -227,19 +247,24 @@ struct ActivityView: View {
                             ActivityRowSkeleton()
                         }
                     }
+                    .swapsIn()
                 } else if model.scope == .openOrders, model.connection != .connected {
                     notConnected(model.connection)
                         .padding(.top, Layout.Space.xxxl)
+                        .swapsIn()
                 } else if let problem = model.problem, !model.hasContent {
                     StateView.problem(problem) { Task { await model.load(force: true) } }
                         .padding(.top, Layout.Space.xxxl)
+                        .swapsIn()
                 } else {
+                    // Open orders sit left of history: each slides in from its side.
                     switch model.scope {
-                    case .history: history(model)
-                    case .openOrders: orders(model)
+                    case .history: history(model).transition(slide(from: 1))
+                    case .openOrders: orders(model).transition(slide(from: -1))
                     }
                 }
             }
+            .animation(Motion.standard, value: phase(model))
             .padding(.horizontal, Layout.gutter)
             .padding(.top, Layout.Space.s)
             .frame(maxWidth: 840)
@@ -260,6 +285,20 @@ struct ActivityView: View {
             .padding(.bottom, Layout.Space.s)
         }
         .haptic(Haptics.selection(enabled:), on: model.scope)
+    }
+
+    private func phase(_ model: ActivityViewModel) -> String {
+        if model.isLoading && !model.hasContent { return "loading" }
+        if model.scope == .openOrders, model.connection != .connected { return "connecting" }
+        if model.problem != nil && !model.hasContent { return "problem" }
+        return model.scope == .history ? "history" : "orders"
+    }
+
+    private func slide(from side: CGFloat) -> AnyTransition {
+        reduceMotion ? .opacity : .asymmetric(
+            insertion: .opacity.combined(with: .offset(x: 28 * side)),
+            removal: .opacity.combined(with: .offset(x: -14 * side))
+        )
     }
 
     /// Open orders before trading is connected: honest about why, with the
@@ -350,7 +389,7 @@ struct ActivityView: View {
                 }
                 ForEach(model.openOrders) { order in
                     if order.id != model.openOrders.first?.id { DottedRule() }
-                    OpenOrderRow(order: order, theme: theme) {
+                    OpenOrderRow(order: order, market: order.market.flatMap { model.orderMarkets[$0] }, theme: theme) {
                         Task {
                             let cancelled = await model.cancel(order: order)
                             if cancelled {
@@ -490,10 +529,13 @@ struct ActivityRowSkeleton: View {
 
 struct OpenOrderRow: View {
     let order: OpenOrder
+    /// The market it rests on, once looked up.
+    var market: Market? = nil
     let theme: Palette.Theme
     let onCancel: () -> Void
 
     @State private var confirmingCancel = false
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var outcomeTint: Color {
         switch order.outcome?.lowercased() {
@@ -505,20 +547,21 @@ struct OpenOrderRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Layout.Space.m) {
-            HStack(spacing: Layout.Space.s) {
-                // "Buy Yes at 42¢": the order as a sentence.
-                HStack(spacing: Layout.Space.xs) {
-                    Text(order.side == .buy ? "Buy" : "Sell")
-                        .foregroundStyle(Brand.ink)
-                    if let outcome = order.outcome {
-                        Text(outcome)
-                            .foregroundStyle(outcomeTint)
-                            .lineLimit(1)
-                    }
-                    Text("at \(Format.cents(order.price))")
+            HStack(alignment: .top, spacing: Layout.Space.s) {
+                VStack(alignment: .leading, spacing: Layout.Space.xxs) {
+                    // Which market, first: the sentence below means nothing
+                    // without it. A placeholder line holds the height until
+                    // the name arrives.
+                    Text(market?.question ?? market?.displayTitle ?? " ")
+                        .font(Typography.footnote)
                         .foregroundStyle(Brand.inkSecondary)
+                        .lineLimit(2)
+                        .redacted(reason: market == nil ? .placeholder : [])
+                    // "Buy Yes at 42¢": one sentence, so it wraps as words at
+                    // large text sizes instead of splitting into columns.
+                    Text("\(Text(order.side == .buy ? "Buy" : "Sell").foregroundStyle(Brand.ink)) \(Text(order.outcome ?? "").foregroundStyle(outcomeTint)) \(Text("at \(Format.cents(order.price))").foregroundStyle(Brand.inkSecondary))")
+                        .font(Typography.bodyMedium)
                 }
-                .font(Typography.bodyMedium)
 
                 Spacer(minLength: 0)
 
@@ -538,10 +581,13 @@ struct OpenOrderRow: View {
                 .accessibilityLabel("Cancel order")
             }
 
-            HStack(spacing: Layout.Space.l) {
+            let columns = typeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: Layout.Space.s))
+                : AnyLayout(HStackLayout(spacing: Layout.Space.l))
+            columns {
                 detail("Size", Format.shares(order.originalSize))
                 detail("Filled", Format.shares(order.sizeMatched ?? 0))
-                Spacer(minLength: 0)
+                if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
                 detail("Remaining", Format.shares(order.remainingSize))
             }
 

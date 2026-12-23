@@ -29,6 +29,10 @@ struct MarketDetailView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var wideMarket = false
     @State private var headerCollapsed = false
+    /// The game's live score and clock, kept current by the sports feed.
+    @State private var game: LiveGame?
+    /// A big game's sport and winner markets, when the page draws it.
+    @State private var scene: (kind: SceneKind, lines: SceneLines)?
     /// The event's markets in sections, worked out once: a game can carry
     /// five hundred, and the price ticks ten times a second.
     @State private var groups: [MarketGroup] = []
@@ -116,6 +120,7 @@ struct MarketDetailView: View {
                     openTrade(loaded, isYes: isYes, side: initialSide)
                 }
             }
+            startGame()
             // Resume the stream when returning from a related market.
             await model?.load()
         }
@@ -150,8 +155,72 @@ struct MarketDetailView: View {
             // Release the socket when leaving: keeping a subscription open per
             // visited market would leak connections across navigation.
             model?.stopStreaming()
+            game?.stop()
             liveActivity.stop()
         }
+    }
+
+    /// Each side in the colour the page already gives it: a two-sided
+    /// line's first outcome in ink and second in violet, as its buttons
+    /// and chart draw them; soccer's three in their chart lines' colours.
+    private func sceneColors(_ lines: SceneLines, _ model: MarketDetailViewModel) -> SceneColors {
+        switch lines {
+        case let .two(two):
+            // Brand.series[0] is ink.
+            return two.yesIsHome
+                ? SceneColors(home: Brand.series[0], draw: Brand.inkTertiary, away: Brand.series[1], inkSides: [.home])
+                : SceneColors(home: Brand.series[1], draw: Brand.inkTertiary, away: Brand.series[0], inkSides: [.away])
+        case let .three(three):
+            func index(_ market: Market) -> Int? { model.lineIndex(of: market).map { $0 % Brand.series.count } }
+            func color(_ market: Market, _ fallback: Color) -> Color { index(market).map { Brand.series[$0] } ?? fallback }
+            var ink: Set<MatchSide> = []
+            if index(three.home) == 0 { ink.insert(.home) }
+            if index(three.away) == 0 { ink.insert(.away) }
+            return SceneColors(home: color(three.home, Brand.series[1]), draw: color(three.draw, Brand.inkTertiary),
+                               away: color(three.away, Brand.series[2]), inkSides: ink)
+        }
+    }
+
+    /// Starts the live score for a game, and the scene for a big one.
+    private func startGame() {
+        guard event.isGame, let model else { return }
+        // Back from a related market: the feed picks up again.
+        if let game {
+            #if DEBUG
+            if ScreenshotRoute.sceneReplay != nil { return }
+            #endif
+            game.start()
+            if scene != nil { game.startPlays(environment.configuration.relayURL.map { PlaysClient(base: $0) }) }
+            return
+        }
+        let game = LiveGame(event: event)
+        self.game = game
+        let scene = SceneLines.lines(for: event)
+        self.scene = scene
+        let plays = environment.configuration.relayURL.map { PlaysClient(base: $0) }
+        #if DEBUG
+        if let replay = ScreenshotRoute.sceneReplay {
+            if let scene, scene.kind == replay {
+                let real = ScreenshotRoute.realPlays
+                SceneReplay.start(kind: replay, game: game, quiet: real != nil)
+                // A finished real game's plays, through the live relay.
+                if let real { SceneReplay.replay(plays: plays, query: real, game: game) }
+            }
+            return
+        }
+        #endif
+        game.start()
+        if scene != nil { game.startPlays(plays) }
+        guard let lines = scene?.lines else { return }
+        model.onTrades = { [weak game] trades in
+            guard let game else { return }
+            let mapped = trades.compactMap { trade -> (side: MatchSide, dollars: Double)? in
+                guard let side = lines.backing(token: trade.token, side: trade.side) else { return nil }
+                return (side, trade.size * trade.price)
+            }
+            game.add(trades: mapped)
+        }
+        Task { await model.watchForScene(lines.yesTokens) }
     }
 
     /// The system navigation bar, in Liquid Glass: back on the left, the
@@ -346,7 +415,17 @@ struct MarketDetailView: View {
             }
 
             Group {
-                if model.selectedMarket.isTwoSided {
+                if let scene, let game, let teams = event.teams, teams.count == 2,
+                   scene.lines.markets.contains(where: { $0.id == model.selectedMarket.id }) {
+                    // The scene reads the prices in its own scope, so a
+                    // price tick redraws the scene, not the page.
+                    Observing {
+                        LiveScene(kind: scene.kind, game: game, teams: teams,
+                                  odds: scene.lines.odds { model.chance(of: $0) }
+                                    ?? (scene.kind == .soccer ? .evenWithDraw : .even),
+                                  colors: sceneColors(scene.lines, model))
+                    }
+                } else if model.selectedMarket.isTwoSided {
                     duel(model)
                 } else {
                     figure(model)
@@ -426,7 +505,8 @@ struct MarketDetailView: View {
             Text(label)
                 .font(Typography.subheadline)
                 .foregroundStyle(Brand.inkSecondary)
-                .lineLimit(1)
+                .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
+                .multilineTextAlignment(alignment == .leading ? .leading : .trailing)
         }
         .accessibilityElement(children: .combine)
     }
@@ -434,26 +514,56 @@ struct MarketDetailView: View {
     /// A game's two teams and where it stands: the score and clock while
     /// it is on, the start time before.
     private func scoreboard(_ teams: [Team]) -> some View {
-        let scores = event.scores
-        return HStack(spacing: Layout.Space.m) {
+        Observing { scoreboardBody(teams) }
+    }
+
+    private func scoreboardBody(_ teams: [Team]) -> some View {
+        // Tennis shows the set in play while live, and sets won at the end.
+        let tennis = game?.family == .tennis ? game?.tennisScore : nil
+        let tennisFigures: [String]? = tennis.flatMap { score in
+            guard let last = score.sets.last else { return nil }
+            if game?.ended == true {
+                let won = score.setsWon(includingLast: true)
+                return ["\(won.home)", "\(won.away)"]
+            }
+            return ["\(last[0])", "\(last[1])"]
+        }
+        let scores = tennisFigures ?? game?.scores ?? event.scores
+        let isLive = game?.isLive ?? event.isLiveGame
+        let ended = game?.ended ?? (event.ended == true)
+        let clock = tennis.map { "Set \($0.sets.count)" } ?? game?.clock ?? event.gameClock
+        // At the largest text sizes the teams stack, so their names keep
+        // the width they need.
+        let stacked = typeSize.isAccessibilitySize
+        let layout = stacked
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Layout.Space.m))
+            : AnyLayout(HStackLayout(spacing: Layout.Space.m))
+        return layout {
             teamBadge(teams[0], alignment: .leading)
-            VStack(spacing: Layout.Space.xxs) {
-                if event.isLiveGame, let scores, scores.count == 2 {
+            VStack(alignment: stacked ? .leading : .center, spacing: Layout.Space.xxs) {
+                if isLive, let scores, scores.count == 2 {
                     Text("\(scores[0]) – \(scores[1])")
                         .font(Typography.probability)
                         .foregroundStyle(Brand.ink)
                         .contentTransition(.numericText())
+                        .animation(reduceMotion ? nil : Motion.expressive, value: scores)
+                        // A goal seen live lifts the score a moment.
+                        .phaseAnimator([1.0, 1.22, 1.0], trigger: game?.marks.count ?? 0) { view, scale in
+                            view.scaleEffect(reduceMotion ? 1 : scale)
+                        } animation: { scale in
+                            scale > 1 ? .snappy(duration: 0.18) : .bouncy(duration: 0.5, extraBounce: 0.12)
+                        }
                     HStack(spacing: Layout.Space.xs) {
                         LiveDot()
-                        Text(event.gameClock ?? "Live")
+                        Text(clock ?? "Live")
                             .font(Typography.caption.monospacedDigit())
                             .foregroundStyle(Brand.noInk)
                     }
-                } else if event.ended == true, let scores, scores.count == 2 {
+                } else if ended, let scores, scores.count == 2 {
                     Text("\(scores[0]) – \(scores[1])")
                         .font(Typography.probability)
                         .foregroundStyle(Brand.ink)
-                    Text("Final")
+                    Text(tennis != nil ? "Final · sets" : "Final")
                         .font(Typography.caption)
                         .foregroundStyle(Brand.inkTertiary)
                 } else if let start = PolyDate.parse(event.startTime) {
@@ -470,7 +580,7 @@ struct MarketDetailView: View {
                 }
             }
             .fixedSize()
-            teamBadge(teams[1], alignment: .trailing)
+            teamBadge(teams[1], alignment: stacked ? .leading : .trailing)
         }
         .padding(.vertical, Layout.Space.m)
         .padding(.horizontal, Layout.Space.l)
@@ -491,8 +601,9 @@ struct MarketDetailView: View {
             Text(team.displayName)
                 .font(Typography.subheadlineMedium)
                 .foregroundStyle(Brand.ink)
-                .lineLimit(1)
+                .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
                 .minimumScaleFactor(0.8)
+                .multilineTextAlignment(alignment == .leading ? .leading : .trailing)
         }
         .frame(maxWidth: .infinity, alignment: Alignment(horizontal: alignment, vertical: .center))
     }
@@ -892,7 +1003,7 @@ struct MarketDetailView: View {
                             .foregroundStyle(Brand.ink)
                             .lineLimit(1)
                         Spacer()
-                        Text("\(Format.shares(holder.amount)) sh")
+                        Text("\(Format.shares(holder.amount)) shares")
                             .font(Typography.callout.monospacedDigit())
                             .foregroundStyle(Brand.inkSecondary)
                     }
@@ -1154,6 +1265,18 @@ struct OddsChart: View {
     }
 
     /// A line's chance at a moment: the last sample at or before it.
+    /// "Yes 48%, up from 35%, between 30% and 60%." per line, leaders first.
+    private var spokenSummary: String {
+        let percent: (Double) -> String = { "\(Int(($0 * 100).rounded()))%" }
+        return lines.prefix(4).compactMap { line -> String? in
+            guard let first = line.points.first?.p, let last = line.current else { return nil }
+            let values = line.points.map(\.p)
+            let move = abs(last - first) < 0.005 ? "unchanged"
+                : "\(last > first ? "up" : "down") from \(percent(first))"
+            return "\(line.label) \(percent(last)), \(move), between \(percent(values.min() ?? last)) and \(percent(values.max() ?? last))."
+        }.joined(separator: " ")
+    }
+
     static func value(of line: OddsLine, at date: Date) -> Double? {
         line.points.last { $0.date <= date }?.p ?? line.points.first?.p
     }
@@ -1257,6 +1380,11 @@ struct OddsChart: View {
             }
         }
         .chartXSelection(value: $selectedDate)
+        // Spoken as one summary: where each line ends, where it started and
+        // its range, instead of a canvas VoiceOver can't read.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Price chart")
+        .accessibilityValue(spokenSummary)
         // Felt under the finger: a tick on touching down, a light detent at
         // each sample, and a firm one where the leading line crosses the
         // price the range opened at.

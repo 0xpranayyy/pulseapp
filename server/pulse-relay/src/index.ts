@@ -14,6 +14,7 @@
  */
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { builderHeaders } from './hmac';
+import { findPlays, parseQuery } from './plays';
 
 export interface Env {
   POLYMARKET_BUILDER_API_KEY: string;
@@ -133,6 +134,7 @@ export default {
 
     if (url.pathname === '/health') return json({ ok: true });
     if (url.pathname === '/account/delete') return deleteAccount(request, env);
+    if (url.pathname === '/sports/plays') return sportsPlays(request, env);
     if (!url.pathname.startsWith('/relayer/')) return json({ error: 'not found' }, 404);
 
     const relayerPath = url.pathname.slice('/relayer'.length);
@@ -439,6 +441,59 @@ async function limited(limiter: RateLimiter | undefined, key: string): Promise<b
   } catch {
     return true;
   }
+}
+
+/**
+ * Live plays for a game's scene (see plays.ts). Public and read-only: the
+ * answer is the same for everyone, so it's cached at the edge for a few
+ * seconds and each source sees about one request per game per window.
+ */
+export async function sportsPlays(request: Request, env: Env, cache: Cache | undefined = globalCache()): Promise<Response> {
+  if (request.method !== 'GET') return json({ error: 'method not allowed' }, 405);
+  const ip = request.headers.get('CF-Connecting-IP') ?? 'unknown';
+  if (!(await limited(env.CALLERS, `ip:${ip}`))) return json({ error: 'too many requests' }, 429);
+  const url = new URL(request.url);
+  const query = parseQuery(url);
+  if (typeof query === 'string') return json({ error: query }, 400);
+
+  // One cache entry per game, whatever order the query came in.
+  const key = new Request(
+    `https://plays.cache/${query.league}/${encodeURIComponent(query.home.abbreviation + query.home.name)}/` +
+      `${encodeURIComponent(query.away.abbreviation + query.away.name)}/${query.start.toISOString().slice(0, 10)}`,
+  );
+  const hit = await cache?.match(key);
+  if (hit) return hit;
+
+  const get = async (source: string) => {
+    // Scoreboards change slowly; a game's plays every few seconds.
+    const ttl = /score(board)?[/?]/.test(source) ? 30 : 4;
+    const response = await fetch(source, { cf: { cacheTtl: ttl, cacheEverything: true } } as RequestInit);
+    if (!response.ok) throw new Error(`source ${response.status}`);
+    return response.json();
+  };
+  let body: unknown;
+  let status = 200;
+  try {
+    body = (await findPlays(query.league, query.home, query.away, query.start, get)) ?? { error: 'game not found' };
+    if ((body as { error?: string }).error) status = 404;
+  } catch {
+    return json({ error: 'source unavailable' }, 502);
+  }
+  const response = new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Content-Type-Options': 'nosniff',
+      // A missing game is looked up again after a minute, not every poll.
+      'Cache-Control': `public, max-age=${status === 200 ? 4 : 60}`,
+    },
+  });
+  await cache?.put(key, response.clone());
+  return response;
+}
+
+function globalCache(): Cache | undefined {
+  return typeof caches === 'undefined' ? undefined : (caches as unknown as { default: Cache }).default;
 }
 
 export function allow(user: string, now: number = Date.now()): boolean {

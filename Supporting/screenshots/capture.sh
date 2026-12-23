@@ -100,6 +100,9 @@ xcodebuild build \
   -destination "id=$UDID" -derivedDataPath build/dd \
   -skipPackagePluginValidation -skipMacroValidation \
   CODE_SIGNING_ALLOWED=NO 2>&1 | tee build_logs/screenshots-build.log | grep -E "error:|\*\* BUILD"
+# A failed build must stop the run: capturing would only film the last
+# good app, or nothing.
+grep -q "\*\* BUILD SUCCEEDED \*\*" build_logs/screenshots-build.log || { echo "Build failed"; exit 1; }
 APP=$(find build/dd/Build/Products -maxdepth 2 -name "Pulse.app" -path "*iphonesimulator*" | head -1)
 [ -n "$APP" ] || { echo "No Pulse.app built"; exit 1; }
 xcrun simctl install "$UDID" "$APP"
@@ -156,6 +159,77 @@ if [ "${ONLY:-}" = orders ]; then
   xcrun simctl ui "$UDID" content_size accessibility-extra-extra-extra-large
   DATA=stress PREFIX=large- shoot dark result-failed 12
   test -s "$OUT/large-dark-result-failed.png"
+  ls "$OUT"
+  exit 0
+fi
+
+# ONLY=demo: every signed-in screen on a made-up account built from live
+# markets (Pulse/App/DemoAccount.swift): Portfolio and its filters, a
+# holding, the sell and buy sheets (including a holding worth under $1),
+# Activity's orders and history, the account sheet and Settings. Light and
+# dark, then the largest text size.
+if [ "${ONLY:-}" = demo ]; then
+  DATA=demo
+  for mode in dark light; do
+    for screen in portfolio portfolio-lower portfolio-redeemable portfolio-lost portfolio-holding \
+                  portfolio-sell portfolio-sell-small portfolio-buy activity activity-history drawer profile; do
+      shoot "$mode" "$screen" 16
+    done
+  done
+  xcrun simctl ui "$UDID" content_size accessibility-extra-extra-extra-large
+  PREFIX=large-
+  for screen in portfolio portfolio-sell activity; do shoot dark "$screen" 16; done
+  xcrun simctl ui "$UDID" content_size large
+  unset DATA PREFIX
+  xcrun simctl spawn "$UDID" log show --last 15m --style compact \
+    --predicate 'process == "Pulse"' > build_logs/app.log 2>/dev/null || true
+  ls "$OUT"
+  exit 0
+fi
+
+# ONLY=scenes: the live scene of a big game in each sport, driven by a
+# scripted replay (Pulse/Features/MarketDetail/SceneReplay.swift): a video
+# of each in dark, a still in light, then the largest text size and Reduce
+# Motion's still scene.
+# ONLY=plays: real games from last night, read through the live relay's
+# /sports/plays, their plays fed in one by one (SceneReplay.replay).
+if [ "${ONLY:-}" = plays ]; then
+  for sport in hockey basketball football; do
+    xcrun simctl ui "$UDID" appearance dark
+    xcrun simctl io "$UDID" recordVideo --codec=h264 "$OUT/plays-$sport.mp4" &
+    recorder=$!
+    sleep 1
+    shoot dark "plays-$sport" 34
+    kill -INT "$recorder"
+    wait "$recorder" || test -s "$OUT/plays-$sport.mp4"
+    shoot light "plays-$sport" 30
+  done
+  xcrun simctl spawn "$UDID" log show --last 20m --style compact \
+    --predicate 'process == "Pulse"' > build_logs/app.log 2>/dev/null || true
+  ls "$OUT"
+  exit 0
+fi
+
+if [ "${ONLY:-}" = scenes ] || [ "${ONLY:-}" = match ]; then
+  for sport in soccer basketball tennis football hockey; do
+    xcrun simctl ui "$UDID" appearance dark
+    xcrun simctl io "$UDID" recordVideo --codec=h264 "$OUT/scene-$sport.mp4" &
+    recorder=$!
+    sleep 1
+    shoot dark "scene-$sport" 24
+    kill -INT "$recorder"
+    wait "$recorder" || test -s "$OUT/scene-$sport.mp4"
+    shoot light "scene-$sport" 18
+  done
+  xcrun simctl ui "$UDID" content_size accessibility-extra-extra-extra-large
+  PREFIX=large- shoot dark scene-basketball 18
+  xcrun simctl ui "$UDID" content_size large
+  xcrun simctl spawn "$UDID" defaults write com.apple.Accessibility ReduceMotionEnabled -bool true || true
+  PREFIX=still- shoot light scene-tennis 18
+  xcrun simctl spawn "$UDID" defaults write com.apple.Accessibility ReduceMotionEnabled -bool false || true
+  unset PREFIX
+  xcrun simctl spawn "$UDID" log show --last 20m --style compact \
+    --predicate 'process == "Pulse"' > build_logs/app.log 2>/dev/null || true
   ls "$OUT"
   exit 0
 fi

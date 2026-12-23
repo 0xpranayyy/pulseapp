@@ -75,6 +75,9 @@ struct AccountSheet: View {
             try? await Task.sleep(for: .seconds(0.35))
             beat += 1
         }
+        // Cash and positions as of now, even when Portfolio hasn't been
+        // opened yet this launch (it used to read "— in positions").
+        .task { await session.refreshBalances() }
         .confirmationDialog("Unlink your Polymarket account?", isPresented: $confirmingUnlink, titleVisibility: .visible) {
             Button("Unlink", role: .destructive) { Task { await session.unlinkAccount() } }
             Button("Keep it linked", role: .cancel) {}

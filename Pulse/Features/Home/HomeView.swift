@@ -285,6 +285,9 @@ struct HomeView: View {
                     }
                 }
             }
+            #if DEBUG
+            if let kind = ScreenshotRoute.sceneReplay { await openSceneGame(kind) }
+            #endif
             let opensTrade = ScreenshotRoute.is("trade") || ScreenshotRoute.result != nil
             let opensMarket = ScreenshotRoute.is("market") || ScreenshotRoute.is("market-lower")
                 || ScreenshotRoute.is("market-bottom")
@@ -310,6 +313,32 @@ struct HomeView: View {
             Task { await model?.loadForYou(interests: interests) }
         }
     }
+
+    #if DEBUG
+    /// A big game of the sport whose scene is scripted, for screenshots.
+    /// Any open one will do: the replay supplies the action.
+    private func openSceneGame(_ kind: SceneKind) async {
+        let tags: [String]
+        switch kind {
+        case .soccer: tags = ["epl", "ucl", "lal", "sea", "bun", "fl1", "soccer"]
+        case .basketball: tags = ["nba", "cbb", "basketball"]
+        case .tennis: tags = ["atp", "wta", "tennis"]
+        case .football: tags = ["nfl", "cfb"]
+        case .hockey: tags = ["nhl", "hockey"]
+        }
+        for tag in tags {
+            let events = (try? await environment.gamma.events(limit: 30, sort: .volume24hr, tagSlug: tag)) ?? []
+            let game = events.first { event in
+                event.teams?.count == 2 && event.ended != true
+                    && SceneLines.lines(for: event)?.kind == kind
+            }
+            if let game {
+                route = MarketRoute(event: game, market: nil, autoOpenOutcome: nil)
+                return
+            }
+        }
+    }
+    #endif
 
     private func reload(force: Bool) async {
         await model?.load(
