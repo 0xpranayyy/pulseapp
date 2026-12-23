@@ -265,7 +265,12 @@ struct TradeSheet: View {
     }
 
     private var identity: some View {
-        HStack(spacing: Layout.Space.m) {
+        // At the accessibility text sizes the price moves under the question,
+        // which then gets the full width instead of a word per line.
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Layout.Space.s))
+            : AnyLayout(HStackLayout(spacing: Layout.Space.m))
+        return layout {
             MarketArt(
                 url: request.event.imageURL,
                 category: request.event.category,
@@ -312,7 +317,13 @@ struct TradeSheet: View {
     /// The outcome inside a multi-outcome event; a ladder's strike is
     /// already in its question.
     private var identityOutcome: String? {
-        request.event.isMultiOutcome && !request.event.isLadder ? request.market.displayTitle : nil
+        guard request.event.isMultiOutcome, !request.event.isLadder else { return nil }
+        let outcome = request.market.displayTitle
+        // A game's winner market is often titled as the game itself: saying
+        // "Mavericks vs. Warriors" twice tells you nothing.
+        let same = outcome.trimmingCharacters(in: .whitespaces)
+            .caseInsensitiveCompare(identityQuestion.trimmingCharacters(in: .whitespaces)) == .orderedSame
+        return same ? nil : outcome
     }
 
     private var identityLine: String {
@@ -472,7 +483,7 @@ struct TradeSheet: View {
                                 .accessibilityLabel(isBuy ? "Amount to spend, in dollars" : "Shares to sell")
                         }
                     if !isBuy {
-                        Text("sh")
+                        Text(model.amount == 1 ? "share" : "shares")
                             .font(Typography.title2)
                             .foregroundStyle(Brand.inkTertiary)
                     }

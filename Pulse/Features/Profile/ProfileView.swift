@@ -141,9 +141,12 @@ struct ProfileView: View {
 
     private func toggleRow(_ title: String, icon: String, isOn: Binding<Bool>) -> some View {
         row(title, icon: icon) {
+            // Lilac, not ink: ink is near-white in dark mode, where the
+            // white knob vanished into an "on" track. Not green either,
+            // which in Pulse means Yes.
             Toggle(title, isOn: isOn)
                 .labelsHidden()
-                .tint(Brand.ink)
+                .tint(Brand.markLilac)
         }
     }
 
