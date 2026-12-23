@@ -245,7 +245,7 @@ struct DepositSheet: View {
             ScrollView {
                 VStack(spacing: Layout.Space.xl) {
                     VStack(spacing: Layout.Space.s) {
-                        Text("Add funds")
+                        Text("Add money")
                             .font(Typography.display)
                             .tracking(Typography.displayTracking)
                             .foregroundStyle(Brand.ink)
@@ -296,6 +296,12 @@ struct DepositSheet: View {
                             .contentTransition(.symbolEffect(.replace))
                     }
                     .buttonStyle(.primary)
+
+                    ShareLink(item: checksummed, message: Text("My Pulse address on Polygon (pUSD only)")) {
+                        Label("Share address", systemImage: "square.and.arrow.up")
+                    }
+                    .buttonStyle(.clearGlass())
+                    .padding(.top, -Layout.Space.s)
 
                     HStack(alignment: .top, spacing: Layout.Space.s) {
                         Image(systemName: "exclamationmark.triangle")
