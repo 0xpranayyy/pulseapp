@@ -426,7 +426,8 @@ struct MarketDetailView: View {
             Text(label)
                 .font(Typography.subheadline)
                 .foregroundStyle(Brand.inkSecondary)
-                .lineLimit(1)
+                .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
+                .multilineTextAlignment(alignment == .leading ? .leading : .trailing)
         }
         .accessibilityElement(children: .combine)
     }
@@ -491,8 +492,9 @@ struct MarketDetailView: View {
             Text(team.displayName)
                 .font(Typography.subheadlineMedium)
                 .foregroundStyle(Brand.ink)
-                .lineLimit(1)
+                .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
                 .minimumScaleFactor(0.8)
+                .multilineTextAlignment(alignment == .leading ? .leading : .trailing)
         }
         .frame(maxWidth: .infinity, alignment: Alignment(horizontal: alignment, vertical: .center))
     }
