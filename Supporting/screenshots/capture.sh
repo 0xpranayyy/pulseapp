@@ -193,6 +193,25 @@ fi
 # Motion's still scene.
 # ONLY=plays: real games from last night, read through the live relay's
 # /sports/plays, their plays fed in one by one (SceneReplay.replay).
+# ONLY=receipt: the printed receipts in both appearances, a video of one
+# printing, and the largest text size.
+if [ "${ONLY:-}" = receipt ]; then
+  xcrun simctl ui "$UDID" appearance dark
+  xcrun simctl io "$UDID" recordVideo --codec=h264 "$OUT/receipt-print.mp4" &
+  recorder=$!
+  sleep 1
+  shoot dark result-bought 8
+  kill -INT "$recorder"
+  wait "$recorder" || test -s "$OUT/receipt-print.mp4"
+  for screen in result-sold result-placed result-partial; do shoot dark "$screen" 8; done
+  for screen in result-bought result-sold result-placed; do shoot light "$screen" 8; done
+  xcrun simctl ui "$UDID" content_size accessibility-extra-extra-extra-large
+  PREFIX=large- shoot light result-bought 8
+  xcrun simctl ui "$UDID" content_size large
+  ls "$OUT"
+  exit 0
+fi
+
 if [ "${ONLY:-}" = plays ]; then
   for sport in hockey basketball football; do
     xcrun simctl ui "$UDID" appearance dark
