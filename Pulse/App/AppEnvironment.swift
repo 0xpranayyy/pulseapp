@@ -302,10 +302,32 @@ final class SessionStore {
 
     /// Restores the signed-in account.
     func restore() async {
+        #if DEBUG
+        if DemoAccount.isOn { await enterDemo(); return }
+        #endif
         removeRetiredSecrets()
         await auth.restore()
         await adoptWallet()
     }
+
+    #if DEBUG
+    /// Signs in to `DemoAccount`'s made-up wallet, ready to trade, for the
+    /// screenshot runs. It holds no key: anything that signs fails.
+    func enterDemo() async {
+        adoptedSigner = DemoAccount.owner
+        source = .pulse
+        account = TradingAccount(signer: DemoAccount.sessionKey, wallet: DemoAccount.wallet,
+                                 type: .depositWallet, signerKind: .sessionKey)
+        availableBalance = DemoAccount.cash
+        // Placeholder credentials, so open-order requests are built; the demo
+        // stub answers them before they leave the phone.
+        await authenticator.update(
+            credentials: ClobCredentials(apiKey: "demo", secret: "ZGVtby1zZWNyZXQtZGVtby1zZWNyZXQ=", passphrase: "demo"),
+            signerAddress: DemoAccount.wallet
+        )
+        state = .ready(address: DemoAccount.wallet)
+    }
+    #endif
 
     /// Records from earlier builds that no current path reads.
     private func removeRetiredSecrets() {
@@ -323,6 +345,9 @@ final class SessionStore {
     /// signed-out Privy must not leave stale exchange credentials behind that
     /// would let the UI believe it can still trade.
     func adoptWallet() async {
+        #if DEBUG
+        if DemoAccount.isOn { return }
+        #endif
         let current = auth.state.address
         // Already adopted (or being adopted): nothing to do. Set before the
         // first await so a concurrent call sees it.
@@ -1032,6 +1057,11 @@ final class SessionStore {
     /// Asks Polymarket whether it takes orders from here, at most every ten
     /// minutes unless forced.
     func refreshRegion(force: Bool = false) async {
+        #if DEBUG
+        // The capture machines sit where Polymarket refuses orders; the demo
+        // shows the screens as a customer where it accepts them would.
+        if DemoAccount.isOn { return }
+        #endif
         if !force, let at = regionCheckedAt, Date().timeIntervalSince(at) < 600 { return }
         guard let status = try? await Geoblock.check() else { return }
         region = status
@@ -1104,6 +1134,13 @@ final class SessionStore {
     /// known value rather than dropping to a dash.
     func refreshBalances() async {
         guard let account else { return }
+        #if DEBUG
+        if DemoAccount.isOn {
+            availableBalance = DemoAccount.cash
+            if let value = try? await data.portfolioValue(user: account.wallet) { portfolioValue = value }
+            return
+        }
+        #endif
         let wallet = account.wallet
         async let onChain = try? chain.collateral(of: wallet)
         async let value = try? data.portfolioValue(user: wallet)

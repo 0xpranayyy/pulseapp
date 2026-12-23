@@ -58,8 +58,8 @@ enum ScreenshotRoute {
         case let screen? where screen.hasPrefix("result-"): .home
         case "search", "search-switch": .explore
         case "tabmotion": .home
-        case "portfolio": .portfolio
-        case "activity": .activity
+        case let screen? where screen.hasPrefix("portfolio"): .portfolio
+        case let screen? where screen.hasPrefix("activity"): .activity
         case "live": .live
         case "profile", "signin", "keysafety", "legal", "watchlist", "drawer", "link", "avatars", "withdrawn": .home
         default: nil

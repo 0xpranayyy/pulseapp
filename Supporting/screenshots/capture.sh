@@ -160,6 +160,30 @@ if [ "${ONLY:-}" = orders ]; then
   exit 0
 fi
 
+# ONLY=demo: every signed-in screen on a made-up account built from live
+# markets (Pulse/App/DemoAccount.swift): Portfolio and its filters, a
+# holding, the sell and buy sheets (including a holding worth under $1),
+# Activity's orders and history, the account sheet and Settings. Light and
+# dark, then the largest text size.
+if [ "${ONLY:-}" = demo ]; then
+  DATA=demo
+  for mode in dark light; do
+    for screen in portfolio portfolio-lower portfolio-redeemable portfolio-lost portfolio-holding \
+                  portfolio-sell portfolio-sell-small portfolio-buy activity activity-history drawer profile; do
+      shoot "$mode" "$screen" 16
+    done
+  done
+  xcrun simctl ui "$UDID" content_size accessibility-extra-extra-extra-large
+  PREFIX=large-
+  for screen in portfolio portfolio-sell activity; do shoot dark "$screen" 16; done
+  xcrun simctl ui "$UDID" content_size large
+  unset DATA PREFIX
+  xcrun simctl spawn "$UDID" log show --last 15m --style compact \
+    --predicate 'process == "Pulse"' > build_logs/app.log 2>/dev/null || true
+  ls "$OUT"
+  exit 0
+fi
+
 # ONLY=receipts: the bought and sold receipts, light and dark.
 if [ "${ONLY:-}" = receipts ]; then
   for mode in light dark; do

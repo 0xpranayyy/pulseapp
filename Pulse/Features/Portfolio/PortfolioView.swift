@@ -151,8 +151,11 @@ struct PortfolioView: View {
     @AppStorage("pulse.portfolio.linkBannerDismissed") private var linkBannerDismissed = false
     @Environment(AppChrome.self) private var chrome: AppChrome?
 
+    /// Screenshot routes: a pushed holding (sell sheets) and the filter.
+    @State private var path: [HoldingRoute] = []
+
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             Group {
                 if environment.session.address == nil {
                     signedOut
@@ -205,8 +208,27 @@ struct PortfolioView: View {
             if model == nil {
                 model = PortfolioViewModel(data: environment.data, clob: environment.clob, session: environment.session)
             }
+            switch ScreenshotRoute.current {
+            case "portfolio-redeemable": model?.statusFilter = .redeemable
+            case "portfolio-lost": model?.statusFilter = .redeemableLost
+            case "portfolio-closed": model?.statusFilter = .closed
+            default: break
+            }
             await model?.load(force: true)
             await model?.refreshPrices()
+            // Sell sheets: the first holding, or the one worth under $1.
+            if let positions = model?.portfolio.positions, !positions.isEmpty {
+                switch ScreenshotRoute.current {
+                case "portfolio-sell": path = [HoldingRoute(position: positions[0], side: .sell)]
+                case "portfolio-buy": path = [HoldingRoute(position: positions[0], side: .buy)]
+                case "portfolio-sell-small":
+                    if let small = positions.min(by: { $0.currentValue < $1.currentValue }) {
+                        path = [HoldingRoute(position: small, side: .sell)]
+                    }
+                case "portfolio-holding": path = [HoldingRoute(position: positions[0])]
+                default: break
+                }
+            }
             // While Portfolio is on screen, value and P&L follow the order
             // book every 10 seconds. Ends when the tab goes away.
             var ticks = 0
@@ -312,6 +334,8 @@ struct PortfolioView: View {
             .frame(maxWidth: 840)
             .padding(.bottom, Layout.Size.tabBarClearance)
         }
+        // Screenshot route: the lower half (results, positions, auto-redeem).
+        .defaultScrollAnchor(ScreenshotRoute.is("portfolio-lower") ? .bottom : nil, for: .sizeChanges)
         .refreshable {
             await model.load(force: true)
             if let wallet = environment.session.address { await readMode(wallet) }
