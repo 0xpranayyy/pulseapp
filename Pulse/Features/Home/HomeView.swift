@@ -285,26 +285,9 @@ struct HomeView: View {
                     }
                 }
             }
-            // A big game of the sport whose scene is scripted. Any open
-            // one will do: the replay supplies the action.
-            if let kind = ScreenshotRoute.sceneReplay {
-                let tags: [String] = switch kind {
-                case .soccer: ["epl", "ucl", "lal", "sea", "bun", "fl1", "soccer"]
-                case .basketball: ["nba", "cbb", "basketball"]
-                case .tennis: ["atp", "wta", "tennis"]
-                case .football: ["nfl", "cfb"]
-                case .hockey: ["nhl", "hockey"]
-                }
-                search: for tag in tags {
-                    let events = (try? await environment.gamma.events(limit: 30, sort: .volume24hr, tagSlug: tag)) ?? []
-                    for event in events where event.teams?.count == 2 {
-                        if let scene = SceneLines.lines(for: event), scene.kind == kind {
-                            route = MarketRoute(event: event, market: nil, autoOpenOutcome: nil)
-                            break search
-                        }
-                    }
-                }
-            }
+            #if DEBUG
+            if let kind = ScreenshotRoute.sceneReplay { await openSceneGame(kind) }
+            #endif
             let opensTrade = ScreenshotRoute.is("trade") || ScreenshotRoute.result != nil
             let opensMarket = ScreenshotRoute.is("market") || ScreenshotRoute.is("market-lower")
                 || ScreenshotRoute.is("market-bottom")
@@ -330,6 +313,31 @@ struct HomeView: View {
             Task { await model?.loadForYou(interests: interests) }
         }
     }
+
+    #if DEBUG
+    /// A big game of the sport whose scene is scripted, for screenshots.
+    /// Any open one will do: the replay supplies the action.
+    private func openSceneGame(_ kind: SceneKind) async {
+        let tags: [String]
+        switch kind {
+        case .soccer: tags = ["epl", "ucl", "lal", "sea", "bun", "fl1", "soccer"]
+        case .basketball: tags = ["nba", "cbb", "basketball"]
+        case .tennis: tags = ["atp", "wta", "tennis"]
+        case .football: tags = ["nfl", "cfb"]
+        case .hockey: tags = ["nhl", "hockey"]
+        }
+        for tag in tags {
+            let events = (try? await environment.gamma.events(limit: 30, sort: .volume24hr, tagSlug: tag)) ?? []
+            let game = events.first { event in
+                event.teams?.count == 2 && SceneLines.lines(for: event)?.kind == kind
+            }
+            if let game {
+                route = MarketRoute(event: game, market: nil, autoOpenOutcome: nil)
+                return
+            }
+        }
+    }
+    #endif
 
     private func reload(force: Bool) async {
         await model?.load(
