@@ -84,8 +84,10 @@ struct MarketDetailView: View {
                 .presentationDragIndicator(.hidden)
         }
         .sheet(isPresented: $showsShare) {
-            PulseSharePage(market: event.displayTitle, caption: "Market snapshot",
-                           outcome: compactPrice ?? "View market", url: shareURL)
+            PulseSharePage(moment: .snapshot, market: event.displayTitle,
+                           outcome: model?.outcomeLabel ?? "Yes",
+                           price: model?.displayedProbability,
+                           imageURL: event.imageURL, url: shareURL)
         }
         .sheet(isPresented: $showsRules) {
             MarketRulesSheet(event: event, market: model?.selectedMarket)

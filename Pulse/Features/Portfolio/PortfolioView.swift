@@ -327,12 +327,7 @@ struct PortfolioView: View {
                 .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
         }
 
-        if !model.portfolio.positions.isEmpty {
-            allocationStrip(model.portfolio)
-        }
-
-        redemptionSettings
-        filters(model)
+        positionsHeader(model)
         if model.statusFilter == .redeemableLost {
             Text("Settled losses move here automatically. They pay $0 and need no claim.")
                 .font(Typography.footnote).foregroundStyle(Brand.inkSecondary)
@@ -384,53 +379,75 @@ struct PortfolioView: View {
                 }
             }
         }
+
+        // A setting, not news: it sits after the positions it affects.
+        redemptionSettings
+            .padding(.top, Layout.Space.l)
     }
 
     private var ink: Color { theme.onField }
 
     private var redemptionSettings: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Label("Auto-redeem", systemImage: "arrow.triangle.2.circlepath")
-                    .font(Typography.headline)
-                Spacer()
-                if modeBusy {
-                    ProgressView()
-                } else if let wallet = environment.session.address {
-                    if environment.session.canWithdraw, let mode {
-                        Menu {
-                            Button("Automatic") { requestWallet = wallet; requestedMode = true }
-                                .disabled(mode == .enabled)
-                            Button("Manual") { requestWallet = wallet; requestedMode = false }
-                                .disabled(mode == .manual)
-                        } label: {
-                            Label(mode == .enabled ? "On" : mode == .partial ? "Partial" : "Off",
-                                  systemImage: "chevron.up.chevron.down")
-                                .font(Typography.buttonSmall).frame(minHeight: 44)
+        HStack(alignment: .center, spacing: Layout.Space.m) {
+            Image(systemName: "arrow.triangle.2.circlepath")
+                .font(Typography.subheadlineMedium)
+                .foregroundStyle(Brand.inkSecondary)
+                .frame(width: 32, height: 32)
+                .background(Brand.cardSunken, in: Circle())
+            VStack(alignment: .leading, spacing: Layout.Space.xxs) {
+                Text("Auto-redeem")
+                    .font(Typography.subheadlineMedium)
+                    .foregroundStyle(ink)
+                Text(modeError ?? modeDescription)
+                    .font(Typography.caption)
+                    .foregroundStyle(Brand.inkTertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: Layout.Space.s)
+            if modeBusy {
+                ProgressView()
+            } else if let wallet = environment.session.address {
+                if environment.session.canWithdraw, let mode {
+                    Menu {
+                        Button("Automatic") { requestWallet = wallet; requestedMode = true }
+                            .disabled(mode == .enabled)
+                        Button("Manual") { requestWallet = wallet; requestedMode = false }
+                            .disabled(mode == .manual)
+                    } label: {
+                        HStack(spacing: Layout.Space.xs) {
+                            Text(mode == .enabled ? "On" : mode == .partial ? "Partial" : "Off")
+                            Image(systemName: "chevron.up.chevron.down").font(Typography.caption)
                         }
-                        .disabled(redeeming != nil)
-                    } else if modeError != nil {
-                        Button("Retry") { Task { await readMode(wallet) } }
-                    } else if !environment.session.canWithdraw {
-                        Link("Polymarket", destination: URL(string: "https://polymarket.com/portfolio")!)
-                    } else {
-                        ProgressView()
+                        .font(Typography.buttonSmall)
+                        .foregroundStyle(ink)
+                        .padding(.horizontal, Layout.Space.m)
+                        .frame(minHeight: 36)
+                        .background(Brand.cardSunken, in: Capsule())
+                        .frame(minHeight: Layout.Size.minimumTapTarget)
                     }
+                    .disabled(redeeming != nil)
+                } else if modeError != nil {
+                    Button("Retry") { Task { await readMode(wallet) } }
+                        .font(Typography.buttonSmall)
+                } else if !environment.session.canWithdraw {
+                    Link("Polymarket", destination: URL(string: "https://polymarket.com/portfolio")!)
+                        .font(Typography.buttonSmall)
+                } else {
+                    ProgressView()
                 }
             }
-            Text(modeError ?? modeDescription)
-                .font(Typography.footnote).foregroundStyle(Brand.inkSecondary)
         }
         .padding(Layout.Space.m)
-        .background(Brand.card, in: RoundedRectangle(cornerRadius: Layout.Radius.medium))
+        .background(Brand.card, in: RoundedRectangle(cornerRadius: Layout.Radius.large, style: .continuous))
+        .accessibilityElement(children: .contain)
     }
 
     private var modeDescription: String {
         switch mode {
-        case .enabled: "Polymarket can collect winning positions automatically. You can also redeem manually."
-        case .manual: "Collect your winnings from Redeemable."
-        case .partial: "Only one token contract is approved. Some wins may need manual redemption."
-        case nil: "Checking wallet permissions…"
+        case .enabled: "Winnings are collected for you"
+        case .manual: "Collect winnings from Redeemable"
+        case .partial: "Some wins may need collecting by hand"
+        case nil: "Checking…"
         }
     }
 
@@ -503,23 +520,115 @@ struct PortfolioView: View {
         }
     }
 
-    /// Cash beside the two things you do with it: money in, money out.
-    private var moneyBar: some View {
-        VStack(alignment: .leading, spacing: Layout.Space.s) {
-            Text("Cash to trade")
-                .font(Typography.subheadlineMedium)
-                .foregroundStyle(Brand.inkSecondary)
-            Text(environment.session.availableBalance.map { Format.currency($0) } ?? "—")
-                .font(Typography.display.monospacedDigit())
-                .foregroundStyle(ink)
-                .lineLimit(1).minimumScaleFactor(0.65)
-                .contentTransition(.numericText())
-            HStack(spacing: Layout.Space.m) {
+    private var cash: Double? { environment.session.availableBalance }
+
+    /// The account in one figure, then where it sits, then what it's done.
+    private func summaryCard(_ portfolio: Portfolio) -> some View {
+        let invested = portfolio.totalValue
+        let total = (cash ?? 0) + invested
+        return VStack(alignment: .leading, spacing: Layout.Space.xl) {
+            // One number is the point of this screen: everything you have.
+            VStack(alignment: .leading, spacing: Layout.Space.xs) {
+                Text("Total value")
+                    .font(Typography.subheadlineMedium)
+                    .foregroundStyle(Brand.inkTertiary)
+                Text(Format.currency(total))
+                    .font(Typography.probabilityHero)
+                    .tracking(Typography.heroTracking)
+                    .foregroundStyle(ink)
+                    .numericValue(total)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
+                if let totalReturn = portfolio.totalReturn {
+                    let up = portfolio.totalPnl >= 0
+                    HStack(spacing: Layout.Space.xs) {
+                        Image(systemName: up ? "arrow.up.right" : "arrow.down.right")
+                            .font(Typography.caption)
+                        Text(Format.currency(portfolio.totalPnl, showSign: true))
+                        Text(Format.percentChange(totalReturn))
+                            .padding(.horizontal, Layout.Space.s)
+                            .frame(height: 22)
+                            .background((up ? Brand.yesInk : Brand.noInk).opacity(0.12), in: Capsule())
+                        Text("all time").foregroundStyle(Brand.inkTertiary)
+                    }
+                    .font(Typography.subheadlineMedium.monospacedDigit())
+                    .foregroundStyle(up ? Brand.yesInk : Brand.noInk)
+                }
+            }
+            .padding(.top, Layout.Space.xs)
+            .accessibilityElement(children: .combine)
+
+            moneyPanel(cash: cash, invested: invested, total: total)
+
+            // Results, as three even columns between two rules.
+            HStack(alignment: .top, spacing: Layout.Space.m) {
+                StatTile(
+                    label: "Unrealised",
+                    value: Format.currency(portfolio.unrealizedPnl, showSign: true),
+                    ink: ink,
+                    tint: portfolio.unrealizedPnl >= 0 ? Brand.yesInk : Brand.noInk
+                )
+                StatTile(
+                    label: "Realised",
+                    value: Format.currency(portfolio.realizedPnl, showSign: true),
+                    ink: ink,
+                    tint: portfolio.realizedPnl >= 0 ? Brand.yesInk : Brand.noInk
+                )
+                // The payout only if every open position wins: a ceiling,
+                // and named as one, never presented as a forecast.
+                StatTile(label: "If all win", value: Format.currency(portfolio.maximumPayout), ink: ink)
+                    .accessibilityHint("The most your open positions could pay, if every one wins")
+            }
+            .padding(.vertical, Layout.Space.m)
+            .overlay(alignment: .top) { DottedRule() }
+            .overlay(alignment: .bottom) { DottedRule() }
+
+            if portfolio.redeemableValue > 0 {
+                HStack(spacing: Layout.Space.s) {
+                    Image(systemName: "checkmark.seal.fill")
+                        .foregroundStyle(Brand.yesInk)
+                    Text("\(Format.currency(portfolio.redeemableValue)) ready to collect")
+                        .font(Typography.subheadlineMedium)
+                        .foregroundStyle(ink)
+                    Spacer()
+                }
+                .padding(Layout.Space.m)
+                .background(Brand.yesTint, in: RoundedRectangle(cornerRadius: Layout.Radius.medium, style: .continuous))
+            }
+        }
+    }
+
+    /// Where the money is: cash beside positions, the split as one bar,
+    /// and the two things you do with cash right under it.
+    private func moneyPanel(cash: Double?, invested: Double, total: Double) -> some View {
+        let cashShare = total > 0 ? (cash ?? 0) / total : 0
+        return VStack(alignment: .leading, spacing: Layout.Space.l) {
+            HStack(alignment: .top, spacing: 0) {
+                moneyFigure("Cash", value: cash, dot: Brand.ink)
+                Rectangle().fill(Brand.hairline).frame(width: 1, height: 44)
+                    .padding(.horizontal, Layout.Space.l)
+                moneyFigure("In positions", value: invested, dot: Brand.markLilac)
+            }
+            // Ink for cash, lilac for positions: never green or red, which
+            // would read as winning and losing.
+            GeometryReader { geometry in
+                let gap: CGFloat = total > 0 && cashShare > 0 && cashShare < 1 ? 3 : 0
+                let cashWidth = max(0, (geometry.size.width - gap) * cashShare)
+                HStack(spacing: gap) {
+                    if cashShare > 0 { Capsule().fill(Brand.ink).frame(width: max(cashWidth, 6)) }
+                    if cashShare < 1 { Capsule().fill(Brand.markLilac) }
+                }
+            }
+            .frame(height: 6)
+            .animation(Motion.value, value: cashShare)
+            .accessibilityHidden(true)
+
+            HStack(spacing: Layout.Space.s) {
                 Button {
                     Haptics.selection(enabled: environment.settings.hapticsEnabled)
                     chrome?.showsDeposit = true
                 } label: { Label("Deposit", systemImage: "plus") }
-                    .buttonStyle(.prominent(Brand.ink, ink: Brand.onAccent, height: 48, font: Typography.buttonSmall))
+                    .buttonStyle(.prominent(Brand.ink, ink: Brand.onAccent, height: 46, font: Typography.buttonSmall))
                 Button {
                     Haptics.selection(enabled: environment.settings.hapticsEnabled)
                     if let reason = environment.session.withdrawUnavailableReason {
@@ -528,163 +637,57 @@ struct PortfolioView: View {
                         showsWithdraw = true
                     }
                 } label: { Label("Withdraw", systemImage: "arrow.up.right") }
-                    .buttonStyle(.clearGlass(height: 48, font: Typography.buttonSmall))
+                    .buttonStyle(.prominent(Brand.cardSunken, ink: Brand.ink, height: 46, font: Typography.buttonSmall))
             }
             if let withdrawNote {
                 InlineNotice(message: withdrawNote, kind: .info)
                     .transition(.opacity)
             }
         }
+        .padding(Layout.Space.l)
+        .background(Brand.card, in: RoundedRectangle(cornerRadius: Layout.Radius.large, style: .continuous))
         .animation(Motion.quick, value: withdrawNote)
     }
 
-    /// The headline figure.
-    ///
-    /// "If all correct" is labelled as a ceiling rather than shown bare:
-    /// it is the payout only if every open position wins, and presenting
-    /// that as a portfolio figure would be the most misleading number here.
-    private func summaryCard(_ portfolio: Portfolio) -> some View {
-        VStack(alignment: .leading, spacing: Layout.Space.l) {
-            // The figure first, on the canvas itself, as large as the page
-            // allows: one number is the whole point of this screen.
-            VStack(alignment: .leading, spacing: Layout.Space.xs) {
-                Text("Positions value")
-                    .font(Typography.callout)
-                    .foregroundStyle(Brand.inkTertiary)
-
-                Text(Format.currency(portfolio.totalValue))
-                    .font(Typography.probabilityHero)
-                    .tracking(Typography.heroTracking)
-                    .foregroundStyle(ink)
-                    .numericValue(portfolio.totalValue)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.5)
-
-                if let totalReturn = portfolio.totalReturn {
-                    let up = portfolio.totalPnl >= 0
-                    HStack(spacing: Layout.Space.xs) {
-                        Text(Format.currency(portfolio.totalPnl, showSign: true))
-                        Text("·").foregroundStyle(Brand.inkTertiary)
-                        Text("\(Format.percentChange(totalReturn)) all time")
-                            .foregroundStyle(Brand.inkTertiary)
-                    }
-                    .font(Typography.callout)
-                    .monospacedDigit()
-                    .foregroundStyle(up ? Brand.yesInk : Brand.noInk)
-                }
-            }
-            .padding(.top, Layout.Space.xs)
-
-            moneyBar
-
-            // Properties, the way a database page lists them: quiet labels,
-            // figures aligned, nothing decorative.
-            HStack(spacing: 0) {
-                StatTile(
-                    label: "Unrealised",
-                    value: Format.currency(portfolio.unrealizedPnl, showSign: true),
-                    ink: ink,
-                    tint: portfolio.unrealizedPnl >= 0 ? Brand.yesInk : Brand.noInk
-                )
-                .frame(maxWidth: .infinity, alignment: .leading)
-                StatTile(
-                    label: "Realised",
-                    value: Format.currency(portfolio.realizedPnl, showSign: true),
-                    ink: ink,
-                    tint: portfolio.realizedPnl >= 0 ? Brand.yesInk : Brand.noInk
-                )
-                .padding(.leading, Layout.Space.m)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                StatTile(
-                    label: "If all correct",
-                    value: Format.currency(portfolio.maximumPayout),
-                    caption: "ceiling",
-                    ink: ink
-                )
-                .padding(.leading, Layout.Space.m)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            // Between two dotted rules rather than in a box.
-            .padding(.vertical, Layout.Space.m)
-            .overlay(alignment: .top) { DottedRule() }
-            .overlay(alignment: .bottom) { DottedRule() }
-
-            if portfolio.redeemableValue > 0 {
-                HStack(spacing: Layout.Space.s) {
-                    Image(systemName: "checkmark.seal")
-                        .foregroundStyle(Brand.yesInk)
-                    Text("\(Format.currency(portfolio.redeemableValue)) ready to redeem")
-                        .font(Typography.subheadlineMedium)
-                        .foregroundStyle(ink)
-                    Spacer()
-                }
-                .padding(Layout.Space.m)
-                .background(
-                    RoundedRectangle(cornerRadius: Layout.Radius.medium, style: .continuous)
-                        .fill(Brand.yesTint)
-                )
-            }
-        }
-    }
-
-    /// How the money is spread, as one bar.
-    ///
-    /// Concentration is the thing worth seeing at a glance, and a single bar
-    /// shows it faster than a column of percentages. Segments are ink at
-    /// falling strengths in size order — the biggest holding is the darkest
-    /// — and a legend names the largest three. Never green or red, which
-    /// would read as winning and losing.
-    private func allocationStrip(_ portfolio: Portfolio) -> some View {
-        let allocations = portfolio.allocations().prefix(8)
-
-        return VStack(alignment: .leading, spacing: Layout.Space.s) {
-            HStack {
-                Text("Allocation")
+    private func moneyFigure(_ label: String, value: Double?, dot: Color) -> some View {
+        VStack(alignment: .leading, spacing: Layout.Space.xs) {
+            HStack(spacing: Layout.Space.xs) {
+                Circle().fill(dot).frame(width: 7, height: 7)
+                Text(label)
                     .font(Typography.footnote)
                     .foregroundStyle(Brand.inkTertiary)
-                Spacer()
-                Text("\(portfolio.openCount) position\(portfolio.openCount == 1 ? "" : "s")")
-                    .font(Typography.caption)
-                    .foregroundStyle(Brand.inkTertiary)
+                    .lineLimit(1)
             }
-
-            GeometryReader { geometry in
-                HStack(spacing: Layout.Space.xxs) {
-                    ForEach(Array(allocations.enumerated()), id: \.element.position.id) { index, entry in
-                        Self.allocationColour(index)
-                            .frame(width: max(4, geometry.size.width * entry.share - 3))
-                    }
-                }
-                .clipShape(Capsule())
-            }
-            .frame(height: 8)
-
-            VStack(spacing: Layout.Space.s) {
-                ForEach(Array(allocations.prefix(3).enumerated()), id: \.element.position.id) { index, entry in
-                    HStack(spacing: Layout.Space.s) {
-                        Circle().fill(Self.allocationColour(index)).frame(width: 9, height: 9)
-                        Text(entry.position.displayTitle)
-                            .font(Typography.caption)
-                            .foregroundStyle(Brand.inkSecondary)
-                            .lineLimit(1)
-                        Spacer(minLength: Layout.Space.s)
-                        Text(Format.probability(entry.share))
-                            .font(Typography.tabularMedium)
-                            .foregroundStyle(ink)
-                    }
-                }
-            }
+            Text(value.map { Format.currency($0) } ?? "—")
+                .font(Typography.probability)
+                .foregroundStyle(ink)
+                .numericValue(value ?? 0)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Allocation across \(portfolio.openCount) positions")
     }
 
-    /// Ink at falling strengths, for allocation segments: the biggest
-    /// holding is the darkest, and the strip adds no colour to the page.
-    private static let allocationPalette: [Color] = [1, 0.62, 0.4, 0.26, 0.16].map { Brand.ink.opacity($0) }
-
-    private static func allocationColour(_ index: Int) -> Color {
-        allocationPalette[index % allocationPalette.count]
+    /// "Positions" with its count, then the status filters under it.
+    private func positionsHeader(_ model: PortfolioViewModel) -> some View {
+        VStack(alignment: .leading, spacing: Layout.Space.m) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Positions")
+                    .font(Typography.title2)
+                    .foregroundStyle(ink)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer()
+                if model.loadedFilter == model.statusFilter, !model.portfolio.positions.isEmpty {
+                    Text("\(model.portfolio.positions.count)")
+                        .font(Typography.tabularMedium)
+                        .foregroundStyle(Brand.inkTertiary)
+                        .contentTransition(.numericText())
+                }
+            }
+            filters(model)
+        }
+        .padding(.top, Layout.Space.s)
     }
 
     private func filters(_ model: PortfolioViewModel) -> some View {
@@ -788,16 +791,17 @@ struct PositionRow: View {
 
             if canTradePosition, !position.redeemable, !position.archived, position.currentSize > 0 {
                 HStack(spacing: Layout.Space.s) {
-                    tradeLink(.buy)
                     tradeLink(.sell)
+                    tradeLink(.buy)
                     Button {
                         shareTicket = TradeTicket(position: position)
                     } label: {
                         Image(systemName: "square.and.arrow.up")
                             .font(Typography.headline)
                             .foregroundStyle(Brand.ink)
-                            .frame(width: 46, height: 46)
+                            .frame(width: 40, height: 40)
                             .background(Brand.card, in: Circle())
+                            .frame(width: Layout.Size.minimumTapTarget, height: Layout.Size.minimumTapTarget)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Share position")
@@ -891,23 +895,42 @@ struct PositionRow: View {
             // position's direction reads without comparing two numbers.
             VStack(alignment: .leading, spacing: Layout.Space.s) {
                 priceTrack
-                Text("\(Format.shares(position.currentSize)) shares · paid \(Format.tradePrice(position.avgPrice)) · now \(Format.tradePrice(position.currentPrice)) · pays \(Format.currency(position.payoutIfWon)) if right")
-                    .font(Typography.footnote.monospacedDigit())
-                    .foregroundStyle(Brand.inkTertiary)
-                    .fixedSize(horizontal: false, vertical: true)
+                // Three aligned facts instead of one long sentence.
+                HStack(alignment: .top, spacing: Layout.Space.m) {
+                    fact("Shares", Format.shares(position.currentSize))
+                    fact("Paid → now", "\(Format.tradePrice(position.avgPrice)) → \(Format.tradePrice(position.currentPrice))")
+                    fact("Pays if right", Format.currency(position.payoutIfWon))
+                }
             }
             .padding(.leading, 40 + Layout.Space.m)
 
         }
     }
 
+    private func fact(_ name: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: Layout.Space.xxs) {
+            Text(name)
+                .font(Typography.caption)
+                .foregroundStyle(Brand.inkTertiary)
+                .lineLimit(1)
+            Text(value)
+                .font(Typography.tabularMedium)
+                .foregroundStyle(Brand.inkSecondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+
     private func tradeLink(_ side: OrderSide) -> some View {
         NavigationLink(value: HoldingRoute(position: position, side: side)) {
             Label(side == .buy ? "Buy more" : "Sell", systemImage: side == .buy ? "plus" : "minus")
                 .font(Typography.subheadlineMedium)
-                .frame(maxWidth: .infinity, minHeight: Layout.Size.minimumTapTarget)
+                .frame(maxWidth: .infinity, minHeight: 40)
                 .foregroundStyle(side == .buy ? Brand.ink : Brand.onAccent)
                 .background(side == .buy ? Brand.card : Brand.ink, in: Capsule())
+                .frame(minHeight: Layout.Size.minimumTapTarget)
         }
         .buttonStyle(.plain)
         .accessibilityHint(position.displayTitle)
