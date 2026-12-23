@@ -395,16 +395,17 @@ struct TradeReceiptScreen: View {
     private var brand: some View {
         HStack(spacing: Layout.Space.s) {
             PulseMark(size: 20)
-            Text("Pulse").font(Typography.bodyMedium)
+            Text("Pulse").font(Typography.bodyMedium).lineLimit(1)
         }
-        .fixedSize()
     }
 
+    /// Wraps rather than widening the paper: ViewThatFits only keeps the
+    /// one-line row when the whole line fits.
     private var stamp: some View {
         Text(printedAt.formatted(date: .abbreviated, time: .shortened))
             .font(Typography.caption.monospacedDigit())
             .foregroundStyle(Paper.secondary)
-            .fixedSize()
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     private var headlineCaption: String {
