@@ -125,7 +125,7 @@ actor DemoFixtures {
     private func build() async -> (open: [[String: Any]], won: [[String: Any]], lost: [[String: Any]],
                                    activity: [[String: Any]], orders: [[String: Any]], value: Double) {
         if let built { return built }
-        let live = await legs(query: "active=true&closed=false&order=volume24hr&ascending=false&limit=40") { $0 > 0.06 && $0 < 0.94 }
+        let live = await legs(query: "active=true&closed=false&order=volume24hr&ascending=false&limit=50", tradable: true) { $0 > 0.06 && $0 < 0.94 }
         let resolved = await legs(query: "closed=true&order=endDate&ascending=false&limit=40") { $0 > 0.99 }
 
         // Distinct events, so every row is a different market.
@@ -178,7 +178,10 @@ actor DemoFixtures {
         return result
     }
 
-    private func legs(query: String, keep: (Double) -> Bool) async -> [Leg] {
+    /// `tradable` keeps only markets that take orders and run for at least
+    /// two more days, and skips games: a game can end mid-session, and the
+    /// trade screens can't be shown for a market that's stopped trading.
+    private func legs(query: String, tradable: Bool = false, keep: (Double) -> Bool) async -> [Leg] {
         guard let url = URL(string: "https://gamma-api.polymarket.com/events?\(query)") else { return [] }
         // A plain session: this one must not loop back into the demo stub.
         let session = URLSession(configuration: .ephemeral)
@@ -187,6 +190,7 @@ actor DemoFixtures {
         var found: [Leg] = []
         for event in events {
             for market in (event["markets"] as? [[String: Any]] ?? []) {
+                if tradable, !Self.isOpenForDemo(market) { continue }
                 guard let tokens = Self.strings(market["clobTokenIds"]),
                       let outcomes = Self.strings(market["outcomes"]),
                       let prices = Self.strings(market["outcomePrices"])?.compactMap(Double.init),
@@ -198,6 +202,25 @@ actor DemoFixtures {
             }
         }
         return found
+    }
+
+    private static func isOpenForDemo(_ market: [String: Any]) -> Bool {
+        func flag(_ key: String) -> Bool? {
+            if let value = market[key] as? Bool { return value }
+            if let text = market[key] as? String { return text == "true" }
+            return nil
+        }
+        guard flag("acceptingOrders") == true, flag("enableOrderBook") != false,
+              flag("closed") != true, market["gameStartTime"] == nil,
+              let end = (market["endDate"] as? String).flatMap(Self.date),
+              end > Date().addingTimeInterval(2 * 86_400) else { return false }
+        return true
+    }
+
+    private static func date(_ text: String) -> Date? {
+        let full = ISO8601DateFormatter()
+        full.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return full.date(from: text) ?? ISO8601DateFormatter().date(from: text)
     }
 
     private static func strings(_ value: Any?) -> [String]? {
