@@ -79,6 +79,11 @@ struct TradeSheet: View {
                 await current.load()
                 guard !Task.isCancelled, current === model else { return }
                 #if DEBUG
+                if let amount = ScreenshotRoute.amount, ScreenshotRoute.result == nil {
+                    model?.amountText = amount
+                    model?.recalculate()
+                    return
+                }
                 if let result = ScreenshotRoute.result {
                     try? await Task.sleep(for: .seconds(1))
                     if result == "bought" || result == "sold" {
@@ -163,8 +168,8 @@ struct TradeSheet: View {
                     }
                     quotePanel(model)
                     Text(model.mode == .market
-                         ? "Fills immediately at the available prices within your limit. Any unfilled amount is cancelled."
-                         : "Can fill immediately or stay open until filled or cancelled.")
+                         ? "Fills now at the best prices. Anything that can't fill is cancelled."
+                         : "Fills at your price or better. Stays open until it fills or you cancel.")
                         .font(Typography.caption)
                         .foregroundStyle(Brand.inkSecondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -231,7 +236,10 @@ struct TradeSheet: View {
                 Label("Prices unavailable · Retrying…", systemImage: "arrow.clockwise")
                     .font(Typography.footnote)
                     .foregroundStyle(Brand.inkSecondary)
+            } else if model.mode == .market {
+                priceLine(model)
             } else {
+                // Setting your own price is where the book helps.
                 let layout = typeSize.isAccessibilitySize
                     ? AnyLayout(VStackLayout(alignment: .leading, spacing: Layout.Space.s))
                     : AnyLayout(HStackLayout(spacing: Layout.Space.s))
@@ -248,6 +256,31 @@ struct TradeSheet: View {
                            startPoint: .topLeading, endPoint: .bottomTrailing),
             in: RoundedRectangle(cornerRadius: Layout.Radius.large, style: .continuous)
         )
+    }
+
+    /// What a market order pays, said the way people say it: the price per
+    /// share and the chance it stands for. Bid, ask and spread are for
+    /// setting your own price, so they live under Limit.
+    private func priceLine(_ model: TradeViewModel) -> some View {
+        let isBuy = model.side == .buy
+        let price = isBuy ? model.book.bestAsk : model.book.bestBid
+        return HStack(alignment: .firstTextBaseline, spacing: Layout.Space.s) {
+            Text(isBuy ? "Buy at" : "Sell at")
+                .font(Typography.callout)
+                .foregroundStyle(Brand.inkSecondary)
+            Text(Format.tradePrice(price))
+                .font(Typography.bodyMedium.monospacedDigit())
+                .foregroundStyle(ink)
+                .numericValue(price ?? 0)
+            Spacer(minLength: Layout.Space.s)
+            if let price, price > 0, price < 1 {
+                Text("\(Int((price * 100).rounded()))% chance")
+                    .font(Typography.callout.monospacedDigit())
+                    .foregroundStyle(isYes ? Brand.yesInk : Brand.noInk)
+            }
+        }
+        .frame(minHeight: 28)
+        .accessibilityElement(children: .combine)
     }
 
     private func priceCell(_ title: String, _ price: Double?, active: Bool) -> some View {
@@ -494,15 +527,7 @@ struct TradeSheet: View {
                 .contentShape(Rectangle())
                 .onTapGesture { focus = .amount }
 
-                if isBuy {
-                    Text("Market buy · $1 minimum before fees")
-                        .font(Typography.caption)
-                        .foregroundStyle(Brand.inkSecondary)
-                } else {
-                    Text("Market sell · $1 minimum")
-                        .font(Typography.caption)
-                        .foregroundStyle(Brand.inkSecondary)
-                }
+                outcomePreview(model)
                 Text(availabilityText(model))
                     .font(Typography.footnote.monospacedDigit())
                     .foregroundStyle(Brand.inkTertiary)
@@ -523,11 +548,16 @@ struct TradeSheet: View {
                 // Two columns at accessibility sizes, so the chips stay legible.
                 let columns = typeSize.isAccessibilitySize ? 2 : 4
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Layout.Space.s), count: columns)) {
-                    ForEach(model.presets, id: \.self) { preset in
-                        let text = isBuy
+                    ForEach(chips(model), id: \.self) { preset in
+                        let isMax = preset == Self.maxChip
+                        let text = isMax
+                            ? (model.maxSpend ?? "")
+                            : isBuy
                             ? String(Int(preset))
                             : OrderValidator.sellPreset(held: model.heldShares, percent: Int(preset)) ?? ""
-                        let unavailable = isBuy ? (model.availableBalance.map { preset > $0 } ?? false) : text.isEmpty
+                        let unavailable = isMax
+                            ? text.isEmpty
+                            : isBuy ? (model.availableBalance.map { preset > $0 } ?? false) : text.isEmpty
                         let input = model.mode == .market ? model.amountText : model.limitSharesText
                         let selected = !text.isEmpty && input == text
                         Button {
@@ -538,7 +568,7 @@ struct TradeSheet: View {
                             }
                             Haptics.selection(enabled: environment.settings.hapticsEnabled)
                         } label: {
-                            Text(isBuy ? "$\(Int(preset))" : "\(Int(preset))%")
+                            Text(isMax ? "Max" : isBuy ? "$\(Int(preset))" : preset == 100 ? "All" : "\(Int(preset))%")
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.65)
                                 .font(Typography.subheadlineMedium.monospacedDigit())
@@ -559,6 +589,51 @@ struct TradeSheet: View {
             }
         }
         .padding(.vertical, Layout.Space.m)
+    }
+
+    /// Stands for the Max chip in the row of amounts.
+    private static let maxChip: Double = -1
+
+    /// Dollar amounts and Max for a buy; shares as a share of what you hold
+    /// for a sell, ending in All.
+    private func chips(_ model: TradeViewModel) -> [Double] {
+        model.side == .buy && model.mode == .market ? model.presets + [Self.maxChip] : model.presets
+    }
+
+    /// The line under the amount: what this buys if you're right, or what a
+    /// sale brings in. Before an amount, the minimum, so the first number
+    /// typed is a valid one.
+    @ViewBuilder
+    private func outcomePreview(_ model: TradeViewModel) -> some View {
+        let isBuy = model.side == .buy
+        if let order = model.prepared, isBuy, order.totalCost > 0 {
+            let profit = order.payoutIfWon - order.totalCost
+            HStack(alignment: .firstTextBaseline, spacing: Layout.Space.xs) {
+                Text("To win")
+                    .foregroundStyle(Brand.inkSecondary)
+                Text(Format.currency(order.payoutIfWon))
+                    .foregroundStyle(ink)
+                    .numericValue(order.payoutIfWon)
+                Text(Format.currency(profit, showSign: true))
+                    .foregroundStyle(profit >= 0 ? Brand.yesInk : Brand.noInk)
+            }
+            .font(Typography.subheadlineMedium.monospacedDigit())
+            .accessibilityElement(children: .combine)
+        } else if let order = model.prepared, !isBuy {
+            HStack(alignment: .firstTextBaseline, spacing: Layout.Space.xs) {
+                Text("You get about")
+                    .foregroundStyle(Brand.inkSecondary)
+                Text(Format.currency(order.netProceeds))
+                    .foregroundStyle(ink)
+                    .numericValue(order.netProceeds)
+            }
+            .font(Typography.subheadlineMedium.monospacedDigit())
+            .accessibilityElement(children: .combine)
+        } else {
+            Text("$1 minimum")
+                .font(Typography.caption)
+                .foregroundStyle(Brand.inkSecondary)
+        }
     }
 
     private func availabilityText(_ model: TradeViewModel) -> String {
@@ -695,28 +770,18 @@ struct TradeSheet: View {
                 // would come to, so the reason reads against real numbers.
                 return [
                     QuoteLine(label: isBuy ? "Shares" : "Shares to sell", value: Format.shares(quote.shares)),
-                    QuoteLine(label: "Est. average price", value: Format.tradePrice(quote.averagePrice)),
-                    QuoteLine(label: isBuy ? "Total cost" : "Est. net proceeds",
+                    QuoteLine(label: "Average price", value: Format.tradePrice(quote.averagePrice)),
+                    QuoteLine(label: isBuy ? "Total cost" : "You get about",
                               value: Format.currency(quote.notional), emphasised: true)
                 ]
             }
             return [
                 QuoteLine(label: isBuy ? "Shares" : "Shares to sell", value: "—"),
-                QuoteLine(label: model.mode == .market ? "Est. average price" : "Limit price", value: "—"),
-                QuoteLine(label: isBuy ? "Total cost" : "Net proceeds", value: "—", emphasised: true)
+                QuoteLine(label: model.mode == .market ? "Average price" : "Your price", value: "—"),
+                QuoteLine(label: isBuy ? "Total cost" : "You get about", value: "—", emphasised: true)
             ]
         }
-        var lines = [QuoteLine(label: isBuy ? "Shares" : "Shares to sell", value: Format.shares(order.shares))]
-        if let quote = order.quote {
-            lines.append(QuoteLine(label: "Est. average price", value: Format.tradePrice(quote.averagePrice)))
-        }
-        lines.append(QuoteLine(
-            label: order.isMarketOrder ? (isBuy ? "Max buy price" : "Min sell price") : "Limit price",
-            value: Format.tradePrice(order.price)
-        ))
-        if !isBuy, let held = model.heldShares {
-            lines.append(QuoteLine(label: "Shares left if filled", value: Format.shares(max(0, held - order.shares))))
-        }
+        var lines: [QuoteLine] = []
         if isBuy, order.totalCost > 0 {
             let profit = order.payoutIfWon - order.totalCost
             lines.append(QuoteLine(
@@ -733,6 +798,15 @@ struct TradeSheet: View {
                 tint: Brand.noInk
             ))
         }
+        lines.append(QuoteLine(label: isBuy ? "Shares" : "Shares to sell", value: Format.shares(order.shares)))
+        if let quote = order.quote {
+            lines.append(QuoteLine(label: "Average price", value: Format.tradePrice(quote.averagePrice)))
+        } else if !order.isMarketOrder {
+            lines.append(QuoteLine(label: "Your price", value: Format.tradePrice(order.price)))
+        }
+        if !isBuy, let held = model.heldShares {
+            lines.append(QuoteLine(label: "Shares left", value: Format.shares(max(0, held - order.shares))))
+        }
         // Shown apart: Polymarket's fee, then Pulse's own.
         if order.fees.platformFee > 0 {
             lines.append(QuoteLine(label: "Polymarket fee (est.)", value: Format.currency(order.fees.platformFee)))
@@ -748,7 +822,7 @@ struct TradeSheet: View {
             ))
         }
         lines.append(QuoteLine(
-            label: isBuy ? "Total cost" : "Est. net proceeds",
+            label: isBuy ? "Total cost" : "You get about",
             value: Format.currency(isBuy ? order.totalCost : order.netProceeds),
             emphasised: true
         ))
@@ -884,17 +958,16 @@ struct TradeSheet: View {
 
     private func reviewTitle(_ model: TradeViewModel) -> String {
         if model.isLoadingBook { return "Checking order…" }
-        let verb = model.side == .buy ? "Buy" : "Sell"
-        if !environment.settings.confirmBeforeTrading {
-            guard let order = model.prepared else { return "\(verb) now" }
-            return model.side == .buy
-                ? "Buy now · \(Format.currency(order.totalCost))"
-                : "Sell now · \(Format.shares(order.shares)) shares"
+        let verb = model.side == .buy ? "Buy \(request.outcomeLabel)" : "Sell \(request.outcomeLabel)"
+        guard let order = model.prepared else {
+            if model.mode == .limit { return "Set a price and shares" }
+            let typed = !model.amountText.isEmpty
+            if typed { return verb }
+            return model.side == .buy ? "Enter an amount" : "Choose shares to sell"
         }
-        guard let order = model.prepared else { return "Review \(verb.lowercased())" }
         return model.side == .buy
-            ? "Review · \(Format.currency(order.totalCost))"
-            : "Review · \(Format.shares(order.shares)) shares"
+            ? "\(verb) · \(Format.currency(order.totalCost))"
+            : "\(verb) · \(Format.shares(order.shares)) \(order.shares == 1 ? "share" : "shares")"
     }
 
     // MARK: Confirmation
