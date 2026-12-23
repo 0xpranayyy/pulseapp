@@ -184,6 +184,31 @@ if [ "${ONLY:-}" = demo ]; then
   exit 0
 fi
 
+# ONLY=match: the football pitch on the busiest match, driven by the
+# scripted replay (Pulse/Features/MarketDetail/MatchReplay.swift): a video
+# of the goal, stills light and dark, the largest text size, and Reduce
+# Motion's still scene.
+if [ "${ONLY:-}" = match ]; then
+  xcrun simctl io "$UDID" recordVideo --codec=h264 "$OUT/match-goal.mp4" &
+  recorder=$!
+  sleep 1
+  shoot dark match-goal 22
+  kill -INT "$recorder"
+  wait "$recorder" || test -s "$OUT/match-goal.mp4"
+  for mode in dark light; do shoot "$mode" match 16; done
+  xcrun simctl ui "$UDID" content_size accessibility-extra-extra-extra-large
+  PREFIX=large- shoot dark match 16
+  xcrun simctl ui "$UDID" content_size large
+  xcrun simctl spawn "$UDID" defaults write com.apple.Accessibility ReduceMotionEnabled -bool true || true
+  PREFIX=still- shoot light match 16
+  xcrun simctl spawn "$UDID" defaults write com.apple.Accessibility ReduceMotionEnabled -bool false || true
+  unset PREFIX
+  xcrun simctl spawn "$UDID" log show --last 10m --style compact \
+    --predicate 'process == "Pulse"' > build_logs/app.log 2>/dev/null || true
+  ls "$OUT"
+  exit 0
+fi
+
 # ONLY=receipts: the bought and sold receipts, light and dark.
 if [ "${ONLY:-}" = receipts ]; then
   for mode in light dark; do

@@ -11,6 +11,8 @@ public enum PolymarketHost {
     public static let data = URL(string: "https://data-api.polymarket.com")!
     public static let marketSocket = URL(string: "wss://ws-subscriptions-clob.polymarket.com/ws/market")!
     public static let userSocket = URL(string: "wss://ws-subscriptions-clob.polymarket.com/ws/user")!
+    /// Live scores for every game in progress. Public; no subscription.
+    public static let sportsSocket = URL(string: "wss://sports-api.polymarket.com/ws")!
 }
 
 /// App-level configuration, including the builder code.

@@ -29,6 +29,10 @@ struct MarketDetailView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var wideMarket = false
     @State private var headerCollapsed = false
+    /// The game's live score and clock, kept current by the sports feed.
+    @State private var game: LiveGame?
+    /// A big football match's three results, when the page draws its pitch.
+    @State private var matchLines: ThreeWayLines?
     /// The event's markets in sections, worked out once: a game can carry
     /// five hundred, and the price ticks ten times a second.
     @State private var groups: [MarketGroup] = []
@@ -116,6 +120,7 @@ struct MarketDetailView: View {
                     openTrade(loaded, isYes: isYes, side: initialSide)
                 }
             }
+            startGame()
             // Resume the stream when returning from a related market.
             await model?.load()
         }
@@ -150,8 +155,35 @@ struct MarketDetailView: View {
             // Release the socket when leaving: keeping a subscription open per
             // visited market would leak connections across navigation.
             model?.stopStreaming()
+            game?.stop()
             liveActivity.stop()
         }
+    }
+
+    /// Starts the live score for a game, and the pitch for a big match.
+    private func startGame() {
+        guard event.isGame, let model else { return }
+        let game = self.game ?? LiveGame(event: event)
+        self.game = game
+        #if DEBUG
+        if ScreenshotRoute.forcesMatchScene {
+            matchLines = MatchPitch.lines(for: event)
+            if let lines = matchLines { MatchReplay.start(game: game, lines: lines, model: model) }
+            return
+        }
+        #endif
+        game.start()
+        guard let lines = MatchPitch.lines(for: event) else { return }
+        matchLines = lines
+        model.onTrades = { [weak game] trades in
+            guard let game else { return }
+            let mapped = trades.compactMap { trade -> (side: MatchSide, dollars: Double)? in
+                guard let side = lines.backing(token: trade.token, side: trade.side) else { return nil }
+                return (side, trade.size * trade.price)
+            }
+            game.add(trades: mapped)
+        }
+        Task { await model.watchForScene(lines.yesTokens) }
     }
 
     /// The system navigation bar, in Liquid Glass: back on the left, the
@@ -346,7 +378,18 @@ struct MarketDetailView: View {
             }
 
             Group {
-                if model.selectedMarket.isTwoSided {
+                if let lines = matchLines, let game, let teams = event.teams, teams.count == 2,
+                   lines.markets.contains(where: { $0.id == model.selectedMarket.id }) {
+                    // The pitch reads the prices in its own scope, so a
+                    // price tick redraws the scene, not the page.
+                    Observing {
+                        MatchPitch(game: game, teams: teams, chances: ThreeWay(
+                            home: model.chance(of: lines.home),
+                            draw: model.chance(of: lines.draw),
+                            away: model.chance(of: lines.away)
+                        ) ?? .even)
+                    }
+                } else if model.selectedMarket.isTwoSided {
                     duel(model)
                 } else {
                     figure(model)
@@ -435,22 +478,36 @@ struct MarketDetailView: View {
     /// A game's two teams and where it stands: the score and clock while
     /// it is on, the start time before.
     private func scoreboard(_ teams: [Team]) -> some View {
-        let scores = event.scores
+        Observing { scoreboardBody(teams) }
+    }
+
+    private func scoreboardBody(_ teams: [Team]) -> some View {
+        let scores = game?.scores ?? event.scores
+        let isLive = game?.isLive ?? event.isLiveGame
+        let ended = game?.ended ?? (event.ended == true)
+        let clock = game?.clock ?? event.gameClock
         return HStack(spacing: Layout.Space.m) {
             teamBadge(teams[0], alignment: .leading)
             VStack(spacing: Layout.Space.xxs) {
-                if event.isLiveGame, let scores, scores.count == 2 {
+                if isLive, let scores, scores.count == 2 {
                     Text("\(scores[0]) – \(scores[1])")
                         .font(Typography.probability)
                         .foregroundStyle(Brand.ink)
                         .contentTransition(.numericText())
+                        .animation(reduceMotion ? nil : Motion.expressive, value: scores)
+                        // A goal seen live lifts the score a moment.
+                        .phaseAnimator([1.0, 1.22, 1.0], trigger: game?.goals.count ?? 0) { view, scale in
+                            view.scaleEffect(reduceMotion ? 1 : scale)
+                        } animation: { scale in
+                            scale > 1 ? .snappy(duration: 0.18) : .bouncy(duration: 0.5, extraBounce: 0.12)
+                        }
                     HStack(spacing: Layout.Space.xs) {
                         LiveDot()
-                        Text(event.gameClock ?? "Live")
+                        Text(clock ?? "Live")
                             .font(Typography.caption.monospacedDigit())
                             .foregroundStyle(Brand.noInk)
                     }
-                } else if event.ended == true, let scores, scores.count == 2 {
+                } else if ended, let scores, scores.count == 2 {
                     Text("\(scores[0]) – \(scores[1])")
                         .font(Typography.probability)
                         .foregroundStyle(Brand.ink)
