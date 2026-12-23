@@ -112,11 +112,10 @@ shoot() { # appearance screen seconds
   local name="${PREFIX:-}$1-$2"
   xcrun simctl ui "$UDID" appearance "$1"
   xcrun simctl terminate "$UDID" "$BUNDLE" > /dev/null 2>&1 || true
-  if [ -n "${DATA:-}" ]; then
-    xcrun simctl launch "$UDID" "$BUNDLE" -PulseScreen "$2" -PulseData "$DATA" > /dev/null
-  else
-    xcrun simctl launch "$UDID" "$BUNDLE" -PulseScreen "$2" > /dev/null
-  fi
+  local extra=()
+  [ -n "${DATA:-}" ] && extra+=(-PulseData "$DATA")
+  [ -n "${AMOUNT:-}" ] && extra+=(-PulseAmount "$AMOUNT")
+  xcrun simctl launch "$UDID" "$BUNDLE" -PulseScreen "$2" ${extra[@]+"${extra[@]}"} > /dev/null
   sleep "$3"
   # Read the whole list before matching: grep -q would close the pipe early.
   RUNNING=$(xcrun simctl spawn "$UDID" launchctl list 2>/dev/null)
@@ -159,6 +158,26 @@ if [ "${ONLY:-}" = orders ]; then
   xcrun simctl ui "$UDID" content_size accessibility-extra-extra-extra-large
   DATA=stress PREFIX=large- shoot dark result-failed 12
   test -s "$OUT/large-dark-result-failed.png"
+  ls "$OUT"
+  exit 0
+fi
+
+# ONLY=trade: the buy and sell sheets on the demo account, empty and with
+# an amount typed, both appearances and the largest text size, then the
+# signed-out sheet.
+if [ "${ONLY:-}" = trade ]; then
+  DATA=demo
+  for mode in dark light; do
+    AMOUNT= shoot "$mode" portfolio-buy 16
+    AMOUNT=10 PREFIX=typed- shoot "$mode" portfolio-buy 16
+    AMOUNT=5 PREFIX=typed- shoot "$mode" portfolio-sell 16
+  done
+  AMOUNT= shoot dark portfolio-sell-small 16
+  xcrun simctl ui "$UDID" content_size accessibility-extra-extra-extra-large
+  AMOUNT=10 PREFIX=large- shoot dark portfolio-buy 16
+  xcrun simctl ui "$UDID" content_size large
+  unset DATA
+  shoot dark trade 16
   ls "$OUT"
   exit 0
 fi

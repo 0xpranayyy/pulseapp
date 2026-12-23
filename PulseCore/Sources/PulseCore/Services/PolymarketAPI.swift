@@ -302,8 +302,22 @@ public actor ClobService {
     // MARK: Public market data
 
     public func book(tokenId: String) async throws -> OrderBook {
-        try await client.get("/book", query: ["token_id": tokenId], as: OrderBook.self)
+        let fresh = try await client.get("/book", query: ["token_id": tokenId], as: OrderBook.self)
+        recentBooks[tokenId] = (fresh, Date())
+        if recentBooks.count > 64, let oldest = recentBooks.min(by: { $0.value.at < $1.value.at })?.key {
+            recentBooks[oldest] = nil
+        }
+        return fresh
     }
+
+    /// The last book read for a token, if it is recent: lets a screen show
+    /// a quote at once while it fetches a fresh one. Never trade on it.
+    public func recentBook(tokenId: String, maxAge: TimeInterval = 30) -> OrderBook? {
+        guard let entry = recentBooks[tokenId], Date().timeIntervalSince(entry.at) <= maxAge else { return nil }
+        return entry.book
+    }
+
+    private var recentBooks: [String: (book: OrderBook, at: Date)] = [:]
 
     /// Fetches both sides of a binary market concurrently.
     ///
