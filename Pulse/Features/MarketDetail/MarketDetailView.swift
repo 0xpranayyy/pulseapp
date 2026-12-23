@@ -333,6 +333,11 @@ struct MarketDetailView: View {
             .frame(maxWidth: 1120)
             .onGeometryChange(for: Bool.self) { $0.size.width >= 860 } action: { wideMarket = $0 }
             .padding(.bottom, Layout.Space.xl)
+            // The market's picture glows behind the header and fades into
+            // the canvas before the chart. It scrolls with the page, so a
+            // scroll or a price tick never redraws it.
+            .frame(maxWidth: .infinity)
+            .background(alignment: .top) { PictureGlow(url: event.imageURL) }
         }
         .coordinateSpace(.named(Self.scrollSpace))
         .refreshable { await model.refresh() }

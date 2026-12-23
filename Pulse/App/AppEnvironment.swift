@@ -30,6 +30,9 @@ final class AppEnvironment {
     private(set) var settings: SettingsStore
     /// League names and icons, from Polymarket's `/sports`.
     let leagues: LeagueStore
+    /// The onboarding page on screen is drawn dark (the welcome's stories),
+    /// so the status bar turns light with it.
+    var onboardingIsDark = false
     let trading: TradingService
 
     init(
