@@ -199,4 +199,55 @@ final class HomeFeedTests: XCTestCase {
         let binary = try event(#"{"id": "b", "title": "Fed cut?", "markets": [\#(market(id: "x", yes: 0.62))]}"#)
         XCTAssertEqual(binary.topOutcomes().map(\.label), ["Yes"])
     }
+
+    // MARK: Welcome stories
+
+    private func game(id: String, live: Bool, start: String, home: Double, gameId: Int) -> String {
+        """
+        {"id": "\(id)", "title": "Hornets vs. Magic", "live": \(live), "ended": false,
+         \(live ? "\"score\": \"88-91\", \"period\": \"Q4\", \"elapsed\": \"4:12\"," : "")
+         "startTime": "\(start)", "gameId": \(gameId), "volume24hr": 900000,
+         "teams": [{"id": 1, "name": "Hornets"}, {"id": 2, "name": "Magic"}],
+         "markets": [\(market(id: "\(id)m", yes: home, type: "moneyline",
+                              outcomes: #"[\"Hornets\", \"Magic\"]"#))]}
+        """
+    }
+
+    func testWelcomeStoriesPickLiveEndingAndTonight() throws {
+        let now = ISO8601DateFormatter().date(from: "2026-12-23T14:50:00Z")!
+        let live = try event(game(id: "live", live: true, start: "2026-12-23T13:00:00Z", home: 0.4, gameId: 1))
+        let tonight = try event(game(id: "night", live: false, start: "2026-12-24T00:00:00Z", home: 0.395, gameId: 2))
+        let nextWeek = try event(game(id: "later", live: false, start: "2026-12-30T00:00:00Z", home: 0.5, gameId: 3))
+        let tweets = try event("""
+            {"id": "tw", "title": "Elon Musk tweets", "endDate": "2026-12-23T17:00:00Z", "volume24hr": 40000,
+             "markets": [\(market(id: "t1", title: "140-164", yes: 0.67))]}
+            """)
+        let foregone = try event("""
+            {"id": "fg", "title": "Already decided", "endDate": "2026-12-23T16:00:00Z", "volume24hr": 90000,
+             "markets": [\(market(id: "f1", yes: 0.99))]}
+            """)
+        let fed = try event("""
+            {"id": "fed", "title": "Fed Decision in January?", "endDate": "2027-01-28T19:00:00Z", "volume24hr": 1000000,
+             "markets": [\(market(id: "f2", title: "25 bps increase", yes: 0.88))]}
+            """)
+
+        let decided = try event(game(id: "decided", live: true, start: "2026-12-23T13:00:00Z", home: 0.995, gameId: 4))
+        let stories = HomeFeed.welcomeStories([decided, fed, foregone, nextWeek, tonight, tweets, live], now: now)
+        XCTAssertEqual(stories.map(\.kind), [.live, .endingToday, .tonight])
+        XCTAssertEqual(stories.map(\.id), ["live", "tw", "night"])
+    }
+
+    func testWelcomeStoriesFillWithBusyQuestionsOnAQuietDay() throws {
+        let now = ISO8601DateFormatter().date(from: "2026-12-23T14:50:00Z")!
+        let fed = try event("""
+            {"id": "fed", "title": "Fed Decision in January?", "endDate": "2027-01-28T19:00:00Z",
+             "markets": [\(market(id: "f2", title: "25 bps increase", yes: 0.88))]}
+            """)
+        let ceasefire = try event(#"{"id": "cf", "title": "Ceasefire?", "markets": [\#(market(id: "c", yes: 0.49))]}"#)
+        let pinned = try event(#"{"id": "pin", "title": "Pinned", "markets": [\#(market(id: "p", yes: 0.97))]}"#)
+        let stories = HomeFeed.welcomeStories([fed, pinned, ceasefire], now: now)
+        XCTAssertEqual(stories.map(\.id), ["fed", "cf"])
+        XCTAssertTrue(stories.allSatisfy { $0.kind == .trending })
+        XCTAssertTrue(HomeFeed.welcomeStories([], now: now).isEmpty)
+    }
 }

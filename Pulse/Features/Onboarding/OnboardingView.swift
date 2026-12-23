@@ -56,9 +56,12 @@ struct OnboardingView: View {
     @State private var call: Bool?
     /// The practice stake on the "first call" step, in dollars.
     @State private var stake = 10.0
-    /// Markets trading now, for the welcome. Empty until loaded, and empty
-    /// for good if loading fails: nothing stands in for real data.
-    @State private var liveEvents: [Event] = []
+    /// Today's moments for the welcome: a live game, a market ending today,
+    /// a game tonight. Empty until loaded, and empty for good if loading
+    /// fails: nothing stands in for real data.
+    @State private var stories: [WelcomeStory] = []
+    /// The picture of the story on screen, for the welcome's backdrop.
+    @State private var storyPicture: URL?
     /// New to Polymarket, or already trading there.
     @State private var path: AccountPath?
     @State private var showsSignIn = false
@@ -75,6 +78,7 @@ struct OnboardingView: View {
     enum AccountPath { case new, existing }
 
     private var signedIn: Bool { environment.auth.state.address != nil }
+    private var onDark: Bool { step == .welcome }
 
     private var haptics: Bool { environment.settings.hapticsEnabled }
     private var progress: Double { Double(step.rawValue) / Double(Step.allCases.count - 1) }
@@ -83,6 +87,12 @@ struct OnboardingView: View {
         ZStack {
             Ground.page
                 .ignoresSafeArea()
+            // The welcome is dark: today's story on screen, its picture
+            // blurred into the background.
+            if step == .welcome {
+                PictureBackdrop(url: storyPicture)
+                    .transition(.opacity)
+            }
 
             VStack(spacing: 0) {
                 topBar
@@ -91,10 +101,12 @@ struct OnboardingView: View {
                 controls
             }
         }
-        .foregroundStyle(Ground.ink)
-        // A first impression is drawn light whatever the system says
-        // (PulseApp also lightens the status bar while it shows).
-        .environment(\.colorScheme, .light)
+        .foregroundStyle(onDark ? Color.white : Ground.ink)
+        // Drawn in fixed colours whatever the system says: dark for the
+        // welcome's stories, light for the rest. PulseApp follows with the
+        // status bar.
+        .environment(\.colorScheme, onDark ? .dark : .light)
+        .onChange(of: step, initial: true) { _, _ in environment.onboardingIsDark = onDark }
         .animation(reduceMotion ? nil : Motion.phase, value: step)
         .task { await loadLiveMarkets() }
         .sheet(isPresented: $showsSignIn) { SignInView() }
@@ -128,7 +140,7 @@ struct OnboardingView: View {
         HStack(spacing: Layout.Space.m) {
             if step == .welcome {
                 // The heartbeat is felt once, on the mark's first beat.
-                PulseWordmark(size: 24, ink: Ground.ink) { beat in
+                PulseWordmark(size: 24, ink: .white) { beat in
                     guard beat == 1, !heartbeatPlayed else { return }
                     heartbeatPlayed = true
                     Haptics.heartbeat(enabled: haptics)
@@ -170,7 +182,7 @@ struct OnboardingView: View {
         Group {
             switch step {
             case .welcome:
-                WelcomePage(events: liveEvents, haptics: haptics)
+                WelcomePage(stories: stories, picture: $storyPicture, haptics: haptics)
             case .interests:
                 InterestsPage(selection: $interests, haptics: haptics)
             case .lesson:
@@ -223,7 +235,7 @@ struct OnboardingView: View {
                         path = .existing
                         move(to: .honest)
                     }
-                    .buttonStyle(.text(Ground.ink, font: Typography.subheadlineMedium))
+                    .buttonStyle(.text(.white, font: Typography.subheadlineMedium))
                 } else {
                     Text(footnote)
                         .font(Typography.caption)
@@ -333,18 +345,14 @@ struct OnboardingView: View {
     /// Today's featured markets still in play, priced from the book, for
     /// the welcome's hero.
     private func loadLiveMarkets() async {
-        guard liveEvents.isEmpty else { return }
-        let featured = (try? await environment.gamma.events(limit: 16, sort: .volume24hr, featured: true)) ?? []
-        let picks = featured
-            .filter { !$0.isSideListing && !$0.isSettled() && !$0.openMarkets.isEmpty }
-            .filter { event in
-                // A question still in play reads better than a foregone one.
-                guard let p = LiveOddsHero.lead(event)?.probability else { return false }
-                return p >= 0.25 && p <= 0.85
-            }
-            .prefix(8)
-        let prices = await environment.clob.quotes(tokenIds: picks.flatMap(\.displayedTokenIds))
-        withAnimation(Motion.standard) { liveEvents = picks.map { $0.withLivePrices(prices) } }
+        guard stories.isEmpty else { return }
+        let busiest = (try? await environment.gamma.events(limit: 80, sort: .volume24hr)) ?? []
+        let picks = HomeFeed.welcomeStories(busiest)
+        guard !picks.isEmpty else { return }
+        let prices = await environment.clob.quotes(tokenIds: picks.flatMap(\.event.displayedTokenIds))
+        withAnimation(Motion.standard) {
+            stories = picks.map { WelcomeStory(kind: $0.kind, event: $0.event.withLivePrices(prices)) }
+        }
     }
 }
 
@@ -473,46 +481,207 @@ private struct Reveal: ViewModifier {
 // MARK: - 1 · Welcome
 
 private struct WelcomePage: View {
-    let events: [Event]
+    let stories: [WelcomeStory]
+    @Binding var picture: URL?
     let haptics: Bool
 
+    /// Seconds each story stays.
+    private static let dwell: Double = 5
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var index = 0
+    @State private var fill: CGFloat = 0
     @State private var shown = false
 
+    private var current: WelcomeStory? { stories.isEmpty ? nil : stories[index % stories.count] }
+
     var body: some View {
-        VStack(spacing: 0) {
+        VStack(alignment: .leading, spacing: 0) {
+            if stories.count > 1 {
+                StoryBars(count: stories.count, index: index, fill: fill)
+                    .padding(.top, Layout.Space.s)
+            }
+
             Spacer(minLength: Layout.Space.l)
 
-            LiveLabel()
-                .reveal(shown, delay: 0)
-                .padding(.bottom, Layout.Space.xl)
-
-            // The logo, reading a real market: the first thing anyone sees
-            // is a price.
-            LiveOddsHero(events: events, markSize: 196)
-                .reveal(shown, delay: 0.08)
+            if let current {
+                StoryCard(story: current)
+                    .id(current.id)
+                    .transition(reduceMotion ? .opacity : .asymmetric(
+                        insertion: .offset(y: 14).combined(with: .opacity),
+                        removal: .opacity.animation(.easeIn(duration: 0.15))))
+                    .contentShape(Rectangle())
+                    .onTapGesture { location in step(location.x < 90 ? -1 : 1) }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityHint(stories.count > 1 ? "Shows the next market trading today" : "")
+                    .accessibilityAction(named: "Next") { step(1) }
+            } else {
+                PulseMark(size: 96)
+                    .frame(maxWidth: .infinity)
+                    .reveal(shown, delay: 0)
+            }
 
             Spacer(minLength: Layout.Space.xl)
 
-            VStack(spacing: Layout.Space.m) {
-                Text("Trade what you think\nwill happen.")
+            Text("Trade what happens next.")
+                .font(Typography.hero)
+                .tracking(Typography.heroTracking)
+                .foregroundStyle(.white)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+                .reveal(shown, delay: 0.1)
+            Text("Sport, politics, crypto, the news. Every price is the chance people are paying for.")
+                .font(Typography.body)
+                .foregroundStyle(.white.opacity(0.7))
+                .lineSpacing(3)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, Layout.Space.s)
+                .padding(.bottom, Layout.Space.l)
+                .reveal(shown, delay: 0.16)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .animation(reduceMotion ? nil : Motion.standard, value: index)
+        .onAppear { shown = true }
+        .onChange(of: current?.id, initial: true) { _, _ in picture = current?.event.imageURL }
+        // One timer for the whole carousel: each story fills its bar, then
+        // the next one comes up. Reduce Motion leaves it on a tap.
+        .task(id: "\(index)-\(stories.count)") {
+            guard stories.count > 1, !reduceMotion else { fill = 1; return }
+            fill = 0
+            withAnimation(.linear(duration: Self.dwell)) { fill = 1 }
+            try? await Task.sleep(for: .seconds(Self.dwell))
+            guard !Task.isCancelled else { return }
+            index = (index + 1) % stories.count
+        }
+    }
+
+    private func step(_ delta: Int) {
+        guard stories.count > 1 else { return }
+        Haptics.selection(enabled: haptics)
+        index = (index + delta + stories.count) % stories.count
+    }
+}
+
+/// Thin bars across the top, one per story, filling as it plays.
+private struct StoryBars: View {
+    let count: Int
+    let index: Int
+    let fill: CGFloat
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(0..<count, id: \.self) { i in
+                GeometryReader { geometry in
+                    Capsule().fill(.white.opacity(0.22))
+                        .overlay(alignment: .leading) {
+                            Capsule().fill(.white)
+                                .frame(width: geometry.size.width * (i < index ? 1 : i == index ? fill : 0))
+                        }
+                }
+                .frame(height: 3)
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// One moment of today: a game with its score, or a question with its
+/// chance. Always the real market, priced live.
+private struct StoryCard: View {
+    let story: WelcomeStory
+
+    private var event: Event { story.event }
+    private var lead: (label: String?, probability: Double)? { LiveOddsHero.lead(event) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Layout.Space.m) {
+            kicker
+            if story.kind == .live || story.kind == .tonight, sides.count == 2 {
+                VStack(spacing: Layout.Space.xs) {
+                    ForEach(Array(sides.enumerated()), id: \.offset) { i, side in
+                        HStack(alignment: .firstTextBaseline) {
+                            Text(side.label)
+                                .font(Typography.hero)
+                                .tracking(Typography.heroTracking)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.7)
+                            Spacer(minLength: Layout.Space.m)
+                            if let scores = event.scores, story.kind == .live {
+                                Text(scores[i])
+                                    .font(Typography.probabilityHero)
+                                    .contentTransition(.numericText())
+                            } else {
+                                Text(Format.probability(side.probability))
+                                    .font(Typography.title2)
+                            }
+                        }
+                        .foregroundStyle(.white.opacity(i == leaderIndex ? 1 : 0.62))
+                    }
+                }
+            } else {
+                Text(event.displayTitle)
                     .font(Typography.hero)
                     .tracking(Typography.heroTracking)
-                    .foregroundStyle(Ground.ink)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityAddTraits(.isHeader)
-                Text("Elections, sport, crypto, the news. Every price is what people are paying for an answer.")
-                    .font(Typography.body)
-                    .foregroundStyle(Ground.inkSecondary)
-                    .multilineTextAlignment(.center)
-                    .lineSpacing(3)
+                    .foregroundStyle(.white)
+                    .lineLimit(3)
+                    .minimumScaleFactor(0.8)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            .reveal(shown, delay: 0.16)
-            .padding(.bottom, Layout.Space.l)
+            if let lead {
+                VStack(spacing: Layout.Space.s) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(lead.label ?? "Chance")
+                            .font(Typography.subheadline)
+                            .foregroundStyle(.white.opacity(0.7))
+                            .lineLimit(1)
+                        Spacer()
+                        Text(Format.probability(lead.probability))
+                            .font(Typography.title2)
+                            .foregroundStyle(.white)
+                            .contentTransition(.numericText())
+                    }
+                    GeometryReader { geometry in
+                        Capsule().fill(.white.opacity(0.12))
+                            .overlay(alignment: .leading) {
+                                Capsule().fill(Brand.markLilac)
+                                    .frame(width: max(4, geometry.size.width * lead.probability))
+                            }
+                    }
+                    .frame(height: 3)
+                }
+            }
         }
-        .frame(maxWidth: .infinity)
-        .onAppear { shown = true }
+    }
+
+    private var sides: [GameSide] { event.gameSides.filter { $0.kind != .draw } }
+    private var leaderIndex: Int? {
+        guard sides.count == 2 else { return nil }
+        if story.kind == .live, let scores = event.scores, let a = Int(scores[0]), let b = Int(scores[1]), a != b {
+            return a > b ? 0 : 1
+        }
+        return sides[0].probability >= sides[1].probability ? 0 : 1
+    }
+
+    @ViewBuilder private var kicker: some View {
+        HStack(spacing: Layout.Space.s) {
+            switch story.kind {
+            case .live:
+                Circle().fill(Brand.no).frame(width: 7, height: 7)
+                Text(["Live", event.gameClock].compactMap { $0 }.joined(separator: " · "))
+            case .endingToday:
+                Image(systemName: "clock")
+                Text(event.resolvedEndDate.map { "Ends at \($0.formatted(date: .omitted, time: .shortened)) today" } ?? "Ends today")
+            case .tonight:
+                Image(systemName: "moon")
+                Text((PolyDate.parse(event.startTime) ?? PolyDate.parse(event.startDate))
+                    .map { "Tonight · \($0.formatted(date: .omitted, time: .shortened))" } ?? "Tonight")
+            case .trending:
+                Image(systemName: "chart.line.uptrend.xyaxis")
+                Text("Trending · \(Format.compactCurrency(event.volume24h)) today")
+            }
+        }
+        .font(Typography.subheadlineMedium)
+        .foregroundStyle(.white.opacity(0.85))
     }
 }
 
