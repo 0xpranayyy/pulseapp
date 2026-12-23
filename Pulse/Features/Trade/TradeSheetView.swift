@@ -679,6 +679,16 @@ struct TradeSheet: View {
     private func quoteLines(_ model: TradeViewModel) -> [QuoteLine] {
         let isBuy = model.side == .buy
         guard let order = model.prepared else {
+            if let quote = model.blockedEstimate {
+                // Blocked (too small, more than held): still show what it
+                // would come to, so the reason reads against real numbers.
+                return [
+                    QuoteLine(label: isBuy ? "Shares" : "Shares to sell", value: Format.shares(quote.shares)),
+                    QuoteLine(label: "Est. average price", value: Format.tradePrice(quote.averagePrice)),
+                    QuoteLine(label: isBuy ? "Total cost" : "Est. net proceeds",
+                              value: Format.currency(quote.notional), emphasised: true)
+                ]
+            }
             return [
                 QuoteLine(label: isBuy ? "Shares" : "Shares to sell", value: "—"),
                 QuoteLine(label: model.mode == .market ? "Est. average price" : "Limit price", value: "—"),
