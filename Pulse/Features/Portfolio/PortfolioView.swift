@@ -637,10 +637,7 @@ struct PortfolioView: View {
                         Image(systemName: up ? "arrow.up.right" : "arrow.down.right")
                             .font(Typography.caption)
                         Text(Format.currency(portfolio.totalPnl, showSign: true))
-                        Text(Format.percentChange(totalReturn))
-                            .padding(.horizontal, Layout.Space.s)
-                            .frame(height: 22)
-                            .background((up ? Brand.yesInk : Brand.noInk).opacity(0.12), in: Capsule())
+                        Text("(\(Format.percentChange(totalReturn)))")
                         Text("all time").foregroundStyle(Brand.inkTertiary)
                     }
                     .font(Typography.subheadlineMedium.monospacedDigit())
@@ -705,15 +702,9 @@ struct PortfolioView: View {
     /// and the two things you do with cash right under it.
     private func moneyPanel(cash: Double?, invested: Double, total: Double) -> some View {
         let cashShare = total > 0 ? (cash ?? 0) / total : 0
-        return VStack(alignment: .leading, spacing: Layout.Space.l) {
-            flow(spacing: typeSize.isAccessibilitySize ? Layout.Space.m : 0, alignment: .top) {
-                moneyFigure("Cash", value: cash, dot: Brand.ink)
-                if !typeSize.isAccessibilitySize {
-                    Rectangle().fill(Brand.hairline).frame(width: 1, height: 44)
-                        .padding(.horizontal, Layout.Space.l)
-                }
-                moneyFigure("In positions", value: invested, dot: Brand.markLilac)
-            }
+        // On the page, not in a box: the split as one bar, the two halves
+        // named under it, then the two things you do with cash.
+        return VStack(alignment: .leading, spacing: Layout.Space.m) {
             // Ink for cash, lilac for positions: never green or red, which
             // would read as winning and losing.
             GeometryReader { geometry in
@@ -727,6 +718,12 @@ struct PortfolioView: View {
             .frame(height: 6)
             .animation(Motion.value, value: cashShare)
             .accessibilityHidden(true)
+
+            flow(spacing: Layout.Space.l) {
+                moneyFigure("Cash", value: cash, dot: Brand.ink)
+                moneyFigure("In positions", value: invested, dot: Brand.markLilac)
+            }
+            .padding(.bottom, Layout.Space.xs)
 
             flow(spacing: Layout.Space.s) {
                 Button {
@@ -749,28 +746,21 @@ struct PortfolioView: View {
                     .transition(.opacity)
             }
         }
-        .padding(Layout.Space.l)
-        .background(Brand.card, in: RoundedRectangle(cornerRadius: Layout.Radius.large, style: .continuous))
         .animation(Motion.quick, value: withdrawNote)
     }
 
+    /// "● Cash $412.35": the dot ties the figure to its half of the bar.
     private func moneyFigure(_ label: String, value: Double?, dot: Color) -> some View {
-        VStack(alignment: .leading, spacing: Layout.Space.xs) {
-            HStack(spacing: Layout.Space.xs) {
-                Circle().fill(dot).frame(width: 7, height: 7)
-                Text(label)
-                    .font(Typography.footnote)
-                    .foregroundStyle(Brand.inkTertiary)
-                    .lineLimit(1)
-            }
+        HStack(spacing: Layout.Space.xs) {
+            Circle().fill(dot).frame(width: 7, height: 7)
+            Text(label)
+                .foregroundStyle(Brand.inkTertiary)
             Text(value.map { Format.currency($0) } ?? "—")
-                .font(Typography.probability)
                 .foregroundStyle(ink)
                 .numericValue(value ?? 0)
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .font(Typography.footnote.monospacedDigit())
+        .lineLimit(1)
         .accessibilityElement(children: .combine)
     }
 
@@ -871,7 +861,6 @@ struct PositionRow: View {
     /// Total positions value, used for the share-of-portfolio read.
     var total: Double = 0
     var canTradePosition = false
-    @State private var shareTicket: TradeTicket?
     /// Whether this account can redeem from inside Pulse (owner key available).
     var canRedeemHere: Bool = false
     var isRedeeming: Bool = false
@@ -881,164 +870,79 @@ struct PositionRow: View {
 
 
     private var isYes: Bool { (position.outcomeIndex ?? 0) == 0 }
-    private var outcomeTint: Color { isYes ? Palette.yes : Palette.no }
     private var share: Double { total > 0 ? position.currentValue / total : 0 }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Layout.Space.m) {
+        // The quiet row: picture, the market, one line of what you hold,
+        // and what it's worth now. Selling, buying more and sharing live on
+        // the holding page a tap away, so the list stays a list.
+        VStack(alignment: .leading, spacing: Layout.Space.s) {
             NavigationLink(value: HoldingRoute(position: position)) {
                 positionSummary
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressableStyle())
             .accessibilityLabel(accessibilityDescription)
-            .accessibilityHint("Opens this market")
-
-            if canTradePosition, !position.redeemable, !position.archived, position.currentSize > 0 {
-                HStack(spacing: Layout.Space.s) {
-                    tradeLink(.sell)
-                    tradeLink(.buy)
-                    Button {
-                        shareTicket = TradeTicket(position: position)
-                    } label: {
-                        Image(systemName: "square.and.arrow.up")
-                            .font(Typography.headline)
-                            .foregroundStyle(Brand.ink)
-                            .frame(width: 40, height: 40)
-                            .background(Brand.card, in: Circle())
-                            .frame(width: Layout.Size.minimumTapTarget, height: Layout.Size.minimumTapTarget)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Share position")
-                    .accessibilityHint(position.displayTitle)
-                }
-            }
+            .accessibilityHint("Opens this holding")
 
             redeemRow
+                .padding(.leading, 44 + Layout.Space.m)
+        }
+        .padding(.vertical, Layout.Space.m)
+    }
 
-            if (position.redeemable && position.currentValue > 0) || share > 0.25 {
-                HStack(spacing: Layout.Space.s) {
-                    if position.redeemable && position.currentValue > 0 {
-                        Label("Redeemable", systemImage: "checkmark.seal")
-                            .font(Typography.footnote)
-                            .foregroundStyle(Brand.yesInk)
-                    }
-                    if share > 0.25 {
-                        Label(
-                            "\(Format.probability(share)) of portfolio",
-                            systemImage: "briefcase"
-                        )
-                        .font(Typography.footnote)
-                        .foregroundStyle(Palette.caution)
-                    }
-                    Spacer()
-                }
-            }
+    /// "Yes · 80 sh · 41¢ → 49¢", with the leg when the market has several.
+    private var holdingLine: String {
+        var parts: [String] = []
+        if let outcome = position.outcome, !outcome.isEmpty {
+            parts.append(position.groupItemTitle.flatMap { $0.isEmpty ? nil : "\(outcome) \($0)" } ?? outcome)
         }
-        .padding(.vertical, Layout.Space.l)
-        .sheet(isPresented: Binding(get: { shareTicket != nil }, set: { if !$0 { shareTicket = nil } })) {
-            if let shareTicket {
-                TicketPreview(ticket: shareTicket) { self.shareTicket = nil }
-                    .presentationDragIndicator(.hidden)
-            }
-        }
+        parts.append("\(Format.shares(position.currentSize)) sh")
+        parts.append("\(Format.tradePrice(position.avgPrice)) → \(Format.tradePrice(position.currentPrice))")
+        return parts.joined(separator: " · ")
     }
 
     private var positionSummary: some View {
-        VStack(alignment: .leading, spacing: Layout.Space.m) {
-            HStack(alignment: .top, spacing: Layout.Space.m) {
-                MarketArt(
-                    url: position.icon.flatMap(URL.init(string:)),
-                    fallbackText: position.displayTitle,
-                    size: 40,
-                    cornerRadius: 11
-                )
+        HStack(alignment: .center, spacing: Layout.Space.m) {
+            MarketArt(
+                url: position.icon.flatMap(URL.init(string:)),
+                fallbackText: position.displayTitle,
+                size: 44,
+                cornerRadius: 12
+            )
 
-                VStack(alignment: .leading, spacing: Layout.Space.xxs) {
-                    Text(position.eventTitle ?? position.title ?? "Position")
-                        .font(Typography.body)
-                        .foregroundStyle(Brand.ink)
-                        .lineLimit(2)
-                        .multilineTextAlignment(.leading)
-                        .fixedSize(horizontal: false, vertical: true)
-
-                    // The side in its own colour, then the leg, in one line.
-                    HStack(spacing: Layout.Space.xs) {
-                        if let outcome = position.outcome, !outcome.isEmpty {
-                            Text(outcome)
-                                .font(Typography.footnote.weight(.medium))
-                                .foregroundStyle(isYes ? Brand.yesInk : Brand.noInk)
-                        }
-                        if let leg = position.groupItemTitle, !leg.isEmpty {
-                            Text("·")
-                            Text(leg).lineLimit(1)
-                        }
-                    }
-                    .font(Typography.footnote)
+            VStack(alignment: .leading, spacing: Layout.Space.xxs) {
+                Text(position.eventTitle ?? position.title ?? "Position")
+                    .font(Typography.body)
+                    .foregroundStyle(Brand.ink)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(holdingLine)
+                    .font(Typography.footnote.monospacedDigit())
                     .foregroundStyle(Brand.inkTertiary)
-                }
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
 
-                Spacer(minLength: Layout.Space.s)
-
-                VStack(alignment: .trailing, spacing: Layout.Space.xxs) {
-                    Text(Format.currency(position.currentValue))
-                        .font(Typography.bodyMedium.monospacedDigit())
-                        .foregroundStyle(Brand.ink)
-                        .numericValue(position.currentValue)
+            VStack(alignment: .trailing, spacing: Layout.Space.xxs) {
+                Text(Format.currency(position.currentValue))
+                    .font(Typography.bodyMedium.monospacedDigit())
+                    .foregroundStyle(Brand.ink)
+                    .numericValue(position.currentValue)
+                if position.redeemable {
+                    Text(position.currentValue > 0 ? "Won" : "Lost")
+                        .font(Typography.footnote)
+                        .foregroundStyle(position.currentValue > 0 ? Brand.yesInk : Brand.inkTertiary)
+                } else {
                     Text(Format.currency(position.unrealizedPnl, showSign: true))
                         .font(Typography.footnote.monospacedDigit())
                         .foregroundStyle(position.unrealizedPnl >= 0 ? Brand.yesInk : Brand.noInk)
                 }
-                .fixedSize()
-                Image(systemName: "chevron.right")
-                    .font(Typography.caption)
-                    .foregroundStyle(Brand.inkTertiary)
             }
-
-            // Entry versus now, drawn as one thin line: the fill is the
-            // current price and the pin marks what was paid, so a
-            // position's direction reads without comparing two numbers.
-            VStack(alignment: .leading, spacing: Layout.Space.s) {
-                priceTrack
-                // Three aligned facts instead of one long sentence.
-                HStack(alignment: .top, spacing: Layout.Space.m) {
-                    fact("Shares", Format.shares(position.currentSize))
-                    fact("Paid → now", "\(Format.tradePrice(position.avgPrice)) → \(Format.tradePrice(position.currentPrice))")
-                    fact("Pays if right", Format.currency(position.payoutIfWon))
-                }
-            }
-            .padding(.leading, 40 + Layout.Space.m)
-
+            .fixedSize()
         }
-    }
-
-    private func fact(_ name: String, _ value: String) -> some View {
-        VStack(alignment: .leading, spacing: Layout.Space.xxs) {
-            Text(name)
-                .font(Typography.caption)
-                .foregroundStyle(Brand.inkTertiary)
-                .lineLimit(1)
-            Text(value)
-                .font(Typography.tabularMedium)
-                .foregroundStyle(Brand.inkSecondary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
-    }
-
-    private func tradeLink(_ side: OrderSide) -> some View {
-        NavigationLink(value: HoldingRoute(position: position, side: side)) {
-            Label(side == .buy ? "Buy more" : "Sell", systemImage: side == .buy ? "plus" : "minus")
-                .font(Typography.subheadlineMedium)
-                .frame(maxWidth: .infinity, minHeight: 40)
-                .foregroundStyle(side == .buy ? Brand.ink : Brand.onAccent)
-                .background(side == .buy ? Brand.card : Brand.ink, in: Capsule())
-                .frame(minHeight: Layout.Size.minimumTapTarget)
-        }
-        .buttonStyle(.plain)
-        .accessibilityHint(position.displayTitle)
     }
 
     /// Manual fallback for confirmed positive payouts.
@@ -1067,30 +971,6 @@ struct PositionRow: View {
                     .foregroundStyle(Brand.inkSecondary)
             }
         }
-    }
-
-    private var priceTrack: some View {
-        GeometryReader { geometry in
-            let width = geometry.size.width
-            let now = min(1, max(0, position.currentPrice))
-            let entry = min(1, max(0, position.avgPrice))
-
-            ZStack(alignment: .leading) {
-                Capsule().fill(Brand.cardSunken).frame(height: 4)
-                Capsule()
-                    .fill(outcomeTint)
-                    .frame(height: 4)
-                    .frame(width: max(4, width * now))
-                // The entry marker: what was paid, as an ink pin on the line.
-                Capsule()
-                    .fill(Brand.ink)
-                    .frame(width: 2.5, height: 12)
-                    .offset(x: max(0, min(width - 2.5, width * entry - 1.25)))
-            }
-            .frame(maxHeight: .infinity)
-        }
-        .frame(height: 12)
-        .accessibilityHidden(true)
     }
 
     private var accessibilityDescription: String {

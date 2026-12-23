@@ -462,16 +462,22 @@ struct ActivityRow: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: Layout.Space.m) {
-            Image(systemName: icon)
-                .font(.system(size: 14, weight: .medium))
-                .foregroundStyle(Brand.ink)
-                .frame(width: 38, height: 38)
-                .background(Circle().fill(Brand.card))
-                .accessibilityHidden(true)
+            Group {
+                if let url = item.icon.flatMap(URL.init(string:)) {
+                    MarketArt(url: url, fallbackText: item.title ?? "Market", size: 44, cornerRadius: 12)
+                } else {
+                    Image(systemName: icon)
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(Brand.ink)
+                        .frame(width: 44, height: 44)
+                        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Brand.card))
+                }
+            }
+            .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: Layout.Space.xxs) {
                 Text(item.title ?? "Market")
-                    .font(Typography.subheadlineMedium)
+                    .font(Typography.body)
                     .foregroundStyle(Brand.ink)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
@@ -511,7 +517,7 @@ struct ActivityRow: View {
 struct ActivityRowSkeleton: View {
     var body: some View {
         HStack(spacing: Layout.Space.m) {
-            SkeletonBlock(width: 38, height: 38, cornerRadius: 19)
+            SkeletonBlock(width: 44, height: 44, cornerRadius: 12)
             VStack(alignment: .leading, spacing: Layout.Space.s) {
                 SkeletonBlock(height: 13)
                 SkeletonBlock(width: 120, height: 10)
@@ -545,71 +551,64 @@ struct OpenOrderRow: View {
         }
     }
 
+    /// The market's price now for the side this order is on, so "you're
+    /// 3¢ below it" reads without opening the market.
+    private var marketPrice: Double? {
+        guard let market, let yes = market.yesProbability else { return nil }
+        let labels = market.outcomeLabels.map { $0.lowercased() }
+        let index = order.outcome.flatMap { labels.firstIndex(of: $0.lowercased()) } ?? 0
+        return index == 1 ? 1 - yes : yes
+    }
+
+    /// "12 of 40 filled · market 49¢".
+    private var progressLine: String {
+        var parts = ["\(Format.shares(order.sizeMatched ?? 0)) of \(Format.shares(order.originalSize)) filled"]
+        if let marketPrice { parts.append("market \(Format.cents(marketPrice))") }
+        return parts.joined(separator: " · ")
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: Layout.Space.m) {
-            HStack(alignment: .top, spacing: Layout.Space.s) {
-                VStack(alignment: .leading, spacing: Layout.Space.xxs) {
-                    // Which market, first: the sentence below means nothing
-                    // without it. A placeholder line holds the height until
-                    // the name arrives.
-                    Text(market?.question ?? market?.displayTitle ?? " ")
-                        .font(Typography.footnote)
-                        .foregroundStyle(Brand.inkSecondary)
-                        .lineLimit(2)
-                        .redacted(reason: market == nil ? .placeholder : [])
-                    // "Buy Yes at 42¢": one sentence, so it wraps as words at
-                    // large text sizes instead of splitting into columns.
-                    Text("\(Text(order.side == .buy ? "Buy" : "Sell").foregroundStyle(Brand.ink)) \(Text(order.outcome ?? "").foregroundStyle(outcomeTint)) \(Text("at \(Format.cents(order.price))").foregroundStyle(Brand.inkSecondary))")
-                        .font(Typography.bodyMedium)
+        // The quiet row: picture, the market, what the order is, how much
+        // has filled, and Cancel at the end of the line.
+        HStack(alignment: .center, spacing: Layout.Space.m) {
+            MarketArt(url: market?.imageURL, fallbackText: market?.displayTitle ?? "Order",
+                      size: 44, cornerRadius: 12)
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: Layout.Space.xxs) {
+                // A placeholder line holds the height until the name arrives.
+                Text(market?.question ?? market?.displayTitle ?? " ")
+                    .font(Typography.body)
+                    .foregroundStyle(Brand.ink)
+                    .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
+                    .redacted(reason: market == nil ? .placeholder : [])
+                // "Buy Yes at 42¢": one sentence, so it wraps as words.
+                Text("\(Text(order.side == .buy ? "Buy" : "Sell")) \(Text(order.outcome ?? "").foregroundStyle(outcomeTint)) \(Text("at \(Format.cents(order.price))"))")
+                    .font(Typography.footnote)
+                    .foregroundStyle(Brand.inkSecondary)
+                HStack(spacing: Layout.Space.xs) {
+                    FillRing(fraction: order.fillFraction)
+                    Text(progressLine)
+                        .lineLimit(1)
                 }
-
-                Spacer(minLength: 0)
-
-                // Destructive, so it is a deliberate target rather than a
-                // small word that sits next to the numbers.
-                Button { confirmingCancel = true } label: {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(Brand.ink)
-                        .frame(width: 32, height: 32)
-                        .background(Circle().fill(Brand.card))
-                        // The disc stays small; the target is a full 44pt.
-                        .frame(width: Layout.Size.minimumTapTarget, height: Layout.Size.minimumTapTarget)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(PressableStyle())
-                .accessibilityLabel("Cancel order")
+                .font(Typography.footnote.monospacedDigit())
+                .foregroundStyle(Brand.inkTertiary)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
 
-            let columns = typeSize.isAccessibilitySize
-                ? AnyLayout(VStackLayout(alignment: .leading, spacing: Layout.Space.s))
-                : AnyLayout(HStackLayout(spacing: Layout.Space.l))
-            columns {
-                detail("Size", Format.shares(order.originalSize))
-                detail("Filled", Format.shares(order.sizeMatched ?? 0))
-                if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
-                detail("Remaining", Format.shares(order.remainingSize))
+            // Destructive, so it is a word to aim for, with a full target.
+            Button { confirmingCancel = true } label: {
+                Text("Cancel")
+                    .font(Typography.subheadlineMedium)
+                    .foregroundStyle(Brand.inkSecondary)
+                    .frame(minWidth: Layout.Size.minimumTapTarget, minHeight: Layout.Size.minimumTapTarget)
+                    .contentShape(Rectangle())
             }
-
-            if order.fillFraction > 0 {
-                VStack(alignment: .leading, spacing: Layout.Space.xs) {
-                    GeometryReader { geometry in
-                        ZStack(alignment: .leading) {
-                            Capsule().fill(Brand.cardSunken)
-                            Capsule()
-                                .fill(Brand.ink)
-                                .frame(width: max(3, geometry.size.width * order.fillFraction))
-                        }
-                    }
-                    .frame(height: 4)
-
-                    Text("\(Format.probability(order.fillFraction)) filled")
-                        .font(Typography.footnote)
-                        .foregroundStyle(Brand.inkSecondary)
-                }
-            }
+            .buttonStyle(PressableStyle())
+            .accessibilityLabel("Cancel order")
         }
-        .padding(.vertical, Layout.Space.l)
+        .padding(.vertical, Layout.Space.m)
+        .accessibilityElement(children: .contain)
         .confirmationDialog(
             "Cancel this order?",
             isPresented: $confirmingCancel,
@@ -623,15 +622,23 @@ struct OpenOrderRow: View {
                  : "This order is removed from the book. Nothing has filled yet.")
         }
     }
+}
 
-    private func detail(_ label: String, _ value: String) -> some View {
-        VStack(alignment: .leading, spacing: Layout.Space.xxs) {
-            Text(label)
-                .overlineStyle()
-                .foregroundStyle(Brand.inkTertiary)
-            Text(value)
-                .font(Typography.tabularMedium)
-                .foregroundStyle(Brand.ink)
+/// How much of an order has filled, as a small ring: empty when nothing
+/// has, closing as it fills.
+struct FillRing: View {
+    let fraction: Double
+
+    var body: some View {
+        ZStack {
+            Circle().stroke(Brand.inkTertiary.opacity(0.5), lineWidth: 1.5)
+            Circle()
+                .trim(from: 0, to: min(1, max(0, fraction)))
+                .stroke(Brand.markLilac, style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+                .rotationEffect(.degrees(-90))
         }
+        .frame(width: 10, height: 10)
+        .animation(Motion.value, value: fraction)
+        .accessibilityHidden(true)
     }
 }
