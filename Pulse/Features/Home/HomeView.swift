@@ -329,7 +329,8 @@ struct HomeView: View {
         for tag in tags {
             let events = (try? await environment.gamma.events(limit: 30, sort: .volume24hr, tagSlug: tag)) ?? []
             let game = events.first { event in
-                event.teams?.count == 2 && SceneLines.lines(for: event)?.kind == kind
+                event.teams?.count == 2 && event.ended != true
+                    && SceneLines.lines(for: event)?.kind == kind
             }
             if let game {
                 route = MarketRoute(event: game, market: nil, autoOpenOutcome: nil)

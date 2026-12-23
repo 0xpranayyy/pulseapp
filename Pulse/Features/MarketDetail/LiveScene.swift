@@ -196,6 +196,9 @@ struct LiveScene: View {
                     .aspectRatio(kind.aspect, contentMode: .fit)
                     .overlay(alignment: .top) { tennisPoints }
                     .overlay(alignment: .bottom) { chip }
+                    // The chip rises from inside the card, never over the
+                    // set table or timeline below it.
+                    .clipShape(RoundedRectangle(cornerRadius: Layout.Radius.medium, style: .continuous))
                     footer(now: now)
                 }
             }
@@ -308,7 +311,7 @@ struct LiveScene: View {
             .overlay(Capsule().strokeBorder(Brand.hairline, lineWidth: 1))
             .shadow(color: .black.opacity(0.18), radius: 12, y: 4)
             .padding(.bottom, Layout.Space.m)
-            .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity).combined(with: .scale(scale: 0.92)))
+            .transition(reduceMotion ? .opacity : .offset(y: 14).combined(with: .opacity).combined(with: .scale(scale: 0.94)))
         }
     }
 
