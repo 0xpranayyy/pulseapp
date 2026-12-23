@@ -229,3 +229,63 @@ public enum HomeFeed {
             .prefix(limit).map { $0 }
     }
 }
+
+// MARK: - Welcome stories
+
+/// One moment the first screen shows, from what is trading right now.
+public struct WelcomeStory: Identifiable, Hashable, Sendable {
+    public enum Kind: Hashable, Sendable {
+        /// A game being played now.
+        case live
+        /// A market that settles within the day.
+        case endingToday
+        /// A game that starts later today.
+        case tonight
+        /// One of the busiest markets, when the day has nothing else.
+        case trending
+    }
+
+    public let kind: Kind
+    public let event: Event
+    public var id: String { event.id }
+}
+
+public extension HomeFeed {
+    /// Up to three moments for the welcome, one of each kind where the day
+    /// has one: a live game, a market ending within `endingWindow`, and a
+    /// game starting within `tonightWindow`. Busiest markets fill the rest.
+    /// Only games with prices on both sides, and questions still in play
+    /// (a lead between 8% and 92%), qualify: a foregone answer says nothing.
+    public static func welcomeStories(
+        _ events: [Event],
+        now: Date = Date(),
+        endingWindow: TimeInterval = 24 * 3600,
+        tonightWindow: TimeInterval = 16 * 3600,
+        limit: Int = 3
+    ) -> [WelcomeStory] {
+        let usable = events.filter { !$0.isSideListing && !$0.openMarkets.isEmpty }
+        func inPlay(_ event: Event) -> Bool {
+            guard let p = event.topOutcomes(1).first?.probability else { return false }
+            return p >= 0.08 && p <= 0.92
+        }
+        var stories: [WelcomeStory] = []
+        var used = Set<String>()
+        func add(_ kind: WelcomeStory.Kind, _ event: Event?) {
+            guard let event, stories.count < limit, used.insert(event.id).inserted else { return }
+            stories.append(WelcomeStory(kind: kind, event: event))
+        }
+
+        add(.live, live(usable, limit: 20).first { $0.gameSides.count >= 2 && $0.scores != nil })
+        add(.endingToday, endingSoon(usable, now: now, window: endingWindow, limit: 10).first(where: inPlay))
+        add(.tonight, usable.first { event in
+            guard event.isGame, !event.isLiveGame, event.ended != true, event.gameSides.count >= 2,
+                  let start = PolyDate.parse(event.startTime) ?? PolyDate.parse(event.startDate)
+            else { return false }
+            return start > now && start <= now.addingTimeInterval(tonightWindow)
+        })
+        for event in usable where !event.isGame && !event.isSettled(now: now) && inPlay(event) {
+            add(.trending, event)
+        }
+        return stories
+    }
+}
