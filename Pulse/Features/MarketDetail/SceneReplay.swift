@@ -13,14 +13,47 @@ import PulseCore
 @MainActor
 enum SceneReplay {
     /// One step of a script: after `wait` seconds, this report.
+    /// A real game's plays, read once through the relay, then fed in one
+    /// at a time: what was there before, then the last few arriving every
+    /// couple of seconds, as they would during the game.
+    static func replay(plays client: PlaysClient?, query: (league: PlaysLeague, home: Team, away: Team, start: Date?),
+                       game: LiveGame) {
+        guard let client else { return }
+        Task { @MainActor [weak game] in
+            guard let all = try? await client.plays(league: query.league, home: query.home, away: query.away,
+                                                    start: query.start) else { return }
+            let plays = all.plays
+            let held = min(10, plays.count)
+            func upTo(_ count: Int) -> LivePlays {
+                let shown = Array(plays.prefix(count))
+                // The ball follows the plays for American football; the
+                // whole field arrives with the last one.
+                var field: FieldSpot? = all.field
+                if count < plays.count, let last = shown.last, all.league == .nfl {
+                    field = FieldSpot(side: last.side, ball: last.toX ?? last.x)
+                }
+                return LivePlays(league: all.league, source: all.source, gameId: all.gameId, state: .live,
+                                 period: all.period, plays: shown, field: field)
+            }
+            game?.apply(upTo(plays.count - held))
+            for count in (plays.count - held + 1)...max(plays.count - held + 1, plays.count) {
+                try? await Task.sleep(for: .milliseconds(2300))
+                guard let game, !Task.isCancelled else { return }
+                game.apply(upTo(count))
+            }
+        }
+    }
+
     private struct Step {
         let wait: Double
         let result: SportResult
     }
 
-    static func start(kind: SceneKind, game: LiveGame) {
+    static func start(kind: SceneKind, game: LiveGame, quiet: Bool = false) {
         let slug = game.event.slug
-        let (opening, steps) = script(kind, slug: slug, game: game)
+        let (opening, script) = script(kind, slug: slug, game: game)
+        // With real plays, the game stays live but nothing is scripted.
+        let steps = quiet ? [] : script
         opening(game)
         Task { @MainActor [weak game] in
             var generator = SplitMix(seed: 7)

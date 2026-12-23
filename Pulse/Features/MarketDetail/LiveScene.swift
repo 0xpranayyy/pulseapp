@@ -194,11 +194,15 @@ struct LiveScene: View {
                         }
                     }
                     .aspectRatio(kind.aspect, contentMode: .fit)
-                    .overlay(alignment: .top) { tennisPoints }
+                    .overlay(alignment: .top) {
+                        tennisPoints
+                        downAndDistance
+                    }
                     .overlay(alignment: .bottom) { chip }
                     // The chip rises from inside the card, never over the
                     // set table or timeline below it.
                     .clipShape(RoundedRectangle(cornerRadius: Layout.Radius.medium, style: .continuous))
+                    playLine
                     footer(now: now)
                 }
             }
@@ -243,6 +247,7 @@ struct LiveScene: View {
             homeWash: dark ? 0.24 : 0.17, awayWash: dark ? 0.2 : 0.15,
             ball: .white, ballEdge: Color.black.opacity(dark ? 0.35 : 0.22),
             puck: Brand.ink,
+            gain: dark ? Color(red: 0.96, green: 0.78, blue: 0.27) : Color(red: 0.83, green: 0.6, blue: 0.04),
             shadow: Color.black.opacity(dark ? 0.45 : 0.18)
         )
     }
@@ -313,6 +318,64 @@ struct LiveScene: View {
             .padding(.bottom, Layout.Space.m)
             .transition(reduceMotion ? .opacity : .offset(y: 14).combined(with: .opacity).combined(with: .scale(scale: 0.94)))
         }
+    }
+
+    /// American football, with real plays: the down and the line, "3rd & 4 · KC 38".
+    @ViewBuilder private var downAndDistance: some View {
+        if kind == .football, let field = game.field, let down = field.downAndDistance {
+            let spot = field.text.flatMap { text in text.range(of: " at ").map { String(text[$0.upperBound...]) } }
+            HStack(spacing: Layout.Space.s) {
+                Circle().fill(color(for: field.side)).frame(width: 6, height: 6)
+                Text(spot.map { "\(down) · \($0)" } ?? down)
+                    .font(Typography.captionMedium.monospacedDigit())
+                    .foregroundStyle(Brand.ink)
+                    .contentTransition(.numericText())
+                    .animation(reduceMotion ? nil : Motion.quick, value: down)
+            }
+            .padding(.horizontal, Layout.Space.m)
+            .padding(.vertical, Layout.Space.xs)
+            .background(Brand.card.opacity(0.9), in: Capsule())
+            .overlay(Capsule().strokeBorder(Brand.hairline, lineWidth: 1))
+            .padding(.top, Layout.Space.s)
+        }
+    }
+
+    /// The latest real play in words, with where it comes from; or, for a
+    /// scene drawn only from the score, a quiet note that it's illustrated.
+    @ViewBuilder private var playLine: some View {
+        HStack(spacing: Layout.Space.s) {
+            if let source = game.playsSource, let latest = game.plays.last {
+                Circle().fill(color(for: latest.side)).frame(width: 6, height: 6)
+                Text(Self.tidy(latest.text))
+                    .font(Typography.caption)
+                    .foregroundStyle(Brand.inkSecondary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .contentTransition(.opacity)
+                    .animation(reduceMotion ? nil : Motion.standard, value: latest.id)
+                Spacer(minLength: Layout.Space.s)
+                Text(source)
+                    .font(Typography.caption)
+                    .foregroundStyle(Brand.inkTertiary)
+                    .accessibilityLabel("Plays from \(source)")
+            } else {
+                Spacer(minLength: 0)
+                Text(game.isLive ? "Illustrated from the live score" : "Illustrated")
+                    .font(Typography.caption)
+                    .foregroundStyle(Brand.inkTertiary)
+            }
+        }
+        .frame(minHeight: 16)
+    }
+
+    /// A play's description, without the sources' bracketed asides:
+    /// "(Shotgun) P.Mahomes pass short right to T.Kelce (J.Jones)." becomes
+    /// "P.Mahomes pass short right to T.Kelce".
+    static func tidy(_ text: String) -> String {
+        var out = text.replacingOccurrences(of: #"\s*\([^)]*\)"#, with: "", options: .regularExpression)
+        out = out.trimmingCharacters(in: .whitespacesAndNewlines)
+        if out.hasSuffix(".") { out.removeLast() }
+        return out.isEmpty ? text : out
     }
 
     /// Tennis: the points in the game, with a dot on the server's side.
@@ -525,14 +588,31 @@ struct SceneTimeline: View {
         return tick.label
     }
 
-    /// The margin since the page opened: above the line while the first
-    /// side leads, below while the second does, each in its colour.
-    private func drawFlow(_ canvas: inout GraphicsContext, size: CGSize, x: (Double) -> CGFloat, progress: Double?) {
+    /// The margin over the game: from the start when the play-by-play has
+    /// every score, else since the page opened. Above the line while the
+    /// first side leads, below while the second does, each in its colour.
+    private var flowPoints: [(Double, Int)] {
+        if let shape = game.shape, !game.scoring.isEmpty {
+            var margin = 0
+            var points: [(Double, Int)] = [(0, 0)]
+            for score in game.scoring {
+                margin += score.side == .home ? score.points : -score.points
+                points.append((score.progress(periods: shape.periods, minutes: shape.minutes), margin))
+            }
+            return points
+        }
         let marks = game.marks.filter { $0.progress != nil }
-        guard let opening = game.openingScore, let first = marks.first?.progress else { return }
-        var points: [(Double, Int)] = [(first, opening.home - opening.away)]
-        points += marks.map { ($0.progress ?? 0, $0.margin) }
-        if let progress, game.isLive { points.append((progress, points.last?.1 ?? 0)) }
+        guard let opening = game.openingScore, let first = marks.first?.progress else { return [] }
+        return [(first, opening.home - opening.away)] + marks.map { ($0.progress ?? 0, $0.margin) }
+    }
+
+    private func drawFlow(_ canvas: inout GraphicsContext, size: CGSize, x: (Double) -> CGFloat, progress: Double?) {
+        var points = flowPoints
+        guard let firstAt = points.first?.0, let lastAt = points.last?.0 else { return }
+        if let progress, game.isLive { points.append((max(lastAt, progress), points.last?.1 ?? 0)) }
+        // A few minutes' worth reads as a glitch, not a flow: wait until
+        // there's enough of the game to show.
+        guard (points.last?.0 ?? 0) - firstAt >= 0.06 else { return }
         let peak = max(6, points.map { abs($0.1) }.max() ?? 6)
         let mid = size.height / 2
         let scale = (size.height / 2 - 2) / CGFloat(peak)
@@ -635,6 +715,9 @@ struct ScenePalette {
     let ball: Color
     let ballEdge: Color
     let puck: Color
+    /// American football's line to gain: gold, the colour it's known by,
+    /// and neither side's.
+    let gain: Color
     let shadow: Color
 
     func color(_ side: MatchSide) -> Color {
@@ -702,6 +785,31 @@ struct SceneFrame {
 @MainActor
 extension GraphicsContext {
     /// The card the scene sits on, clipped to its corners.
+    /// A real play where it happened. Scoring stands out with a halo; a
+    /// shot on target is a dot, a miss or block a ring; the newest play
+    /// announces itself with a ring that opens and fades.
+    func play(_ play: LivePlay, at point: CGPoint, color: Color, age: Double?, scale: CGFloat = 1) {
+        let r = 2.2 * scale
+        if play.scored {
+            dot(point, 7 * scale, color.opacity(0.16))
+            stroke(Path(ellipseIn: CGRect(x: point.x - 4.4 * scale, y: point.y - 4.4 * scale,
+                                          width: 8.8 * scale, height: 8.8 * scale)),
+                   with: .color(color), lineWidth: 1.4)
+            dot(point, 2.5 * scale, color)
+        } else if ["shot", "free-throw"].contains(play.kind) {
+            dot(point, r, color.opacity(0.78))
+        } else if ["miss", "block"].contains(play.kind) {
+            stroke(Path(ellipseIn: CGRect(x: point.x - r, y: point.y - r, width: r * 2, height: r * 2)),
+                   with: .color(color.opacity(0.55)), lineWidth: 1)
+        }
+        if let age, age < 1.4 {
+            let k = age / 1.4
+            let ring = CGFloat(3 + 15 * SceneMath.ease(k)) * scale
+            stroke(Path(ellipseIn: CGRect(x: point.x - ring, y: point.y - ring, width: ring * 2, height: ring * 2)),
+                   with: .color(color.opacity(0.7 * (1 - k))), lineWidth: 1.4)
+        }
+    }
+
     mutating func sceneCard(_ frame: SceneFrame) {
         let card = Path(roundedRect: CGRect(origin: .zero, size: frame.size), cornerRadius: Layout.Radius.medium,
                         style: .continuous)

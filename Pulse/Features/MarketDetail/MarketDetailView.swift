@@ -187,19 +187,27 @@ struct MarketDetailView: View {
             if ScreenshotRoute.sceneReplay != nil { return }
             #endif
             game.start()
+            if scene != nil { game.startPlays(environment.configuration.relayURL.map { PlaysClient(base: $0) }) }
             return
         }
         let game = LiveGame(event: event)
         self.game = game
         let scene = SceneLines.lines(for: event)
         self.scene = scene
+        let plays = environment.configuration.relayURL.map { PlaysClient(base: $0) }
         #if DEBUG
         if let replay = ScreenshotRoute.sceneReplay {
-            if let scene, scene.kind == replay { SceneReplay.start(kind: replay, game: game) }
+            if let scene, scene.kind == replay {
+                let real = ScreenshotRoute.realPlays
+                SceneReplay.start(kind: replay, game: game, quiet: real != nil)
+                // A finished real game's plays, through the live relay.
+                if let real { SceneReplay.replay(plays: plays, query: real, game: game) }
+            }
             return
         }
         #endif
         game.start()
+        if scene != nil { game.startPlays(plays) }
         guard let lines = scene?.lines else { return }
         model.onTrades = { [weak game] trades in
             guard let game else { return }
