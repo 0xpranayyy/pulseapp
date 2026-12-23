@@ -381,6 +381,20 @@ if [ "${ONLY:-}" = shell ]; then
   exit 0
 fi
 
+# ONLY=tour: one dark shot of every main screen, signed out and on the
+# demo account, to compare the app against the design boards.
+if [ "${ONLY:-}" = tour ]; then
+  for screen in home home-lower search live onboarding-2 onboarding-3 onboarding-4 onboarding-5 onboarding-6 signin; do
+    shoot dark "$screen" 12
+  done
+  DATA=demo
+  for screen in portfolio portfolio-holding portfolio-buy activity activity-history drawer profile; do
+    shoot dark "$screen" 16
+  done
+  unset DATA
+  exit 0
+fi
+
 # ONLY=welcome: the story welcome alone, first story and the next.
 if [ "${ONLY:-}" = welcome ]; then
   shoot dark onboarding-1 8

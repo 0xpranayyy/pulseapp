@@ -50,16 +50,13 @@ struct OnboardingView: View {
     /// Which way the last move went, so pages slide the right way back.
     @State private var forward = true
     @State private var interests: Set<String> = []
-    /// The lesson's example price, in dollars.
-    @State private var price = 0.35
-    /// The call made on the "first call" step: true for Yes.
-    @State private var call: Bool?
-    /// The practice stake on the "first call" step, in dollars.
-    @State private var stake = 10.0
     /// Today's moments for the welcome: a live game, a market ending today,
     /// a game tonight. Empty until loaded, and empty for good if loading
     /// fails: nothing stands in for real data.
     @State private var stories: [WelcomeStory] = []
+    /// Today's busiest markets, priced: the interests' counts and feed, the
+    /// lesson's real example and the last step's picks come from these.
+    @State private var today: [Event] = []
     /// The picture of the story on screen, for the welcome's backdrop.
     @State private var storyPicture: URL?
     /// New to Polymarket, or already trading there.
@@ -78,7 +75,8 @@ struct OnboardingView: View {
     enum AccountPath { case new, existing }
 
     private var signedIn: Bool { environment.auth.state.address != nil }
-    private var onDark: Bool { step == .welcome }
+    /// The whole flow is dark; the name stays for the status bar's sake.
+    private var onDark: Bool { true }
 
     private var haptics: Bool { environment.settings.hapticsEnabled }
     private var progress: Double { Double(step.rawValue) / Double(Step.allCases.count - 1) }
@@ -184,16 +182,18 @@ struct OnboardingView: View {
             case .welcome:
                 WelcomePage(stories: stories, picture: $storyPicture, haptics: haptics)
             case .interests:
-                InterestsPage(selection: $interests, haptics: haptics)
+                InterestsPage(selection: $interests, today: today, haptics: haptics)
             case .lesson:
-                LessonPage(price: $price, call: $call, stake: $stake, haptics: haptics)
+                LessonPage(example: OnboardingToday.example(in: today))
             case .honest:
                 HonestPage()
             case .account:
                 AccountPage(path: $path, signedIn: signedIn, linkAbandoned: linkAbandoned,
                             haptics: haptics, lookAround: finish, useNewWallet: useNewWallet)
             case .ready:
-                ReadyPage(path: path ?? .new, addFunds: { showsDeposit = true })
+                ReadyPage(path: path ?? .new,
+                          picks: OnboardingToday.picks(today, interests: interests),
+                          addFunds: { showsDeposit = true })
             }
         }
         .id(step)
@@ -257,7 +257,7 @@ struct OnboardingView: View {
         switch step {
         case .welcome: "Get started"
         case .interests: interests.isEmpty ? "Pick at least one" : "Continue"
-        case .lesson: call == nil ? "Make a call first" : "Continue"
+        case .lesson: "Got it"
         case .honest: "I understand"
         case .account:
             switch path {
@@ -273,7 +273,7 @@ struct OnboardingView: View {
         switch step {
         case .welcome: " "
         case .interests: interests.isEmpty ? " " : "\(interests.count) picked. Home will lead with \(interests.count == 1 ? "it" : "these")."
-        case .lesson: "Practice only. Nothing is bought."
+        case .lesson: "A real market, right now. Nothing is bought."
         case .honest: "Next, your account. Browsing never needs one."
         case .account: path == .existing ? "You'll sign in to Pulse, then link your Polymarket account." : "Apple, Google or email. No password, no seed phrase."
         case .ready: environment.session.canTrade ? "Your account is ready." : "Setup carries on in the background if you go ahead."
@@ -283,7 +283,6 @@ struct OnboardingView: View {
     private var canContinue: Bool {
         switch step {
         case .interests: !interests.isEmpty
-        case .lesson: call != nil
         case .account: path != nil
         default: true
         }
@@ -347,24 +346,28 @@ struct OnboardingView: View {
     private func loadLiveMarkets() async {
         guard stories.isEmpty else { return }
         let busiest = (try? await environment.gamma.events(limit: 80, sort: .volume24hr)) ?? []
+        let open = busiest.filter { !$0.isSideListing && !$0.openMarkets.isEmpty && !$0.isSettled(now: Date()) }
         let picks = HomeFeed.welcomeStories(busiest)
-        guard !picks.isEmpty else { return }
-        let prices = await environment.clob.quotes(tokenIds: picks.flatMap(\.event.displayedTokenIds))
+        let priced = Array(open.prefix(30))
+        let prices = await environment.clob.quotes(
+            tokenIds: (picks.map(\.event) + priced).flatMap(\.displayedTokenIds))
         withAnimation(Motion.standard) {
             stories = picks.map { WelcomeStory(kind: $0.kind, event: $0.event.withLivePrices(prices)) }
+            today = priced.map { $0.withLivePrices(prices) } + open.dropFirst(30)
         }
     }
 }
 
 // MARK: - Ground
 
-/// Onboarding's colours: the white page, the ink on it, and the grey of a
-/// panel. Always the light values, since the flow is always light.
+/// Onboarding's colours: the night page the welcome opens on, carried
+/// through every step, so the flow reads as one place. Always the dark
+/// values, whatever the system says.
 private enum Ground {
-    static let page = Color.white
-    static let panel = Color(hex: "F5F5F7")
-    static let ink = Color(hex: "111113")
-    static let inkSecondary = Color(hex: "5C5C64")
+    static let page = Color(hex: "0B0B0D")
+    static let panel = Color(hex: "17171A")
+    static let ink = Color(hex: "F4F4F6")
+    static let inkSecondary = Color(hex: "8E8E96")
     /// Rules, ticks and unselected fills: structure, never text.
     static let faint = ink.opacity(0.08)
 }
@@ -721,41 +724,55 @@ private struct LiveLabel: View {
 
 private struct InterestsPage: View {
     @Binding var selection: Set<String>
+    let today: [Event]
     let haptics: Bool
 
     @State private var shown = false
 
-    private let columns = [GridItem(.flexible(), spacing: Layout.Space.m),
-                           GridItem(.flexible(), spacing: Layout.Space.m)]
+    private var feed: [Event] { OnboardingToday.picks(today, interests: selection, limit: 3) }
 
     var body: some View {
         PageScroll {
             VStack(alignment: .leading, spacing: Layout.Space.xl) {
                 PageHeading(
                     eyebrow: "Step 1 of 5",
-                    title: "What are you into?",
-                    message: "Pick as many as you like. Home will lead with them."
+                    title: "What do you follow?",
+                    message: today.isEmpty
+                        ? "Pick a few and we'll put them first."
+                        : "Pick a few and we'll put them first. Numbers are markets trending right now."
                 )
-                LazyVGrid(columns: columns, spacing: Layout.Space.m) {
+                FlowLayout(spacing: Layout.Space.s, lineSpacing: Layout.Space.s) {
                     ForEach(Array(ExploreViewModel.Category.interests.enumerated()), id: \.element.id) { index, category in
-                        InterestTile(
-                            category: category,
+                        InterestChip(
+                            title: category.title,
+                            count: OnboardingToday.count(today, interest: category.id),
                             isSelected: selection.contains(category.id)
                         ) {
                             let isOn = !selection.contains(category.id)
                             withAnimation(Motion.expressive) {
-                                if isOn {
-                                    selection.insert(category.id)
-                                } else {
-                                    selection.remove(category.id)
-                                }
+                                if isOn { selection.insert(category.id) } else { selection.remove(category.id) }
                             }
                             Haptics.toggle(isOn, enabled: haptics)
                         }
-                        // The tiles arrive in reading order, just after the
-                        // heading.
                         .reveal(shown, delay: 0.16 + Double(index) * 0.03)
                     }
+                }
+
+                if !feed.isEmpty {
+                    VStack(alignment: .leading, spacing: Layout.Space.xs) {
+                        Text("Your feed right now")
+                            .font(Typography.headline)
+                            .foregroundStyle(Ground.ink)
+                        VStack(spacing: 0) {
+                            ForEach(feed) { event in
+                                if event.id != feed.first?.id { DottedRule() }
+                                CompactEventRow(event: event, detail: .closing)
+                            }
+                        }
+                        .allowsHitTesting(false)
+                    }
+                    .transition(.opacity)
+                    .animation(Motion.standard, value: feed.map(\.id))
                 }
             }
         }
@@ -763,412 +780,140 @@ private struct InterestsPage: View {
     }
 }
 
-/// A big answer you tap: the category's icon at the top, its name at the
-/// foot. Unselected, a grey tile; selected, it fills with ink, the icon
-/// fills in and a check lands in the corner.
-private struct InterestTile: View {
-    let category: ExploreViewModel.Category
+/// An interest as a chip: its name and how many of today's busiest
+/// markets it has. Selected, it fills with lilac ink and takes a check.
+private struct InterestChip: View {
+    let title: String
+    let count: Int
     let isSelected: Bool
     let action: () -> Void
 
-    private var shape: RoundedRectangle {
-        RoundedRectangle(cornerRadius: Layout.Radius.large, style: .continuous)
-    }
-
     var body: some View {
         Button(action: action) {
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(alignment: .top) {
-                    Image(systemName: category.icon)
-                        .font(.system(size: 24, weight: .medium))
-                        .symbolVariant(isSelected ? .fill : .none)
-                        .contentTransition(.symbolEffect(.replace))
-                        .symbolEffect(.bounce, value: isSelected)
-                        .frame(height: 28)
-                    Spacer(minLength: 0)
-                    if isSelected {
-                        Image(systemName: "checkmark.circle.fill")
-                            .font(.system(size: 20, weight: .medium))
-                            .transition(.scale(scale: 0.4).combined(with: .opacity))
-                    }
+            HStack(spacing: 6) {
+                if isSelected {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 12, weight: .semibold))
+                        .transition(.scale(scale: 0.4).combined(with: .opacity))
                 }
-                Spacer(minLength: Layout.Space.m)
-                Text(category.title)
-                    .font(Typography.headline)
-                    .lineLimit(1)
+                Text(title)
+                if count > 0 {
+                    Text("\(count)")
+                        .foregroundStyle(isSelected ? Brand.markLilac.opacity(0.8) : Ground.inkSecondary)
+                        .monospacedDigit()
+                }
             }
-            .foregroundStyle(isSelected ? Color.white : Ground.ink)
-            .padding(Layout.Space.l)
-            .frame(maxWidth: .infinity, minHeight: 96, alignment: .leading)
-            .background(shape.fill(isSelected ? Ground.ink : Ground.panel))
-            .contentShape(shape)
+            .font(Typography.subheadlineMedium)
+            .foregroundStyle(isSelected ? Brand.markLilac : Ground.ink)
+            .padding(.horizontal, Layout.Space.m)
+            .frame(minHeight: 40)
+            .background(Capsule().fill(isSelected ? Brand.markLilac.opacity(0.16) : Ground.panel))
+            .overlay(Capsule().strokeBorder(isSelected ? Brand.markLilac.opacity(0.45) : Color.clear, lineWidth: 1))
+            .contentShape(Capsule())
         }
         .buttonStyle(PressableStyle())
         .animation(Motion.expressive, value: isSelected)
-        .accessibilityLabel(category.title)
+        .accessibilityLabel(count > 0 ? "\(title), \(count) trending markets" : title)
         .accessibilityAddTraits(isSelected ? [.isSelected, .isButton] : [.isButton])
     }
 }
 
 // MARK: - 3 · Price is probability
 
-/// The tug from the app, made draggable: the knot is the price.
-///
-/// Felt as well as seen: a light detent at every cent (rate-limited so a
-/// fast drag is texture, not buzz), a firm one at every ten cents, and a
-/// stop at either end of the travel.
-private struct PriceDial: View {
-    @Binding var price: Double
-    let haptics: Bool
-
-    @State private var isDragging = false
-
-    private let range = 0.05...0.95
-    private let knot: CGFloat = 28
-
-    var body: some View {
-        VStack(spacing: Layout.Space.s) {
-            GeometryReader { geometry in
-                let width = geometry.size.width
-                let x = width * price
-
-                ZStack(alignment: .leading) {
-                    // Yes on the left, No on the right, split at the price.
-                    HStack(spacing: Layout.Space.xxs) {
-                        Capsule().fill(Brand.yes).frame(width: max(0, x - 1.5))
-                        Capsule().fill(Brand.no)
-                    }
-                    .frame(height: 12)
-
-                    // Marks at every ten cents: where the firm detents are.
-                    ForEach(1..<10, id: \.self) { mark in
-                        Capsule()
-                            .fill(Ground.ink.opacity(mark == 5 ? 0.35 : 0.16))
-                            .frame(width: 2, height: mark == 5 ? 10 : 6)
-                            .offset(x: width * Double(mark) / 10 - 1, y: 15)
-                    }
-
-                    Circle()
-                        .fill(.white)
-                        .frame(width: knot, height: knot)
-                        .overlay(Circle().strokeBorder(Ground.ink.opacity(0.12), lineWidth: 1))
-                        .shadow(color: Ground.ink.opacity(0.22), radius: isDragging ? 8 : 4, y: 2)
-                        .scaleEffect(isDragging ? 1.18 : 1)
-                        .offset(x: x - knot / 2)
-                        .animation(Motion.quick, value: isDragging)
-                }
-                .frame(maxHeight: .infinity)
-                .contentShape(Rectangle())
-                .highPriorityGesture(
-                    DragGesture(minimumDistance: 0)
-                        .onChanged { value in
-                            if !isDragging {
-                                isDragging = true
-                                Haptics.selection(enabled: haptics)
-                            }
-                            set(value.location.x / max(1, width))
-                        }
-                        .onEnded { _ in isDragging = false }
-                )
-            }
-            .frame(height: 48)
-
-            HStack {
-                Text("Yes \(Format.cents(price))")
-                    .foregroundStyle(Brand.yesInk)
-                Spacer()
-                Text("No \(Format.cents(1 - price))")
-                    .foregroundStyle(Brand.noInk)
-            }
-            .font(Typography.subheadlineMedium.monospacedDigit())
-            .contentTransition(.numericText())
-            .animation(Motion.value, value: price)
-        }
-        .accessibilityElement()
-        .accessibilityLabel("Example price")
-        .accessibilityValue("Yes \(Format.cents(price)), No \(Format.cents(1 - price))")
-        .accessibilityAdjustableAction { direction in
-            switch direction {
-            case .increment: set(price + 0.05)
-            case .decrement: set(price - 0.05)
-            @unknown default: break
-            }
-        }
-    }
-
-    /// Snaps to the cent, clamps to the travel, and plays the detent for
-    /// whatever mark was reached or crossed.
-    private func set(_ raw: Double) {
-        let clamped = min(range.upperBound, max(range.lowerBound, raw))
-        let next = (clamped * 100).rounded() / 100
-        guard next != price else { return }
-
-        let old = Int((price * 100).rounded())
-        let new = Int((next * 100).rounded())
-        price = next
-
-        if new == Int((range.lowerBound * 100).rounded()) || new == Int((range.upperBound * 100).rounded()) {
-            Haptics.detent(.stop, enabled: haptics)
-        } else if old / 10 != new / 10 || new % 10 == 0 {
-            Haptics.detent(.major, enabled: haptics)
-        } else {
-            Haptics.detent(.minor, enabled: haptics)
-        }
-    }
-}
-
-/// Price is probability, learned by doing: drag the odds and watch the
-/// mark split with them, then back a side and see in dollars what it would
-/// mean either way. One page, so the lesson and the first win are the same
-/// moment.
 private struct LessonPage: View {
-    @Binding var price: Double
-    @Binding var call: Bool?
-    @Binding var stake: Double
-    let haptics: Bool
+    let example: OnboardingToday.Example?
 
-    /// Bumped on the first call only: the celebration is for making one,
-    /// not for changing your mind.
-    @State private var burst = 0
-
-    private let stakes: [Double] = [5, 10, 25, 50]
+    @State private var shown = false
 
     var body: some View {
         PageScroll {
             VStack(alignment: .leading, spacing: Layout.Space.xl) {
                 PageHeading(
                     eyebrow: "Step 2 of 5",
-                    title: "Price is probability.",
-                    message: "A Yes share at \(Format.cents(price)) means traders put the chance at about \(Int((price * 100).rounded()))%. Drag to try another, then back a side."
+                    title: "The price is the chance.",
+                    message: example == nil
+                        ? "A share's price is what traders think the chance is."
+                        : "A real market, right now."
                 )
+                let ex = example ?? .sample
+                card(ex).reveal(shown, delay: 0.12)
+                VStack(alignment: .leading, spacing: 0) {
+                    step(1, "Buy \(ex.side) at \(Format.cents(ex.price))",
+                         "$10 gets you \(Format.shares(ex.shares)) shares.")
+                    DottedRule().padding(.leading, 28)
+                    step(2, "If it happens, each share pays $1",
+                         "You'd get \(Format.currency(ex.shares)), a profit of \(Format.currency(ex.shares - 10)).")
+                    DottedRule().padding(.leading, 28)
+                    step(3, "If it doesn't, you lose what you paid",
+                         "Sell any time before then at the market price.")
+                }
+                .reveal(shown, delay: 0.2)
+            }
+        }
+        .onAppear { shown = true }
+    }
 
-                VStack(alignment: .leading, spacing: Layout.Space.l) {
-                    HStack(alignment: .firstTextBaseline) {
-                        Text("Will it rain tomorrow?")
-                            .font(Typography.headline)
-                        Spacer()
-                        Text("Example")
-                            .font(Typography.captionMedium)
+    private func card(_ ex: OnboardingToday.Example) -> some View {
+        VStack(alignment: .leading, spacing: Layout.Space.l) {
+            HStack(spacing: Layout.Space.m) {
+                if let url = ex.picture {
+                    MarketArt(url: url, fallbackText: ex.title, size: 36, cornerRadius: 10)
+                }
+                VStack(alignment: .leading, spacing: Layout.Space.xxs) {
+                    Text(ex.title)
+                        .font(Typography.subheadlineMedium)
+                        .foregroundStyle(Ground.ink)
+                        .lineLimit(2)
+                    if let detail = ex.detail {
+                        Text(detail)
+                            .font(Typography.caption)
                             .foregroundStyle(Ground.inkSecondary)
+                            .lineLimit(1)
                     }
-
-                    // The mark is the price: its ink side is the chance.
-                    HStack(spacing: Layout.Space.l) {
-                        PulseMark(size: 76, ink: Ground.ink, split: CGFloat(price))
-                        VStack(alignment: .leading, spacing: 0) {
-                            Text("\(Int((price * 100).rounded()))%")
-                                .font(Typography.probabilityHero)
-                                .tracking(Typography.heroTracking)
-                                .contentTransition(.numericText(value: price))
-                                .animation(Motion.value, value: price)
-                            Text("chance of rain")
-                                .font(Typography.subheadlineMedium)
-                                .foregroundStyle(Ground.inkSecondary)
-                        }
-                    }
-
-                    PriceDial(price: $price, haptics: haptics)
-
-                    GlassEffectContainer(spacing: Layout.Space.s) {
-                        HStack(spacing: Layout.Space.s) {
-                            side(isYes: true)
-                            side(isYes: false)
-                        }
-                    }
-                }
-                .lessonCard()
-
-                if let call {
-                    outcome(isYes: call)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                        .overlay(alignment: .top) { Burst(trigger: burst, tint: call ? Brand.yes : Brand.no) }
                 }
             }
-        }
-    }
-
-    private func side(isYes: Bool) -> some View {
-        let chosen = call == isYes
-        let other = call != nil && !chosen
-        let cost = isYes ? price : 1 - price
-        return Button {
-            let first = call == nil
-            withAnimation(Motion.expressive) { call = isYes }
-            if first {
-                burst += 1
-                Haptics.celebrate(enabled: haptics)
-            } else if !chosen {
-                Haptics.toggle(true, enabled: haptics)
-            }
-        } label: {
-            HStack(spacing: Layout.Space.s) {
-                if chosen {
-                    Image(systemName: "checkmark")
-                        .font(.system(size: 14, weight: .medium))
-                        .transition(.scale.combined(with: .opacity))
+            HStack(alignment: .lastTextBaseline) {
+                VStack(alignment: .leading, spacing: Layout.Space.xxs) {
+                    Text(ex.side)
+                        .font(Typography.body)
+                        .foregroundStyle(Ground.ink)
+                    Text("\(Int((ex.price * 100).rounded()))% chance, priced by traders")
+                        .font(Typography.caption)
+                        .foregroundStyle(Ground.inkSecondary)
                 }
-                Text(isYes ? "Yes" : "No")
-                Text(Format.cents(cost))
+                Spacer()
+                Text(Format.cents(ex.price))
+                    .font(Typography.probabilityHero)
+                    .tracking(Typography.heroTracking)
+                    .foregroundStyle(Ground.ink)
                     .monospacedDigit()
-                    .opacity(0.85)
             }
-        }
-        .buttonStyle(other
-            ? PulseButtonStyle.clearGlass(ink: Ground.ink, height: 52, font: Typography.button)
-            : PulseButtonStyle.prominent(isYes ? Brand.yes : Brand.no, height: 52, font: Typography.button))
-        .accessibilityLabel("Back \(isYes ? "Yes" : "No") at \(Format.cents(cost))")
-        .accessibilityAddTraits(chosen ? .isSelected : [])
-    }
-
-    /// What the call would mean, in dollars, both ways.
-    private func outcome(isYes: Bool) -> some View {
-        let cost = isYes ? price : 1 - price
-        let shares = stake / cost
-        let payout = shares
-        let profit = payout - stake
-        let wins = isYes ? "it rains" : "it stays dry"
-        let loses = isYes ? "it stays dry" : "it rains"
-        let tint = isYes ? Brand.yes : Brand.no
-        let shape = RoundedRectangle(cornerRadius: Layout.Radius.large, style: .continuous)
-
-        return VStack(alignment: .leading, spacing: Layout.Space.m) {
-            HStack(spacing: Layout.Space.s) {
-                Image(systemName: "checkmark.seal.fill")
-                    .font(.system(size: 20, weight: .medium))
-                    .foregroundStyle(tint)
-                    .symbolEffect(.bounce, value: burst)
-                Text("You'd back \(isYes ? "Yes" : "No").")
-                    .font(Typography.title2)
-                    .tracking(Typography.displayTracking)
-                    .contentTransition(.interpolate)
-            }
-
-            HStack(spacing: Layout.Space.s) {
-                ForEach(stakes, id: \.self) { amount in
-                    let selected = amount == stake
-                    Button {
-                        withAnimation(Motion.quick) { stake = amount }
-                        Haptics.selection(enabled: haptics)
-                    } label: {
-                        Text("$\(Int(amount))")
-                            .font(Typography.subheadlineMedium.monospacedDigit())
-                            .foregroundStyle(selected ? .white : Ground.ink)
-                            .frame(maxWidth: .infinity, minHeight: 36)
-                            .background(Capsule().fill(selected ? Ground.ink : Ground.faint))
-                            .contentShape(Capsule())
-                    }
-                    .buttonStyle(PressableStyle())
-                    .accessibilityLabel("Stake \(Int(amount)) dollars")
-                    .accessibilityAddTraits(selected ? .isSelected : [])
-                }
-            }
-
-            VStack(alignment: .leading, spacing: Layout.Space.s) {
-                line("\(Format.currency(stake)) buys", "\(Format.shares(shares)) shares at \(Format.cents(cost))")
-                line("If \(wins)", "you'd get \(Format.currency(payout))",
-                     detail: Format.currency(profit, showSign: true), ink: Brand.yesInk, wash: Brand.yes)
-                line("If \(loses)", "you'd get nothing",
-                     detail: "−\(Format.currency(stake))", ink: Brand.noInk, wash: Brand.no)
-            }
-
-            Text("Before fees. Real prices move as people trade.")
-                .font(Typography.caption)
-                .foregroundStyle(Ground.inkSecondary)
         }
         .padding(Layout.Space.l)
         .frame(maxWidth: .infinity, alignment: .leading)
-        // Grey, edged in the side you backed.
-        .background(shape.fill(Ground.panel))
-        .overlay(shape.strokeBorder(tint.opacity(0.5), lineWidth: 1.5))
-        .animation(Motion.standard, value: isYes)
-        .accessibilityElement(children: .contain)
-    }
-
-    private func line(_ label: String, _ value: String, detail: String? = nil,
-                      ink: Color = Ground.ink, wash: Color = .clear) -> some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text(label)
-                .font(Typography.subheadline)
-                .foregroundStyle(Ground.inkSecondary)
-            Spacer(minLength: Layout.Space.s)
-            Text(value)
-                .font(Typography.subheadlineMedium.monospacedDigit())
-                .contentTransition(.numericText())
-            if let detail {
-                Text(detail)
-                    .font(Typography.subheadlineMedium.monospacedDigit())
-                    .foregroundStyle(ink)
-                    .padding(.horizontal, Layout.Space.s)
-                    .padding(.vertical, Layout.Space.xxs)
-                    .background(Capsule().fill(wash.opacity(0.12)))
-                    .contentTransition(.numericText())
-            }
-        }
-        .animation(Motion.value, value: stake)
+        .surfaceCard(fill: Ground.panel, radius: Layout.Radius.large)
         .accessibilityElement(children: .combine)
     }
-}
 
-/// A short burst of confetti in the call's colour, once per trigger.
-///
-/// Drawn in one `Canvas` from a seeded pattern, so every particle's path is
-/// fixed and the burst costs one view. Nothing under Reduce Motion.
-private struct Burst: View {
-    let trigger: Int
-    let tint: Color
-
-    @State private var start: Date?
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    private let lifetime: TimeInterval = 1.3
-    private let count = 26
-
-    var body: some View {
-        // A zero-size anchor keeps the view (and its onChange) alive while
-        // nothing is drawn.
-        ZStack(alignment: .top) {
-            Color.clear.frame(width: 0, height: 0)
-            if let start, !reduceMotion {
-                TimelineView(.animation) { timeline in
-                    let t = timeline.date.timeIntervalSince(start)
-                    Canvas { context, size in
-                        guard t < lifetime else { return }
-                        let colours: [Color] = [tint, Ground.ink, Color(hex: "8A8A90"), Color(hex: "D4D4D9")]
-                        for i in 0..<count {
-                            let seed = Double(i) * 12.9898
-                            let angle = -Double.pi / 2 + (fract(sin(seed) * 437.585) - 0.5) * 2.2
-                            let speed = 260 + fract(sin(seed * 1.7) * 921.3) * 260
-                            let x = size.width * (0.2 + 0.6 * fract(sin(seed * 2.3) * 143.7))
-                                + cos(angle) * speed * t
-                            let y = size.height * 0.5 + sin(angle) * speed * t + 620 * t * t
-                            let spin = Angle.radians(t * (6 + Double(i % 5) * 2))
-                            var particle = context
-                            particle.opacity = max(0, 1 - t / lifetime)
-                            particle.translateBy(x: x, y: y)
-                            particle.rotate(by: spin)
-                            let square = i % 3 == 0
-                            let rect = CGRect(x: -3, y: -5, width: square ? 6 : 4, height: square ? 6 : 10)
-                            particle.fill(Path(roundedRect: rect, cornerRadius: 1.5),
-                                          with: .color(colours[i % colours.count]))
-                        }
-                    }
-                }
-                .frame(height: 320)
-                .offset(y: -160)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
+    private func step(_ n: Int, _ title: String, _ detail: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: Layout.Space.m) {
+            Text("\(n)")
+                .font(Typography.subheadlineMedium.monospacedDigit())
+                .foregroundStyle(Brand.markLilac)
+                .frame(width: 16, alignment: .leading)
+            VStack(alignment: .leading, spacing: Layout.Space.xxs) {
+                Text(title)
+                    .font(Typography.subheadlineMedium)
+                    .foregroundStyle(Ground.ink)
+                Text(detail)
+                    .font(Typography.footnote)
+                    .foregroundStyle(Ground.inkSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .onChange(of: trigger) { _, _ in
-            start = Date()
-            Task {
-                try? await Task.sleep(for: .seconds(lifetime + 0.1))
-                start = nil
-            }
-        }
+        .padding(.vertical, Layout.Space.m)
+        .accessibilityElement(children: .combine)
     }
-
-    private func fract(_ x: Double) -> Double { x - x.rounded(.down) }
 }
 
 // MARK: - 4 · Honest
@@ -1361,6 +1106,8 @@ private struct AccountPage: View {
 /// it, then the account itself, with its real cash and positions.
 private struct ReadyPage: View {
     let path: OnboardingView.AccountPath
+    /// Today's markets in the interests just picked.
+    let picks: [Event]
     let addFunds: () -> Void
 
     @Environment(AppEnvironment.self) private var environment
@@ -1423,6 +1170,26 @@ private struct ReadyPage: View {
                 }
 
                 if phase >= 4 { summary.transition(.opacity.combined(with: .move(edge: .bottom))) }
+
+                if !picks.isEmpty {
+                    VStack(alignment: .leading, spacing: Layout.Space.xs) {
+                        Text("Happening today")
+                            .font(Typography.headline)
+                            .foregroundStyle(Ground.ink)
+                        VStack(spacing: 0) {
+                            ForEach(picks) { event in
+                                if event.id != picks.first?.id { DottedRule() }
+                                if !event.gameSides.isEmpty {
+                                    LiveGameRow(event: event)
+                                } else {
+                                    CompactEventRow(event: event, detail: .closing)
+                                }
+                            }
+                        }
+                        .allowsHitTesting(false)
+                    }
+                    .reveal(shown, delay: 0.3)
+                }
             }
             .animation(Motion.standard, value: phase)
             .animation(Motion.standard, value: session.lastError)
@@ -1501,5 +1268,72 @@ private struct ReadyPage: View {
         .padding(Layout.Space.l)
         .frame(maxWidth: .infinity, alignment: .leading)
         .surfaceCard(fill: Ground.panel, radius: Layout.Radius.large)
+    }
+}
+
+// MARK: - Today's markets in onboarding
+
+/// The live markets onboarding draws on: counts per interest, a feed for
+/// what was picked, and one real market to explain prices with.
+enum OnboardingToday {
+    /// An interest's markets among today's busiest. Science has no
+    /// category of its own, so it reads from tech.
+    static func category(for interest: String) -> MarketCategory? {
+        switch interest {
+        case "politics": .politics
+        case "sports": .sport
+        case "crypto": .crypto
+        case "tech", "science": .tech
+        case "culture": .culture
+        case "world": .world
+        case "economy": .economy
+        default: nil
+        }
+    }
+
+    static func count(_ events: [Event], interest: String) -> Int {
+        guard let wanted = category(for: interest) else { return 0 }
+        return events.filter { $0.category == wanted }.count
+    }
+
+    /// The busiest markets in the picked interests, games first while live.
+    static func picks(_ events: [Event], interests: Set<String>, limit: Int = 3) -> [Event] {
+        let wanted = Set(interests.compactMap(category(for:)))
+        guard !wanted.isEmpty else { return [] }
+        let matching = events.filter { wanted.contains($0.category) }
+        let live = matching.filter(\.isLiveGame)
+        let rest = matching.filter { !$0.isLiveGame }
+        return Array((live + rest).prefix(limit))
+    }
+
+    struct Example {
+        let title: String
+        let detail: String?
+        let side: String
+        let price: Double
+        let picture: URL?
+        var shares: Double { 10 / price }
+
+        /// Only when nothing could be loaded: said plainly to be an example.
+        static let sample = Example(title: "Will it rain tomorrow?", detail: "Example",
+                                    side: "Yes", price: 0.6, picture: nil)
+    }
+
+    /// The busiest open question whose leading outcome costs 20¢ to 92¢:
+    /// cheap enough to show a profit, likely enough to be real.
+    static func example(in events: [Event]) -> Example? {
+        for event in events where !event.isGame {
+            guard let lead = event.favourite, (0.2...0.92).contains(lead.probability) else { continue }
+            let volume = (event.volume24h ?? event.volumeTotal).map { "\(Format.compactCurrency($0)) traded" }
+            let end = event.resolvedEndDate.map { "ends \($0.formatted(.dateTime.month(.abbreviated).day()))" }
+            return Example(
+                title: event.displayTitle,
+                detail: [volume, end].compactMap { $0 }.joined(separator: " · "),
+                side: event.isMultiOutcome ? lead.label : "Yes",
+                price: lead.probability,
+                picture: event.imageURL
+            )
+        }
+        return nil
     }
 }

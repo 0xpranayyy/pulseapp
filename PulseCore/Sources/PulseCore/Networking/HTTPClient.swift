@@ -43,13 +43,13 @@ public enum APIError: Error, Sendable, Equatable {
         case .offline:
             "You're offline. Connect to Wi-Fi or mobile data and try again."
         case .timedOut:
-            "Polymarket is taking too long to answer. Try again in a moment."
+            "Polymarket is taking too long to answer. Your money is safe; try again in a moment."
         case .unreachable:
-            "Pulse can't reach Polymarket right now. Check your connection and try again."
+            "Pulse can't reach Polymarket right now. Your money is safe; check your connection and try again."
         case .http(let status, _) where status == 404:
             "That isn't available anymore."
         case .http(let status, _) where status >= 500:
-            "Polymarket is having trouble right now. Try again in a minute."
+            "Your money is safe. Polymarket is having trouble right now; try again in a minute."
         case .http(let status, let body):
             Self.serverReason(body) ?? "Polymarket couldn't process that request (error \(status))."
         case .decoding:
@@ -71,7 +71,7 @@ public enum APIError: Error, Sendable, Equatable {
         case .offline: "You're offline"
         case .timedOut: "Taking too long"
         case .unreachable, .transport: "Can't reach Polymarket"
-        case .http(let status, _) where status >= 500: "Polymarket is having trouble"
+        case .http(let status, _) where status >= 500: "Polymarket isn't responding"
         case .http(let status, _) where status == 404: "Not available"
         case .rateLimited: "One moment"
         case .unauthorized: "Connection expired"

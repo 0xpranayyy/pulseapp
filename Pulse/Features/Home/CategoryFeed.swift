@@ -123,15 +123,11 @@ struct CategoryFeed: View {
                         .padding(.horizontal, event.gameSides.isEmpty ? Layout.gutter : 0)
                 }
                 if !event.gameSides.isEmpty {
-                    LiveGameBlock(
-                        event: event,
-                        onOpen: { market in onOpen(MarketRoute(event: event, market: market)) },
-                        onBuy: { side in
-                            Haptics.selection(enabled: environment.settings.hapticsEnabled)
-                            onOpen(MarketRoute(event: event, market: side.market,
-                                               autoOpenOutcome: side.buysFirstOutcome))
-                        }
-                    )
+                    Button {
+                        onOpen(MarketRoute(event: event, market: event.primaryMarket))
+                    } label: { LiveGameRow(event: event) }
+                        .buttonStyle(PressableStyle())
+                        .padding(.horizontal, Layout.gutter)
                 } else {
                     EventRow(event: event, onOpen: { selected in
                         onOpen(MarketRoute(event: event, market: selected))

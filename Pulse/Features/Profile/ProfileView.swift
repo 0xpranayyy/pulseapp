@@ -33,7 +33,11 @@ struct ProfileView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     accountCard
-                        .padding(.bottom, Layout.Space.l)
+                        .padding(.bottom, Layout.Space.m)
+                    if environment.session.address != nil {
+                        accountSection
+                        divider
+                    }
                     if environment.session.address != nil, stats?.allTimePnl != nil {
                         statsSection
                         divider
@@ -56,7 +60,7 @@ struct ProfileView: View {
                 .padding(.top, Layout.Space.s)
                 .padding(.bottom, Layout.Size.tabBarClearance)
             }
-            .background(ColourField())
+            .background(Brand.canvas.ignoresSafeArea())
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.large)
             .toolbar {
@@ -103,7 +107,6 @@ struct ProfileView: View {
                     .font(Typography.caption)
                     .foregroundStyle(Brand.inkTertiary)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.leading, IconTile.size + Layout.Space.l)
                     .padding(.bottom, Layout.Space.s)
             }
         }
@@ -126,16 +129,15 @@ struct ProfileView: View {
         @ViewBuilder trailing: () -> Trailing
     ) -> some View {
         HStack(spacing: Layout.Space.l) {
-            IconTile(systemName: icon)
             Text(title)
-                .font(Typography.bodyMedium)
+                .font(Typography.body)
                 .foregroundStyle(ink)
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
             Spacer(minLength: Layout.Space.s)
             trailing()
         }
-        .frame(minHeight: 54)
+        .frame(minHeight: 50)
         .contentShape(Rectangle())
     }
 
@@ -219,10 +221,6 @@ struct ProfileView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: Layout.Radius.card, style: .continuous)
-                .fill(Brand.card)
-        )
     }
 
     private var signedOutCard: some View {
@@ -246,105 +244,73 @@ struct ProfileView: View {
         .padding(.top, Layout.Space.s)
     }
 
+    /// Your picture, your name and the address; tap the address to copy it.
     private func signedInCard(_ address: String) -> some View {
-        VStack(alignment: .leading, spacing: Layout.Space.l) {
-            // Whose wallet, and whether it can trade.
-            HStack(spacing: Layout.Space.m) {
-                AccountAvatar(size: 44)
-                VStack(alignment: .leading, spacing: Layout.Space.xxs) {
-                    Text(EthereumAddress.short(EthereumAddress.checksummed(address)))
-                        .font(Typography.currency)
-                        .foregroundStyle(ink)
-                    Text("Polygon · pUSD")
-                        .font(Typography.caption)
-                        .foregroundStyle(Brand.inkTertiary)
-                }
-                Spacer(minLength: 0)
-                statusChip
-            }
-
-            // Money: what's free to trade, and what's at work.
-            HStack(alignment: .firstTextBaseline, spacing: Layout.Space.l) {
-                figure("Available", environment.session.availableBalance, large: true)
-                if let value = environment.session.portfolioValue, value > 0 {
-                    figure("In positions", value, large: false)
-                }
-                Spacer(minLength: 0)
-            }
-
-            if environment.session.hasInstantTrading {
-                Label("Instant trading on · trade only, can't withdraw", systemImage: "bolt")
-                    .font(Typography.caption)
-                    .foregroundStyle(Brand.inkSecondary)
-            }
-
-            if let error = environment.session.lastError {
-                HStack(alignment: .top, spacing: Layout.Space.s) {
-                    Image(systemName: "exclamationmark.circle").foregroundStyle(Palette.caution)
-                    VStack(alignment: .leading, spacing: Layout.Space.s) {
-                        Text(error)
-                            .font(Typography.footnote)
-                            .foregroundStyle(ink)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Button("Try again") { Task { await environment.session.retrySetup() } }
-                            .font(Typography.buttonSmall)
-                            .foregroundStyle(ink)
-                    }
-                }
-            }
-
-            // Two equal actions: money in, money out.
-            HStack(spacing: Layout.Space.s) {
-                actionTile(
-                    copiedAt == nil ? "Deposit" : "Address copied",
-                    icon: copiedAt == nil ? "arrow.down.left" : "checkmark"
-                ) { copy(address) }
-                if environment.session.canWithdraw {
-                    actionTile("Withdraw", icon: "arrow.up.right") { showsWithdraw = true }
-                }
-            }
-            Text("Deposit pUSD on Polygon to this address.")
-                .font(Typography.caption)
-                .foregroundStyle(Brand.inkTertiary)
-                .padding(.top, -Layout.Space.s)
-        }
-        .padding(Layout.Space.l)
-    }
-
-    private func figure(_ label: String, _ amount: Double?, large: Bool) -> some View {
-        VStack(alignment: .leading, spacing: Layout.Space.xxs) {
-            Text(amount.map { Format.currency($0) } ?? "—")
-                .font(large ? Typography.display.monospacedDigit() : Typography.title2.monospacedDigit())
-                .foregroundStyle(large ? ink : Brand.inkSecondary)
-                .numericValue(amount ?? 0)
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-            Text(label)
-                .font(Typography.caption)
-                .foregroundStyle(Brand.inkTertiary)
-        }
-        .accessibilityElement(children: .combine)
-    }
-
-    private func actionTile(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: Layout.Space.s) {
-                Image(systemName: icon)
-                    .font(.system(size: 15, weight: .semibold))
-                    .contentTransition(.symbolEffect(.replace))
-                Text(title)
-                    .font(Typography.buttonSmall)
-                    .contentTransition(.opacity)
+        let short = EthereumAddress.short(EthereumAddress.checksummed(address))
+        return HStack(spacing: Layout.Space.m) {
+            AccountAvatar(size: 52)
+            VStack(alignment: .leading, spacing: Layout.Space.xxs) {
+                Text(environment.session.profile?.displayName ?? short)
+                    .font(Typography.title3)
+                    .foregroundStyle(ink)
                     .lineLimit(1)
+                Button { copy(address) } label: {
+                    HStack(spacing: Layout.Space.xs) {
+                        Text(copiedAt == nil ? "\(short) · Polygon" : "Address copied")
+                            .contentTransition(.opacity)
+                        Image(systemName: copiedAt == nil ? "doc.on.doc" : "checkmark")
+                            .font(.system(size: 11, weight: .medium))
+                            .contentTransition(.symbolEffect(.replace))
+                    }
+                    .font(Typography.footnote.monospacedDigit())
+                    .foregroundStyle(Brand.inkTertiary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Copy your address")
             }
-            .foregroundStyle(ink)
-            .frame(maxWidth: .infinity, minHeight: 48)
-            .background(
-                RoundedRectangle(cornerRadius: Layout.Radius.small, style: .continuous)
-                    .fill(Brand.canvas)
-            )
+            Spacer(minLength: 0)
         }
-        .buttonStyle(PressableStyle())
+        .padding(.vertical, Layout.Space.s)
+    }
+
+    /// Whether the account can trade, money out, and the Polymarket link.
+    private var accountSection: some View {
+        let session = environment.session
+        return group("Account") {
+            row("Trading", icon: "bolt") {
+                HStack(spacing: Layout.Space.xs) {
+                    Circle().fill(session.canTrade ? Brand.yes : Palette.caution).frame(width: 7, height: 7)
+                    Text(session.canTrade ? "Ready" : (session.lastError == nil ? "Setting up" : "Needs attention"))
+                        .font(Typography.callout)
+                        .foregroundStyle(session.canTrade ? Brand.yesInk : Brand.inkSecondary)
+                }
+            }
+            .accessibilityElement(children: .combine)
+            if let error = session.lastError {
+                VStack(alignment: .leading, spacing: Layout.Space.s) {
+                    Text(error)
+                        .font(Typography.footnote)
+                        .foregroundStyle(Brand.inkSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button("Try again") { Task { await session.retrySetup() } }
+                        .font(Typography.buttonSmall)
+                        .foregroundStyle(ink)
+                }
+                .padding(.bottom, Layout.Space.s)
+            }
+            if session.hasInstantTrading {
+                row("Instant trading", icon: "bolt") {
+                    Text("Trade only")
+                        .font(Typography.callout)
+                        .foregroundStyle(Brand.inkSecondary)
+                }
+            }
+            if session.canWithdraw {
+                linkRow("Withdraw", icon: "arrow.up.right") { showsWithdraw = true }
+            }
+            linkRow("Polymarket account", icon: "link",
+                    value: session.isLinked ? "Linked" : "Pulse wallet") { showsKeySafety = true }
+        }
     }
 
     private func copy(_ address: String) {
@@ -375,24 +341,7 @@ struct ProfileView: View {
             }
             Spacer(minLength: 0)
         }
-        .padding(Layout.Space.l)
-    }
-
-    /// A dot and a word, not a badge: green only when it can trade.
-    private var statusChip: some View {
-        let ready = environment.session.canTrade
-        return HStack(spacing: Layout.Space.xs) {
-            Circle()
-                .fill(ready ? Brand.yes : Palette.caution)
-                .frame(width: 7, height: 7)
-            Text(ready ? "Ready" : "Not ready")
-                .font(Typography.caption)
-                .foregroundStyle(Brand.inkSecondary)
-        }
-        .padding(.horizontal, Layout.Space.s)
-        .padding(.vertical, Layout.Space.xs)
-        .background(Capsule().fill(Brand.canvas))
-        .accessibilityElement(children: .combine)
+        .padding(.vertical, Layout.Space.m)
     }
 
     // MARK: Sections
@@ -489,32 +438,24 @@ struct ProfileView: View {
         VStack(spacing: 0) {
             Button { confirmingDisconnect = true } label: {
                 HStack(spacing: Layout.Space.l) {
-                    Image(systemName: "rectangle.portrait.and.arrow.right")
-                        .font(.system(size: 19, weight: .regular))
-                        .frame(width: IconTile.size, height: IconTile.size)
-                        .accessibilityHidden(true)
                     Text("Sign out")
-                        .font(Typography.bodyMedium)
+                        .font(Typography.body)
                     Spacer(minLength: 0)
                 }
                 .foregroundStyle(Brand.noInk)
-                .frame(minHeight: 54)
+                .frame(minHeight: 50)
                 .contentShape(Rectangle())
             }
             .buttonStyle(RowPressStyle())
 
             Button { showsDeleteAccount = true } label: {
                 HStack(spacing: Layout.Space.l) {
-                    Image(systemName: "trash")
-                        .font(.system(size: 18, weight: .regular))
-                        .frame(width: IconTile.size, height: IconTile.size)
-                        .accessibilityHidden(true)
                     Text("Delete account")
-                        .font(Typography.bodyMedium)
+                        .font(Typography.body)
                     Spacer(minLength: 0)
                 }
                 .foregroundStyle(Brand.inkSecondary)
-                .frame(minHeight: 54)
+                .frame(minHeight: 50)
                 .contentShape(Rectangle())
             }
             .buttonStyle(RowPressStyle())

@@ -94,11 +94,6 @@ struct TradeSheet: View {
                     return
                 }
                 #endif
-                // A market buy is one number away from a quote: open with
-                // the keyboard up, the way every trading app does.
-                if model?.mode == .market, model?.side == .buy, model?.canTrade == true {
-                    focus = .amount
-                }
             }
         }
     }
@@ -156,11 +151,6 @@ struct TradeSheet: View {
                     marketCard(model)
                     sideSelector(model)
                     amountField(model)
-                        .padding(.horizontal, Layout.Space.m)
-                        .padding(.vertical, Layout.Space.l)
-                        .background(LinearGradient(colors: [Brand.markLilac.opacity(0.19), Brand.card],
-                                                   startPoint: .topLeading, endPoint: .bottomTrailing),
-                                    in: RoundedRectangle(cornerRadius: 28))
                     if model.sharePrecisionInvalid {
                         Text("Enter shares with up to two decimal places.")
                             .font(Typography.footnote)
@@ -250,12 +240,8 @@ struct TradeSheet: View {
                 }
             }
         }
-        .padding(Layout.Space.m)
-        .background(
-            LinearGradient(colors: [isYes ? Brand.yesTint : Brand.noTint, Brand.card],
-                           startPoint: .topLeading, endPoint: .bottomTrailing),
-            in: RoundedRectangle(cornerRadius: Layout.Radius.large, style: .continuous)
-        )
+        .padding(.bottom, Layout.Space.s)
+        .overlay(alignment: .bottom) { DottedRule() }
     }
 
     /// What a market order pays, said the way people say it: the price per
@@ -500,21 +486,11 @@ struct TradeSheet: View {
                     Text(model.amountText.isEmpty ? "0" : model.amountText)
                         .font(amountFont)
                         .tracking(Typography.heroTracking)
-                        .hidden()
-                        .overlay(alignment: .leading) {
-                            TextField("0", text: $model.amountText)
-                                .font(amountFont)
-                                .tracking(Typography.heroTracking)
-                                .foregroundStyle(ink)
-                                .tint(ink)
-                                .keyboardType(.decimalPad)
-                                .focused($focus, equals: .amount)
-                                .onChange(of: model.amountText) { _, _ in
-                                    model.recalculate()
-                                    if focus == .amount { Haptics.selection(enabled: environment.settings.hapticsEnabled) }
-                                }
-                                .accessibilityLabel(isBuy ? "Amount to spend, in dollars" : "Shares to sell")
-                        }
+                        .foregroundStyle(model.amountText.isEmpty ? Brand.inkTertiary : ink)
+                        .contentTransition(.numericText())
+                        .onChange(of: model.amountText) { _, _ in model.recalculate() }
+                        .accessibilityLabel(isBuy ? "Amount to spend, in dollars" : "Shares to sell")
+                        .accessibilityValue(model.amountText.isEmpty ? "0" : model.amountText)
                     if !isBuy {
                         Text(model.amount == 1 ? "share" : "shares")
                             .font(Typography.title2)
@@ -524,8 +500,6 @@ struct TradeSheet: View {
                 .lineLimit(1)
                 .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: model.amountText.count)
                 .frame(maxWidth: .infinity)
-                .contentShape(Rectangle())
-                .onTapGesture { focus = .amount }
 
                 outcomePreview(model)
                 Text(availabilityText(model))
@@ -586,6 +560,9 @@ struct TradeSheet: View {
                     }
                 }
                 .padding(.top, Layout.Space.s)
+            }
+            if model.mode == .market {
+                AmountKeypad(text: $model.amountText, haptics: environment.settings.hapticsEnabled)
             }
         }
         .padding(.vertical, Layout.Space.m)
@@ -1493,5 +1470,66 @@ struct RedemptionReceipt: View {
             PulseSharePage(moment: .redeemed, market: market, outcome: outcome,
                            shares: shares, dollars: shares)
         }
+    }
+}
+
+// MARK: - Keypad
+
+/// Digits, a point and delete, drawn on the sheet: the amount is the one
+/// thing to type, so it gets its own keys rather than the system keyboard
+/// covering the price and the button. Two decimal places at most, no
+/// leading zeros, seven characters.
+struct AmountKeypad: View {
+    @Binding var text: String
+    let haptics: Bool
+
+    private let keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "delete"]
+
+    var body: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 3), spacing: 0) {
+            ForEach(keys, id: \.self) { key in
+                Button { press(key) } label: {
+                    Group {
+                        if key == "delete" {
+                            Image(systemName: "delete.left")
+                                .font(.system(size: 20, weight: .regular))
+                        } else {
+                            Text(key)
+                                .font(BrandFont.display(.medium, size: 26, relativeTo: .title2))
+                        }
+                    }
+                    .foregroundStyle(Brand.ink)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(PressableStyle())
+                .accessibilityLabel(key == "delete" ? "Delete" : key == "." ? "Point" : key)
+            }
+        }
+    }
+
+    private func press(_ key: String) {
+        var next = text
+        switch key {
+        case "delete":
+            guard !next.isEmpty else { return }
+            next.removeLast()
+        case ".":
+            guard !next.contains(".") else { return reject() }
+            next = next.isEmpty ? "0." : next + "."
+        default:
+            if next == "0" { next = "" }
+            if let dot = next.firstIndex(of: "."), next.distance(from: dot, to: next.endIndex) > 2 {
+                return reject()
+            }
+            next += key
+        }
+        guard next.count <= 7 else { return reject() }
+        text = next
+        Haptics.selection(enabled: haptics)
+    }
+
+    private func reject() {
+        Haptics.reject(enabled: haptics)
     }
 }
