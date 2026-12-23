@@ -87,7 +87,7 @@ const tabBar = (on) => {
   return `<div class="tabbar"><div class="tabs" style="${t.bar}">${tabs.map(([k, l, ic]) => `<div class="tab" style="${k === on ? `background:${t.seg}` : ''}">${ic(k === on ? t.ink : t.ink2)}<span style="color:${k === on ? t.ink : t.ink2}">${l}</span></div>`).join('')}</div><div class="tsearch" style="${t.bar}">${on === 'search' ? `<div class="tsOn" style="background:${t.seg}">${I.search(t.ink)}</div>` : I.search(t.ink2)}</div></div>`;
 };
 const navRow = (right = 'market') => `<div class="nav"><div class="cb" style="${t.glass}">${I.back(t.ink)}</div><div style="display:flex;gap:10px">${right === 'market' ? `<div class="cb" style="${t.glass}">${I.star(t.ink)}</div><div class="cb" style="${t.glass}">${I.share(t.ink)}</div>` : right}</div></div>`;
-const phone = (body, opts = {}) => `<div class="ph" style="background:${opts.bg || t.bg}">${statusBar(opts.sbInk)}${body}${opts.tab ? tabBar(opts.tab) : ''}<div class="hb" style="background:${opts.hbInk || t.ink}"></div></div>`;
+const phone = (body, opts = {}) => `<div class="ph" style="background:${opts.bg || t.bg}">${opts.layer || ''}${statusBar(opts.sbInk)}${body}${opts.tab ? tabBar(opts.tab) : ''}<div class="hb" style="background:${opts.hbInk || t.ink}"></div></div>`;
 const art = (src, s = 40, r = 10) => `<img src="${src}" style="width:${s}px;height:${s}px;border-radius:${r}px;object-fit:cover;display:block;flex:none"/>`;
 const largeTitle = (txt, right = '') => `<div class="m20 lt"><div class="ltt" style="color:${t.ink}">${txt}</div>${right}</div>`;
 const sectionHead = (txt, right = '', mt = 26) => `<div class="m20 sh" style="margin-top:${mt}px"><div style="color:${t.ink}">${txt}</div><div class="shr" style="color:${t.ink3}">${right}</div></div>`;
@@ -452,8 +452,43 @@ S.region = () => phone(`${navRow()}${metaLine(B.image, 'Geopolitics')}
   <div class="dock2" style="${t.bar}">${I.globe(t.ink2).replace('width="34" height="34"', 'width="22" height="22"')}<div><div style="color:${t.ink};font:500 15px AT">Trading isn\u2019t available in your region</div><div style="color:${t.ink2};font:400 13px AT;margin-top:2px">You can still follow markets and prices.</div></div></div>`);
 S.signedOut = () => phone(`${stateBlock(I.lock(t.ink2), 'Signed out for safety', 'Your session ended after 30 days. Sign in again to trade. Your money and positions are unchanged.', `${btn(`${APPLE} Continue with Apple`, 'primary', 'width:260px')}<div style="height:10px"></div>${btn('Other ways to sign in', 'glass', 'width:260px')}`, 250)}`);
 
+
+// ---------- full-bleed pictures: flat vs normal vs blurred vs tinted ----------
+const fade = 'linear-gradient(180deg,rgba(11,11,13,.30) 0%,rgba(11,11,13,.08) 16%,rgba(11,11,13,.45) 36%,rgba(11,11,13,.82) 50%,rgba(11,11,13,.97) 60%,#0B0B0D 66%)';
+const layer = (src, mode) => {
+  if (mode === 'flat') return '';
+  const base = 'position:absolute;inset:0;z-index:-1;overflow:hidden';
+  const img = (f) => `<img src="${src}" style="position:absolute;left:50%;top:0;height:70%;min-width:100%;transform:translateX(-50%)${f ? ' scale(1.25)' : ''};object-fit:cover;${f || ''}"/>`;
+  if (mode === 'normal') return `<div style="${base}">${img('')}<div style="position:absolute;inset:0;background:${fade}"></div></div>`;
+  if (mode === 'blur') return `<div style="${base}"><img src="${src}" style="position:absolute;inset:-60px;width:calc(100% + 120px);height:calc(100% + 120px);object-fit:cover;filter:blur(46px) saturate(1.5) brightness(.8)"/><div style="position:absolute;inset:0;background:linear-gradient(180deg,rgba(11,11,13,.15),rgba(11,11,13,.45) 45%,rgba(11,11,13,.82) 75%,rgba(11,11,13,.92))"></div></div>`;
+  // tinted: the photo in Pulse lilac, like a duotone.
+  return `<div style="${base}">${img('filter:grayscale(1) contrast(1.15) brightness(.75)')}<div style="position:absolute;left:0;right:0;top:0;height:70%;background:#5B48C7;mix-blend-mode:multiply;opacity:.85"></div><div style="position:absolute;left:0;right:0;top:0;height:70%;background:#A797FF;mix-blend-mode:screen;opacity:.18"></div><div style="position:absolute;inset:0;background:${fade}"></div></div>`;
+};
+const bleedMarket = (mode) => phone(`${navRow()}
+  <div style="height:${mode === 'flat' ? 0 : 150}px"></div>
+  ${metaLine(B.image, 'Geopolitics').replace(art(B.image, 22, 6), mode === 'flat' ? art(B.image, 22, 6) : '')}
+  <div class="m20 title" style="color:${t.ink};margin-top:12px">US x Iran ceasefire continues through January 15?</div>
+  <div class="m20 herorow"><div class="hero" style="color:${t.ink}">${Math.round(B.p * 100)}<span class="hpc" style="color:${t.ink2}">%</span></div><div class="cap" style="color:${t.ink2}">chance</div></div>
+  <div class="m20 mv"><span style="color:${t.yes}">+${weekMove}</span><span style="color:${t.ink2}"> pts this week</span></div>
+  <div style="margin-top:16px;padding-left:18px">${chart(372, mode === 'flat' ? 150 : 112, B.hist)}</div>${mode === 'flat' ? ranges() : ''}
+  ${mode === 'flat' ? `<div class="m20 facts" style="border-top:1px solid ${t.rule}"><div><div class="fl" style="color:${t.ink3}">Volume</div><div class="fv" style="color:${t.ink}">${vol(B.volume)}</div></div><div><div class="fl" style="color:${t.ink3}">Ends</div><div class="fv" style="color:${t.ink}">Jan 15</div></div><div><div class="fl" style="color:${t.ink3}">Time left</div><div class="fv" style="color:${t.ink}">24 days</div></div></div>` : ranges()}
+  ${dock(['Yes', Math.round(B.ask * 100) + '¢'], ['No', Math.round((1 - B.bid) * 100) + '¢'])}`, { layer: layer(B.image, mode) });
+const bleedWelcome = (mode) => phone(`
+  <div class="m20" style="margin-top:26px;display:flex;justify-content:space-between;align-items:center">${mark(34)}<span class="date" style="color:${t.ink2};margin:0">${TODAY}</span></div>
+  <div style="height:${mode === 'flat' ? 0 : 120}px"></div>
+  <div class="m20 kick2" style="color:${mode === 'flat' ? t.ink3 : t.ink2}">#1 today · ${vol(M.volume)} traded</div>
+  <div class="m20 hero2" style="color:${t.ink};margin-top:10px;font-size:38px">${M.title}</div>
+  <div class="m20 herorow" style="margin-top:14px"><div class="hero sm" style="color:${t.ink}">${Math.round(M.outcomes[0].p * 100)}<span class="hpc" style="color:${t.ink2}">%</span></div><div class="cap" style="color:${t.ink2}">${M.outcomes[0].label}</div></div>
+  <div class="m20 chips2" style="margin-top:22px">${chip(`${L.length} live now`, { dot: true })}${chip(`${E.length} end today`)}${chip(`NBA from ${clock(MAGIC.start)}`)}</div>
+  <div class="bottom">${btn(`${APPLE} Continue with Apple`)}<div style="display:flex;gap:10px;margin-top:10px">${btn('Google', 'glass', 'flex:1')}${btn('Email', 'glass', 'flex:1')}</div>
+  <div class="fine" style="color:${t.ink3}">Already on Polymarket? <span style="color:${t.ink}">Link your account</span></div></div>`, { layer: layer(M.image, mode) });
+for (const m of ['flat', 'normal', 'blur', 'tint']) { S['bm_' + m] = () => bleedMarket(m); S['bw_' + m] = () => bleedWelcome(m); }
+
 // ===================== boards =====================
 const boards = [
+  ['bleed', 'Full-bleed pictures', 'The market\u2019s own picture behind the page, in three treatments, next to today\u2019s flat page. Pictures from Polymarket are about 600px wide, so a plain photo looks a little soft at full size; blur and tint hide that.', [
+    ['bm_flat', 'Market · flat (today)'], ['bm_normal', 'Market · picture'], ['bm_blur', 'Market · blurred'], ['bm_tint', 'Market · lilac tint'],
+    ['bw_flat', 'Welcome · flat'], ['bw_normal', 'Welcome · picture'], ['bw_blur', 'Welcome · blurred'], ['bw_tint', 'Welcome · lilac tint']]],
   ['onboarding', 'Onboarding', `Alive from the first second: what\u2019s live, ending and on tonight, ${TODAY}. Pick interests, learn the one idea, get set up while the markets move.`, [
     ['opening', 'Opening'], ['welcome', 'Welcome · live today'], ['interests', 'What you follow'], ['how', 'How it works'], ['email', 'Email'],
     ['code', 'Code'], ['link', 'Or link Polymarket'], ['setup', 'Setting up'], ['notify', 'Notifications'], ['ready', 'You\u2019re in']], 5],
@@ -473,7 +508,7 @@ const css = `@font-face{font-family:AT;font-weight:400;src:url(${font('AlloText-
 *{box-sizing:border-box;margin:0;padding:0}body{background:#161618;font-family:AT;-webkit-font-smoothing:antialiased;padding:84px 96px 96px}
 .head{display:flex;justify-content:space-between;align-items:flex-end;color:#F4F4F6}.head .k{font:500 15px AT;color:#A797FF}.head h1{font:600 52px/1 AD;letter-spacing:-.03em;margin-top:12px}.head p{font:400 18px/1.5 AT;color:#8A8A94;margin-top:14px;max-width:820px}.head .src{font:400 14px/1.6 AT;color:#6E6E78;text-align:right}
 .grid{display:grid;grid-template-columns:repeat(4,390px);gap:64px 56px;margin-top:60px}.lab{font:500 15px AT;color:#F4F4F6;margin-top:20px}.lab span{color:#6E6E78;margin-right:8px}
-.ph{position:relative;width:390px;height:844px;border-radius:56px;overflow:hidden;box-shadow:0 0 0 1px rgba(255,255,255,.06),0 40px 80px rgba(0,0,0,.45)}
+.ph{isolation:isolate;position:relative;width:390px;height:844px;border-radius:56px;overflow:hidden;box-shadow:0 0 0 1px rgba(255,255,255,.06),0 40px 80px rgba(0,0,0,.45)}
 .sb{height:54px;display:flex;align-items:center;justify-content:space-between;padding:0 30px 0 44px;font:600 17px AD;position:relative;z-index:5}.sbr{display:flex;gap:7px;align-items:center}
 .island{position:absolute;left:50%;top:11px;width:126px;height:37px;border-radius:20px;transform:translateX(-50%);background:#000}
 .hb{position:absolute;left:50%;bottom:8px;width:134px;height:5px;border-radius:3px;transform:translateX(-50%);opacity:.9;z-index:9}
@@ -553,6 +588,7 @@ const css = `@font-face{font-family:AT;font-weight:400;src:url(${font('AlloText-
 .notes{margin-top:30px;display:flex;flex-direction:column;gap:10px}.note{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border-radius:22px;background:rgba(40,40,46,.85);box-shadow:inset 0 .5px 0 rgba(255,255,255,.12)}
 .nic{width:38px;height:38px;border-radius:10px;background:#0B0B0D;display:flex;align-items:center;justify-content:center;flex:none;box-shadow:inset 0 0 0 .5px rgba(255,255,255,.12)}.nh{display:flex;justify-content:space-between;gap:8px;font:400 12px AT;color:#8A8A94}.nh b{font:600 14px AT;color:#F4F4F6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.nb{font:400 14px/1.35 AT;color:#D4D4DA;margin-top:2px}
 .picks{display:flex;flex-direction:column;gap:10px;margin-top:24px}.mini2{display:flex;gap:12px;align-items:center;padding:12px 16px;border-radius:22px;background:rgba(255,255,255,.045);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.08)}
+.kick2{font:500 14px AT}
 .offb{display:flex;align-items:center;gap:8px;height:44px;border-radius:22px;padding:0 16px;margin-top:14px;font:500 14px AT}`;
 
 (async () => {
