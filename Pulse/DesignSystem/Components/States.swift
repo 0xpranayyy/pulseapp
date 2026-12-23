@@ -51,19 +51,17 @@ struct EventRowSkeleton: View {
     var theme: Palette.Theme = Palette.brand
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Layout.Space.m) {
-            HStack(alignment: .center, spacing: Layout.Space.m) {
-                SkeletonBlock(width: Layout.Size.rowArt, height: Layout.Size.rowArt, cornerRadius: Layout.Radius.art)
-                VStack(alignment: .leading, spacing: Layout.Space.s) {
-                    SkeletonBlock(height: 15)
-                    SkeletonBlock(width: 140, height: 11)
-                }
-                Spacer(minLength: Layout.Space.s)
-                SkeletonBlock(width: 52, height: 24)
+        // The quiet row's shape: picture, two lines, one number.
+        HStack(alignment: .center, spacing: Layout.Space.m) {
+            SkeletonBlock(width: 44, height: 44, cornerRadius: 12)
+            VStack(alignment: .leading, spacing: Layout.Space.s) {
+                SkeletonBlock(height: 15)
+                SkeletonBlock(width: 140, height: 11)
             }
-            SkeletonBlock(height: 4, cornerRadius: Layout.Radius.pill)
+            Spacer(minLength: Layout.Space.s)
+            SkeletonBlock(width: 44, height: 20)
         }
-        .padding(.vertical, Layout.Space.l)
+        .padding(.vertical, Layout.Space.m)
     }
 }
 

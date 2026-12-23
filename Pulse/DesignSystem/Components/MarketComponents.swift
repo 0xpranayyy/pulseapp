@@ -162,22 +162,22 @@ struct MarketArt: View {
 
 // MARK: - Feed row
 
-/// One event in a feed: artwork leading, the live probability trailing,
-/// and a thin tug underneath so the odds read at a glance before the
-/// number does. Not boxed — it sits on the page, and the list puts a
-/// `DottedRule` between rows. One weight of title, quiet metadata, and
-/// colour only where it means Yes or No.
+/// One market as a line in a list, the quiet way: its picture, the
+/// question, one line of what matters (the leading outcome, how much is
+/// trading, how long is left) and one number at the trailing edge, where
+/// the eye ends the line. Tapping opens the market; buying happens there,
+/// with the whole picture in view.
 struct EventRow: View {
     let event: Event
     let onOpen: (Market?) -> Void
+    /// Kept for callers that pass a quick-buy handler; rows no longer
+    /// show buy buttons.
     let onTapOutcome: ((Market, Bool) -> Void)?
 
-    /// The legs shown inline, resolved once per row rather than on every
-    /// body evaluation — a feed would otherwise re-sort every multi-outcome
-    /// market on each frame of a scroll.
-    private let topLegs: [Market]
-    private let totalLegs: Int
     private let category: MarketCategory
+    /// The leading outcome of a race, resolved once rather than on every
+    /// body evaluation of a scrolling feed.
+    private let favourite: (label: String, probability: Double)?
 
     init(
         event: Event,
@@ -188,188 +188,72 @@ struct EventRow: View {
         self.onOpen = onOpen
         self.onTapOutcome = onTapOutcome
         self.category = event.category
-
-        let markets = event.markets ?? []
-        self.totalLegs = markets.count
-        // The rows that say who wins: open markets only, and for a game
-        // its moneylines, never a spread priced at 99%.
-        let open = markets.filter { $0.closed != true }
-        let moneylines = open.filter { $0.sportsMarketType == "moneyline" }
-        let candidates = event.isGame && !moneylines.isEmpty ? moneylines : open
-        self.topLegs = markets.count > 1
-            ? Array(candidates.sorted { ($0.yesProbability ?? 0) > ($1.yesProbability ?? 0) }.prefix(3))
-            : []
+        self.favourite = event.isMultiOutcome
+            ? event.favourite.map { ($0.label, $0.probability) }
+            : nil
     }
 
     var body: some View { zoomed.marketZoomSource("EventRow/\(event.id)") }
 
     @ViewBuilder private var zoomed: some View {
-        VStack(alignment: .leading, spacing: Layout.Space.m) {
-            Button(action: { onOpen(event.primaryMarket) }) {
-                VStack(spacing: Layout.Space.m) {
-                    HStack(alignment: .center, spacing: Layout.Space.m) {
-                        MarketArt(
-                            url: event.imageURL,
-                            category: category,
-                            fallbackText: event.displayTitle,
-                            size: Layout.Size.rowArt,
-                            cornerRadius: Layout.Radius.art
-                        )
+        Button(action: { onOpen(event.primaryMarket) }) {
+            HStack(spacing: Layout.Space.m) {
+                MarketArt(url: event.imageURL, category: category, fallbackText: event.displayTitle,
+                          size: 44, cornerRadius: 12)
 
-                        VStack(alignment: .leading, spacing: Layout.Space.xs) {
-                            Text(event.displayTitle)
-                                .font(Typography.body)
-                                .foregroundStyle(Brand.ink)
-                                .lineLimit(3)
-                                .multilineTextAlignment(.leading)
-                                .fixedSize(horizontal: false, vertical: true)
-
-                            metadata
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-
-                        if !event.isMultiOutcome, let market = event.primaryMarket {
-                            ProbabilityView(probability: market.yesProbability, change: market.dayChange)
-                                .fixedSize()
-                        }
-                    }
-
-                    if !event.isMultiOutcome, let market = event.primaryMarket, let p = market.yesProbability {
-                        TugBar(probability: p, size: .row, twoSided: market.isTwoSided)
-                    }
+                VStack(alignment: .leading, spacing: Layout.Space.xxs) {
+                    Text(event.displayTitle)
+                        .font(Typography.body)
+                        .foregroundStyle(Brand.ink)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                    metadata
                 }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(PressableStyle())
+                .frame(maxWidth: .infinity, alignment: .leading)
 
-            actions
+                trailing
+            }
+            .padding(.vertical, Layout.Space.m)
+            .contentShape(Rectangle())
         }
-        .padding(.vertical, Layout.Space.l)
-        .contentShape(Rectangle())
+        .buttonStyle(PressableStyle())
+        .accessibilityElement(children: .combine)
     }
 
-    /// Category, volume and time left. When they don't fit (large text,
-    /// a long category), whole pieces drop from the end rather than each
-    /// one being cut to "Po… · $3… · 29…".
+    /// The leader (a ladder's strike is already in its title), volume and
+    /// time left. When they don't fit, whole pieces drop from the end
+    /// rather than each one being cut short.
     private var metadata: some View {
         let parts = [
-            category.title,
-            (event.volume24h ?? event.volumeTotal).map(Format.compactCurrency),
+            event.isLadder ? nil : favourite?.label,
+            (event.volume24h ?? event.volumeTotal).map { "\(Format.compactCurrency($0)) vol" },
             event.resolvedEndDate.map { Format.timeRemaining(until: $0) },
         ].compactMap { $0 }
         return ViewThatFits(in: .horizontal) {
-            ForEach((1...parts.count).reversed(), id: \.self) { count in
+            ForEach((1...max(parts.count, 1)).reversed(), id: \.self) { count in
                 Text(parts.prefix(count).joined(separator: " · "))
                     .fixedSize()
             }
-            Text(parts[0]).lineLimit(1)
+            Text(parts.first ?? category.title).lineLimit(1)
         }
-        .font(Typography.caption)
+        .font(Typography.footnote)
         .foregroundStyle(Brand.inkTertiary)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    @ViewBuilder private var actions: some View {
-        if event.isMultiOutcome {
-            VStack(spacing: Layout.Space.m) {
-                ForEach(topLegs, id: \.id) { market in
-                    if market.isTwoSided {
-                        twoSidedLeg(market)
-                    } else {
-                        yesNoLeg(market)
-                    }
-                }
-
-                if totalLegs > topLegs.count {
-                    Button(action: { onOpen(event.primaryMarket) }) {
-                        HStack(spacing: Layout.Space.xs) {
-                            Text("\(totalLegs - topLegs.count) more \(event.isGame ? "lines" : "outcomes")")
-                            Image(systemName: "arrow.right")
-                            Spacer()
-                        }
-                        .font(Typography.captionMedium)
-                        .foregroundStyle(Brand.accent)
-                    }
-                    .buttonStyle(PressableStyle())
+    @ViewBuilder private var trailing: some View {
+        if let favourite {
+            PriceTick(probability: favourite.probability, font: Typography.probabilitySmall)
+                .fixedSize()
+        } else if let market = event.primaryMarket, let p = market.yesProbability {
+            VStack(alignment: .trailing, spacing: Layout.Space.xxs) {
+                PriceTick(probability: p, font: Typography.probabilitySmall)
+                if let change = market.dayChange, abs(change) >= 0.005 {
+                    ChangeChip(change: change)
                 }
             }
-        } else if let market = event.primaryMarket, market.isTradable, let onTapOutcome {
-            OutcomePills(
-                yesLabel: market.outcomeLabels.first ?? "Yes",
-                noLabel: market.outcomeLabels.count > 1 ? market.outcomeLabels[1] : "No",
-                yesProbability: market.yesProbability
-            ) { isYes in onTapOutcome(market, isYes) }
-        }
-    }
-}
-
-extension EventRow {
-    /// An outcome of a race: its name and chance, the bar, and Yes and No.
-    fileprivate func yesNoLeg(_ market: Market) -> some View {
-        VStack(spacing: Layout.Space.s) {
-            Button(action: { onOpen(market) }) {
-                HStack(spacing: Layout.Space.s) {
-                    Text(event.isGame ? MarketBoard.rowTitle(market, in: event) : market.displayTitle)
-                        .font(Typography.subheadlineMedium)
-                        .foregroundStyle(Brand.ink)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                    Spacer(minLength: Layout.Space.xs)
-                    if let p = market.yesProbability {
-                        PriceTick(probability: p, font: Typography.probabilitySmall)
-                            .fixedSize()
-                    }
-                }
-            }
-            .buttonStyle(PressableStyle())
-            HStack(spacing: Layout.Space.s) {
-                Button(action: { onOpen(market) }) {
-                    TugBar(probability: market.yesProbability ?? 0.5, size: .row)
-                }
-                .buttonStyle(PressableStyle())
-                if market.isTradable, let onTapOutcome {
-                    OutcomePills(yesLabel: "Yes", noLabel: "No",
-                                 yesProbability: market.yesProbability, compact: true) { isYes in
-                        onTapOutcome(market, isYes)
-                    }
-                    .frame(width: 170)
-                }
-            }
-        }
-    }
-
-    /// Two named sides, a game's winner: each side's name over its end
-    /// of the bar, then one full-width button each, so a team's name is
-    /// never cut short.
-    fileprivate func twoSidedLeg(_ market: Market) -> some View {
-        let labels = market.outcomeLabels
-        let p = market.yesProbability
-        return VStack(spacing: Layout.Space.s) {
-            Button(action: { onOpen(market) }) {
-                VStack(spacing: Layout.Space.s) {
-                    HStack(spacing: Layout.Space.s) {
-                        Text(labels[0]).foregroundStyle(Brand.ink)
-                        if let p { PriceTick(probability: p, font: Typography.probabilitySmall).fixedSize() }
-                        Spacer(minLength: Layout.Space.xs)
-                        if let p {
-                            PriceTick(probability: 1 - p, font: Typography.probabilitySmall,
-                                      text: Format.complementProbability(p)).fixedSize()
-                        }
-                        Text(labels[1]).foregroundStyle(Brand.ink)
-                    }
-                    .font(Typography.subheadlineMedium)
-                    .lineLimit(1)
-                    TugBar(probability: p ?? 0.5, size: .row, twoSided: true)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(PressableStyle())
-            if market.isTradable, let onTapOutcome {
-                OutcomePills(yesLabel: labels[0], noLabel: labels[1],
-                             yesProbability: p, compact: true) { isYes in
-                    onTapOutcome(market, isYes)
-                }
-            }
+            .fixedSize()
         }
     }
 }

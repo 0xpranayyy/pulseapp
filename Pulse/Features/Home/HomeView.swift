@@ -455,50 +455,22 @@ struct HomeView: View {
                     .padding(.horizontal, Layout.gutter)
                 }
 
-                if !model.topStories.isEmpty {
-                    carousel(model.topStories) { event in
-                        TopStoryCard(
-                            event: event,
-                            onOpen: { open(event) },
-                            onBuy: { market, yes in
-                                Haptics.selection(enabled: environment.settings.hapticsEnabled)
-                                route = MarketRoute(event: event, market: market, autoOpenOutcome: yes)
-                            }
-                        )
-                    }
-                } else if case .failed(let problem) = model.state, model.trending.isEmpty {
+                if case .failed(let problem) = model.state, model.trending.isEmpty {
                     StateView.problem(problem, ink: theme.onField) {
                         Task { await reload(force: true) }
                     }
                     .padding(.top, Layout.Space.xxl)
                     .frame(maxWidth: .infinity)
-                } else if model.isFilling || model.state == .idle || model.state == .loading {
-                    // The lead card's own shape, so nothing shifts when it lands.
-                    SkeletonBlock(height: 300, cornerRadius: Layout.Radius.card)
-                        .padding(.horizontal, Layout.gutter)
                 }
 
-                leagueChips
-
                 if !model.live.isEmpty {
-                    section("Live", subtitle: nil, id: Anchor.live) {
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            LazyHStack(spacing: Layout.Space.m) {
-                                ForEach(model.live) { event in
-                                    NavigationLink {
-                                        MarketDetailView(event: event, initialMarket: event.primaryMarket)
-                                    } label: {
-                                        LiveGameCard(event: event)
-                                            .contentShape(Rectangle())
-                                    }
-                                    .accessibilityElement(children: .combine)
-                                    .accessibilityIdentifier("home.live.card")
-                                    .buttonStyle(PressableStyle())
-                                }
-                            }
+                    section("Live now", subtitle: model.live.count > 1 ? "\(model.live.count) games" : nil,
+                            id: Anchor.live) {
+                        RowGroup(items: Array(model.live.prefix(4))) { _, event in
+                            rowButton(event) { LiveGameRow(event: event) }
+                                .accessibilityIdentifier("home.live.card")
                         }
-                        .contentMargins(.horizontal, Layout.gutter, for: .scrollContent)
-                        .scrollClipDisabled()
+                        .padding(.horizontal, Layout.gutter)
                     }
                 }
 
@@ -506,21 +478,6 @@ struct HomeView: View {
                     // The newest few; the whole list is a page of its own.
                     section("Watchlist", subtitle: nil, seeAll: model.watchlistEvents.count > 3 ? { showsWatchlist = true } : nil) {
                         rows(Array(model.watchlistEvents.prefix(3)))
-                    }
-                }
-
-                if model.trending.count > 6 {
-                    section("Most traded", subtitle: nil) {
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            LazyHStack(spacing: Layout.Space.m) {
-                                ForEach(model.trending.prefix(6)) { event in
-                                    Button { open(event) } label: { PopularCard(event: event) }
-                                        .buttonStyle(PressableStyle())
-                                }
-                            }
-                        }
-                        .contentMargins(.horizontal, Layout.gutter, for: .scrollContent)
-                        .scrollClipDisabled()
                     }
                 }
 
@@ -539,33 +496,26 @@ struct HomeView: View {
 
                 if !model.trending.isEmpty {
                     section("Trending", subtitle: "By 24h volume", id: Anchor.trending) {
-                        // The six busiest are the Popular cards above; the
-                        // list carries on from seventh.
-                        RowGroup(items: Array(model.trending.count > 6 ? model.trending.dropFirst(6) : model.trending[...])) { index, event in
-                            rowButton(event) {
-                                CompactEventRow(event: event, rank: index + 1 + (model.trending.count > 6 ? 6 : 0))
-                            }
+                        RowGroup(items: model.trending) { index, event in
+                            rowButton(event) { CompactEventRow(event: event, rank: index + 1) }
                         }
                         .padding(.horizontal, Layout.gutter)
                     }
                 }
 
                 if !model.movers.isEmpty {
-                    section("Biggest movers", subtitle: "24h change", id: Anchor.movers) {
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            LazyHStack(spacing: Layout.Space.m) {
-                                ForEach(model.movers) { mover in
-                                    Button {
-                                        route = MarketRoute(event: mover.event, market: mover.market)
-                                    } label: { MoverCard(mover: mover) }
-                                        .buttonStyle(PressableStyle())
-                                }
-                            }
+                    section("Moving today", subtitle: "24h change", id: Anchor.movers) {
+                        RowGroup(items: Array(model.movers.prefix(5))) { _, mover in
+                            Button {
+                                route = MarketRoute(event: mover.event, market: mover.market)
+                            } label: { MoverRow(mover: mover) }
+                                .buttonStyle(PressableStyle())
                         }
-                        .contentMargins(.horizontal, Layout.gutter, for: .scrollContent)
-                        .scrollClipDisabled()
+                        .padding(.horizontal, Layout.gutter)
                     }
                 }
+
+                leagueChips
 
                 if !model.forYou.isEmpty {
                     section("For you", subtitle: interestSummary, id: Anchor.forYou) {
