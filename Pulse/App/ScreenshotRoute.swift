@@ -24,6 +24,16 @@ import PulseCore
 /// `scene-hockey` (a big game of that sport, with a scripted replay driving
 /// its live scene), and `match`, `match-goal` (soccer's).
 enum ScreenshotRoute {
+    /// An amount typed into the trade sheet once it opens, for captures
+    /// of the quote (`-PulseAmount 10`).
+    static var amount: String? {
+        #if DEBUG
+        UserDefaults.standard.string(forKey: "PulseAmount")
+        #else
+        nil
+        #endif
+    }
+
     static var current: String? {
         #if DEBUG
         UserDefaults.standard.string(forKey: "PulseScreen")

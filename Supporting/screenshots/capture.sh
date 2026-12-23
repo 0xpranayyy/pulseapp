@@ -112,11 +112,10 @@ shoot() { # appearance screen seconds
   local name="${PREFIX:-}$1-$2"
   xcrun simctl ui "$UDID" appearance "$1"
   xcrun simctl terminate "$UDID" "$BUNDLE" > /dev/null 2>&1 || true
-  if [ -n "${DATA:-}" ]; then
-    xcrun simctl launch "$UDID" "$BUNDLE" -PulseScreen "$2" -PulseData "$DATA" > /dev/null
-  else
-    xcrun simctl launch "$UDID" "$BUNDLE" -PulseScreen "$2" > /dev/null
-  fi
+  local extra=()
+  [ -n "${DATA:-}" ] && extra+=(-PulseData "$DATA")
+  [ -n "${AMOUNT:-}" ] && extra+=(-PulseAmount "$AMOUNT")
+  xcrun simctl launch "$UDID" "$BUNDLE" -PulseScreen "$2" ${extra[@]+"${extra[@]}"} > /dev/null
   sleep "$3"
   # Read the whole list before matching: grep -q would close the pipe early.
   RUNNING=$(xcrun simctl spawn "$UDID" launchctl list 2>/dev/null)
@@ -163,6 +162,26 @@ if [ "${ONLY:-}" = orders ]; then
   exit 0
 fi
 
+# ONLY=trade: the buy and sell sheets on the demo account, empty and with
+# an amount typed, both appearances and the largest text size, then the
+# signed-out sheet.
+if [ "${ONLY:-}" = trade ]; then
+  DATA=demo
+  for mode in dark light; do
+    AMOUNT= shoot "$mode" portfolio-buy 16
+    AMOUNT=10 PREFIX=typed- shoot "$mode" portfolio-buy 16
+    AMOUNT=5 PREFIX=typed- shoot "$mode" portfolio-sell 16
+  done
+  AMOUNT= shoot dark portfolio-sell-small 16
+  xcrun simctl ui "$UDID" content_size accessibility-extra-extra-extra-large
+  AMOUNT=10 PREFIX=large- shoot dark portfolio-buy 16
+  xcrun simctl ui "$UDID" content_size large
+  unset DATA
+  shoot dark trade 16
+  ls "$OUT"
+  exit 0
+fi
+
 # ONLY=demo: every signed-in screen on a made-up account built from live
 # markets (Pulse/App/DemoAccount.swift): Portfolio and its filters, a
 # holding, the sell and buy sheets (including a holding worth under $1),
@@ -193,6 +212,25 @@ fi
 # Motion's still scene.
 # ONLY=plays: real games from last night, read through the live relay's
 # /sports/plays, their plays fed in one by one (SceneReplay.replay).
+# ONLY=receipt: the printed receipts in both appearances, a video of one
+# printing, and the largest text size.
+if [ "${ONLY:-}" = receipt ]; then
+  xcrun simctl ui "$UDID" appearance dark
+  xcrun simctl io "$UDID" recordVideo --codec=h264 "$OUT/receipt-print.mp4" &
+  recorder=$!
+  sleep 1
+  shoot dark result-bought 22
+  kill -INT "$recorder"
+  wait "$recorder" || test -s "$OUT/receipt-print.mp4"
+  for screen in result-sold result-placed result-partial; do shoot dark "$screen" 20; done
+  for screen in result-bought result-sold result-placed; do shoot light "$screen" 20; done
+  xcrun simctl ui "$UDID" content_size accessibility-extra-extra-extra-large
+  PREFIX=large- shoot light result-bought 22
+  xcrun simctl ui "$UDID" content_size large
+  ls "$OUT"
+  exit 0
+fi
+
 if [ "${ONLY:-}" = plays ]; then
   for sport in hockey basketball football; do
     xcrun simctl ui "$UDID" appearance dark

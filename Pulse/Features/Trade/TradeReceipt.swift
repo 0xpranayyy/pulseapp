@@ -122,8 +122,29 @@ struct TradeReceiptScreen: View {
 
     private var heading: String {
         if isPlaced { return isBuy ? "Buy order placed" : "Sell order placed" }
-        if result.fill == .partial { return "Partly filled" }
-        return isBuy ? "Shares bought" : "Shares sold"
+        switch result.fill {
+        case .partial: return "Order partly filled"
+        case .delayed: return "Order received"
+        default: return "Order filled"
+        }
+    }
+
+    private var headingSymbol: String {
+        if isPlaced { return "clock.fill" }
+        return result.fill == .partial ? "circle.lefthalf.filled" : "checkmark.circle.fill"
+    }
+
+    /// The question, with a ladder's strike filled in.
+    private var question: String {
+        request.event.isLadder ? request.event.title(filling: request.market.displayTitle) : request.event.displayTitle
+    }
+
+    /// The option inside a multi-outcome event, when it says something the
+    /// question doesn't.
+    private var option: String? {
+        guard request.event.isMultiOutcome, !request.event.isLadder else { return nil }
+        let name = request.market.displayTitle.trimmingCharacters(in: .whitespaces)
+        return name.caseInsensitiveCompare(question.trimmingCharacters(in: .whitespaces)) == .orderedSame ? nil : name
     }
 
     var body: some View {
@@ -131,21 +152,39 @@ struct TradeReceiptScreen: View {
             ZStack {
                 background
                 VStack(spacing: 0) {
-                    Text(heading)
+                    Label(heading, systemImage: headingSymbol)
+                        .labelStyle(.titleAndIcon)
                         .font(Typography.subheadlineMedium)
-                        .foregroundStyle(.white.opacity(0.92))
+                        // The top takes the artwork's colour, which can be
+                        // as light as a gold seal: its own deep shade reads
+                        // on every one, where white fades on the light ones.
+                        .foregroundStyle(palette.deep)
+                        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                         .padding(.top, Layout.Space.l)
-                        .padding(.bottom, Layout.Space.m)
+                        .padding(.bottom, Layout.Space.l)
                         .accessibilityAddTraits(.isHeader)
+                    printerSlot(width: paperWidth(geometry))
+                        .zIndex(1)
                     // A long receipt (a long title, the largest text size)
-                    // scrolls under the slot instead of pushing the controls off.
+                    // scrolls out of the slot instead of pushing the
+                    // controls off, and fades out above them rather than
+                    // being cut by them.
                     ScrollView {
-                        printer(width: min(geometry.size.width - Layout.gutter * 2, 420))
-                            .padding(.bottom, Layout.Space.l)
+                        paperFeed(width: paperWidth(geometry))
+                            .padding(.bottom, Layout.Space.xxl)
                     }
                     .scrollBounceBehavior(.basedOnSize)
                     .scrollIndicators(.hidden)
+                    .mask {
+                        VStack(spacing: 0) {
+                            Rectangle()
+                            LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
+                                .frame(height: Layout.Space.xxl)
+                        }
+                    }
+                    .padding(.top, -PrinterSlot.lip)
                     controls
+                        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                         .padding(.horizontal, Layout.gutter)
                         .padding(.bottom, Layout.Space.l)
                         .opacity(fed > 0.92 ? 1 : 0)
@@ -182,68 +221,108 @@ struct TradeReceiptScreen: View {
 
     // MARK: Printer and paper
 
-    private func printer(width: CGFloat) -> some View {
-        VStack(spacing: 0) {
-            // The slot: a dark lip the paper comes out from under.
-            Capsule()
-                .fill(palette.deep)
-                .frame(width: width + 18, height: 14)
-                .overlay(alignment: .bottom) {
-                    Capsule().fill(.black.opacity(0.35)).frame(height: 4).padding(.horizontal, 10).offset(y: -3)
-                }
-                .shadow(color: palette.deep.opacity(0.5), radius: 6, y: 3)
-                .zIndex(1)
+    private func paperWidth(_ geometry: GeometryProxy) -> CGFloat {
+        min(geometry.size.width - Layout.gutter * 2, 420)
+    }
 
-            // The paper is clipped at the slot and slides down out of it.
-            paper
-                .frame(width: width)
-                .fixedSize(horizontal: false, vertical: true)
-                .background(GeometryReader { proxy in
-                    Color.clear.onAppear { paperHeight = proxy.size.height }
-                })
-                .offset(y: -(1 - fed) * paperHeight)
-                .frame(height: paperHeight * fed, alignment: .bottom)
-                .clipped()
-                .padding(.top, -7)
-        }
-        .frame(maxWidth: .infinity)
+    /// The printer's mouth: a rounded lip a little wider than the paper,
+    /// the same margin each side, with the slit the paper leaves through.
+    private func printerSlot(width: CGFloat) -> some View {
+        RoundedRectangle(cornerRadius: PrinterSlot.height / 2, style: .continuous)
+            .fill(LinearGradient(colors: [palette.deep.opacity(0.5), palette.deep.opacity(0.72)],
+                                 startPoint: .top, endPoint: .bottom))
+            .overlay(alignment: .bottom) {
+                // The slit the paper leaves through.
+                Capsule()
+                    .fill(.black.opacity(0.42))
+                    .frame(width: width + Layout.Space.xs, height: 3)
+                    .padding(.bottom, PrinterSlot.lip - 2)
+            }
+            .overlay {
+                // A hairline of light along the lip's top edge.
+                RoundedRectangle(cornerRadius: PrinterSlot.height / 2, style: .continuous)
+                    .strokeBorder(LinearGradient(colors: [.white.opacity(0.28), .white.opacity(0.04)],
+                                                 startPoint: .top, endPoint: .bottom), lineWidth: 1)
+            }
+            .frame(width: width + Layout.Space.l, height: PrinterSlot.height)
+            .shadow(color: .black.opacity(0.1), radius: 3, y: 1)
+            .accessibilityHidden(true)
+    }
+
+    /// The paper, clipped at the slit and sliding down out of it.
+    private func paperFeed(width: CGFloat) -> some View {
+        paper
+            .frame(width: width)
+            .fixedSize(horizontal: false, vertical: true)
+            .background(GeometryReader { proxy in
+                Color.clear.onAppear { paperHeight = proxy.size.height }
+            })
+            .offset(y: -(1 - fed) * paperHeight)
+            .frame(height: paperHeight * fed, alignment: .bottom)
+            // Where the paper meets the slit it sits in the lip's shadow.
+            // Inside the clip, so the shade never shows before the paper.
+            .overlay(alignment: .top) {
+                LinearGradient(colors: [.black.opacity(0.12), .clear], startPoint: .top, endPoint: .bottom)
+                    .frame(width: width, height: Layout.Space.m)
+                    .allowsHitTesting(false)
+            }
+            .clipped()
+            .frame(maxWidth: .infinity)
     }
 
     private var paper: some View {
         VStack(alignment: .leading, spacing: 0) {
-            // Who and when.
-            HStack(alignment: .center, spacing: Layout.Space.s) {
-                PulseMark(size: 20)
-                Text("Pulse")
-                    .font(Typography.bodyMedium)
-                Spacer()
-                Text(printedAt.formatted(date: .abbreviated, time: .shortened))
-                    .font(Typography.caption.monospacedDigit())
-                    .foregroundStyle(Paper.secondary)
+            // Who and when; the time drops under the name when the type is
+            // too large for one line.
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .center, spacing: Layout.Space.s) {
+                    brand
+                    Spacer(minLength: Layout.Space.m)
+                    stamp
+                }
+                VStack(alignment: .leading, spacing: Layout.Space.xs) {
+                    brand
+                    stamp
+                }
             }
             .padding(.bottom, Layout.Space.m)
 
             PerforatedRule()
 
-            // What was traded.
+            // What was traded: the option first when there is one, the
+            // question beneath it, and the side as a small tag.
             HStack(alignment: .top, spacing: Layout.Space.m) {
                 // The market's own picture, the same one the colour comes from.
                 MarketArt(url: request.event.imageURL, category: request.event.category,
-                          fallbackText: market, size: 56, cornerRadius: Layout.Radius.medium)
+                          fallbackText: market, size: 48, cornerRadius: Layout.Radius.art)
                 VStack(alignment: .leading, spacing: Layout.Space.xs) {
-                    Text(market)
-                        .font(Typography.subheadlineMedium)
-                        .lineLimit(3)
-                        .fixedSize(horizontal: false, vertical: true)
+                    if let option {
+                        Text(option)
+                            .font(Typography.bodyMedium)
+                            .lineLimit(2)
+                        Text(question)
+                            .font(Typography.footnote)
+                            .foregroundStyle(Paper.secondary)
+                            .lineLimit(2)
+                    } else {
+                        Text(question)
+                            .font(Typography.subheadlineMedium)
+                            .lineLimit(3)
+                    }
                     HStack(spacing: Layout.Space.xs) {
                         Text(isBuy ? "Buy" : "Sell").foregroundStyle(Paper.secondary)
-                        Text(request.outcomeLabel)
-                            .foregroundStyle(request.isYes ? Brand.yesInk : Brand.noInk)
+                        Text(request.outcomeLabel).foregroundStyle(outcomeTint)
                     }
-                    .font(Typography.footnote.weight(.semibold))
+                    .font(Typography.captionMedium)
+                    .padding(.horizontal, Layout.Space.s)
+                    .padding(.vertical, Layout.Space.xxs)
+                    .background(outcomeTint.opacity(0.1), in: Capsule())
+                    .padding(.top, Layout.Space.xxs)
                 }
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(.vertical, Layout.Space.m)
+            .padding(.vertical, Layout.Space.l)
 
             PerforatedRule()
 
@@ -259,14 +338,14 @@ struct TradeReceiptScreen: View {
                     .minimumScaleFactor(0.5)
                     .contentTransition(.numericText())
             }
-            .padding(.vertical, Layout.Space.m)
+            .padding(.vertical, Layout.Space.l)
             .accessibilityElement(children: .combine)
 
             PerforatedRule()
 
             // The details, in three short groups: the trade, what it can
             // pay, and the record.
-            VStack(alignment: .leading, spacing: Layout.Space.m) {
+            VStack(alignment: .leading, spacing: Layout.Space.l) {
                 ForEach(sections, id: \.title) { section in
                     VStack(alignment: .leading, spacing: 0) {
                         Text(section.title)
@@ -281,7 +360,7 @@ struct TradeReceiptScreen: View {
                     }
                 }
             }
-            .padding(.vertical, Layout.Space.m)
+            .padding(.vertical, Layout.Space.l)
 
             PerforatedRule()
 
@@ -297,15 +376,36 @@ struct TradeReceiptScreen: View {
                 .font(Typography.caption)
                 .foregroundStyle(Paper.secondary)
             }
-            .padding(.top, Layout.Space.m)
+            .padding(.top, Layout.Space.l)
         }
         .foregroundStyle(Paper.ink)
         .padding(.horizontal, Layout.Space.l)
         .padding(.top, Layout.Space.l)
         .padding(.bottom, Layout.Space.xl)
-        .background(Paper.fill, in: TornEdge())
-        .shadow(color: .black.opacity(0.14), radius: 16, y: 10)
+        // The shadow belongs to the paper's outline only: on the whole
+        // view, SwiftUI shadows every line of text and the type smudges.
+        .background {
+            TornEdge()
+                .fill(Paper.fill)
+                .shadow(color: .black.opacity(0.18), radius: 18, y: 12)
+        }
         .environment(\.colorScheme, .light)
+    }
+
+    private var brand: some View {
+        HStack(spacing: Layout.Space.s) {
+            PulseMark(size: 20)
+            Text("Pulse").font(Typography.bodyMedium).lineLimit(1)
+        }
+    }
+
+    /// Wraps rather than widening the paper: ViewThatFits only keeps the
+    /// one-line row when the whole line fits.
+    private var stamp: some View {
+        Text(printedAt.formatted(date: .abbreviated, time: .shortened))
+            .font(Typography.caption.monospacedDigit())
+            .foregroundStyle(Paper.secondary)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     private var headlineCaption: String {
@@ -386,7 +486,7 @@ struct TradeReceiptScreen: View {
                 }
             }
             record.append(Line(name: "Order type", value: order?.isMarketOrder == false ? "Limit" : "Market",
-                               note: order?.isMarketOrder == false ? nil : "Filled at the best prices on the book"))
+                               note: order?.isMarketOrder == false ? nil : "Best prices on the book"))
         }
         if let ends = request.market.resolvedEndDate ?? request.event.resolvedEndDate {
             record.append(Line(name: "Market ends", value: Format.date(ends)))
@@ -416,6 +516,8 @@ struct TradeReceiptScreen: View {
                     Text(note)
                         .font(Typography.caption)
                         .foregroundStyle(Paper.secondary)
+                        .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+                        .minimumScaleFactor(0.85)
                 }
             }
             .multilineTextAlignment(typeSize.isAccessibilitySize ? .leading : .trailing)
@@ -433,8 +535,9 @@ struct TradeReceiptScreen: View {
                 Text("Done")
                     .font(Typography.button)
                     .foregroundStyle(palette.deep)
-                    .frame(maxWidth: .infinity, minHeight: 64)
+                    .frame(maxWidth: .infinity, minHeight: PrinterSlot.control)
                     .background(palette.pill, in: Capsule())
+                    .shadow(color: .black.opacity(0.12), radius: 8, y: 4)
             }
             .buttonStyle(PressableStyle())
             roundButton(copied ? "checkmark" : "doc.on.doc",
@@ -448,11 +551,11 @@ struct TradeReceiptScreen: View {
     private func roundButton(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 20, weight: .semibold))
-                .foregroundStyle(.white)
+                .font(.system(size: 19, weight: .semibold))
+                .foregroundStyle(palette.pill)
                 .contentTransition(.symbolEffect(.replace))
-                .frame(width: 64, height: 64)
-                .background(palette.soft, in: Circle())
+                .frame(width: PrinterSlot.control, height: PrinterSlot.control)
+                .glassEffect(.regular.tint(palette.deep.opacity(0.28)).interactive(), in: Circle())
         }
         .buttonStyle(PressableStyle())
         .accessibilityLabel(label)
@@ -524,6 +627,15 @@ struct TradeReceiptScreen: View {
 
 // MARK: - Paper
 
+private enum PrinterSlot {
+    static let height: CGFloat = 22
+    /// How far below the slot's top edge the slit sits: the paper starts
+    /// there.
+    static let lip: CGFloat = 8
+    /// The controls' height: Done and the round buttons match.
+    static let control: CGFloat = 56
+}
+
 private enum Paper {
     /// Warm off-white, the colour of till roll.
     static let fill = Color(red: 0.992, green: 0.984, blue: 0.964)
@@ -535,11 +647,11 @@ private enum Paper {
 /// The paper's outline: square at the top where it leaves the printer,
 /// a torn zigzag at the bottom.
 private struct TornEdge: Shape {
-    var tooth: CGFloat = 9
+    var tooth: CGFloat = 12
 
     func path(in rect: CGRect) -> Path {
         var path = Path()
-        let depth = tooth * 0.6
+        let depth = tooth * 0.42
         path.move(to: CGPoint(x: rect.minX, y: rect.minY))
         path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
         path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY - depth))

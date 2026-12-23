@@ -153,14 +153,20 @@ final class TradeViewModel {
     /// fees; the share minimum applies only to orders resting on the book),
     /// and percentages of the shares held for sells.
     var presets: [Double] {
-        side == .buy ? [1, 5, 10, 25] : [25, 50, 75, 100]
+        side == .buy ? [5, 10, 25] : [25, 50, 75, 100]
+    }
+
+    /// Everything spendable, rounded down to the cent, for the Max chip.
+    var maxSpend: String? {
+        guard let balance = availableBalance, balance >= 1 else { return nil }
+        let cents = (balance * 100).rounded(.down) / 100
+        return cents == cents.rounded() ? String(Int(cents)) : String(format: "%.2f", cents)
     }
 
     // MARK: Loading
 
     func load() async {
         guard phase == .editing, !isLoadingBook else { return }
-        await session.refreshRegion()
         loadedAddress = session.address
         heldShares = nil
         heldPosition = nil
@@ -168,6 +174,17 @@ final class TradeViewModel {
         isLoadingBook = true
         defer { isLoadingBook = false }
 
+        // The market page has usually just read this book: show its quote
+        // now. The button stays on "Checking order…" until the fresh book
+        // below replaces it, so nothing is sent on old prices.
+        if book.bids.isEmpty, book.asks.isEmpty,
+           let recent = await clob.recentBook(tokenId: request.tokenId) {
+            book = recent
+            recalculate()
+        }
+
+        // All at once: the quote shouldn't wait on the region check.
+        async let regionResult: () = session.refreshRegion()
         async let bookResult = try? clob.book(tokenId: request.tokenId)
         async let positionResult: () = loadHeldShares()
         async let feeResult = clob.feeSchedule(
@@ -180,6 +197,7 @@ final class TradeViewModel {
         book = snapshot ?? .empty
         await positionResult
         fees = await feeResult
+        await regionResult
 
         // Seed the limit price at the current market, so the field opens on a
         // plausible value rather than empty.
