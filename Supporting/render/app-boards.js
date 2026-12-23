@@ -51,9 +51,14 @@ const ico = {
 };
 function nav(t, on = 'home') { return `<div class="nav"><div class="navbar" style="${t.navStyle}">${[['home', 'Home'], ['live', 'Live'], ['port', 'Portfolio'], ['act', 'Activity']].map(([k, l]) => { const a = k === on; const c = a ? t.navOnInk : (t.navInk3 || t.ink3);
   return `<div class="ni" style="${a ? t.navOn : ''}">${ico[k](c)}<span style="color:${c}">${l}</span></div>`; }).join('')}</div><div class="navsearch" style="${t.navStyle}"><div class="nsi" style="${on === 'search' ? t.navOn : ''}">${ico.search(on === 'search' ? t.navOnInk : (t.navInk || t.ink))}</div></div></div>`; }
-const phone = (t, body, extra = '') => `<div class="ph" style="${t.bg}">${t.glow || ''}<div class="rel">${sb(t)}${body}</div>${extra}</div>`;
+const grain = (t) => t.grain ? `<div class="grain" style="opacity:${t.grain}"></div>` : '';
+const num = (t) => t.numStyle || '';
+const phone = (t, body, extra = '') => `<div class="ph" style="${t.bg}">${t.glow || ''}${grain(t)}<div class="rel">${sb(t)}${body}</div>${extra}</div>`;
 const cardText = (t) => t.cardInk ? forInk(t) : t;
 const sheetText = (t) => t.sheetInk ? forInk(t) : t;
+// The neutral primary button: ink on the surface it sits on, with the surface colour as its text.
+const isLight = (hex) => { const h = hex.replace('#', ''); if (h.length < 6) return false; const [r, g, b] = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)); return (0.299 * r + 0.587 * g + 0.114 * b) > 150; };
+const primary = (t, s) => t.primaryBtn || (isLight(s.ink) ? `background:${s.ink};color:#0B0B0D` : `background:${s.ink};color:#FFFFFF`);
 const pg = (t, k) => t['page' + k[0].toUpperCase() + k.slice(1)] || t[k];
 const upd = (t, d) => d > 0.004 ? t.up : d < -0.004 ? t.down : t.ink3;
 
@@ -94,7 +99,7 @@ function home(t) {
   <div class="pad row sp" style="margin-top:18px"><div class="h3" style="color:${t.ink}">Trending</div><div class="lab" style="color:${t.accentText}">See all</div></div>
   <div class="pad" style="margin-top:10px"><div class="card" style="${t.card}">
     <div class="row" style="gap:12px">${img(f.image, 42, 12)}<div style="flex:1;min-width:0"><div class="kick" style="color:${c.accentText}">#1 today · ${vol(D.home[0].vol24)} traded</div><div class="q" style="color:${c.ink}">${f.title}</div></div></div>
-    <div class="row" style="align-items:flex-end;justify-content:space-between;margin-top:10px"><div><div class="big" style="color:${c.ink}">${pct(top.p)}</div><div class="lab" style="color:${c.ink2}">${top.label}</div></div>${lines(170, 50, [top.hist], c)}</div>
+    <div class="row" style="align-items:flex-end;justify-content:space-between;margin-top:10px"><div><div class="big" style="color:${c.ink};${num(c)}">${pct(top.p)}</div><div class="lab" style="color:${c.ink2}">${top.label}</div></div>${lines(170, 50, [top.hist], c)}</div>
     <div class="row" style="gap:8px;margin-top:12px"><div class="yn" style="${t.yes}">Yes ${cents(top.p)}</div><div class="yn" style="${t.no}">No ${cents(1 - top.p)}</div></div></div></div>
   <div class="pad">${D.home.slice(1, 4).map((m, i) => `<div class="li" style="${i ? `border-top:1px solid ${t.rule}` : ''}"><span class="rank" style="color:${t.ink3}">${i + 2}</span>${img(m.image, 38, 11)}<div style="flex:1;min-width:0"><div class="q2" style="color:${t.ink}">${m.title}</div><div class="lab" style="color:${t.ink3}">${m.n > 1 ? short(m.lead, 22) + ' · ' : ''}${vol(m.vol24)} today</div></div><div style="text-align:right;min-width:48px"><div class="pct" style="color:${t.ink}">${pct(m.p)}</div><div class="lab" style="color:${upd(t, m.d)}">${chg(m.d)}</div></div></div>`).join('')}</div>`, nav(t, 'home'));
 }
@@ -114,7 +119,7 @@ function marketPage(t) {
   <div class="pad row sp" style="margin-top:8px"><div class="cb" style="${t.glass}">‹</div><div class="row" style="gap:8px"><div class="cb" style="${t.glass}">☆</div><div class="cb" style="${t.glass}">⋯</div></div></div>
   <div class="pad row" style="gap:12px;margin-top:14px">${img(b.image, 46, 14)}<div><div class="lab" style="color:${t.ink2}">Geopolitics · Ends in ${days} days</div><div class="lab" style="color:${t.ink3}">${vol(b.volume)} traded</div></div></div>
   <div class="pad"><div class="title" style="color:${t.ink}">${b.title.replace('effective ', '')}</div></div>
-  <div class="pad row" style="align-items:flex-end;gap:12px;margin-top:10px"><div class="hero" style="color:${t.heroInk}">${Math.round(b.p * 100)}<span style="color:${t.ink3}">%</span></div><div style="padding-bottom:12px"><div class="lab" style="color:${t.ink2}">chance of Yes</div><div class="pos" style="color:${upd(t, b.hist[b.hist.length - 1] - b.hist[0])}">${(b.hist[b.hist.length - 1] - b.hist[0]) >= 0 ? '▲' : '▼'} ${Math.abs(Math.round((b.hist[b.hist.length - 1] - b.hist[0]) * 100))} this week</div></div></div>
+  <div class="pad row" style="align-items:flex-end;gap:12px;margin-top:10px"><div class="hero" style="color:${t.heroInk};${num(t)}">${Math.round(b.p * 100)}<span style="color:${t.ink3}">%</span></div><div style="padding-bottom:12px"><div class="lab" style="color:${t.ink2}">chance of Yes</div><div class="pos" style="color:${upd(t, b.hist[b.hist.length - 1] - b.hist[0])}">${(b.hist[b.hist.length - 1] - b.hist[0]) >= 0 ? '▲' : '▼'} ${Math.abs(Math.round((b.hist[b.hist.length - 1] - b.hist[0]) * 100))} this week</div></div></div>
   <div class="pad" style="margin-top:10px">${lines(320, 150, [b.hist], t, { labels: true })}</div>
   <div class="pad row" style="gap:6px;margin-top:12px">${['1H', '1D', '1W', '1M', 'All'].map((r) => `<div class="rp" style="${r === '1W' ? t.rangeOn : `color:${t.ink3}`}">${r}</div>`).join('')}</div>
   <div class="pad" style="margin-top:14px"><div class="card" style="${t.card};padding:4px 16px">${[['Buy Yes at', cents(+b.ask)], ['Buy No at', cents(1 - +b.bid)], ['Volume', vol(b.volume)]].map(([a, v], i) => `<div class="row sp" style="padding:11px 0;${i ? `border-top:1px solid ${c.rule}` : ''}"><span style="color:${c.ink2};font-size:14px">${a}</span><span style="color:${c.ink};font-size:14px">${v}</span></div>`).join('')}</div></div>`,
@@ -140,7 +145,7 @@ function gamePage(t) {
   <div class="pad" style="margin-top:12px"><div class="card" style="${t.card}">
     <div class="lab c" style="color:${c.ink3}">Greek Super League 2 · Football</div>
     <div class="row sp" style="margin-top:12px"><div class="team"><div class="crest" style="background:#E2B600">${team(home)[0]}</div><div style="color:${c.ink}">${team(home)}</div></div>
-      <div class="score" style="color:${c.ink}">${hs}<span style="color:${c.ink3}"> – </span>${as}</div>
+      <div class="score" style="color:${c.ink};${num(c)}">${hs}<span style="color:${c.ink3}"> – </span>${as}</div>
       <div class="team"><div class="crest" style="background:#2563EB">${team(away)[0]}</div><div style="color:${c.ink}">${team(away)}</div></div></div>
     <div class="lab c" style="color:${t.down === c.down ? c.down : c.down};margin-top:8px">● Second half · ${g.elapsed}′</div>
     <div class="split" style="margin-top:14px"><i style="flex:${hp};background:${c.chart}"></i><i style="flex:${Math.max(dp, .02)};background:${c.ink3}"></i><i style="flex:${Math.max(ap, .02)};background:${c.ink2};opacity:.5"></i></div>
@@ -151,7 +156,7 @@ function gamePage(t) {
 }
 
 function sheet(t, body) { const s = sheetText(t);
-  return `<div class="ph" style="${t.bg}">${t.glow || ''}<div class="scrim"></div><div class="sheet" style="${t.sheet}"><div class="grab" style="background:${s.ink3}"></div>${body(s)}</div></div>`; }
+  return `<div class="ph" style="${t.bg}">${t.glow || ''}${grain(t)}<div class="scrim"></div><div class="sheet" style="${t.sheet}"><div class="grab" style="background:${s.ink3}"></div>${body(s)}</div></div>`; }
 function keypad(s) { return `<div class="keys">${['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', '⌫'].map((k) => `<div class="key" style="color:${s.ink}">${k}</div>`).join('')}</div>`; }
 
 function buySheet(t) {
@@ -160,7 +165,7 @@ function buySheet(t) {
     <div class="pad row sp" style="margin-top:6px"><div class="cb sm" style="${t.glass}">✕</div><div class="h3" style="color:${s.ink}">Buy Yes</div><div style="width:36px"></div></div>
     <div class="pad row" style="gap:10px;margin-top:12px">${img(b.image, 34, 10)}<div class="q2" style="color:${s.ink};flex:1">${b.title.replace('effective ', '')}</div></div>
     <div class="pad"><div class="row sp" style="margin-top:12px;padding:10px 14px;border-radius:16px;${t.inset}"><span style="color:${s.ink2};font-size:14px">Buy at <b style="color:${s.ink};font-weight:500">${cents(price)}</b></span><span style="color:${s.up};font-size:14px">${pct(price)} chance</span></div></div>
-    <div class="c" style="margin-top:16px"><div class="lab" style="color:${s.ink3}">You spend</div><div class="amt" style="color:${s.ink}">$${spend}</div>
+    <div class="c" style="margin-top:16px"><div class="lab" style="color:${s.ink3}">You spend</div><div class="amt" style="color:${s.ink};${num(s)}">$${spend}</div>
       <div class="win"><span style="color:${s.ink2}">To win</span> <b style="color:${s.ink}">${usd(win)}</b> <b style="color:${s.up}">+${usd(win - spend)}</b></div></div>
     <div class="pad row" style="gap:8px;margin-top:14px">${['$5', '$10', '$25', 'Max'].map((x) => `<div class="pc" style="${x === '$25' ? t.chipOn : t.chipOff}">${x}</div>`).join('')}</div>
     <div class="pad row sp" style="margin-top:10px"><span class="lab" style="color:${s.ink3}">${usd(PORT.cash)} available</span><span class="lab" style="color:${s.ink3}">${shares.toFixed(1)} shares</span></div>
@@ -174,12 +179,12 @@ function sellSheet(t) {
     <div class="pad row sp" style="margin-top:6px"><div class="cb sm" style="${t.glass}">✕</div><div class="h3" style="color:${s.ink}">Sell ${pos.side}</div><div style="width:36px"></div></div>
     <div class="pad row" style="gap:10px;margin-top:12px">${img(pos.image, 34, 10)}<div style="flex:1;min-width:0"><div class="q2" style="color:${s.ink}">${pos.title}</div><div class="lab" style="color:${s.ink3}">${pos.side}</div></div></div>
     <div class="pad"><div class="row sp" style="margin-top:12px;padding:10px 14px;border-radius:16px;${t.inset}"><span style="color:${s.ink2};font-size:14px">Sell at <b style="color:${s.ink};font-weight:500">${cents(pos.now)}</b></span><span style="color:${s.ink2};font-size:14px">You paid ${cents(pos.avg)}</span></div></div>
-    <div class="c" style="margin-top:16px"><div class="lab" style="color:${s.ink3}">You sell</div><div class="amt" style="color:${s.ink}">${pos.shares}<span style="font-size:24px;color:${s.ink3};letter-spacing:0"> shares</span></div>
+    <div class="c" style="margin-top:16px"><div class="lab" style="color:${s.ink3}">You sell</div><div class="amt" style="color:${s.ink};${num(s)}">${pos.shares}<span style="font-size:24px;color:${s.ink3};letter-spacing:0"> shares</span></div>
       <div class="win"><span style="color:${s.ink2}">You get about</span> <b style="color:${s.ink}">${usd(get)}</b> <b style="color:${get - pos.shares * pos.avg >= 0 ? s.up : s.down}">${get - pos.shares * pos.avg >= 0 ? '+' : '−'}${usd(Math.abs(get - pos.shares * pos.avg))}</b></div></div>
     <div class="pad row" style="gap:8px;margin-top:14px">${['25%', '50%', '75%', 'All'].map((x) => `<div class="pc" style="${x === 'All' ? t.chipOn : t.chipOff}">${x}</div>`).join('')}</div>
     <div class="pad row sp" style="margin-top:10px"><span class="lab" style="color:${s.ink3}">${pos.shares} held</span><span class="lab" style="color:${s.ink3}">Fee $0.04</span></div>
     ${keypad(s)}
-    <div class="pad"><div class="buy" style="${t.key === 'B' ? t.buyBtn : `background:${s.ink};color:${t.key === 'D' ? '#120F24' : '#0B0B0D'}`}">Sell ${pos.shares} shares · ${usd(get)}</div><div class="risk" style="color:${s.ink3}">Sells now at the best prices on the book.</div></div>`);
+    <div class="pad"><div class="buy" style="${primary(t, s)}">Sell ${pos.shares} shares · ${usd(get)}</div><div class="risk" style="color:${s.ink3}">Sells now at the best prices on the book.</div></div>`);
 }
 
 function receipt(t) {
@@ -196,7 +201,7 @@ function receipt(t) {
     ${row('Shares', shares.toFixed(2))}${row('Average price', cents(price))}${row('Fee', '$0.10')}${row('If No', '−$25.00')}
     <div class="dash"></div>${row('Profit if right', '+' + usd(shares - 25), true)}
     <div class="teeth"></div></div>`,
-  `<div class="pad" style="position:absolute;left:0;right:0;bottom:30px"><div class="row" style="gap:10px"><div class="cb" style="${t.glass};width:56px;height:56px">↗</div><div class="buy" style="flex:1;margin:0;${t.key === 'B' ? t.buyBtn : `background:${t.key === 'D' ? '#120F24' : t.ink};color:${t.key === 'D' ? '#fff' : t.key === 'B' ? '#fff' : '#0B0B0D'}`}">Done</div></div></div>`);
+  `<div class="pad" style="position:absolute;left:0;right:0;bottom:30px"><div class="row" style="gap:10px"><div class="cb" style="${t.glass};width:56px;height:56px">↗</div><div class="buy" style="flex:1;margin:0;${primary(t, t)}">Done</div></div></div>`);
 }
 
 function portfolio(t) {
@@ -204,7 +209,7 @@ function portfolio(t) {
   return phone(t, `
   <div class="pad row sp" style="margin-top:10px"><div class="t28" style="color:${t.ink}">Portfolio</div><div class="avatar" style="background:${t.avatar}"></div></div>
   <div class="pad" style="margin-top:12px"><div class="card" style="${t.card}">
-    <div class="lab" style="color:${c.ink2}">Total value</div><div class="bal" style="color:${c.ink};margin-top:4px">${usd(PORT.total)}</div>
+    <div class="lab" style="color:${c.ink2}">Total value</div><div class="bal" style="color:${c.ink};margin-top:4px;${num(c)}">${usd(PORT.total)}</div>
     <div class="row" style="gap:8px;margin-top:6px"><span class="pos" style="color:${PORT.pnl >= 0 ? c.up : c.down}">${PORT.pnl >= 0 ? '+' : '−'}${usd(Math.abs(PORT.pnl))} all time</span><span class="lab" style="color:${c.ink3}">· ${usd(PORT.cash)} cash</span></div>
     <div class="split" style="margin-top:12px;height:8px"><i style="flex:${PORT.cash};background:${c.ink3}"></i><i style="flex:${PORT.total - PORT.cash};background:${c.chart}"></i></div>
     <div class="row" style="gap:8px;margin-top:14px"><div class="yn" style="${t.chipOn}">Deposit</div><div class="yn" style="${t.chipOff}">Withdraw</div></div></div></div>
@@ -289,6 +294,7 @@ const css = `@font-face{font-family:AT;src:url(${font('AlloText-Regular.woff2')}
 .score{font:600 52px/1 AD;letter-spacing:-.04em}.split{display:flex;gap:3px;height:10px;border-radius:5px;overflow:hidden}.split i{display:block;height:100%}
 .tri{flex:1;height:54px;border-radius:18px;display:flex;flex-direction:column;align-items:center;justify-content:center;font:500 13px AT;gap:2px}.tri b{font:600 17px AD}
 .seg{display:flex;padding:4px;border-radius:22px}.seg div{flex:1;height:38px;border-radius:19px;display:flex;align-items:center;justify-content:center;font:500 14px AT}
+.grain{position:absolute;inset:0;pointer-events:none;mix-blend-mode:overlay;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='160' height='160' filter='url(%23n)'/></svg>")}
 .paper{margin:-9px auto 0;width:316px;background:#FBFAF7;border-radius:4px 4px 0 0;padding:18px 18px 26px;position:relative;box-shadow:0 18px 40px rgba(0,0,0,.25)}
 .dash{border-top:1.5px dashed #D9D6CE;margin:14px 0}.tag{display:inline-block;background:#EEF6F0;border-radius:10px;padding:3px 9px;font-size:12.5px;color:#5C5C64}
 .teeth{position:absolute;left:0;right:0;bottom:-10px;height:12px;background:radial-gradient(circle at 6px -2px,transparent 7px,#FBFAF7 7.5px) 0 0/12px 12px repeat-x}`;
@@ -296,9 +302,9 @@ const css = `@font-face{font-family:AT;src:url(${font('AlloText-Regular.woff2')}
 (async () => {
   const b = await chromium.launch();
   for (const t of themes) {
-    if (ONLY && t.key !== ONLY) continue;
+    if (ONLY && !ONLY.includes(t.key)) continue;
     const html = `<!doctype html><html><head><style>${css}</style></head><body>
-      <div class="hd"><div><div class="k">Pulse · option ${t.key} of 4</div><h1>${t.name}</h1><p>${t.line}</p></div><div class="ts">Live Polymarket data<br>${D.fetchedAt}<br><span style="color:#55555E">Portfolio holdings are sample amounts on real prices.</span></div></div>
+      <div class="hd"><div><div class="k">Pulse · option ${t.key}</div><h1>${t.name}</h1><p>${t.line}</p></div><div class="ts">Live Polymarket data<br>${D.fetchedAt}<br><span style="color:#55555E">Portfolio holdings are sample amounts on real prices.</span></div></div>
       <div class="grid">${SCREENS.map(([name, fn], i) => `<div>${fn(t)}<div class="cap"><span>${String(i + 1).padStart(2, '0')}</span>${name}</div></div>`).join('')}</div></body></html>`;
     const p = await b.newPage({ viewport: { width: 2640, height: 400 }, deviceScaleFactor: SCALE });
     await p.setContent(html, { waitUntil: 'load' }); await p.evaluate(() => document.fonts.ready);
