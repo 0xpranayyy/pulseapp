@@ -18,7 +18,9 @@ import Foundation
 /// (the busiest game), `game-lines` (the same, scrolled to its markets),
 /// `trade`, `result-bought`, `result-sold`, `result-placed`, `result-failed`
 /// (the trade sheet showing that result, from a made-up order),
-/// `withdrawn` (a withdrawal receipt, from a made-up withdrawal).
+/// `withdrawn` (a withdrawal receipt, from a made-up withdrawal),
+/// `match` and `match-goal` (the busiest football match, with a scripted
+/// replay driving its pitch).
 enum ScreenshotRoute {
     static var current: String? {
         #if DEBUG
@@ -50,10 +52,13 @@ enum ScreenshotRoute {
         return String(current.dropFirst("result-".count))
     }
 
+    /// Whether the market page draws its football pitch from the replay.
+    static var forcesMatchScene: Bool { current == "match" || current == "match-goal" }
+
     /// The tab a screen lives on.
     static var tab: AppTab? {
         switch current {
-        case "home", "market", "game", "game-lines", "trade",
+        case "home", "market", "game", "game-lines", "trade", "match", "match-goal",
              "home-lower", "home-bottom", "market-lower", "market-bottom": .home
         case let screen? where screen.hasPrefix("result-"): .home
         case "search", "search-switch": .explore

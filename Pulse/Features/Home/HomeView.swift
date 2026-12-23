@@ -285,6 +285,17 @@ struct HomeView: View {
                     }
                 }
             }
+            // The busiest football match with its three results, for the
+            // pitch. Any open one will do: the replay supplies the action.
+            if ScreenshotRoute.forcesMatchScene {
+                for tag in ["epl", "ucl", "lal", "sea", "bun", "fl1", "soccer"] {
+                    let events = (try? await environment.gamma.events(limit: 20, sort: .volume24hr, tagSlug: tag)) ?? []
+                    if let match = events.first(where: { ThreeWayLines(event: $0) != nil && $0.teams?.count == 2 }) {
+                        route = MarketRoute(event: match, market: nil, autoOpenOutcome: nil)
+                        break
+                    }
+                }
+            }
             let opensTrade = ScreenshotRoute.is("trade") || ScreenshotRoute.result != nil
             let opensMarket = ScreenshotRoute.is("market") || ScreenshotRoute.is("market-lower")
                 || ScreenshotRoute.is("market-bottom")

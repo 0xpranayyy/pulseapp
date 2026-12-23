@@ -18,7 +18,10 @@ public extension Event {
 
     /// "2H · 68′", "Q4 · 12:23", "End P1": the game clock as a scoreboard
     /// shows it. Nil when the feed has none.
-    var gameClock: String? {
+    var gameClock: String? { Self.clock(period: period, elapsed: elapsed) }
+
+    /// `gameClock` for any period and clock, such as a live feed's.
+    public static func clock(period: String?, elapsed: String?) -> String? {
         let p = period?.trimmingCharacters(in: .whitespaces) ?? ""
         let e = elapsed?.trimmingCharacters(in: .whitespaces) ?? ""
         switch (p.isEmpty, e.isEmpty) {
@@ -34,7 +37,10 @@ public extension Event {
     /// Plain scores arrive as "0-6". Esports send "25-12|1-0|Bo3": round
     /// score, then the series score, which is the one that matters. Anything
     /// else returns nil rather than a guess.
-    var scores: [String]? {
+    var scores: [String]? { Self.figures(score: score) }
+
+    /// `scores` for any score text, such as a live feed's.
+    public static func figures(score: String?) -> [String]? {
         guard let score, !score.isEmpty else { return nil }
         let parts = score.split(separator: "|").map(String.init)
         let candidate = parts.count >= 2 ? parts[1] : parts[0]
