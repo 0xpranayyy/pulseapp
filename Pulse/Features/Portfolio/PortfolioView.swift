@@ -436,13 +436,26 @@ struct PortfolioView: View {
                 SkeletonBlock(height: 96, cornerRadius: Layout.Radius.large, ink: ink)
             }
         } else if model.portfolio.positions.isEmpty {
-            StateView(
-                icon: "tray",
-                title: emptyTitle(for: model.statusFilter),
-                message: "Positions you take will appear here.",
-                ink: ink,
-                mood: .zzz
-            )
+            VStack(spacing: Layout.Space.s) {
+                StateView(
+                    icon: "tray",
+                    title: emptyTitle(for: model.statusFilter),
+                    message: model.statusFilter == .open
+                        ? "Buy a side on any market and it shows here, with what it's worth now."
+                        : "Positions you take will appear here.",
+                    ink: ink,
+                    actionTitle: model.statusFilter == .open && (environment.session.availableBalance ?? 0) < 1 ? "Add money" : nil,
+                    action: model.statusFilter == .open && (environment.session.availableBalance ?? 0) < 1
+                        ? { chrome?.showsDeposit = true } : nil,
+                    mood: .zzz
+                )
+                if model.statusFilter == .open {
+                    Button("Explore markets") { chrome?.go(to: .explore) }
+                        .font(Typography.bodyMedium)
+                        .foregroundStyle(Brand.markLilac)
+                        .frame(minHeight: 44)
+                }
+            }
             .padding(.top, Layout.Space.l)
         } else {
 
