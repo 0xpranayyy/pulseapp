@@ -160,6 +160,24 @@ struct MarketDetailView: View {
         }
     }
 
+    /// Each side in the colour the page already gives it: a two-sided
+    /// line's first outcome in ink and second in violet, as its buttons
+    /// and chart draw them; soccer's three in their chart lines' colours.
+    private func sceneColors(_ lines: SceneLines, _ model: MarketDetailViewModel) -> SceneColors {
+        switch lines {
+        case let .two(two):
+            return two.yesIsHome
+                ? SceneColors(home: Brand.series[0], draw: Brand.inkTertiary, away: Brand.series[1])
+                : SceneColors(home: Brand.series[1], draw: Brand.inkTertiary, away: Brand.series[0])
+        case let .three(three):
+            func color(_ market: Market, _ fallback: Color) -> Color {
+                model.lineIndex(of: market).map { Brand.series[$0 % Brand.series.count] } ?? fallback
+            }
+            return SceneColors(home: color(three.home, Brand.series[1]), draw: color(three.draw, Brand.inkTertiary),
+                               away: color(three.away, Brand.series[2]))
+        }
+    }
+
     /// Starts the live score for a game, and the scene for a big one.
     private func startGame() {
         guard event.isGame, let model else { return }
@@ -393,7 +411,8 @@ struct MarketDetailView: View {
                     Observing {
                         LiveScene(kind: scene.kind, game: game, teams: teams,
                                   odds: scene.lines.odds { model.chance(of: $0) }
-                                    ?? (scene.kind == .soccer ? .evenWithDraw : .even))
+                                    ?? (scene.kind == .soccer ? .evenWithDraw : .even),
+                                  colors: sceneColors(scene.lines, model))
                     }
                 } else if model.selectedMarket.isTwoSided {
                     duel(model)
@@ -488,13 +507,29 @@ struct MarketDetailView: View {
     }
 
     private func scoreboardBody(_ teams: [Team]) -> some View {
-        let scores = game?.scores ?? event.scores
+        // Tennis shows the set in play while live, and sets won at the end.
+        let tennis = game?.family == .tennis ? game?.tennisScore : nil
+        let tennisFigures: [String]? = tennis.flatMap { score in
+            guard let last = score.sets.last else { return nil }
+            if game?.ended == true {
+                let won = score.setsWon(includingLast: true)
+                return ["\(won.home)", "\(won.away)"]
+            }
+            return ["\(last[0])", "\(last[1])"]
+        }
+        let scores = tennisFigures ?? game?.scores ?? event.scores
         let isLive = game?.isLive ?? event.isLiveGame
         let ended = game?.ended ?? (event.ended == true)
-        let clock = game?.clock ?? event.gameClock
-        return HStack(spacing: Layout.Space.m) {
+        let clock = tennis.map { "Set \($0.sets.count)" } ?? game?.clock ?? event.gameClock
+        // At the largest text sizes the teams stack, so their names keep
+        // the width they need.
+        let stacked = typeSize.isAccessibilitySize
+        let layout = stacked
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Layout.Space.m))
+            : AnyLayout(HStackLayout(spacing: Layout.Space.m))
+        return layout {
             teamBadge(teams[0], alignment: .leading)
-            VStack(spacing: Layout.Space.xxs) {
+            VStack(alignment: stacked ? .leading : .center, spacing: Layout.Space.xxs) {
                 if isLive, let scores, scores.count == 2 {
                     Text("\(scores[0]) – \(scores[1])")
                         .font(Typography.probability)
@@ -517,7 +552,7 @@ struct MarketDetailView: View {
                     Text("\(scores[0]) – \(scores[1])")
                         .font(Typography.probability)
                         .foregroundStyle(Brand.ink)
-                    Text("Final")
+                    Text(tennis != nil ? "Final · sets" : "Final")
                         .font(Typography.caption)
                         .foregroundStyle(Brand.inkTertiary)
                 } else if let start = PolyDate.parse(event.startTime) {
@@ -534,7 +569,7 @@ struct MarketDetailView: View {
                 }
             }
             .fixedSize()
-            teamBadge(teams[1], alignment: .trailing)
+            teamBadge(teams[1], alignment: stacked ? .leading : .trailing)
         }
         .padding(.vertical, Layout.Space.m)
         .padding(.horizontal, Layout.Space.l)

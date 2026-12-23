@@ -97,6 +97,13 @@ enum SceneLines: Hashable {
     ]
 }
 
+/// The colour of each side, as the rest of the page shows it.
+struct SceneColors {
+    let home: Color
+    let draw: Color
+    let away: Color
+}
+
 /// A game's chances: home, draw (zero when there's none) and away,
 /// summing to one.
 struct SceneOdds: Equatable {
@@ -150,6 +157,7 @@ struct LiveScene: View {
     let game: LiveGame
     let teams: [Team]
     let odds: SceneOdds
+    let colors: SceneColors
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
@@ -221,7 +229,7 @@ struct LiveScene: View {
     private var palette: ScenePalette {
         let dark = colorScheme == .dark
         return ScenePalette(
-            home: Brand.series[1], away: Brand.series[2], draw: Brand.inkTertiary,
+            home: colors.home, away: colors.away, draw: colors.draw,
             base: Brand.card,
             line: Brand.ink.opacity(dark ? 0.17 : 0.2),
             strong: Brand.ink.opacity(dark ? 0.34 : 0.36),
@@ -238,9 +246,9 @@ struct LiveScene: View {
 
     private func color(for side: MatchSide) -> Color {
         switch side {
-        case .home: Brand.series[1]
-        case .away: Brand.series[2]
-        case .draw: Brand.inkTertiary
+        case .home: colors.home
+        case .away: colors.away
+        case .draw: colors.draw
         }
     }
 
@@ -370,7 +378,7 @@ struct LiveScene: View {
                 HStack(spacing: gap) {
                     ForEach(sides, id: \.self) { side in
                         Capsule()
-                            .fill(side == .draw ? Brand.inkTertiary.opacity(0.45) : color(for: side))
+                            .fill(color(for: side))
                             .frame(width: width * odds.chance(side))
                     }
                 }
@@ -384,7 +392,7 @@ struct LiveScene: View {
         VStack(alignment: alignment, spacing: Layout.Space.xxs) {
             Text(Format.probability(odds.chance(side)))
                 .font(Typography.probability)
-                .foregroundStyle(side == .draw ? Brand.inkSecondary : color(for: side))
+                .foregroundStyle(color(for: side))
                 .numericValue(odds.chance(side))
             Text(name(for: side))
                 .font(Typography.caption)
