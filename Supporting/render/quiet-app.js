@@ -484,8 +484,50 @@ const bleedWelcome = (mode) => phone(`
   <div class="fine" style="color:${t.ink3}">Already on Polymarket? <span style="color:${t.ink}">Link your account</span></div></div>`, { layer: layer(M.image, mode) });
 for (const m of ['flat', 'normal', 'blur', 'tint']) { S['bm_' + m] = () => bleedMarket(m); S['bw_' + m] = () => bleedWelcome(m); }
 
+
+// ---------- welcome, better: one focus over a blurred picture ----------
+const signIn = () => `<div class="bottom">${btn(`${APPLE} Continue with Apple`)}<div style="display:flex;gap:10px;margin-top:10px">${btn('Google', 'glass', 'flex:1')}${btn('Email', 'glass', 'flex:1')}</div>
+  <div class="fine" style="color:${t.ink3}">Already on Polymarket? <span style="color:${t.ink}">Link your account</span></div></div>`;
+const blurBg = (src, dim = .5) => `<div style="position:absolute;inset:0;z-index:-1;overflow:hidden"><img src="${src}" style="position:absolute;inset:-80px;width:calc(100% + 160px);height:calc(100% + 160px);object-fit:cover;filter:blur(50px) saturate(1.6) brightness(.85)"/><div style="position:absolute;inset:0;background:linear-gradient(180deg,rgba(11,11,13,${dim * .4}),rgba(11,11,13,${dim}) 40%,rgba(11,11,13,.9) 72%,#0B0B0D 90%)"></div></div>`;
+const topBar = () => `<div class="m20" style="margin-top:10px;display:flex;justify-content:space-between;align-items:center"><div style="display:flex;align-items:center;gap:9px">${mark(26)}<span class="brand" style="color:${t.ink};font-size:20px">Pulse</span></div><span class="date" style="color:${t.ink2};margin:0">${TODAY}</span></div>`;
+
+// A. Story: today's three moments rotate like stories; one at a time, big.
+S.w_story = () => { const [a, b] = gameNames(), [sa, sb] = G.score.split('-');
+  return phone(`<div class="m20 stories">${[1, .45, 0].map((f) => `<div><i style="width:${f * 100}%"></i></div>`).join('')}</div>${topBar()}
+  <div class="m20 skick" style="color:${t.ink}"><i class="rd"></i>Live · ${G.elapsed}′ <span style="color:${t.ink2}">· Greek Super League 2</span></div>
+  <div class="m20 sgame">${[[a, sa, G.lines[0].p], [b, sb, G.lines[2].p]].map(([n, sc, p], i) => `<div class="sgr"><span class="sgn" style="color:${i ? t.ink2 : t.ink}">${n}</span><span class="sgs" style="color:${i ? t.ink2 : t.ink}">${sc}</span></div>`).join('')}</div>
+  <div class="m20 crow" style="margin-top:14px;font-size:15px"><span style="color:${t.ink2}">${a} to win</span><b style="font-size:22px">${pct(G.lines[0].p)}</b></div>
+  <div class="m20">${cbar(G.lines[0].p)}</div>
+  <div class="m20 next" style="color:${t.ink3}">Next · ${tidy(E[0].title).replace(/\?$/, '')}, ends ${clock(E[0].end)}</div>
+  <div class="m20 h1" style="color:${t.ink};margin-top:44px;font-size:30px">Trade what happens next.</div>
+  ${signIn()}`, { layer: blurBg(G.image, .62) }); };
+
+// B. Board: today's markets ticking past, like a departures board.
+S.w_board = () => { const rows = [
+    ['live', `${gameNames()[0]} ${G.score.replace('-', '–')} ${gameNames()[1]}`, `Live · ${G.elapsed}′`, pct(G.lines[0].p), 0],
+    ['end', tidy(E[0].title, E[0].lead), `Ends ${clock(E[0].end)}`, pct(E[0].p), MV[0] ? MV[0].d : 0],
+    ['', M.title, M.outcomes[0].label, pct(M.outcomes[0].p), M.outcomes[0].d],
+    ['', tidy(E[1].title, E[1].lead), `Ends ${clock(E[1].end)}`, pct(E[1].p), MV[2] ? MV[2].d : 0],
+    ['', MAGIC.title, `Tonight ${clock(MAGIC.start)}`, pct(MAGIC.p[1]), 0],
+    ['', H[2].title, H[2].lead, pct(H[2].p), H[2].d],
+    ['', H[3].title.replace(' end of 2026?', '?'), H[3].lead, pct(H[3].p), H[3].d]];
+  return phone(`${topBar()}
+  <div class="m20 h1" style="color:${t.ink};margin-top:30px;font-size:34px">Trade what<br>happens next.</div>
+  <div class="m20 body" style="color:${t.ink2};margin-top:8px">What\u2019s moving on Polymarket right now.</div>
+  <div class="tick">${rows.map(([k, ti, sub, v, d], i) => `<div class="trow ${i === 2 ? 'flash' : ''}" style="${i ? `border-top:1px solid ${t.rule}` : ''}"><div style="flex:1;min-width:0"><div class="rt" style="color:${t.ink}">${k === 'live' ? '<i class="rd"></i>' : ''}${ti}</div><div class="rs" style="color:${t.ink3}">${sub}</div></div><div style="text-align:right"><div class="rv" style="color:${t.ink}">${v}</div><div class="rs">${pts(d) || '&nbsp;'}</div></div></div>`).join('')}</div>
+  ${signIn()}`, { layer: blurBg(M.image, .55) }); };
+
+// C. Mark: the brand, big and calm, with one live line underneath.
+S.w_mark = () => { const [a, b] = gameNames();
+  return phone(`<div class="center" style="top:200px;text-align:center">${mark(132)}</div>
+  <div class="m20 h1" style="color:${t.ink};text-align:center;position:absolute;left:0;right:0;top:372px;font-size:34px">Trade what<br>happens next.</div>
+  <div class="pill1" style="${t.glass}"><i class="rd"></i><span style="color:${t.ink}">${a} ${G.score.replace('-', '–')} ${b}</span><span style="color:${t.ink3}">·</span><span style="color:${t.ink}">${pct(G.lines[0].p)}</span><span style="color:${t.ink3}">${G.elapsed}′</span></div>
+  ${signIn()}`, { layer: blurBg(B.image, .5) }); };
+
 // ===================== boards =====================
 const boards = [
+  ['welcome', 'Welcome, better', 'Today\u2019s welcome tries to say four things at once. Each option below has one focus, sits on the blurred picture of a real market, and keeps sign-in in the same place.', [
+    ['welcome', 'Today'], ['w_story', 'A · Story'], ['w_board', 'B · Board'], ['w_mark', 'C · Mark']]],
   ['bleed', 'Full-bleed pictures', 'The market\u2019s own picture behind the page, in three treatments, next to today\u2019s flat page. Pictures from Polymarket are about 600px wide, so a plain photo looks a little soft at full size; blur and tint hide that.', [
     ['bm_flat', 'Market · flat (today)'], ['bm_normal', 'Market · picture'], ['bm_blur', 'Market · blurred'], ['bm_tint', 'Market · lilac tint'],
     ['bw_flat', 'Welcome · flat'], ['bw_normal', 'Welcome · picture'], ['bw_blur', 'Welcome · blurred'], ['bw_tint', 'Welcome · lilac tint']]],
@@ -589,6 +631,12 @@ const css = `@font-face{font-family:AT;font-weight:400;src:url(${font('AlloText-
 .nic{width:38px;height:38px;border-radius:10px;background:#0B0B0D;display:flex;align-items:center;justify-content:center;flex:none;box-shadow:inset 0 0 0 .5px rgba(255,255,255,.12)}.nh{display:flex;justify-content:space-between;gap:8px;font:400 12px AT;color:#8A8A94}.nh b{font:600 14px AT;color:#F4F4F6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.nb{font:400 14px/1.35 AT;color:#D4D4DA;margin-top:2px}
 .picks{display:flex;flex-direction:column;gap:10px;margin-top:24px}.mini2{display:flex;gap:12px;align-items:center;padding:12px 16px;border-radius:22px;background:rgba(255,255,255,.045);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.08)}
 .kick2{font:500 14px AT}
+.stories{display:flex;gap:4px;margin-top:4px}.stories>div{flex:1;height:3px;border-radius:2px;background:rgba(255,255,255,.22);overflow:hidden}.stories i{display:block;height:100%;background:#fff;border-radius:2px}
+.skick{font:500 14px AT;margin-top:150px}.sgame{margin-top:14px}.sgr{display:flex;justify-content:space-between;align-items:baseline;height:52px}.sgn{font:600 34px AD;letter-spacing:-.025em}.sgs{font:600 40px AD}
+.next{font:400 13px AT;margin-top:14px}
+.tick{margin:22px 20px 0;padding:4px 16px;border-radius:24px;background:rgba(11,11,13,.38);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.1);backdrop-filter:blur(20px);-webkit-mask-image:linear-gradient(180deg,#000 75%,transparent)}
+.trow{display:flex;align-items:center;gap:12px;height:56px}.trow .rd{margin-right:7px}.trow.flash .rv{color:#4ADE80!important}
+.pill1{position:absolute;left:50%;top:478px;transform:translateX(-50%);display:flex;gap:8px;align-items:center;height:40px;padding:0 16px;border-radius:20px;white-space:nowrap;font:500 14px AT}.pill1 .rd{margin-right:0}
 .offb{display:flex;align-items:center;gap:8px;height:44px;border-radius:22px;padding:0 16px;margin-top:14px;font:500 14px AT}`;
 
 (async () => {
