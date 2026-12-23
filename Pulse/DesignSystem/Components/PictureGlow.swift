@@ -131,10 +131,17 @@ struct PictureBackdrop: View {
         ZStack {
             Color(hex: "0B0B0D")
             if let image, !reduceTransparency {
-                Image(uiImage: image)
-                    .resizable()
-                    .interpolation(.high)
-                    .aspectRatio(contentMode: .fill)
+                // Filled inside a clear view the size of the screen: a
+                // filling image would otherwise report its own, larger
+                // size and widen everything laid out beside it.
+                Color.clear
+                    .overlay {
+                        Image(uiImage: image)
+                            .resizable()
+                            .interpolation(.high)
+                            .aspectRatio(contentMode: .fill)
+                    }
+                    .clipped()
                     .id(url)
                     .transition(.opacity)
             }

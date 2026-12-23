@@ -381,6 +381,14 @@ if [ "${ONLY:-}" = shell ]; then
   exit 0
 fi
 
+# ONLY=welcome: the story welcome alone, first story and the next.
+if [ "${ONLY:-}" = welcome ]; then
+  shoot dark onboarding-1 8
+  PREFIX=later- shoot dark onboarding-1 14
+  PREFIX=third- shoot dark onboarding-1 19
+  exit 0
+fi
+
 # ONLY=quiet: the story welcome (first story, then the next one after it
 # turns) and the market pages with the picture glow, light and dark.
 if [ "${ONLY:-}" = quiet ]; then
