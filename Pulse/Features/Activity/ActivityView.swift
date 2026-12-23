@@ -168,6 +168,7 @@ final class ActivityViewModel {
 }
 
 struct ActivityView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @HotReloadObserver private var hotReload
     private var theme: Palette.Theme { Palette.Tabs.activity }
     @Environment(AppEnvironment.self) private var environment
@@ -246,19 +247,24 @@ struct ActivityView: View {
                             ActivityRowSkeleton()
                         }
                     }
+                    .swapsIn()
                 } else if model.scope == .openOrders, model.connection != .connected {
                     notConnected(model.connection)
                         .padding(.top, Layout.Space.xxxl)
+                        .swapsIn()
                 } else if let problem = model.problem, !model.hasContent {
                     StateView.problem(problem) { Task { await model.load(force: true) } }
                         .padding(.top, Layout.Space.xxxl)
+                        .swapsIn()
                 } else {
+                    // Open orders sit left of history: each slides in from its side.
                     switch model.scope {
-                    case .history: history(model)
-                    case .openOrders: orders(model)
+                    case .history: history(model).transition(slide(from: 1))
+                    case .openOrders: orders(model).transition(slide(from: -1))
                     }
                 }
             }
+            .animation(Motion.standard, value: phase(model))
             .padding(.horizontal, Layout.gutter)
             .padding(.top, Layout.Space.s)
             .frame(maxWidth: 840)
@@ -279,6 +285,20 @@ struct ActivityView: View {
             .padding(.bottom, Layout.Space.s)
         }
         .haptic(Haptics.selection(enabled:), on: model.scope)
+    }
+
+    private func phase(_ model: ActivityViewModel) -> String {
+        if model.isLoading && !model.hasContent { return "loading" }
+        if model.scope == .openOrders, model.connection != .connected { return "connecting" }
+        if model.problem != nil && !model.hasContent { return "problem" }
+        return model.scope == .history ? "history" : "orders"
+    }
+
+    private func slide(from side: CGFloat) -> AnyTransition {
+        reduceMotion ? .opacity : .asymmetric(
+            insertion: .opacity.combined(with: .offset(x: 28 * side)),
+            removal: .opacity.combined(with: .offset(x: -14 * side))
+        )
     }
 
     /// Open orders before trading is connected: honest about why, with the

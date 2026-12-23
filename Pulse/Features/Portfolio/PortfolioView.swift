@@ -361,6 +361,11 @@ struct PortfolioView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
+    private func phase(_ model: PortfolioViewModel) -> Int {
+        if model.isLoading && !model.hasLoadedOnce { return 0 }
+        return model.problem != nil && model.portfolio.positions.isEmpty ? 1 : 2
+    }
+
     /// One scroll view for loading, error and loaded: swapping scroll views
     /// re-attaches the large title and the header jumps.
     private func content(_ model: PortfolioViewModel) -> some View {
@@ -368,17 +373,22 @@ struct PortfolioView: View {
         ScrollView {
             LazyVStack(spacing: Layout.Space.l) {
                 if model.isLoading && !model.hasLoadedOnce {
-                    SkeletonBlock(height: 190, cornerRadius: Layout.Radius.large, ink: ink)
-                    ForEach(0..<4, id: \.self) { _ in
-                        SkeletonBlock(height: 96, cornerRadius: Layout.Radius.large, ink: ink)
+                    Group {
+                        SkeletonBlock(height: 190, cornerRadius: Layout.Radius.large, ink: ink)
+                        ForEach(0..<4, id: \.self) { _ in
+                            SkeletonBlock(height: 96, cornerRadius: Layout.Radius.large, ink: ink)
+                        }
                     }
+                    .swapsIn()
                 } else if let problem = model.problem, model.portfolio.positions.isEmpty {
                     StateView.problem(problem, ink: ink) { Task { await model.load(force: true) } }
                         .padding(.top, Layout.Space.xl)
+                        .swapsIn()
                 } else {
-                    loaded(model)
+                    loaded(model).swapsIn()
                 }
             }
+            .animation(Motion.standard, value: phase(model))
             .padding(.horizontal, Layout.gutter)
             .padding(.top, Layout.Space.xs)
             .frame(maxWidth: 840)
