@@ -86,7 +86,8 @@ type Fetcher = (url: string) => Promise<unknown>;
 
 const NHL = 'https://api-web.nhle.com/v1';
 const ESPN = 'https://site.api.espn.com/apis/site/v2/sports';
-const ESPN_PATH: Record<Exclude<League, 'nhl'>, string> = {
+const ESPN_PATH: Record<League, string> = {
+  nhl: 'hockey/nhl',
   nba: 'basketball/nba',
   nfl: 'football/nfl',
 };
@@ -280,7 +281,7 @@ export function nhlPlays(feed: any, swapped: boolean): PlaysResponse {
 
 // MARK: ESPN (NBA, NFL)
 
-async function espn(league: 'nba' | 'nfl', home: TeamQuery, away: TeamQuery, start: Date, get: Fetcher): Promise<PlaysResponse | undefined> {
+async function espn(league: League, home: TeamQuery, away: TeamQuery, start: Date, get: Fetcher): Promise<PlaysResponse | undefined> {
   for (const date of dates(start)) {
     const board = (await get(`${ESPN}/${ESPN_PATH[league]}/scoreboard?dates=${date.replace(/-/g, '')}`)) as { events?: any[] };
     for (const event of board.events ?? []) {
@@ -292,7 +293,9 @@ async function espn(league: 'nba' | 'nfl', home: TeamQuery, away: TeamQuery, sta
       const way = orient(home, away, pick('home'), pick('away'));
       if (!way) continue;
       const summary = await get(`${ESPN}/${ESPN_PATH[league]}/summary?event=${event.id}`);
-      return league === 'nba' ? nbaPlays(summary, way === 'swapped') : nflPlays(summary, way === 'swapped');
+      const swapped = way === 'swapped';
+      return league === 'nba' ? nbaPlays(summary, swapped)
+        : league === 'nfl' ? nflPlays(summary, swapped) : espnHockeyPlays(summary, swapped);
     }
   }
   return undefined;
@@ -311,6 +314,93 @@ function espnSides(summary: any, swapped: boolean): Map<string, Side> {
 function espnState(summary: any): PlaysResponse['state'] {
   const state = summary.header?.competitions?.[0]?.status?.type?.state;
   return state === 'in' ? 'live' : state === 'post' ? 'final' : 'pre';
+}
+
+const ESPN_HOCKEY_KINDS: Record<string, string> = {
+  Shot: 'shot', Missed: 'miss', Blocked: 'block', Goal: 'goal', Hit: 'hit',
+  'Face Off': 'faceoff', Giveaway: 'giveaway', Takeaway: 'takeaway',
+};
+
+/** Words that end the player's name in ESPN's hockey text. */
+const HOCKEY_NAME_END = /^(goal|wrist|snap|slap|backhand|tip|deflect|wrap|shot|bat|poke|between|cradle|faceoff|hit)/i;
+
+function hockeyName(kind: string, text: string): string | undefined {
+  if (kind === 'giveaway' || kind === 'takeaway') return text.split(' by ')[1]?.trim().split(' ').at(-1);
+  const name: string[] = [];
+  for (const word of text.split(' ')) {
+    if (HOCKEY_NAME_END.test(word) || !/^[A-Z]/.test(word)) break;
+    name.push(word);
+  }
+  return name.length >= 2 ? name.at(-1) : undefined;
+}
+
+/**
+ * ESPN's NHL play-by-play: the same rink coordinates as the NHL's own,
+ * but without which end each team defends, and with the clock counting
+ * up. The end comes from where each team shoots in each period.
+ */
+export function espnHockeyPlays(summary: any, swapped: boolean): PlaysResponse {
+  const sides = espnSides(summary, swapped);
+  // The first team's attacking direction per period: + for right.
+  const pull = new Map<number, number>();
+  for (const play of summary.plays ?? []) {
+    const kind = ESPN_HOCKEY_KINDS[play.type?.text];
+    const x = play.coordinate?.x;
+    if (!['shot', 'miss', 'goal'].includes(kind) || typeof x !== 'number') continue;
+    const side = sides.get(String(play.team?.id));
+    if (!side) continue;
+    const period = play.period?.number ?? 0;
+    pull.set(period, (pull.get(period) ?? 0) + (side === 'home' ? x : -x));
+  }
+  const plays: Play[] = [];
+  for (const play of summary.plays ?? []) {
+    const kind = ESPN_HOCKEY_KINDS[play.type?.text];
+    const c = play.coordinate;
+    if (!kind || typeof c?.x !== 'number' || typeof c?.y !== 'number') continue;
+    const side = sides.get(String(play.team?.id));
+    if (!side) continue;
+    const period = play.period?.number ?? 0;
+    const firstAttacksRight = (pull.get(period) ?? 1) >= 0;
+    let nx = (c.x + 100) / 200;
+    let ny = (42.5 - c.y) / 85;
+    if (!firstAttacksRight) {
+      nx = 1 - nx;
+      ny = 1 - ny;
+    }
+    const who = hockeyName(kind, String(play.text ?? ''));
+    const elapsed = clockSeconds(play.clock?.displayValue);
+    plays.push({
+      id: String(play.id),
+      side,
+      kind,
+      x: round(nx),
+      y: round(ny),
+      period,
+      ...(elapsed !== undefined ? { clock: mmss(Math.max(0, (period > 3 ? 5 : 20) * 60 - elapsed)) } : {}),
+      text: who ? `${NHL_WORDS[kind]} · ${who}` : NHL_WORDS[kind],
+      ...(kind === 'goal' ? { points: 1, made: true } : {}),
+    });
+  }
+  return {
+    league: 'nhl',
+    source: 'ESPN',
+    gameId: String(summary.header?.id ?? ''),
+    state: espnState(summary),
+    period: plays.at(-1)?.period,
+    plays: plays.slice(-MAX_PLAYS),
+    scoring: scoring(plays),
+  };
+}
+
+function clockSeconds(text: unknown): number | undefined {
+  const parts = String(text ?? '').split(':').map(Number);
+  if (parts.length !== 2 || parts.some((n) => !Number.isFinite(n))) return undefined;
+  return parts[0] * 60 + parts[1];
+}
+
+function mmss(seconds: number): string {
+  const s = Math.round(seconds);
+  return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
 }
 
 export function nbaPlays(summary: any, swapped: boolean): PlaysResponse {
@@ -464,5 +554,14 @@ export function parseQuery(url: URL): { league: League; home: TeamQuery; away: T
 export async function findPlays(
   league: League, home: TeamQuery, away: TeamQuery, start: Date, get: Fetcher,
 ): Promise<PlaysResponse | undefined> {
-  return league === 'nhl' ? nhl(home, away, start, get) : espn(league, home, away, start, get);
+  if (league !== 'nhl') return espn(league, home, away, start, get);
+  // The NHL's own feed first; it can refuse cloud servers, so ESPN's
+  // (the same coordinates) stands in.
+  try {
+    const own = await nhl(home, away, start, get);
+    if (own) return own;
+  } catch {
+    // fall through to ESPN
+  }
+  return espn('nhl', home, away, start, get);
 }

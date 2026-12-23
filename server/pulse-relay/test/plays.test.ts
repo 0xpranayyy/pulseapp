@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { sportsPlays } from '../src/index';
-import { findPlays, MAX_PLAYS, nbaPlays, nbaSpot, nflPlays, nflSpot, nhlPlays, nhlSpot, parseQuery, sameTeam } from '../src/plays';
+import { espnHockeyPlays, findPlays, MAX_PLAYS, nbaPlays, nbaSpot, nflPlays, nflSpot, nhlPlays, nhlSpot, parseQuery, sameTeam } from '../src/plays';
 
 // Real payloads from the sources, trimmed to the fields the parser reads.
 const fixture = (name: string) =>
@@ -70,6 +70,51 @@ describe('NHL play-by-play', () => {
       if (goal.side === 'home') expect(goal.x).toBeGreaterThan(0.6);
       else expect(goal.x).toBeLessThan(0.4);
     }
+  });
+});
+
+describe('hockey from ESPN', () => {
+  const summary = fixture('espn-nhl-summary.json');
+  const nhlFeed = fixture('nhl-pbp.json');
+
+  it('puts every goal where the NHL feed does', () => {
+    // The second period's attempts: four goals, under the newest-plays cap.
+    const espnP2 = { ...summary, plays: summary.plays.filter((p: any) =>
+      p.period?.number === 2 && ['Shot', 'Missed', 'Goal'].includes(p.type?.text)) };
+    const nhlP2 = { ...nhlFeed, plays: nhlFeed.plays.filter((p: any) =>
+      p.periodDescriptor?.number === 2 && ['shot-on-goal', 'missed-shot', 'goal'].includes(p.typeDescKey)) };
+    const espnGoals = espnHockeyPlays(espnP2, false).plays.filter((p) => p.kind === 'goal');
+    const nhlGoals = nhlPlays(nhlP2, false).plays.filter((p) => p.kind === 'goal');
+    expect(espnGoals.length).toBe(4);
+    expect(espnHockeyPlays(summary, false).scoring.length).toBe(5);
+    expect(espnGoals.map((g) => [g.side, g.x, g.y])).toEqual(nhlGoals.map((g) => [g.side, g.x, g.y]));
+    // The clock counts down, as the NHL's does.
+    expect(espnGoals.map((g) => g.clock)).toEqual(nhlGoals.map((g) => g.clock));
+    expect(espnGoals[0].text).toBe('Goal · Tarasenko');
+  });
+
+  it('turns round with the market', () => {
+    const a = espnHockeyPlays(summary, false).plays[0];
+    const b = espnHockeyPlays(summary, true).plays[0];
+    expect(b.side).not.toBe(a.side);
+    expect(b.x).toBeCloseTo(1 - a.x, 3);
+  });
+
+  it('falls back to ESPN when the NHL refuses', async () => {
+    const get = async (url: string) => {
+      if (url.includes('nhle.com')) throw new Error('403');
+      if (url.includes('/scoreboard')) {
+        return { events: [{ id: '401892985', competitions: [{ competitors: [
+          { homeAway: 'home', team: { abbreviation: 'NYR', displayName: 'New York Rangers' } },
+          { homeAway: 'away', team: { abbreviation: 'NJ', displayName: 'New Jersey Devils' } },
+        ] }] }] };
+      }
+      return summary;
+    };
+    const out = await findPlays('nhl', { abbreviation: 'NYR', name: 'New York Rangers' },
+      { abbreviation: 'NJD', name: 'New Jersey Devils' }, new Date('2026-12-23T00:00:00Z'), get);
+    expect(out?.source).toBe('ESPN');
+    expect(out?.scoring.length).toBe(5);
   });
 });
 
