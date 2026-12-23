@@ -200,13 +200,13 @@ if [ "${ONLY:-}" = receipt ]; then
   xcrun simctl io "$UDID" recordVideo --codec=h264 "$OUT/receipt-print.mp4" &
   recorder=$!
   sleep 1
-  shoot dark result-bought 8
+  shoot dark result-bought 22
   kill -INT "$recorder"
   wait "$recorder" || test -s "$OUT/receipt-print.mp4"
-  for screen in result-sold result-placed result-partial; do shoot dark "$screen" 8; done
-  for screen in result-bought result-sold result-placed; do shoot light "$screen" 8; done
+  for screen in result-sold result-placed result-partial; do shoot dark "$screen" 20; done
+  for screen in result-bought result-sold result-placed; do shoot light "$screen" 20; done
   xcrun simctl ui "$UDID" content_size accessibility-extra-extra-extra-large
-  PREFIX=large- shoot light result-bought 8
+  PREFIX=large- shoot light result-bought 22
   xcrun simctl ui "$UDID" content_size large
   ls "$OUT"
   exit 0
