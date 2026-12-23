@@ -1,4 +1,5 @@
 import Foundation
+import PulseCore
 
 /// Opens a named screen at launch, for the screenshot workflow.
 ///
