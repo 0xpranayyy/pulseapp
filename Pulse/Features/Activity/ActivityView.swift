@@ -571,7 +571,7 @@ struct OpenOrderRow: View {
         // The quiet row: picture, the market, what the order is, how much
         // has filled, and Cancel at the end of the line.
         HStack(alignment: .center, spacing: Layout.Space.m) {
-            MarketArt(url: market?.imageURL, fallbackText: market?.displayTitle ?? "Order",
+            MarketArt(url: (market?.icon ?? market?.image).flatMap(URL.init(string:)), fallbackText: market?.displayTitle ?? "Order",
                       size: 44, cornerRadius: 12)
                 .accessibilityHidden(true)
 
