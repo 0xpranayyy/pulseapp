@@ -1154,6 +1154,18 @@ struct OddsChart: View {
     }
 
     /// A line's chance at a moment: the last sample at or before it.
+    /// "Yes 48%, up from 35%, between 30% and 60%." per line, leaders first.
+    private var spokenSummary: String {
+        let percent: (Double) -> String = { "\(Int(($0 * 100).rounded()))%" }
+        return lines.prefix(4).compactMap { line -> String? in
+            guard let first = line.points.first?.p, let last = line.current else { return nil }
+            let values = line.points.map(\.p)
+            let move = abs(last - first) < 0.005 ? "unchanged"
+                : "\(last > first ? "up" : "down") from \(percent(first))"
+            return "\(line.label) \(percent(last)), \(move), between \(percent(values.min() ?? last)) and \(percent(values.max() ?? last))."
+        }.joined(separator: " ")
+    }
+
     static func value(of line: OddsLine, at date: Date) -> Double? {
         line.points.last { $0.date <= date }?.p ?? line.points.first?.p
     }
@@ -1257,6 +1269,11 @@ struct OddsChart: View {
             }
         }
         .chartXSelection(value: $selectedDate)
+        // Spoken as one summary: where each line ends, where it started and
+        // its range, instead of a canvas VoiceOver can't read.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Price chart")
+        .accessibilityValue(spokenSummary)
         // Felt under the finger: a tick on touching down, a light detent at
         // each sample, and a firm one where the leading line crosses the
         // price the range opened at.
