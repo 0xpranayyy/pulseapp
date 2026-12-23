@@ -104,8 +104,9 @@ public enum OrderRejection: Equatable, Sendable {
         case .insufficientFunds, .balanceOrAllowance:
             "There isn't enough pUSD in this account for the order. Add funds or lower the amount."
         case .belowMinimum(let minimum):
-            minimum.map { "This market's minimum is \($0) shares. Raise the amount and try again." }
-                ?? "This order is below the market's minimum size. Raise the amount and try again."
+            (minimum.map { "This market's minimum is \($0) shares." }
+                ?? "This order is below the market's minimum size.")
+                + " Raise the amount, or keep the shares: winning shares pay $1 each when the market ends."
         case .offTick:
             "That price isn't on this market's price steps. Pick a price from the order book."
         case .precision:
