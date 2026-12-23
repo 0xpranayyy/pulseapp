@@ -139,6 +139,13 @@ enum Haptics {
         HapticDriver.shared.play(.open)
     }
 
+    /// The opening's price discovery: a ratchet of fine ticks as the price
+    /// searches, a firm tap as it locks, a breath as the app opens.
+    static func discover(enabled: Bool) {
+        guard enabled else { return }
+        HapticDriver.shared.play(.discover)
+    }
+
     /// A rising swell that lands on one crisp tap: you're in.
     static func arrive(enabled: Bool) {
         guard enabled else { return }
@@ -184,7 +191,7 @@ private final class HapticDriver {
     enum Note { case success, warning, error }
 
     enum Signature {
-        case heartbeat, celebrate, reject, arrive, open
+        case heartbeat, celebrate, reject, arrive, open, discover
     }
 
     #if canImport(UIKit)
@@ -277,6 +284,11 @@ private final class HapticDriver {
             }
         case .reject:
             notify(.error)
+        case .discover:
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(SplashView.Discovery.lock))
+                self.impact(.rigid, intensity: 0.75)
+            }
         }
     }
 
@@ -402,6 +414,20 @@ private final class HapticDriver {
                 swell(at: 0.36, duration: 0.34, intensity: 0.32, sharpness: 0.12)
             ], parameterCurves: [
                 curve(.hapticIntensityControl, at: 0.36, [(0, 0.1), (0.14, 1), (0.34, 0)])
+            ])
+
+        case .discover:
+            // On the splash's own clock: a fine tick for each price it
+            // tries, fading as it settles; a firm tap as it locks; a soft
+            // breath as it opens into the app.
+            let d = SplashView.Discovery.self
+            var events = (0..<d.ticks).map { i in
+                tap(at: Double(i) * d.tickInterval, intensity: 0.4 - 0.026 * Float(i), sharpness: 0.95)
+            }
+            events.append(tap(at: d.lock, intensity: 0.9, sharpness: 0.72))
+            events.append(swell(at: d.zoom, duration: 0.32, intensity: 0.3, sharpness: 0.12))
+            return try CHHapticPattern(events: events, parameterCurves: [
+                curve(.hapticIntensityControl, at: d.zoom, [(0, 0.1), (0.12, 1), (0.32, 0)])
             ])
 
         case .arrive:

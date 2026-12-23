@@ -60,6 +60,10 @@ final class TradeViewModel {
     private(set) var fees: FeeSchedule = .none
     private(set) var validationIssues: [OrderValidator.Issue] = []
     private(set) var prepared: TradingService.PreparedOrder?
+    /// What a market order would fill at, kept while it is blocked (too
+    /// small, more than you hold), so the sheet still shows what you'd get
+    /// instead of dashes. Display only: nothing is sent from it.
+    private(set) var blockedEstimate: QuoteEngine.Quote?
 
     var mode: Mode = .market
     var side: OrderSide
@@ -249,6 +253,7 @@ final class TradeViewModel {
     func recalculate() {
         guard phase == .editing else { return }
         prepared = nil
+        blockedEstimate = nil
         validationIssues = []
 
         guard !sharePrecisionInvalid, !bookUnavailable, side == .buy || heldShares != nil else { return }
@@ -297,7 +302,15 @@ final class TradeViewModel {
             }
             prepared = order
         } catch let error as TradingService.TradingError {
-            if case .validation(let issues) = error { validationIssues = issues }
+            if case .validation(let issues) = error {
+                validationIssues = issues
+                if mode == .market, amount > 0, !book.bids.isEmpty || !book.asks.isEmpty {
+                    let quote = side == .buy
+                        ? QuoteEngine.buy(budget: amount, book: book)
+                        : QuoteEngine.sell(shares: amount, book: book)
+                    if quote.shares > 0 { blockedEstimate = quote }
+                }
+            }
         } catch {
             validationIssues = []
         }

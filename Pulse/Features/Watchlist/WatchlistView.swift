@@ -90,6 +90,7 @@ struct WatchlistView: View {
                 }
                 content
             }
+            .animation(Motion.standard, value: phase)
             .padding(.horizontal, Layout.gutter)
             .padding(.top, Layout.Space.s)
             .frame(maxWidth: 840)
@@ -133,6 +134,12 @@ struct WatchlistView: View {
         return count == 1 ? "1 market · newest first" : "\(count) markets · newest first"
     }
 
+    private var phase: Int {
+        if ids.isEmpty { return 0 }
+        if let model, model.problem != nil, model.events.isEmpty { return 1 }
+        return model == nil || model?.isLoading == true ? 2 : 3
+    }
+
     @ViewBuilder
     private var content: some View {
         if ids.isEmpty {
@@ -143,17 +150,20 @@ struct WatchlistView: View {
                 mood: .zzz
             )
             .padding(.top, Layout.Space.xxxl)
+            .swapsIn()
         } else if let model, let problem = model.problem, model.events.isEmpty {
             StateView.problem(problem) {
                 Task { await model.load(ids: ids) }
             }
             .padding(.top, Layout.Space.xxxl)
+            .swapsIn()
         } else if model == nil || model?.isLoading == true {
             // The shape of the rows, as many as there are stars.
             ForEach(0..<min(max(ids.count, 1), 6), id: \.self) { index in
                 if index > 0 { DottedRule() }
                 EventRowSkeleton()
             }
+            .swapsIn()
         } else if let model {
             ForEach(model.events) { event in
                 if event.id != model.events.first?.id { DottedRule() }

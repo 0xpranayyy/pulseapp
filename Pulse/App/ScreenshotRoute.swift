@@ -1,4 +1,5 @@
 import Foundation
+import PulseCore
 
 /// Opens a named screen at launch, for the screenshot workflow.
 ///
@@ -18,7 +19,10 @@ import Foundation
 /// (the busiest game), `game-lines` (the same, scrolled to its markets),
 /// `trade`, `result-bought`, `result-sold`, `result-placed`, `result-failed`
 /// (the trade sheet showing that result, from a made-up order),
-/// `withdrawn` (a withdrawal receipt, from a made-up withdrawal).
+/// `withdrawn` (a withdrawal receipt, from a made-up withdrawal),
+/// `scene-soccer`, `scene-basketball`, `scene-tennis`, `scene-football`,
+/// `scene-hockey` (a big game of that sport, with a scripted replay driving
+/// its live scene), and `match`, `match-goal` (soccer's).
 enum ScreenshotRoute {
     static var current: String? {
         #if DEBUG
@@ -50,16 +54,49 @@ enum ScreenshotRoute {
         return String(current.dropFirst("result-".count))
     }
 
+    /// The sport whose scene a scripted replay drives, for `scene-…`.
+    static var sceneReplay: SceneKind? {
+        guard let current else { return nil }
+        if current == "match" || current == "match-goal" { return .soccer }
+        for prefix in ["scene-", "plays-"] where current.hasPrefix(prefix) {
+            return SceneKind(rawValue: String(current.dropFirst(prefix.count)))
+        }
+        return nil
+    }
+
+    /// `plays-hockey`, `plays-basketball`, `plays-football`: a real game
+    /// from last night, read through the live relay, its plays fed in one
+    /// by one so the scene draws them arriving. The scene's teams are
+    /// whichever big game opened; the plays are this one's.
+    static var realPlays: (league: PlaysLeague, home: Team, away: Team, start: Date?)? {
+        let start = { (text: String) in ISO8601DateFormatter().date(from: text) }
+        switch current {
+        case "plays-hockey":
+            return (.nhl, Team(name: "New York Rangers", abbreviation: "NYR"),
+                    Team(name: "New Jersey Devils", abbreviation: "NJD"), start("2026-12-23T00:00:00Z"))
+        case "plays-basketball":
+            return (.nba, Team(name: "Oklahoma City Thunder", abbreviation: "OKC"),
+                    Team(name: "Detroit Pistons", abbreviation: "DET"), start("2026-12-23T01:00:00Z"))
+        case "plays-football":
+            return (.nfl, Team(name: "Kansas City Chiefs", abbreviation: "KC"),
+                    Team(name: "New England Patriots", abbreviation: "NE"), start("2026-12-22T01:15:00Z"))
+        default:
+            return nil
+        }
+    }
+
     /// The tab a screen lives on.
     static var tab: AppTab? {
         switch current {
-        case "home", "market", "game", "game-lines", "trade",
+        case "home", "market", "game", "game-lines", "trade", "match", "match-goal",
+             "scene-soccer", "scene-basketball", "scene-tennis", "scene-football", "scene-hockey",
+             "plays-hockey", "plays-basketball", "plays-football",
              "home-lower", "home-bottom", "market-lower", "market-bottom": .home
         case let screen? where screen.hasPrefix("result-"): .home
         case "search", "search-switch": .explore
         case "tabmotion": .home
-        case "portfolio": .portfolio
-        case "activity": .activity
+        case let screen? where screen.hasPrefix("portfolio"): .portfolio
+        case let screen? where screen.hasPrefix("activity"): .activity
         case "live": .live
         case "profile", "signin", "keysafety", "legal", "watchlist", "drawer", "link", "avatars", "withdrawn": .home
         default: nil

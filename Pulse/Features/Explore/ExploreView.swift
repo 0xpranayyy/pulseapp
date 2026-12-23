@@ -421,8 +421,9 @@ struct ExploreView: View {
                 }
 
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    stateContent(model)
+                    Group { stateContent(model) }.swapsIn()
                 }
+                .animation(Motion.standard, value: Self.phase(model))
                 .padding(.horizontal, Layout.gutter)
                 .padding(.top, Layout.Space.m)
                 .padding(.bottom, Layout.Size.tabBarClearance)
@@ -444,6 +445,12 @@ struct ExploreView: View {
 
     private static let placeholderTags: [Tag] = ["Placeholder", "Topic", "Another one", "More"].enumerated().map {
         Tag(id: "placeholder-\($0.offset)", label: $0.element, slug: "placeholder-\($0.offset)")
+    }
+
+    private static func phase(_ model: ExploreViewModel) -> Int {
+        if model.isLoading && model.events.isEmpty { return 0 }
+        if model.problem != nil && model.events.isEmpty { return 1 }
+        return model.events.isEmpty ? 2 : 3
     }
 
     @ViewBuilder

@@ -95,6 +95,11 @@ final class MarketDetailViewModel {
     @ObservationIgnored private var marketByYesToken: [String: String] = [:]
     /// Yes tokens of the rows on screen, which the socket also streams.
     @ObservationIgnored private var watchedTokens: [String] = []
+    /// Tokens a live scene needs whatever is on screen: a football match's
+    /// three results, so every trade on them reaches the pitch.
+    @ObservationIgnored private var sceneTokens: [String] = []
+    /// Called with each batch's trades: token, side, shares and price.
+    @ObservationIgnored var onTrades: (([StreamedTrade]) -> Void)?
     private(set) var lastUpdate: Date?
 
     var interval: PriceHistoryInterval = .oneDay {
@@ -285,7 +290,16 @@ final class MarketDetailViewModel {
     private func subscribeAll() async {
         guard isVisible, let active = activeTokenId else { return }
         let chart = MarketBoard.chartMarkets(for: event, selected: selectedMarket).compactMap(\.yesTokenId)
-        await socket.subscribe(to: [active] + chart + watchedTokens)
+        var tokens = [active] + chart + watchedTokens
+        for token in sceneTokens where !tokens.contains(token) { tokens.append(token) }
+        await socket.subscribe(to: tokens)
+    }
+
+    /// Keeps these tokens streaming for a live scene.
+    func watchForScene(_ tokens: [String]) async {
+        guard tokens != sceneTokens else { return }
+        sceneTokens = tokens
+        await subscribeAll()
     }
 
     func refresh() async {
@@ -506,9 +520,13 @@ final class MarketDetailViewModel {
         var nextBook: OrderBook?
         var touched = Set<String>()
         var needsMetadata = false
+        var trades: [StreamedTrade] = []
 
         for event in events {
             let asset = event.assetId
+            if case let .lastTradePrice(_, price, size, side) = event, size > 0, sceneTokens.contains(asset) {
+                trades.append(StreamedTrade(token: asset, side: side, size: size, price: price))
+            }
             guard asset == tokenId || marketByYesToken[asset] != nil else { continue }
             var quote = tokenQuotes[asset] ?? TokenQuote()
             switch event {
@@ -550,6 +568,7 @@ final class MarketDetailViewModel {
         if nextBook != nil || nextPrice != nil { lastUpdate = Date() }
         if !touched.isEmpty { refitLines() }
         if needsMetadata { Task { await self.refreshMarketMetadata() } }
+        if !trades.isEmpty { onTrades?(trades) }
     }
 
     private func refreshMarketMetadata() async {
@@ -558,6 +577,14 @@ final class MarketDetailViewModel {
               selectedMarket.id == id, updated.id == id else { return }
         selectedMarket = updated
     }
+}
+
+/// A trade as the market socket reported it.
+struct StreamedTrade {
+    let token: String
+    let side: OrderSide?
+    let size: Double
+    let price: Double
 }
 
 /// One line on the odds chart.
