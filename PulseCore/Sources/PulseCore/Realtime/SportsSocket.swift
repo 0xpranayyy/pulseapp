@@ -21,9 +21,15 @@ public struct SportResult: Sendable, Hashable, Decodable {
     /// "32:15" or "68": the match clock.
     public let elapsed: String?
     public let lastUpdate: String?
+    /// Tennis: who serves, and the points in the current game ("15", "AD").
+    public let serving: MatchSide?
+    public let points: [String]?
+    /// American football: the team with the ball, by abbreviation.
+    public let turn: String?
 
     public init(slug: String? = nil, gameId: Int? = nil, live: Bool? = nil, ended: Bool? = nil, score: String? = nil,
-                period: String? = nil, elapsed: String? = nil, lastUpdate: String? = nil) {
+                period: String? = nil, elapsed: String? = nil, lastUpdate: String? = nil,
+                serving: MatchSide? = nil, points: [String]? = nil, turn: String? = nil) {
         self.slug = slug
         self.gameId = gameId
         self.live = live
@@ -32,11 +38,25 @@ public struct SportResult: Sendable, Hashable, Decodable {
         self.period = period
         self.elapsed = elapsed
         self.lastUpdate = lastUpdate
+        self.serving = serving
+        self.points = points
+        self.turn = turn
     }
 
     enum CodingKeys: String, CodingKey {
-        case slug, gameId, live, ended, score, period, elapsed
+        case slug, gameId, live, ended, score, period, elapsed, turn, liveState
         case lastUpdate = "last_update"
+    }
+
+    /// `liveState`, as the feed sent it for tennis on 2026-12-23:
+    /// `{"sport":"tennis","tennis":{"homePoints":"15","awayPoints":"40","serving":"away","tiebreak":false}}`.
+    private struct LiveState: Decodable {
+        struct Tennis: Decodable {
+            let homePoints: String?
+            let awayPoints: String?
+            let serving: String?
+        }
+        let tennis: Tennis?
     }
 
     public init(from decoder: Decoder) throws {
@@ -52,6 +72,14 @@ public struct SportResult: Sendable, Hashable, Decodable {
         period = try? c.decodeIfPresent(String.self, forKey: .period)
         elapsed = try? c.decodeIfPresent(String.self, forKey: .elapsed)
         lastUpdate = try? c.decodeIfPresent(String.self, forKey: .lastUpdate)
+        turn = try? c.decodeIfPresent(String.self, forKey: .turn)
+        let tennis = (try? c.decodeIfPresent(LiveState.self, forKey: .liveState))??.tennis
+        serving = tennis?.serving.flatMap { MatchSide(rawValue: $0.lowercased()) }.flatMap { $0 == .draw ? nil : $0 }
+        if let home = tennis?.homePoints, let away = tennis?.awayPoints {
+            points = [home, away]
+        } else {
+            points = nil
+        }
     }
 
     /// Reads one frame: a single update or a list of them. Anything else,

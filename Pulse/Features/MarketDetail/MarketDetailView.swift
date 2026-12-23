@@ -31,8 +31,8 @@ struct MarketDetailView: View {
     @State private var headerCollapsed = false
     /// The game's live score and clock, kept current by the sports feed.
     @State private var game: LiveGame?
-    /// A big football match's three results, when the page draws its pitch.
-    @State private var matchLines: ThreeWayLines?
+    /// A big game's sport and winner markets, when the page draws it.
+    @State private var scene: (kind: SceneKind, lines: SceneLines)?
     /// The event's markets in sections, worked out once: a game can carry
     /// five hundred, and the price ticks ten times a second.
     @State private var groups: [MarketGroup] = []
@@ -160,21 +160,29 @@ struct MarketDetailView: View {
         }
     }
 
-    /// Starts the live score for a game, and the pitch for a big match.
+    /// Starts the live score for a game, and the scene for a big one.
     private func startGame() {
         guard event.isGame, let model else { return }
-        let game = self.game ?? LiveGame(event: event)
+        // Back from a related market: the feed picks up again.
+        if let game {
+            #if DEBUG
+            if ScreenshotRoute.sceneReplay != nil { return }
+            #endif
+            game.start()
+            return
+        }
+        let game = LiveGame(event: event)
         self.game = game
+        let scene = SceneLines.lines(for: event)
+        self.scene = scene
         #if DEBUG
-        if ScreenshotRoute.forcesMatchScene {
-            matchLines = MatchPitch.lines(for: event)
-            if let lines = matchLines { MatchReplay.start(game: game, lines: lines, model: model) }
+        if let replay = ScreenshotRoute.sceneReplay {
+            if let scene, scene.kind == replay { SceneReplay.start(kind: replay, game: game) }
             return
         }
         #endif
         game.start()
-        guard let lines = MatchPitch.lines(for: event) else { return }
-        matchLines = lines
+        guard let lines = scene?.lines else { return }
         model.onTrades = { [weak game] trades in
             guard let game else { return }
             let mapped = trades.compactMap { trade -> (side: MatchSide, dollars: Double)? in
@@ -378,16 +386,14 @@ struct MarketDetailView: View {
             }
 
             Group {
-                if let lines = matchLines, let game, let teams = event.teams, teams.count == 2,
-                   lines.markets.contains(where: { $0.id == model.selectedMarket.id }) {
-                    // The pitch reads the prices in its own scope, so a
+                if let scene, let game, let teams = event.teams, teams.count == 2,
+                   scene.lines.markets.contains(where: { $0.id == model.selectedMarket.id }) {
+                    // The scene reads the prices in its own scope, so a
                     // price tick redraws the scene, not the page.
                     Observing {
-                        MatchPitch(game: game, teams: teams, chances: ThreeWay(
-                            home: model.chance(of: lines.home),
-                            draw: model.chance(of: lines.draw),
-                            away: model.chance(of: lines.away)
-                        ) ?? .even)
+                        LiveScene(kind: scene.kind, game: game, teams: teams,
+                                  odds: scene.lines.odds { model.chance(of: $0) }
+                                    ?? (scene.kind == .soccer ? .evenWithDraw : .even))
                     }
                 } else if model.selectedMarket.isTwoSided {
                     duel(model)
