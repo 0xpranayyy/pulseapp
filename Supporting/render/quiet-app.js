@@ -524,15 +524,26 @@ S.w_mark = () => { const [a, b] = gameNames();
   <div class="pill1" style="${t.glass}"><i class="rd"></i><span style="color:${t.ink}">${a} ${G.score.replace('-', '–')} ${b}</span><span style="color:${t.ink3}">·</span><span style="color:${t.ink}">${pct(G.lines[0].p)}</span><span style="color:${t.ink3}">${G.elapsed}′</span></div>
   ${signIn()}`, { layer: blurBg(B.image, .5) }); };
 
+
+// ---------- market page, recommended: blurred picture glow at the top ----------
+const glowTop = (src, h = 560) => `<div style="position:absolute;left:0;right:0;top:0;height:${h}px;z-index:-1;overflow:hidden"><img src="${src}" style="position:absolute;left:-90px;top:-90px;width:calc(100% + 180px);height:${h + 120}px;object-fit:cover;filter:blur(54px) saturate(1.7) brightness(.82)"/><div style="position:absolute;inset:0;background:linear-gradient(180deg,rgba(11,11,13,.18) 0%,rgba(11,11,13,.38) 40%,rgba(11,11,13,.82) 72%,#0B0B0D 100%)"></div></div>`;
+const withGlow = (html, src, h) => html.replace(/(<div class="ph"[^>]*>)/, `$1${glowTop(src, h)}`).replace(/class="dock" style="[^"]*"/, 'class="dock" style="background:rgba(30,30,34,.55);backdrop-filter:blur(30px) saturate(1.8);box-shadow:inset 0 .5px 0 rgba(255,255,255,.22),inset 0 0 0 .5px rgba(255,255,255,.1),0 12px 30px rgba(0,0,0,.4)"');
+S.mk_binary = () => withGlow(S.binary(), B.image, 520);
+S.mk_multi = () => withGlow(S.multi(), M.image, 460);
+S.mk_game = () => withGlow(S.game().replace(/color:[^"]*"> · Greek/, `color:${t.ink2}"> · Greek`), G.image, 420);
+S.mk_buy = () => withGlow(S.buy(), B.image, 520);
+
 // ===================== boards =====================
 const boards = [
+  ['market-final', 'Market page, recommended', 'The market\u2019s picture glows softly behind the top of the page and fades into the dark before the chart, so numbers stay crisp. The small sharp thumbnail keeps the market recognisable; the buy dock is glass over the glow.', [
+    ['mk_binary', 'Yes / No market'], ['mk_multi', 'Many outcomes'], ['mk_game', 'Live game'], ['mk_buy', 'Buy sheet over it']]],
   ['welcome', 'Welcome, better', 'Today\u2019s welcome tries to say four things at once. Each option below has one focus, sits on the blurred picture of a real market, and keeps sign-in in the same place.', [
     ['welcome', 'Today'], ['w_story', 'A · Story'], ['w_board', 'B · Board'], ['w_mark', 'C · Mark']]],
   ['bleed', 'Full-bleed pictures', 'The market\u2019s own picture behind the page, in three treatments, next to today\u2019s flat page. Pictures from Polymarket are about 600px wide, so a plain photo looks a little soft at full size; blur and tint hide that.', [
     ['bm_flat', 'Market · flat (today)'], ['bm_normal', 'Market · picture'], ['bm_blur', 'Market · blurred'], ['bm_tint', 'Market · lilac tint'],
     ['bw_flat', 'Welcome · flat'], ['bw_normal', 'Welcome · picture'], ['bw_blur', 'Welcome · blurred'], ['bw_tint', 'Welcome · lilac tint']]],
   ['onboarding', 'Onboarding', `Alive from the first second: what\u2019s live, ending and on tonight, ${TODAY}. Pick interests, learn the one idea, get set up while the markets move.`, [
-    ['opening', 'Opening'], ['welcome', 'Welcome · live today'], ['interests', 'What you follow'], ['how', 'How it works'], ['email', 'Email'],
+    ['opening', 'Opening'], ['w_story', 'Welcome · story'], ['interests', 'What you follow'], ['how', 'How it works'], ['email', 'Email'],
     ['code', 'Code'], ['link', 'Or link Polymarket'], ['setup', 'Setting up'], ['notify', 'Notifications'], ['ready', 'You\u2019re in']], 5],
   ['browse', 'Browse', 'Live games first, then what\u2019s trending. Plain rows: picture, question, one number.', [
     ['home', 'Home'], ['search', 'Search'], ['results', 'Typing a search'], ['live', 'Live'], ['watchlist', 'Watchlist']]],
