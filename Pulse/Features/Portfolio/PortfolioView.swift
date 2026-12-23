@@ -189,10 +189,14 @@ struct PortfolioView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     /// Side by side normally; stacked at the accessibility text sizes, where
     /// two columns would cut words in half.
-    private func flow(spacing: CGFloat, alignment: VerticalAlignment = .center) -> AnyLayout {
-        typeSize.isAccessibilitySize
+    private func flow<Content: View>(
+        spacing: CGFloat, alignment: VerticalAlignment = .center,
+        @ViewBuilder _ content: () -> Content
+    ) -> some View {
+        let layout = typeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: spacing))
             : AnyLayout(HStackLayout(alignment: alignment, spacing: spacing))
+        return layout(content)
     }
     @Environment(AppChrome.self) private var chrome: AppChrome?
 
