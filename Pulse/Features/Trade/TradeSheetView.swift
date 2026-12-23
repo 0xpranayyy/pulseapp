@@ -563,7 +563,6 @@ struct TradeSheet: View {
             }
             if model.mode == .market {
                 AmountKeypad(text: $model.amountText, haptics: environment.settings.hapticsEnabled)
-                    .padding(.top, Layout.Space.xs)
             }
         }
         .padding(.vertical, Layout.Space.m)
@@ -1500,7 +1499,7 @@ struct AmountKeypad: View {
                         }
                     }
                     .foregroundStyle(Brand.ink)
-                    .frame(maxWidth: .infinity, minHeight: 52)
+                    .frame(maxWidth: .infinity, minHeight: 44)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(PressableStyle())
