@@ -191,6 +191,25 @@ fi
 # scripted replay (Pulse/Features/MarketDetail/SceneReplay.swift): a video
 # of each in dark, a still in light, then the largest text size and Reduce
 # Motion's still scene.
+# ONLY=plays: real games from last night, read through the live relay's
+# /sports/plays, their plays fed in one by one (SceneReplay.replay).
+if [ "${ONLY:-}" = plays ]; then
+  for sport in hockey basketball football; do
+    xcrun simctl ui "$UDID" appearance dark
+    xcrun simctl io "$UDID" recordVideo --codec=h264 "$OUT/plays-$sport.mp4" &
+    recorder=$!
+    sleep 1
+    shoot dark "plays-$sport" 34
+    kill -INT "$recorder"
+    wait "$recorder" || test -s "$OUT/plays-$sport.mp4"
+    shoot light "plays-$sport" 30
+  done
+  xcrun simctl spawn "$UDID" log show --last 20m --style compact \
+    --predicate 'process == "Pulse"' > build_logs/app.log 2>/dev/null || true
+  ls "$OUT"
+  exit 0
+fi
+
 if [ "${ONLY:-}" = scenes ] || [ "${ONLY:-}" = match ]; then
   for sport in soccer basketball tennis football hockey; do
     xcrun simctl ui "$UDID" appearance dark

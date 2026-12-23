@@ -166,15 +166,18 @@ struct MarketDetailView: View {
     private func sceneColors(_ lines: SceneLines, _ model: MarketDetailViewModel) -> SceneColors {
         switch lines {
         case let .two(two):
+            // Brand.series[0] is ink.
             return two.yesIsHome
-                ? SceneColors(home: Brand.series[0], draw: Brand.inkTertiary, away: Brand.series[1])
-                : SceneColors(home: Brand.series[1], draw: Brand.inkTertiary, away: Brand.series[0])
+                ? SceneColors(home: Brand.series[0], draw: Brand.inkTertiary, away: Brand.series[1], inkSides: [.home])
+                : SceneColors(home: Brand.series[1], draw: Brand.inkTertiary, away: Brand.series[0], inkSides: [.away])
         case let .three(three):
-            func color(_ market: Market, _ fallback: Color) -> Color {
-                model.lineIndex(of: market).map { Brand.series[$0 % Brand.series.count] } ?? fallback
-            }
+            func index(_ market: Market) -> Int? { model.lineIndex(of: market).map { $0 % Brand.series.count } }
+            func color(_ market: Market, _ fallback: Color) -> Color { index(market).map { Brand.series[$0] } ?? fallback }
+            var ink: Set<MatchSide> = []
+            if index(three.home) == 0 { ink.insert(.home) }
+            if index(three.away) == 0 { ink.insert(.away) }
             return SceneColors(home: color(three.home, Brand.series[1]), draw: color(three.draw, Brand.inkTertiary),
-                               away: color(three.away, Brand.series[2]))
+                               away: color(three.away, Brand.series[2]), inkSides: ink)
         }
     }
 
