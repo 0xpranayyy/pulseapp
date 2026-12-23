@@ -248,6 +248,11 @@ public struct WelcomeStory: Identifiable, Hashable, Sendable {
     public let kind: Kind
     public let event: Event
     public var id: String { event.id }
+
+    public init(kind: Kind, event: Event) {
+        self.kind = kind
+        self.event = event
+    }
 }
 
 public extension HomeFeed {
