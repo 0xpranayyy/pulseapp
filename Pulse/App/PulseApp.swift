@@ -29,11 +29,11 @@ struct PulseApp: App {
             RootView()
                 .environment(environment)
                 // System, Light or Dark, from Profile. Every colour in
-                // `Brand` resolves for both. Onboarding is always light,
-                // status bar included.
+                // `Brand` resolves for both. Onboarding sets its own: dark
+                // for the welcome, light after, status bar included.
                 .preferredColorScheme(environment.settings.hasOnboarded
                                       ? environment.settings.appearance.colorScheme
-                                      : .light)
+                                      : (environment.onboardingIsDark ? .dark : .light))
                 .tint(Brand.ink)
                 .task { await environment.session.restore() }
                 // The session follows Privy wherever sign-in or sign-out
