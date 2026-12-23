@@ -231,7 +231,8 @@ final class HomeFeedTests: XCTestCase {
              "markets": [\(market(id: "f2", title: "25 bps increase", yes: 0.88))]}
             """)
 
-        let stories = HomeFeed.welcomeStories([fed, foregone, nextWeek, tonight, tweets, live], now: now)
+        let decided = try event(game(id: "decided", live: true, start: "2026-12-23T13:00:00Z", home: 0.995, gameId: 4))
+        let stories = HomeFeed.welcomeStories([decided, fed, foregone, nextWeek, tonight, tweets, live], now: now)
         XCTAssertEqual(stories.map(\.kind), [.live, .endingToday, .tonight])
         XCTAssertEqual(stories.map(\.id), ["live", "tw", "night"])
     }

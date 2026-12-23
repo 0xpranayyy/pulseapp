@@ -643,7 +643,7 @@ private struct StoryCard: View {
                     GeometryReader { geometry in
                         Capsule().fill(.white.opacity(0.12))
                             .overlay(alignment: .leading) {
-                                Capsule().fill(Brand.accent)
+                                Capsule().fill(Brand.markLilac)
                                     .frame(width: max(4, geometry.size.width * lead.probability))
                             }
                     }

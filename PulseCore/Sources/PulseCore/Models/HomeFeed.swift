@@ -280,7 +280,14 @@ public extension HomeFeed {
             stories.append(WelcomeStory(kind: kind, event: event))
         }
 
-        add(.live, live(usable, limit: 20).first { $0.gameSides.count >= 2 && $0.scores != nil })
+        // A live game only while its result is still open: a 5-2 in the
+        // 90th minute is over in all but name.
+        add(.live, live(usable, limit: 20).first { event in
+            let sides = event.gameSides
+            guard sides.count >= 2, event.scores != nil,
+                  let top = sides.map(\.probability).max() else { return false }
+            return top <= 0.92
+        })
         add(.endingToday, endingSoon(usable, now: now, window: endingWindow, limit: 10).first(where: inPlay))
         add(.tonight, usable.first { event in
             guard event.isGame, !event.isLiveGame, event.ended != true, event.gameSides.count >= 2,
