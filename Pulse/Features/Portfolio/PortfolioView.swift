@@ -189,8 +189,8 @@ struct PortfolioView: View {
             Button("Cancel", role: .cancel) {}
         } message: { enabled in
             Text(enabled
-                 ? "This gives Polymarket’s AutoRedeemer operator approval over all positions on both token contracts for this wallet. It can move position tokens. You can revoke access here."
-                 : "Revoke Polymarket’s AutoRedeemer on both position contracts. You’ll need to redeem future wins manually.")
+                 ? "Polymarket’s auto-redeemer gets permission to move this wallet’s position tokens, so it can redeem wins for you. You can turn it off here at any time."
+                 : "Polymarket’s auto-redeemer loses that permission. You’ll redeem future wins yourself.")
         }
         .task(id: environment.session.address) {
             mode = nil
@@ -353,7 +353,7 @@ struct PortfolioView: View {
 
         positionsHeader(model)
         if model.statusFilter == .redeemableLost {
-            Text("Settled losses move here automatically. They pay $0 and need no claim.")
+            Text("Settled losses move here automatically. They pay $0 and need nothing from you.")
                 .font(Typography.footnote).foregroundStyle(Brand.inkSecondary)
         }
         if let redeemError {
@@ -468,9 +468,9 @@ struct PortfolioView: View {
 
     private var modeDescription: String {
         switch mode {
-        case .enabled: "Winnings are collected for you"
-        case .manual: "Collect winnings from Redeemable"
-        case .partial: "Some wins may need collecting by hand"
+        case .enabled: "Wins are redeemed for you"
+        case .manual: "Redeem wins from the Redeemable tab"
+        case .partial: "Some wins may need redeeming by hand"
         case nil: "Checking…"
         }
     }
@@ -611,7 +611,7 @@ struct PortfolioView: View {
                 HStack(spacing: Layout.Space.s) {
                     Image(systemName: "checkmark.seal.fill")
                         .foregroundStyle(Brand.yesInk)
-                    Text("\(Format.currency(portfolio.redeemableValue)) ready to collect")
+                    Text("\(Format.currency(portfolio.redeemableValue)) ready to redeem")
                         .font(Typography.subheadlineMedium)
                         .foregroundStyle(ink)
                     Spacer()
@@ -968,7 +968,7 @@ struct PositionRow: View {
                 Text("Redemption confirmed · Updating balance")
                     .font(Typography.footnote)
             } else if position.currentValue <= 0 || position.currentSize <= 0 {
-                Text("No winnings to collect").font(Typography.footnote)
+                Text("No winnings to redeem").font(Typography.footnote)
             } else if canRedeemHere, let onRedeem {
                 Button(action: onRedeem) {
                     if isRedeeming {

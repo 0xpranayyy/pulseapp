@@ -892,7 +892,7 @@ struct MarketDetailView: View {
                             .foregroundStyle(Brand.ink)
                             .lineLimit(1)
                         Spacer()
-                        Text("\(Format.shares(holder.amount)) sh")
+                        Text("\(Format.shares(holder.amount)) shares")
                             .font(Typography.callout.monospacedDigit())
                             .foregroundStyle(Brand.inkSecondary)
                     }
