@@ -381,6 +381,18 @@ if [ "${ONLY:-}" = shell ]; then
   exit 0
 fi
 
+# ONLY=quiet: the story welcome (first story, then the next one after it
+# turns) and the market pages with the picture glow, light and dark.
+if [ "${ONLY:-}" = quiet ]; then
+  shoot dark onboarding-1 7
+  PREFIX=later- shoot dark onboarding-1 13
+  shoot light onboarding-2 9
+  for mode in dark light; do
+    for screen in market game market-lower; do shoot $mode "$screen" 12; done
+  done
+  exit 0
+fi
+
 # ONLY=onboarding: every onboarding step and sign-in, light and dark.
 if [ "${ONLY:-}" = onboarding ]; then
   for mode in light dark; do
