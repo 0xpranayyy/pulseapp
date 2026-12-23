@@ -184,26 +184,29 @@ if [ "${ONLY:-}" = demo ]; then
   exit 0
 fi
 
-# ONLY=match: the football pitch on the busiest match, driven by the
-# scripted replay (Pulse/Features/MarketDetail/MatchReplay.swift): a video
-# of the goal, stills light and dark, the largest text size, and Reduce
+# ONLY=scenes: the live scene of a big game in each sport, driven by a
+# scripted replay (Pulse/Features/MarketDetail/SceneReplay.swift): a video
+# of each in dark, a still in light, then the largest text size and Reduce
 # Motion's still scene.
-if [ "${ONLY:-}" = match ]; then
-  xcrun simctl io "$UDID" recordVideo --codec=h264 "$OUT/match-goal.mp4" &
-  recorder=$!
-  sleep 1
-  shoot dark match-goal 22
-  kill -INT "$recorder"
-  wait "$recorder" || test -s "$OUT/match-goal.mp4"
-  for mode in dark light; do shoot "$mode" match 16; done
+if [ "${ONLY:-}" = scenes ] || [ "${ONLY:-}" = match ]; then
+  for sport in soccer basketball tennis football hockey; do
+    xcrun simctl ui "$UDID" appearance dark
+    xcrun simctl io "$UDID" recordVideo --codec=h264 "$OUT/scene-$sport.mp4" &
+    recorder=$!
+    sleep 1
+    shoot dark "scene-$sport" 24
+    kill -INT "$recorder"
+    wait "$recorder" || test -s "$OUT/scene-$sport.mp4"
+    shoot light "scene-$sport" 18
+  done
   xcrun simctl ui "$UDID" content_size accessibility-extra-extra-extra-large
-  PREFIX=large- shoot dark match 16
+  PREFIX=large- shoot dark scene-basketball 18
   xcrun simctl ui "$UDID" content_size large
   xcrun simctl spawn "$UDID" defaults write com.apple.Accessibility ReduceMotionEnabled -bool true || true
-  PREFIX=still- shoot light match 16
+  PREFIX=still- shoot light scene-tennis 18
   xcrun simctl spawn "$UDID" defaults write com.apple.Accessibility ReduceMotionEnabled -bool false || true
   unset PREFIX
-  xcrun simctl spawn "$UDID" log show --last 10m --style compact \
+  xcrun simctl spawn "$UDID" log show --last 20m --style compact \
     --predicate 'process == "Pulse"' > build_logs/app.log 2>/dev/null || true
   ls "$OUT"
   exit 0

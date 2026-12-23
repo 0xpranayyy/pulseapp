@@ -19,8 +19,9 @@ import Foundation
 /// `trade`, `result-bought`, `result-sold`, `result-placed`, `result-failed`
 /// (the trade sheet showing that result, from a made-up order),
 /// `withdrawn` (a withdrawal receipt, from a made-up withdrawal),
-/// `match` and `match-goal` (the busiest football match, with a scripted
-/// replay driving its pitch).
+/// `scene-soccer`, `scene-basketball`, `scene-tennis`, `scene-football`,
+/// `scene-hockey` (a big game of that sport, with a scripted replay driving
+/// its live scene), and `match`, `match-goal` (soccer's).
 enum ScreenshotRoute {
     static var current: String? {
         #if DEBUG
@@ -52,13 +53,19 @@ enum ScreenshotRoute {
         return String(current.dropFirst("result-".count))
     }
 
-    /// Whether the market page draws its football pitch from the replay.
-    static var forcesMatchScene: Bool { current == "match" || current == "match-goal" }
+    /// The sport whose scene a scripted replay drives, for `scene-…`.
+    static var sceneReplay: SceneKind? {
+        guard let current else { return nil }
+        if current == "match" || current == "match-goal" { return .soccer }
+        guard current.hasPrefix("scene-") else { return nil }
+        return SceneKind(rawValue: String(current.dropFirst("scene-".count)))
+    }
 
     /// The tab a screen lives on.
     static var tab: AppTab? {
         switch current {
         case "home", "market", "game", "game-lines", "trade", "match", "match-goal",
+             "scene-soccer", "scene-basketball", "scene-tennis", "scene-football", "scene-hockey",
              "home-lower", "home-bottom", "market-lower", "market-bottom": .home
         case let screen? where screen.hasPrefix("result-"): .home
         case "search", "search-switch": .explore

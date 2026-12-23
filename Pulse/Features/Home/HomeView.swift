@@ -285,14 +285,23 @@ struct HomeView: View {
                     }
                 }
             }
-            // The busiest football match with its three results, for the
-            // pitch. Any open one will do: the replay supplies the action.
-            if ScreenshotRoute.forcesMatchScene {
-                for tag in ["epl", "ucl", "lal", "sea", "bun", "fl1", "soccer"] {
-                    let events = (try? await environment.gamma.events(limit: 20, sort: .volume24hr, tagSlug: tag)) ?? []
-                    if let match = events.first(where: { ThreeWayLines(event: $0) != nil && $0.teams?.count == 2 }) {
-                        route = MarketRoute(event: match, market: nil, autoOpenOutcome: nil)
-                        break
+            // A big game of the sport whose scene is scripted. Any open
+            // one will do: the replay supplies the action.
+            if let kind = ScreenshotRoute.sceneReplay {
+                let tags: [String] = switch kind {
+                case .soccer: ["epl", "ucl", "lal", "sea", "bun", "fl1", "soccer"]
+                case .basketball: ["nba", "cbb", "basketball"]
+                case .tennis: ["atp", "wta", "tennis"]
+                case .football: ["nfl", "cfb"]
+                case .hockey: ["nhl", "hockey"]
+                }
+                search: for tag in tags {
+                    let events = (try? await environment.gamma.events(limit: 30, sort: .volume24hr, tagSlug: tag)) ?? []
+                    for event in events where event.teams?.count == 2 {
+                        if let scene = SceneLines.lines(for: event), scene.kind == kind {
+                            route = MarketRoute(event: event, market: nil, autoOpenOutcome: nil)
+                            break search
+                        }
                     }
                 }
             }
