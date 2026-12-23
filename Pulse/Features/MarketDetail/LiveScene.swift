@@ -102,6 +102,9 @@ struct SceneColors {
     let home: Color
     let draw: Color
     let away: Color
+    /// Sides drawn in ink (black in light, white in dark): their half of
+    /// the surface gets a light touch, not a grey wash.
+    var inkSides: Set<MatchSide> = []
 }
 
 /// A game's chances: home, draw (zero when there's none) and away,
@@ -244,12 +247,17 @@ struct LiveScene: View {
             post: Brand.ink.opacity(dark ? 0.6 : 0.55),
             stripe: Brand.ink.opacity(dark ? 0.018 : 0.022),
             tint: Brand.ink.opacity(dark ? 0.04 : 0.045),
-            homeWash: dark ? 0.24 : 0.17, awayWash: dark ? 0.2 : 0.15,
+            homeWash: wash(.home, dark: dark), awayWash: wash(.away, dark: dark),
             ball: .white, ballEdge: Color.black.opacity(dark ? 0.35 : 0.22),
             puck: Brand.ink,
             gain: dark ? Color(red: 0.96, green: 0.78, blue: 0.27) : Color(red: 0.83, green: 0.6, blue: 0.04),
             shadow: Color.black.opacity(dark ? 0.45 : 0.18)
         )
+    }
+
+    /// How strongly a side tints its half: its colour clearly, ink barely.
+    private func wash(_ side: MatchSide, dark: Bool) -> Double {
+        colors.inkSides.contains(side) ? (dark ? 0.07 : 0.045) : (dark ? 0.22 : 0.14)
     }
 
     private func color(for side: MatchSide) -> Color {
@@ -855,11 +863,17 @@ extension GraphicsContext {
             let targetY = f.minY + f.height * CGFloat(0.22 + 0.6 * r3)
             let e = CGFloat(1 - pow(1 - k, 3))
             let point = CGPoint(x: startX + (targetX - startX) * e, y: (f.minY - 8) + (targetY - f.minY + 8) * e)
-            let radius = CGFloat(1.6 + min(2.4, log10(max(1, pulse.dollars)) * 0.75))
-            let fade = sin(Double.pi * k)
+            let radius = CGFloat(1.3 + min(1.9, log10(max(1, pulse.dollars)) * 0.6))
+            // In quickly, out slowly; a faint ring as it lands.
+            let fade = k < 0.15 ? k / 0.15 : pow(1 - (k - 0.15) / 0.85, 1.4)
             let color = frame.palette.color(pulse.side)
-            dot(point, radius * 2.4, color.opacity(0.18 * fade))
-            dot(point, radius, color.opacity(0.95 * fade))
+            dot(point, radius, color.opacity(0.9 * fade))
+            if k > 0.45 {
+                let land = (k - 0.45) / 0.55
+                let ring = radius + CGFloat(land) * 6
+                stroke(Path(ellipseIn: CGRect(x: point.x - ring, y: point.y - ring, width: ring * 2, height: ring * 2)),
+                       with: .color(color.opacity(0.35 * (1 - land))), lineWidth: 0.8)
+            }
         }
     }
 

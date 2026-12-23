@@ -257,8 +257,8 @@ struct RinkPainter {
         var other = Path()
         other.addArc(center: at(189, 42.5), radius: crease, startAngle: .degrees(90), endAngle: .degrees(270), clockwise: false)
         other.closeSubpath()
-        c.fill(creases, with: .color(p.home.opacity(0.18)))
-        c.fill(other, with: .color(p.away.opacity(0.18)))
+        c.fill(creases, with: .color(p.home.opacity(p.homeWash * 1.4)))
+        c.fill(other, with: .color(p.away.opacity(p.awayWash * 1.4)))
         c.stroke(creases, with: .color(p.line), lineWidth: 1)
         c.stroke(other, with: .color(p.line), lineWidth: 1)
         c.drawLayer { layer in
@@ -801,7 +801,8 @@ struct GridironPainter {
         let p = frame.palette
         for home in [true, false] {
             let zone = CGRect(origin: at(home ? 0 : 110, 0), size: CGSize(width: 10 * yard, height: field.height))
-            c.fill(Path(zone), with: .color(p.color(home ? .home : .away).opacity(0.22)))
+            // A little stronger than the side's half, so the zone reads.
+            c.fill(Path(zone), with: .color(p.color(home ? .home : .away).opacity((home ? p.homeWash : p.awayWash) * 1.5)))
             if case let (moment, age)? = score, moment.kind == .touchdown || moment.kind == .safety,
                (moment.side == .home) != home {
                 let k = max(0, (age - 0.8) / 1.6)
