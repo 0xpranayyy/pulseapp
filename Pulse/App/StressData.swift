@@ -27,8 +27,10 @@ enum StressData {
 
     static func install() {
         #if DEBUG
-        guard mode != nil else { return }
-        NetworkCache.interceptors = [StressURLProtocol.self]
+        guard let mode else { return }
+        // Demo answers only the account's own requests; the others stub
+        // every Polymarket request.
+        NetworkCache.interceptors = mode == "demo" ? [DemoURLProtocol.self] : [StressURLProtocol.self]
         #endif
     }
 }

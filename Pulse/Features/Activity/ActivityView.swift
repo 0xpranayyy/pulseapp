@@ -199,6 +199,7 @@ struct ActivityView: View {
                     clob: environment.clob,
                     session: environment.session
                 )
+                if ScreenshotRoute.is("activity-history") { model?.scope = .history }
             }
             await model?.load(force: true)
         }
