@@ -193,6 +193,21 @@ struct RinkPainter {
     }
     private func at(_ x: Double, _ y: Double) -> CGPoint { SceneMath.at(x, y, in: rink, length: 200, width: 85) }
     private var foot: CGFloat { rink.width / 200 }
+    private func spot(_ play: LivePlay) -> CGPoint { at(play.x * 200, play.y * 85) }
+
+    /// With real plays, the puck is where the last one happened, gliding
+    /// there from the one before when it arrives.
+    private var realPuck: CGPoint? {
+        let plays = frame.game.currentPlays
+        guard let newest = plays.last else { return nil }
+        let to = spot(newest)
+        guard plays.count > 1, let age = frame.game.age(of: newest, at: frame.now), age < 0.7 else {
+            // Settled: the faintest drift, so it reads as live, not frozen.
+            guard frame.game.isLive, !frame.still else { return to }
+            return CGPoint(x: to.x + CGFloat(sin(frame.time * 1.3)) * 1.2, y: to.y + CGFloat(cos(frame.time * 1.1)) * 1.2)
+        }
+        return SceneMath.mix(spot(plays[plays.count - 2]), to, SceneMath.ease(age / 0.7))
+    }
 
     func paint(_ c: inout GraphicsContext) {
         c.sceneCard(frame)
@@ -205,6 +220,13 @@ struct RinkPainter {
         let goal = frame.moment(lasting: 3.0).flatMap { $0.0.kind == .goal ? $0 : nil }
         nets(&c, goal: goal)
         c.pulses(frame, field: rink.insetBy(dx: 12 * foot, dy: 6 * foot))
+        // Real plays, when the NHL's feed has the game: this period's shots
+        // where they were taken.
+        let plays = frame.game.currentPlays
+        for play in plays.suffix(48) {
+            c.play(play, at: spot(play), color: frame.palette.color(play.side),
+                   age: frame.game.age(of: play, at: frame.now))
+        }
         puck(&c, goal: goal)
         if case let (moment, age)? = goal {
             let right = moment.side == .home
@@ -277,7 +299,7 @@ struct RinkPainter {
     private func puck(_ c: inout GraphicsContext, goal: (SceneMoment, Double)?) {
         let ice = rink.insetBy(dx: 26 * foot, dy: 10 * foot)
         let resting = frame.still || !frame.game.isLive
-        var point = resting ? at(100, 42.5) : SceneMath.idle(frame, in: ice, pace: 1.35, reach: 0.28)
+        var point = realPuck ?? (resting ? at(100, 42.5) : SceneMath.idle(frame, in: ice, pace: 1.35, reach: 0.28))
         var opacity = 1.0
         if case let (moment, age)? = goal {
             let right = moment.side == .home
@@ -324,9 +346,44 @@ struct HardwoodPainter {
         c.territory(frame, in: court)
         planks(&c)
         lines(&c)
-        shots(&c)
+        // Real shots from the play-by-play when there are any; otherwise
+        // each basket's trail from an illustrative spot.
+        if frame.game.currentPlays.isEmpty { shots(&c) } else { realShots(&c) }
         c.pulses(frame, field: court)
         ball(&c)
+    }
+
+    private func spot(_ play: LivePlay) -> CGPoint { at(play.x * 94, play.y * 50) }
+
+    /// This period's shots where they were taken: made in colour, missed
+    /// as rings. The newest flies to the rim as it arrives.
+    private func realShots(_ c: inout GraphicsContext) {
+        let plays = frame.game.currentPlays.filter { $0.kind != "free-throw" }
+        for play in plays.suffix(60) {
+            let age = frame.game.age(of: play, at: frame.now)
+            let color = frame.palette.color(play.side)
+            let point = spot(play)
+            guard let age, age < 1.6 else {
+                c.play(play, at: point, color: color, age: nil, scale: play.points ?? 0 >= 3 ? 1.15 : 1)
+                continue
+            }
+            // In flight: the arc to the rim, then in (a ring) or out.
+            let hoop = hoopCentre(play.side)
+            let (path, along) = arc(from: point, to: hoop)
+            let t = CGFloat(min(1, age / 0.75))
+            c.stroke(path.trimmedPath(from: 0, to: t), with: .color(color.opacity(0.7)),
+                     style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+            c.play(play, at: point, color: color, age: age)
+            if t < 1 {
+                let lift = sin(Double.pi * Double(t)) * Double(size.height) * 0.07
+                c.ball(frame, at: along(t), radius: max(3, size.height * 0.022), lift: CGFloat(lift), color: Color(white: 0.96))
+            } else if play.scored {
+                let k = (age - 0.75) / 0.85
+                let ring = CGFloat(3 + 16 * k)
+                c.stroke(Path(ellipseIn: CGRect(x: hoop.x - ring, y: hoop.y - ring, width: ring * 2, height: ring * 2)),
+                         with: .color(color.opacity(0.8 * (1 - k))), lineWidth: 1.6)
+            }
+        }
     }
 
     /// The boards: faint lengthwise strips.
@@ -472,6 +529,17 @@ struct HardwoodPainter {
     /// The ball bounces about the half the market expects to score.
     private func ball(_ c: inout GraphicsContext) {
         if frame.moment(lasting: 0.75) != nil { return }
+        // With real shots: the ball waits where the newest was taken,
+        // dribbled, until the next arrives.
+        if let newest = frame.game.currentPlays.last(where: { $0.kind != "free-throw" }) {
+            if let age = frame.game.age(of: newest, at: frame.now), age < 1.6 { return }
+            let resting = frame.still || !frame.game.isLive
+            let bounce = resting ? 0 : CGFloat(abs(sin(frame.time * 5.2))) * size.height * 0.025
+            let base = spot(newest)
+            let point = CGPoint(x: base.x + (newest.side == .home ? -1 : 1) * 3 * foot, y: base.y)
+            c.ball(frame, at: point, radius: max(3, size.height * 0.022), lift: bounce, color: Color(white: 0.96))
+            return
+        }
         let floor = court.insetBy(dx: court.width * 0.12, dy: court.height * 0.18)
         let resting = frame.still || !frame.game.isLive
         let point = resting ? at(47, 25) : SceneMath.idle(frame, in: floor, pace: 0.8, reach: 0.3)
@@ -680,7 +748,51 @@ struct GridironPainter {
         endZones(&c, score: score)
         lines(&c)
         c.pulses(frame, field: play)
-        ball(&c, score: score)
+        if let spot = frame.game.field, score == nil {
+            drive(&c, spot)
+        } else {
+            ball(&c, score: score)
+        }
+    }
+
+    /// The ball where it really is, from ESPN's play-by-play: the drive so
+    /// far as a band, the line of scrimmage, the line to gain in gold, and
+    /// the latest play's run from where it started to where it ended.
+    private func drive(_ c: inout GraphicsContext, _ spot: FieldSpot) {
+        let p = frame.palette
+        let mid = 160.0 / 6
+        let color = p.color(spot.side)
+        let ballX = spot.ball * 120
+        if let start = spot.driveStart {
+            let from = at(min(start, spot.ball) * 120, mid - 1.4), to = at(max(start, spot.ball) * 120, mid + 1.4)
+            c.fill(Path(roundedRect: CGRect(x: from.x, y: from.y, width: to.x - from.x, height: to.y - from.y),
+                        cornerRadius: (to.y - from.y) / 2), with: .color(color.opacity(0.3)))
+        }
+        var scrimmage = Path()
+        scrimmage.move(to: at(ballX, 0.6))
+        scrimmage.addLine(to: at(ballX, 160.0 / 3 - 0.6))
+        c.stroke(scrimmage, with: .color(p.post), lineWidth: 1.4)
+        if let gain = spot.firstDown, abs(gain - spot.ball) > 0.002 {
+            var line = Path()
+            line.move(to: at(gain * 120, 0.6))
+            line.addLine(to: at(gain * 120, 160.0 / 3 - 0.6))
+            c.stroke(line, with: .color(p.gain), lineWidth: 1.8)
+        }
+        // The newest play: the ball travels from its start to its end.
+        var ballAt = at(ballX, mid)
+        var lift: CGFloat = 0
+        if let newest = frame.game.plays.last, let age = frame.game.age(of: newest, at: frame.now), age < 0.9,
+           let end = newest.toX {
+            let k = SceneMath.ease(age / 0.9)
+            ballAt = SceneMath.mix(at(newest.x * 120, mid), at(end * 120, mid), k)
+            if ["pass", "kick", "punt"].contains(newest.kind) {
+                lift = CGFloat(sin(Double.pi * age / 0.9)) * size.height * 0.12
+            }
+        }
+        if !frame.still, frame.game.isLive {
+            chevrons(&c, at: ballAt, towardsRight: spot.side == .home, color: color)
+        }
+        football(&c, at: ballAt, lift: lift, opacity: 1)
     }
 
     /// Each end zone in the colour of the side that defends it; it lights
@@ -793,7 +905,12 @@ struct GridironPainter {
             chevrons(&c, at: point, towardsRight: side == .home, color: p.color(side))
         }
         guard opacity > 0 else { return }
-        // A ball from above: a long oval with its laces.
+        football(&c, at: point, lift: lift, opacity: opacity)
+    }
+
+    /// A ball from above: a long oval with its laces, and its shadow.
+    private func football(_ c: inout GraphicsContext, at point: CGPoint, lift: CGFloat, opacity: Double) {
+        let p = frame.palette
         let length = max(7, field.height * 0.1), width = length * 0.58
         let body = CGRect(x: point.x - length / 2, y: point.y - lift - width / 2, width: length, height: width)
         c.fill(Path(ellipseIn: CGRect(x: point.x - length / 2 + 1.5, y: point.y + width * 0.2, width: length, height: width * 0.7)),

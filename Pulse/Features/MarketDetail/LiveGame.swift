@@ -35,12 +35,27 @@ final class LiveGame {
     /// from there.
     private(set) var openingScore: MatchScore?
 
+    /// Plays where they really happened (NHL, NBA, NFL), when the relay has
+    /// the game: shots, hits and faceoffs at their spots, the ball on its
+    /// yard line. Empty for every other game, whose scene is illustrated.
+    private(set) var plays: [LivePlay] = []
+    /// American football: the ball's spot, the line to gain and the down.
+    private(set) var field: FieldSpot?
+    /// Every score of the game, for its flow from the start.
+    private(set) var scoring: [PlayScore] = []
+    /// Who the plays come from, to credit ("NHL", "ESPN").
+    private(set) var playsSource: String?
+
     /// When the clock was last reported, to carry it between reports.
     @ObservationIgnored private(set) var reportedAt = Date()
     /// Recent trades, read by the scene every frame. Not observed: the scene
     /// redraws on its own clock, and nothing else needs to.
     @ObservationIgnored private(set) var pulses: [TradePulse] = []
     @ObservationIgnored private var socket: SportsSocket?
+    @ObservationIgnored private var playsTask: Task<Void, Never>?
+    /// When each play was first seen, so the newest is drawn arriving and
+    /// the ones already there when the page opened aren't.
+    @ObservationIgnored private(set) var playSeen: [String: Date] = [:]
     @ObservationIgnored private var nextSeed: UInt64 = 1
     /// Basketball: the side on a run, and its unanswered points.
     @ObservationIgnored private var run: (side: MatchSide, points: Int)?
@@ -99,9 +114,75 @@ final class LiveGame {
     }
 
     func stop() {
+        playsTask?.cancel()
+        playsTask = nil
         guard let socket else { return }
         self.socket = nil
         Task { await socket.stop() }
+    }
+
+    // MARK: Plays
+
+    /// Follows the game's plays: every few seconds while it's on, once for a
+    /// finished game (its shot map still tells the story), and not at all
+    /// for a league the relay doesn't cover.
+    func startPlays(_ client: PlaysClient?, query: (league: PlaysLeague, home: Team, away: Team, start: Date?)? = nil) {
+        guard playsTask == nil, let client else { return }
+        let league: PlaysLeague, home: Team, away: Team, start: Date?
+        if let query {
+            (league, home, away, start) = query
+        } else {
+            guard let found = PlaysLeague(event: event), let teams = event.teams, teams.count == 2 else { return }
+            (league, home, away, start) = (found, teams[0], teams[1], PolyDate.parse(event.startTime))
+        }
+        playsTask = Task { [weak self] in
+            var failures = 0
+            while !Task.isCancelled {
+                let wait: Duration
+                do {
+                    let result = try await client.plays(league: league, home: home, away: away, start: start)
+                    guard let self, !Task.isCancelled else { return }
+                    guard let result else { return }   // No such game: nothing to follow.
+                    self.apply(result)
+                    if result.state == .final { return }
+                    failures = 0
+                    wait = result.state == .pre ? .seconds(60) : .seconds(6)
+                } catch {
+                    // A source hiccup: back off, then try again.
+                    failures += 1
+                    if failures > 8 { return }
+                    wait = .seconds(min(60, 6 * failures))
+                }
+                try? await Task.sleep(for: wait)
+            }
+        }
+    }
+
+    /// Takes a fresh read of the plays. Plays already there when the page
+    /// opened count as old; anything after is new and is drawn arriving.
+    func apply(_ result: LivePlays, at now: Date = Date()) {
+        let first = playSeen.isEmpty
+        for play in result.plays where playSeen[play.id] == nil {
+            playSeen[play.id] = first ? .distantPast : now
+        }
+        if result.plays != plays { plays = result.plays }
+        if result.field != field { field = result.field }
+        if result.scoring != scoring { scoring = result.scoring }
+        if playsSource != result.source { playsSource = result.source }
+    }
+
+    /// The plays of the period being played (or the last one, once it's
+    /// over), oldest first.
+    var currentPlays: [LivePlay] {
+        guard let period = plays.map(\.period).max() else { return [] }
+        return plays.filter { $0.period == period }
+    }
+
+    /// How long ago a play was first seen; nil for plays already there
+    /// when the page opened.
+    func age(of play: LivePlay, at now: Date) -> Double? {
+        guard let seen = playSeen[play.id], seen != .distantPast else { return nil }
+        return now.timeIntervalSince(seen)
     }
 
     /// Applies one report. The clock goes first, so scoring in the same
