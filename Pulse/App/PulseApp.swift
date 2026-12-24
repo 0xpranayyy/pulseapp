@@ -119,12 +119,25 @@ struct RootView: View {
         case "link", "link-key", "link-phrase", "link-phrase-full": .link
         case "avatars": .avatars
         case "withdrawn": .withdrawn
+        case "goals": .goals
         default: nil
         }
     }
 
     var body: some View {
         shell
+            #if DEBUG
+            .fullScreenCover(isPresented: .constant((ScreenshotRoute.current ?? "").hasPrefix("unlock")
+                                                    || (ScreenshotRoute.current ?? "").hasPrefix("recap"))) {
+                let route = ScreenshotRoute.current ?? ""
+                if route.hasPrefix("unlock") {
+                    StickerUnlockView(sticker: .trophy, autoOpen: route == "unlock-open") {}
+                } else {
+                    RecapView(year: Calendar.current.component(.year, from: Date()),
+                              startPage: Int(route.dropFirst("recap-".count)).map { $0 - 1 } ?? 0) {}
+                }
+            }
+            #endif
             .sheet(isPresented: .constant((ScreenshotRoute.current ?? "").hasPrefix("share-") || ScreenshotRoute.is("redeem-preview"))) {
                 if (ScreenshotRoute.current ?? "").hasPrefix("share-") { PulseSharePage(moment: .bought, market: "Will Bitcoin reach $100,000 this year?", outcome: "Yes", price: 0.35, shares: 28.57, imageURL: URL(string: "https://polymarket-upload.s3.us-east-2.amazonaws.com/BTC+fullsize.png")) } else { RedemptionReceipt(market: "Will Bitcoin reach $100,000 this year?", outcome: "Yes", shares: 28.57) }
             }
@@ -176,6 +189,16 @@ struct RootView: View {
             case .watchlist:
                 NavigationStack {
                     WatchlistView()
+                        .toolbar {
+                            ToolbarItem(placement: .topBarTrailing) {
+                                Button { drawerSheet = nil } label: { Image(systemName: "xmark") }
+                                    .accessibilityLabel("Close")
+                            }
+                        }
+                }
+            case .goals:
+                NavigationStack {
+                    GoalsView()
                         .toolbar {
                             ToolbarItem(placement: .topBarTrailing) {
                                 Button { drawerSheet = nil } label: { Image(systemName: "xmark") }

@@ -28,8 +28,8 @@ final class HomeViewModel {
     private(set) var refreshFailed = false
     private(set) var lastUpdated: Date?
 
-    /// Everything fetched, for the watchlist to reuse.
-    private var pool: [Event] = []
+    /// Everything fetched, for the watchlist and today's call to reuse.
+    private(set) var pool: [Event] = []
     private let gamma: GammaService
     private let clob: ClobService
     // Retain each visited topic while Home is alive. Only the visible one polls.
@@ -346,6 +346,8 @@ struct HomeView: View {
             interests: environment.settings.interests,
             force: force
         )
+        if let pool = model?.pool, !pool.isEmpty { environment.calls.offer(from: pool) }
+        await environment.calls.resolvePending()
     }
 
     /// The tabs across the top: Home's own front page, then the topics.
@@ -393,7 +395,10 @@ struct HomeView: View {
                                 do { try await Task.sleep(for: .seconds(10)) } catch { return }
                                 tick += 1
                                 if tick % 3 == 0 { await model.refreshLive() }
-                                else { await model.refreshPrices() }
+                                else {
+                                    await model.refreshPrices()
+                                    await environment.calls.refreshPrice(clob: environment.clob)
+                                }
                             }
                         }
                         .transition(.opacity)
@@ -461,6 +466,25 @@ struct HomeView: View {
                     }
                     .padding(.top, Layout.Space.xxl)
                     .frame(maxWidth: .infinity)
+                }
+
+                if let resolved = environment.calls.freshlyResolved.first {
+                    CallResolvedCard(entry: resolved) {
+                        withAnimation(Motion.standard) { environment.calls.clearFreshlyResolved() }
+                    }
+                    .padding(.horizontal, Layout.gutter)
+                    .transition(.opacity.combined(with: .scale(scale: 0.97)))
+                }
+
+                if let call = environment.calls.today {
+                    DailyCallCard(call: call) {
+                        route = MarketRoute(event: call.event, market: call.market, autoOpenOutcome: nil)
+                    }
+                    .padding(.horizontal, Layout.gutter)
+                    .padding(.top, Layout.Space.s)
+                    .id("home.dailyCall")
+                    .accessibilityIdentifier("home.dailyCall")
+                    .transition(.opacity)
                 }
 
                 if !model.live.isEmpty {

@@ -123,13 +123,14 @@ struct PipStage: View {
                     .fill(RadialGradient(colors: [Brand.markLilac.opacity(0.34), .clear],
                                          center: .center, startRadius: 0, endRadius: size * 0.5))
                     .frame(width: size * 1.2, height: size * 0.34)
-                    .offset(y: size * 0.05)
+                    .offset(y: -size * 0.02)
             }
+            // Pip's feet rest 81% of the way down each render.
             Ellipse()
                 .fill(Color.black.opacity(0.32))
                 .frame(width: size * 0.46, height: size * 0.06)
                 .blur(radius: size * 0.025)
-                .offset(y: -size * 0.075)
+                .offset(y: -size * 0.165)
             PipView(pose: pose, size: size)
         }
         .accessibilityHidden(true)

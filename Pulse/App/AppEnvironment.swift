@@ -27,6 +27,8 @@ final class AppEnvironment {
     private(set) var auth: PrivyAuth
     private(set) var session: SessionStore
     private(set) var watchlist: WatchlistStore
+    /// Your free daily calls, goals and stickers.
+    private(set) var calls: CallJournalStore
     private(set) var settings: SettingsStore
     /// League names and icons, from Polymarket's `/sports`.
     let leagues: LeagueStore
@@ -50,6 +52,7 @@ final class AppEnvironment {
         self.leagues = LeagueStore(gamma: self.gamma)
 
         self.watchlist = WatchlistStore()
+        self.calls = CallJournalStore(gamma: self.gamma)
         let settings = SettingsStore()
         self.settings = settings
 

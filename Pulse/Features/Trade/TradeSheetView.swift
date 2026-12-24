@@ -1402,7 +1402,17 @@ private struct TradeSeal: View {
     var busy = false
     var warning = false
     @Environment(\.accessibilityReduceMotion) private var reduced
+    @Environment(AppEnvironment.self) private var environment: AppEnvironment?
     @State private var settled = false
+
+    /// Pip acts the moment out: waiting while it sends, oops when it fails,
+    /// cheering when it fills.
+    private var pose: PipPose {
+        if busy || symbol == "clock" { return .waiting }
+        if warning { return .oops }
+        if symbol == "checkmark" { return .celebrate }
+        return .thinking
+    }
 
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
@@ -1413,7 +1423,12 @@ private struct TradeSeal: View {
                         .scaleEffect(settled || reduced ? 1 : 0.58)
                         .animation(reduced ? nil : .spring(duration: 0.55).delay(Double(i) * 0.055), value: settled)
                 }
-                PulseMark(size: 72, split: settled || reduced ? PulseMark.restingSplit : 0.5)
+                if environment?.settings.showsPip ?? true {
+                    PipView(pose: pose, size: 104)
+                        .frame(width: 88, height: 88)
+                } else {
+                    PulseMark(size: 72, split: settled || reduced ? PulseMark.restingSplit : 0.5)
+                }
             }
             Group {
                 if busy { ProgressView().tint(Brand.ink) }
