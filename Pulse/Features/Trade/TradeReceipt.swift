@@ -164,6 +164,17 @@ struct TradeReceiptScreen: View {
                         .padding(.bottom, Layout.Space.l)
                         .accessibilityAddTraits(.isHeader)
                     printerSlot(width: paperWidth(geometry))
+                        // Pip stands on the printer and cheers once the
+                        // receipt is out; a placed order waits with him.
+                        .overlay(alignment: .topTrailing) {
+                            if environment.settings.showsPip && fed > 0.92 {
+                                PipView(pose: isPlaced ? .waiting : .celebrate, size: 84)
+                                    .offset(x: -Layout.Space.xl, y: -84 * 0.8)
+                                    .transition(.opacity.combined(with: .scale(scale: 0.6, anchor: .bottom)))
+                                    .allowsHitTesting(false)
+                            }
+                        }
+                        .animation(reduceMotion ? nil : Motion.expressive, value: fed > 0.92)
                         .zIndex(1)
                     // A long receipt (a long title, the largest text size)
                     // scrolls out of the slot instead of pushing the

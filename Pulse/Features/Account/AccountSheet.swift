@@ -7,7 +7,7 @@ import UIKit
 
 /// Where the account sheet can take you, besides the tabs.
 enum AccountDestination: String, Identifiable {
-    case settings, watchlist, keySafety, legal, signIn, link, avatars
+    case settings, watchlist, goals, keySafety, legal, signIn, link, avatars
     /// A finished withdrawal's receipt; opened only by the screenshot route.
     case withdrawn
     var id: String { rawValue }
@@ -33,6 +33,15 @@ struct AccountSheet: View {
     private var session: SessionStore { environment.session }
     private var signedIn: Bool { session.address != nil }
 
+    /// "2 new" when stickers are waiting, otherwise the streak.
+    private var goalsValue: String? {
+        let calls = environment.calls
+        let waiting = calls.unopened(starred: environment.watchlist.count,
+                                     faceID: environment.settings.confirmTradesWithFaceID).count
+        if waiting > 0 { return "\(waiting) new" }
+        return calls.streak > 0 ? "\(calls.streak)-day streak" : nil
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Layout.Space.xl) {
@@ -41,6 +50,8 @@ struct AccountSheet: View {
                 VStack(spacing: 0) {
                     row("Watchlist", icon: "star",
                         value: environment.watchlist.count > 0 ? "\(environment.watchlist.count)" : nil) { open(.watchlist) }
+                    divider
+                    row("Goals and stickers", icon: "sparkles", value: goalsValue) { open(.goals) }
                     divider
                     row("Activity", icon: "clock") { goTo(.activity) }
                     divider
