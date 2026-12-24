@@ -2,6 +2,7 @@
 // the line makes your call. Scrolling folds the screen into the mark, then the
 // mark opens into the app.
 import { onMarkets, percent, state, type Market } from "./markets";
+import { ground } from "./nav";
 
 const $ = <T extends HTMLElement>(s: string) => document.querySelector<T>(s)!;
 const live = document.documentElement.classList.contains("live");
@@ -16,7 +17,10 @@ const again = $(".again"), next = $(".next");
 const panels = [...document.querySelectorAll<HTMLElement>(".panel")];
 const screens = [...document.querySelectorAll<HTMLElement>(".screens img")];
 
-const brights = [...document.querySelectorAll<HTMLElement>(".slip, .pip")];
+// The phone's four screens, by name: read where you are, or jump.
+const steps = $(".steps"), stepLinks = [...steps.querySelectorAll<HTMLButtonElement>("button")];
+stepLinks.forEach((b, i) => (b.onclick = () =>
+  scrollTo({ top: scene.offsetTop + H * (OPENED + STEP * i + 0.1), behavior: "smooth" })));
 
 const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -96,14 +100,13 @@ function draw() {
     bezel.style.cssText = `left:${cx - phoneW / 2}px;top:${cy - phoneH / 2}px;width:${phoneW}px;height:${phoneH}px;border-radius:${phoneW * 0.155}px;opacity:${clamp((morph - 0.8) / 0.2)}`;
     const panel = travel < FOLD - 0.2 ? -1 : travel < OPEN + 0.05 ? 0 : travel < OPENED - 0.35 ? -1 : screen + 1;
     panels.forEach((el, i) => el.classList.toggle("on", i === panel));
+    steps.classList.toggle("on", panel > 0);
+    stepLinks.forEach((el, i) => el.setAttribute("aria-pressed", String(i === screen)));
     stick.style.setProperty("--panel-top", `${wide ? 0 : cy + phoneH / 2 + 28}px`);
   }
-  // The bar reads what's behind it: paper at first, ink once the page folds.
-  const under = brights.some((el) => {
-    const r = el.getBoundingClientRect();
-    return r.top < 44 && r.bottom > 44;
-  });
-  document.documentElement.dataset.over = under || (top <= 40 && scene.getBoundingClientRect().bottom > 44) ? "paper" : "ink";
+  // The header reads what's behind it: paper at first, ink once the page folds.
+  scene.dataset.ground = top <= 38 ? "paper" : "ink";
+  ground();
 }
 
 let queued = false;

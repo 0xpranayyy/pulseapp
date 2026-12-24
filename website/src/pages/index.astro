@@ -3,13 +3,13 @@ import "../style.css";
 import snapshot from "../data/markets.json";
 import Links from "../components/Links.astro";
 import Legal from "../components/Legal.astro";
-import { SITE as site } from "../links";
+import Nav from "../components/Nav.astro";
+import Mark from "../components/Mark.astro";
+import { APP_STORE, CONTACT, SITE as site } from "../links";
 
-// Set this to the App Store page once it's live; the buttons follow it.
-const APP_STORE = "";
 const title = "Pulse: trade what happens next";
 const description =
-  "Pulse is an iPhone and iPad app for prediction markets. See the odds on what happens next, make a practice trade and follow live prices.";
+  "Pulse is the iPhone app for prediction markets. See live odds on what happens next, follow a real price chart and make a practice trade in your browser.";
 
 // Rendered with the snapshot, so the page is complete before any script runs.
 const lead =
@@ -17,21 +17,22 @@ const lead =
 const yes = Math.round(lead.price * 100);
 
 const chapters = [
-  ["home", "Home", "Open to what’s moving.", "Live games first, then the questions people are trading today.", "Pulse Home, with live games and trending markets"],
+  ["live", "Live", "Every match, at a glance.", "Each card is split between the two teams exactly at the odds. Whoever holds more of the card is more likely to win.", "The Live tab in Pulse, with match cards split at the odds"],
   ["market", "A market", "One number, one line.", "The chance right now, and the path it took to get there. Buy Yes and Buy No stay under your thumb.", "A Pulse market page showing an 88% chance, its price chart and the buy buttons"],
   ["portfolio", "Portfolio", "Know where you stand.", "Cash, positions and what you’d have if you’re right, on one screen.", "The Pulse portfolio, with total value, cash and open positions"],
   ["receipt", "Receipt", "Every trade leaves paper.", "What you bought, what it cost, what it pays and what you could lose. Scroll on to print one.", "A Pulse trade receipt with shares, price, cost and payout"],
 ];
 
-const safety = [
-  ["Orders use a trade-only key.", "Your wallet approves it once so orders sign straight away. That key can’t withdraw your money."],
-  ["Withdrawals need you.", "Money leaves your account only when your wallet signs it, after Face ID or your passcode."],
-  ["Linked keys stay on the phone.", "If you connect the Polymarket account you already use, its key is sealed by your iPhone’s Secure Enclave."],
+// Who can do what. The same facts, in words, are on /security.
+const keys = [
+  ["Place a trade", ["Yes", ""], ["Yes", ""], ["No", ""]],
+  ["Move money out", ["No", ""], ["Yes", "after Face ID or your passcode"], ["No", ""]],
+  ["Expires", ["Yes", "after 180 days"], ["No", ""], ["–", ""]],
 ];
 
 const faq = [
   ["What is a prediction market?", "A question with a yes-or-no answer that people trade on. If Yes trades at 62¢, the market puts the chance at about 62%. A share pays $1 if it’s right and nothing if it’s wrong."],
-  ["Can I look around without an account?", "Yes. Markets, prices and charts are open to browse in the app. You sign in when you want to trade."],
+  ["Can I look around without an account?", "Yes. Markets, prices and charts are open to browse. You sign in when you want to trade."],
   ["I already trade on Polymarket. Can I use that account?", "Yes. You can connect the account you already have, and your balance, positions and open orders appear in Pulse."],
   ["Are the prices on this page real?", "Yes, when it says live. They come from Polymarket’s public API and refresh every 15 seconds. If they can’t load, you’ll see saved prices with the date they were taken."],
   ["Does the practice trade cost anything?", "No. It runs in your browser with no wallet, no sign-in and no order. Real trades can include fees, and large orders can fill at a different price."],
@@ -48,14 +49,26 @@ const faq = [
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
     <title>{title}</title>
     <meta name="description" content={description} />
-    <meta name="theme-color" content="#F4F4F6" />
+    <meta name="theme-color" content="#0B0B0D" />
     <link rel="canonical" href={site + "/"} />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
     <meta property="og:image" content={site + "/og.jpg"} />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
-    <link rel="icon" href="/pulse.svg" />
+    <meta property="og:url" content={site + "/"} />
+    <meta property="og:site_name" content="Pulse" />
+    <link rel="icon" href="/pulse.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
+    <script type="application/ld+json" is:inline set:html={JSON.stringify({
+      "@context": "https://schema.org",
+      "@graph": [
+        { "@type": "Organization", "@id": site + "/#org", name: "Pulse", url: site, logo: site + "/apple-touch-icon.png", email: CONTACT },
+        { "@type": "WebSite", url: site, name: "Pulse", publisher: { "@id": site + "/#org" } },
+        { "@type": "FAQPage", mainEntity: faq.map(([q, a]) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a } })) },
+      ],
+    })} />
     <link rel="preload" as="font" type="font/woff2" href="/AlloDisplay-SemiBold.woff2" crossorigin />
     <link rel="preload" as="font" type="font/woff2" href="/AlloText-Medium.woff2" crossorigin />
     <script is:inline>
@@ -68,31 +81,10 @@ const faq = [
   <body>
     <a class="skip" href="#markets">Skip to live markets</a>
 
-    <header class="bar" id="bar">
-      <a class="bar-mark" href="#top" aria-label="Pulse, back to top">
-        <svg viewBox="0 0 100 100" aria-hidden="true"><use href="#mark" /></svg>
-        <span>Pulse</span>
-      </a>
-      <nav aria-label="Sections">
-        <a href="#markets">Markets</a>
-        <a href="#practice">Practice</a>
-        <a href="#questions">Questions</a>
-      </nav>
-      {APP_STORE && <a class="bar-get" href={APP_STORE}>Get the app</a>}
-    </header>
-
-    <svg width="0" height="0" style="position:absolute" aria-hidden="true">
-      <symbol id="mark" viewBox="0 0 100 100">
-        <clipPath id="disc"><circle cx="50" cy="50" r="50" /></clipPath>
-        <g clip-path="url(#disc)">
-          <rect width="59.5" height="100" fill="currentColor" />
-          <rect x="64.5" width="36" height="100" fill="var(--mark-right, #A797FF)" />
-        </g>
-      </symbol>
-    </svg>
+    <Nav ground="paper" />
 
     <main>
-      <section class="scene" id="top" style={`--cut:${yes}%`}>
+      <section class="scene" id="top" data-ground="paper" style={`--cut:${yes}%`}>
         <div class="stick">
           <div class="disc" aria-hidden="true">
             <div class="screens">
@@ -105,7 +97,10 @@ const faq = [
           <div class="bezel" aria-hidden="true"></div>
 
           <div class="hero">
-            <h1>Trade what happens next.</h1>
+            <div class="say">
+              <h1>Trade what happens next.</h1>
+              <p class="lede">Pulse is the iPhone app for prediction markets.</p>
+            </div>
             <div class="odds">
               <p class="odd odd-yes" aria-hidden="true"><b>{yes}%</b><span>Yes</span></p>
               <p class="odd odd-no" aria-hidden="true"><b>{100 - yes}%</b><span>No</span></p>
@@ -130,13 +125,17 @@ const faq = [
               <div class="hero-actions">
                 <button class="again" type="button" hidden>Back to the market</button>
                 <button class="next" type="button" hidden>Another question</button>
+                <a class="go" href="#trade">Try a trade</a>
               </div>
             </div>
           </div>
 
           <!-- The same words in paper, seen only inside the line. -->
           <div class="knock" aria-hidden="true">
-            <p class="h1">Trade what happens next.</p>
+            <div class="say">
+              <p class="h1">Trade what happens next.</p>
+              <p class="lede">Pulse is the iPhone app for prediction markets.</p>
+            </div>
             <div class="ask"><div>
               <p class="question">{lead.question}</p>
               <p class="call">Drag the line to make your call.</p>
@@ -147,9 +146,9 @@ const faq = [
             <div class="panel explain">
               <h2>The line is the price.</h2>
               <p>
-                Every market in Pulse is one question and one line. At 62¢, people
-                think there’s a 62% chance. Buy a share there and it pays $1 if
-                it happens, or nothing if it doesn’t.
+                Every market is one question and one line. At 62¢, people think
+                there’s a 62% chance. Buy a share there and it pays $1 if it
+                happens, or nothing if it doesn’t.
               </p>
             </div>
             {chapters.map(([file, name, head, copy, alt]) => (
@@ -160,66 +159,74 @@ const faq = [
               </div>
             ))}
           </div>
+          <div class="steps" role="group" aria-label="Screens in the app">
+            {chapters.map(([, name]) => <button type="button" aria-pressed="false">{name}</button>)}
+          </div>
         </div>
       </section>
 
-      <section class="board" id="markets">
+      <section class="floor" id="markets" data-ground="paper">
         <div class="wrap">
-          <div class="board-head">
-            <h2>What people think, right now.</h2>
+          <div class="head">
+            <h2>Real markets. Practice money.</h2>
             <p class="stamp"><i></i><span>Saved prices</span></p>
           </div>
-          <ul class="rows">
-            {snapshot.markets.map((m) => (
-              <li>
-                <button type="button" class="row" style={`--p:${m.price * 100}%`}>
-                  <span class="row-q">{m.question}</span>
-                  <span class="row-move"></span>
-                  <span class="row-p">{Math.round(m.price * 100)}%</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-          <p class="board-foot">Pick a question to try it in a practice trade.</p>
-        </div>
-      </section>
-
-      <section class="slip" id="practice">
-        <div class="wrap slip-grid">
-          <form class="ticket" onsubmit="return false">
-            <h2>Make a trade. Keep your money.</h2>
-            <p class="ticket-q">{lead.question}</p>
-            <div class="seg" role="group" aria-label="Your side">
-              <button type="button" data-side="yes" aria-pressed="true">Yes <b></b></button>
-              <button type="button" data-side="no" aria-pressed="false">No <b></b></button>
+          <div class="desk">
+            <ul class="list" aria-label="Markets">
+              {snapshot.markets.map((m) => (
+                <li>
+                  <button type="button" class="row" style={`--p:${m.price * 100}%`}>
+                    <span class="row-q">{m.question}</span>
+                    <span class="row-p">{Math.round(m.price * 100)}%</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <div class="view">
+              <h3 class="view-q">{lead.question}</h3>
+              <p class="view-fig"><b class="view-p">{yes}%</b><span><span class="view-when">chance of Yes</span><span class="view-move"></span></span></p>
+              <div class="chart" tabindex="0" role="img" aria-label="Price chart"></div>
+              <div class="ranges" role="group" aria-label="Chart range">
+                {[["1d", "1D"], ["1w", "1W"], ["1m", "1M"], ["max", "All"]].map(([id, name]) => (
+                  <button type="button" data-range={id} aria-pressed={String(id === "1w")}>{name}</button>
+                ))}
+              </div>
+              <dl class="facts">
+                <div><dt>24h volume</dt><dd class="fact-volume"></dd></div>
+                <div><dt>Low to high</dt><dd class="fact-range"></dd></div>
+                <div><dt>Ends</dt><dd class="fact-ends"></dd></div>
+              </dl>
             </div>
-            <label class="spend">
-              <span class="sr">Dollars to spend</span>
-              <span aria-hidden="true">$</span><input id="amount" inputmode="decimal" autocomplete="off" maxlength="7" value="10" />
-            </label>
-            <div class="chips" role="group" aria-label="Quick amounts">
-              {[5, 10, 25, 100].map((n) => <button type="button" data-amount={n}>${n}</button>)}
-            </div>
-            <p class="win" aria-live="polite"></p>
-            <button class="hold" type="button"><i></i><span>Hold to buy</span></button>
-            <p class="ticket-note">
-              <span>Practice only. No wallet, no order, fees not included.</span>
-              <button class="nohold" type="button" hidden>Print without holding</button>
-            </p>
-          </form>
-          <div class="printer">
-            <div class="slot"></div>
-            <div class="feed">
-              <div class="paper" aria-live="polite">
-                <div class="paper-in">
-                  <header>
-                    <svg viewBox="0 0 100 100" aria-hidden="true"><use href="#mark" /></svg>
-                    <b>Pulse</b><time></time>
-                  </header>
-                  <div class="paper-what"><strong></strong><em></em></div>
-                  <div class="paper-shares"><span>Shares</span><b></b></div>
-                  <dl></dl>
-                  <p>Practice receipt. No money moved.</p>
+            <div class="side" id="trade">
+              <form class="ticket" onsubmit="return false">
+                <h3>Practice trade</h3>
+                <div class="seg" role="group" aria-label="Your side">
+                  <button type="button" data-side="yes" aria-pressed="true">Yes <b></b></button>
+                  <button type="button" data-side="no" aria-pressed="false">No <b></b></button>
+                </div>
+                <label class="spend">
+                  <span class="sr">Dollars to spend</span>
+                  <span aria-hidden="true">$</span><input id="amount" inputmode="decimal" autocomplete="off" maxlength="7" value="10" />
+                </label>
+                <div class="chips" role="group" aria-label="Quick amounts">
+                  {[5, 10, 25, 100].map((n) => <button type="button" data-amount={n}>${n}</button>)}
+                </div>
+                <p class="win" aria-live="polite"></p>
+                <button class="hold" type="button"><i></i><span>Hold to buy</span></button>
+                <button class="nohold" type="button" hidden>Print without holding</button>
+                <p class="ticket-note">No wallet, no order. Fees not included.</p>
+              </form>
+              <div class="slot"></div>
+              <div class="feed">
+                <div class="paper" aria-live="polite">
+                  <div class="paper-in">
+                    <header><Mark id="paper-disc" /><b>Pulse</b><time></time></header>
+                    <div class="paper-what"><strong></strong><em></em></div>
+                    <div class="paper-shares"><span>Shares</span><b></b></div>
+                    <dl></dl>
+                    <p>Practice receipt. No money moved.</p>
+                  </div>
+                  <button class="again-trade" type="button">New trade</button>
                 </div>
               </div>
             </div>
@@ -227,7 +234,37 @@ const faq = [
         </div>
       </section>
 
-      <section class="pip" id="call">
+      <section class="games" id="games" data-ground="ink" hidden>
+        <div class="wrap">
+          <div class="head">
+            <h2>The bigger side is the favourite.</h2>
+            <p class="head-note">Live odds and scores from Polymarket. Pick a match to see it up close.</p>
+          </div>
+          <div class="games-grid">
+            <div class="match" role="img">
+              <p class="g-top"><span class="g-live"></span><span class="g-sport"></span></p>
+              <p class="g-win"><b class="g-head"></b><span class="g-note"></span></p>
+              <p class="g-side"><span class="g-a"></span><b class="g-pa"></b></p>
+              <p class="g-side g-draw"><span>Draw</span><b></b></p>
+              <p class="g-side"><span class="g-b"></span><b class="g-pb"></b></p>
+            </div>
+            <ul class="lines" aria-label="More matches"></ul>
+          </div>
+        </div>
+      </section>
+
+      <section class="fees" id="fees" data-ground="lilac">
+        <div class="wrap">
+          <h2><b>0.25%</b> That’s our fee, and only when a trade fills.</h2>
+          <ul>
+            <li><h3>25¢ on $100</h3><p>For an order that fills straight away. One that waits in the book pays 0.24%.</p></li>
+            <li><h3>$0 to move money</h3><p>Pulse charges nothing for deposits or withdrawals, and covers the network cost of withdrawals.</p></li>
+            <li><h3>Shown before you buy</h3><p>Polymarket has its own fee in some markets. The app shows both before you confirm. <a href="/fees">All fees</a></p></li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="pip" id="call" data-ground="paper">
         <div class="wrap">
           <div class="pip-copy">
             <h2>This is Pip. One free call a day.</h2>
@@ -254,17 +291,29 @@ const faq = [
         </div>
       </section>
 
-      <section class="safe">
-        <div class="wrap safe-grid">
-          <h2>Your keys, your say.</h2>
-          <ul>
-            {safety.map(([head, copy]) => <li><h3>{head}</h3><p>{copy}</p></li>)}
-          </ul>
+      <section class="safe" id="security" data-ground="ink">
+        <div class="wrap">
+          <div class="head">
+            <h2>Your keys, your say.</h2>
+            <p class="head-note">Trades are signed by a key that can’t withdraw. Your money sits in your own wallet, not with us.</p>
+          </div>
+          <table>
+            <thead><tr><td></td><th scope="col">Trading key</th><th scope="col">You</th><th scope="col">Pulse</th></tr></thead>
+            <tbody>
+              {keys.map(([what, ...who]) => (
+                <tr>
+                  <th scope="row">{what}</th>
+                  {(who as string[][]).map(([answer, note]) => <td><b class={answer.toLowerCase()}>{answer}</b>{note && <span>{note}</span>}</td>)}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p class="safe-foot">Link an existing Polymarket account and its key is sealed by your iPhone’s Secure Enclave. It never leaves the phone. <a href="/security">How security works</a></p>
         </div>
       </section>
 
-      <section class="faq" id="questions">
-        <div class="wrap safe-grid">
+      <section class="faq" id="questions" data-ground="ink">
+        <div class="wrap faq-grid">
           <h2>Questions</h2>
           <div>
             {faq.map(([q, a]) => (
@@ -278,15 +327,11 @@ const faq = [
       </section>
     </main>
 
-    <footer class="end">
+    <footer class="end" data-ground="ink">
       <div class="wrap">
         <div class="end-top">
-          {APP_STORE ? (
-            <a class="button" href={APP_STORE}>Get Pulse on the App Store</a>
-          ) : (
-            <p class="soon">Coming to iPhone and iPad.</p>
-          )}
-          <button class="film" type="button">Watch the film</button>
+          <p class="soon">{APP_STORE ? "Trade what happens next." : "Coming to iPhone and iPad."}</p>
+          <a class="button" href={APP_STORE || "#trade"}>{APP_STORE ? "Get the app" : "Try a trade"}</a>
         </div>
         <Links />
         <Legal />
@@ -294,14 +339,10 @@ const faq = [
       <p class="wordmark" aria-hidden="true">Pulse</p>
     </footer>
 
-    <dialog aria-label="Pulse film">
-      <button type="button" aria-label="Close film"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
-      <video controls playsinline preload="none" src="/pulse.mp4"></video>
-    </dialog>
-
     <script>
       import "../scripts/scene";
       import "../scripts/page";
+      import "../scripts/games";
     </script>
   </body>
 </html>
