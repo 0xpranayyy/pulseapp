@@ -5,6 +5,14 @@ throughout; the number in brackets is the build. Times are UTC.
 
 ## Next build
 
+- **Home starts with the matches.** One big card at a time, split between the two
+  teams' colours exactly at the odds: games in play first, then the biggest to
+  come. Scroll past them and the live match stays in a slim line at the top.
+- **New tabs on Home:** Popular, New (with when each market was added), Live
+  (every game, by sport), Sports (tonight and tomorrow, in your time) and Crypto
+  (15-minute up or down, and this month's Bitcoin prices), then the topics.
+- **Most traded today** now includes the busiest markets, which Home used to
+  leave out. Today's call sits below it.
 - **Legal links** in the app open on www.pulseswipe.online ([#14](https://github.com/0xpranayyy/pulseapp/pull/14)).
 
 ## Build 44: 24 Dec, 16:16 ([#13](https://github.com/0xpranayyy/pulseapp/pull/13))
