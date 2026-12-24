@@ -30,7 +30,7 @@ button[disabled] { cursor: default; }
 :focus-visible { outline: 3px solid var(--violet); outline-offset: 3px; }
 .scene :focus-visible { outline-color: var(--ink); }
 .games :focus-visible, .safe :focus-visible, .faq :focus-visible, .end :focus-visible, .nav[data-on="ink"] :focus-visible, #menu :focus-visible { outline-color: var(--lilac); }
-.fees :focus-visible, .side :focus-visible { outline-color: var(--ink); }
+.side :focus-visible { outline-color: var(--ink); }
 .wrap { padding-inline: var(--edge); max-width: 1920px; margin-inline: auto; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .skip { position: fixed; left: 16px; top: -80px; z-index: 30; background: var(--ink); color: var(--paper); padding: 12px 18px; border-radius: 24px; }
@@ -263,14 +263,7 @@ section { scroll-margin-top: 0; }
 .line[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--ink), 0 0 0 4px var(--paper); }
 @media (hover: hover) { .line:not([aria-pressed="true"]):hover { translate: -6px 0; } }
 
-/* Fees */
-.fees { background: var(--lilac); color: var(--ink); padding-block: clamp(84px, 8vw, 130px) clamp(84px, 8vw, 130px); overflow: clip; }
-.fees h2 { font-size: clamp(30px, 3.3vw, 54px); line-height: 1.02; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: end; gap: 12px clamp(24px, 4vw, 70px); }
-.fees h2 b { font-size: clamp(116px, 24.5vw, 390px); line-height: 0.74; letter-spacing: -0.05em; margin-left: -0.045em; }
-.fees ul { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px clamp(24px, 4vw, 64px); margin-top: clamp(52px, 6vw, 96px); }
-.fees li { border-top: 1.5px solid var(--ink); padding-top: 20px; }
-.fees li p { margin-top: 10px; max-width: 25em; }
-.fees a, .safe a { text-decoration: underline; text-underline-offset: 4px; }
+.safe a { text-decoration: underline; text-underline-offset: 4px; }
 
 /* Pip */
 .pip { background: var(--paper); color: var(--ink); padding-block: clamp(90px, 9vw, 140px); overflow: clip; }
@@ -418,9 +411,6 @@ article td + td { width: 46%; }
   .match .g-draw { padding-inline: 8px; }
   .line { padding-inline: 14px; gap: 10px; border-radius: 20px; min-height: 74px; }
   .line .g-win { width: 96px; border-radius: 15px; }
-  .fees h2 { grid-template-columns: 1fr; gap: 34px; }
-  .fees h2 b { font-size: 34vw; }
-  .fees ul { grid-template-columns: 1fr; }
   .safe table { table-layout: auto; }
   .safe thead td { width: 38%; }
   .safe thead th { font-size: 15px; padding-right: 8px; }
