@@ -1,0 +1,6 @@
+{
+  "name": "pip-3d",
+  "private": true,
+  "description": "Renders Pip, the Pulse mascot, as soft clay 3D poses",
+  "dependencies": { "three": "0.171.0" }
+}
