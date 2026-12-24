@@ -14,7 +14,13 @@ One page, built with Astro and no runtime dependencies. Use Node 24.
 - **The practice trade** (`src/scripts/page.ts`) never leaves the browser: no wallet, no sign-in, no order.
 - With Reduce Motion on, or without JavaScript, the opening is an ordinary page with the same words and pictures.
 
+## Information pages
+
+Terms, privacy, risks, fees, regions and the rest are Markdown files in `src/pages`. Change the `updated` date when you change the text. The footer and its links live in `src/links.ts`; add new pages to `public/sitemap.xml` too. The app's Legal page links to them.
+
 ## Before the App Store launch
+
+- Have a lawyer read the Terms, Privacy Policy and Risks, and add the legal name and address of whoever runs Pulse, and the governing law.
 
 - Set `APP_STORE` at the top of `src/pages/index.astro`; the buttons appear on their own.
 - Check the rights for the fonts and for the people, teams and market pictures visible in the app screenshots in `public/app`.
