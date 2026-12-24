@@ -488,6 +488,13 @@ if [ "${ONLY:-}" = tabs ]; then
   exit 0
 fi
 
+# ONLY=logos: black team logos in dark and light mode, then the live lists.
+if [ "${ONLY:-}" = logos ]; then
+  for mode in dark light; do
+    for screen in logos home live; do shoot "$mode" "$screen" 14; done
+  done
+  exit 0
+fi
 # ONLY=nav: the tab bar with its Search orb and the held-position strip
 # (demo account), the bar minimised on a scrolled Home, and a market's
 # back orb beside the Buy dock.
