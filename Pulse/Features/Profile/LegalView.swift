@@ -57,7 +57,7 @@ struct LegalView: View {
         }
     }
 
-    private static let site = URL(string: "https://www.pulseswipe.online")!
+    private static let site = URL(string: "https://pulse-markets-e2l.pages.dev")!
 
     /// A full page on the Pulse website, opened in the browser.
     private func page(_ title: String, _ path: String) -> some View {
