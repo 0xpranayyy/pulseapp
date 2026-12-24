@@ -96,6 +96,7 @@ struct RootView: View {
     @Environment(AppEnvironment.self) private var environment
     @State private var selection: AppTab = ScreenshotRoute.tab ?? .home
     @State private var chrome = AppChrome()
+    @State private var heldPositions = HeldPositionWatcher()
     @Environment(\.colorScheme) private var colorScheme
 
     /// The opening plays once per cold launch. Screenshot runs skip it,
@@ -262,11 +263,20 @@ struct RootView: View {
             } label: {
                 tabIcon("clock", "Activity")
             }
-            Tab(value: AppTab.explore) {
+            // B · Search is the system's own orb, apart from the four tabs.
+            Tab(value: AppTab.explore, role: .search) {
                 ExploreView()
             } label: {
                 tabIcon("magnifyingglass", "Search")
             }
+        }
+        // D · what you hold rides above the tabs.
+        .positionAccessory(heldPositions.top) {
+            if selection != .portfolio { selection = .portfolio }
+        }
+        .task(id: environment.session.address) {
+            await heldPositions.follow(address: environment.session.address,
+                                       data: environment.data, clob: environment.clob)
         }
         .tabViewStyle(.sidebarAdaptable)
         // Line icons in both states: the glass pill marks the selection, so
