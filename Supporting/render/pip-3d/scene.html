@@ -1,0 +1,437 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>html,body{margin:0;background:transparent;overflow:hidden}canvas{display:block}</style>
+<script type="importmap">
+{ "imports": {
+  "three": "./node_modules/three/build/three.module.js",
+  "three/addons/": "./node_modules/three/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<script type="module">
+// Pip, the Pulse mascot, in soft clay. The body is the Pulse mark made
+// round: a pebble split down the middle, lilac on the chance side and
+// graphite on the other. One pose per page load: ?pose=hello&size=1024.
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+
+const params = new URLSearchParams(location.search);
+const POSE = params.get('pose') || 'idle';
+const SIZE = +(params.get('size') || 1024);
+const LAYER = params.get('layer') || 'all';      // all | body | eyes
+const VIEW = params.get('view') || 'full';       // full | close | crowd
+const BG = params.get('bg');                     // transparent unless given
+
+const LILAC = new THREE.Color('#A797FF');
+const GRAPHITE = new THREE.Color(params.get('ink') || '#24212C');
+const EYE = new THREE.Color('#0E0D12');
+const SPLIT = 0.24;   // x of the cut in body units: 62% lilac
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: !BG, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1);
+renderer.setSize(SIZE, SIZE);
+renderer.toneMapping = THREE.NeutralToneMapping;
+renderer.toneMappingExposure = 0.95;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+if (BG) scene.background = new THREE.Color(BG);
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.55;
+
+const camera = new THREE.PerspectiveCamera(VIEW === 'close' ? 24 : 28, 1, 0.1, 100);
+
+// Soft studio light: a big key up and to the left, a cool rim behind.
+const key = new THREE.DirectionalLight('#fff6ee', 2.4);
+key.position.set(-1.6, 6, 4.5);
+key.castShadow = true;
+key.shadow.mapSize.set(2048, 2048);
+key.shadow.radius = 8;
+key.shadow.bias = -0.0004;
+key.shadow.normalBias = 0.02;
+key.shadow.camera.left = -4; key.shadow.camera.right = 4;
+key.shadow.camera.top = 4; key.shadow.camera.bottom = -4;
+scene.add(key);
+const rim = new THREE.DirectionalLight('#cfc8ff', 1.4);
+rim.position.set(3, 2.5, -4);
+scene.add(rim);
+const fill = new THREE.HemisphereLight('#ffffff', '#2a2633', 0.55);
+scene.add(fill);
+
+// The ground only catches the shadow.
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), new THREE.ShadowMaterial({ opacity: 0.3 }));
+ground.rotation.x = -Math.PI / 2;
+ground.position.y = -0.99;
+ground.receiveShadow = true;
+scene.add(ground);
+
+// ---------------------------------------------------------------- materials
+const noise = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 512;
+  const x = c.getContext('2d'); const img = x.createImageData(512, 512);
+  for (let i = 0; i < img.data.length; i += 4) { const v = 118 + Math.random() * 20; img.data[i] = img.data[i+1] = img.data[i+2] = v; img.data[i+3] = 255; }
+  x.putImageData(img, 0, 0); x.filter = 'blur(1.2px)'; x.drawImage(c, 0, 0);
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3, 3);
+  return t;
+})();
+function clay(color, opts = {}) {
+  return new THREE.MeshPhysicalMaterial({
+    bumpMap: noise, bumpScale: 0.6,
+    color, roughness: opts.roughness ?? 0.62, metalness: 0,
+    sheen: 0.5, sheenRoughness: 0.55, sheenColor: new THREE.Color('#ffffff'),
+    clearcoat: opts.clearcoat ?? 0.06, clearcoatRoughness: 0.6,
+  });
+}
+
+/// The split body: lilac left of the cut, graphite right of it, with a
+/// soft seam a few hundredths wide, like the line in the logo.
+function splitClay(split = SPLIT) {
+  const m = clay(LILAC);
+  m.onBeforeCompile = (shader) => {
+    shader.uniforms.uA = { value: LILAC };
+    shader.uniforms.uB = { value: GRAPHITE };
+    shader.uniforms.uSplit = { value: split };
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vLocal;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLocal = position;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vLocal;\nuniform vec3 uA;\nuniform vec3 uB;\nuniform float uSplit;')
+      .replace('vec4 diffuseColor = vec4( diffuse, opacity );',
+        `float t = smoothstep(uSplit - 0.012, uSplit + 0.012, vLocal.x);
+         vec3 base = mix(uA, uB, t);
+         // A faint groove at the cut, darker for a hair's width.
+         float groove = 1.0 - 0.18 * (1.0 - smoothstep(0.0, 0.02, abs(vLocal.x - uSplit)));
+         vec4 diffuseColor = vec4( base * groove, opacity );`);
+  };
+  return m;
+}
+
+const mats = {
+  lilac: clay(LILAC), graphite: clay(GRAPHITE),
+  eye: new THREE.MeshPhysicalMaterial({ color: EYE, roughness: 0.18, clearcoat: 1, clearcoatRoughness: 0.08 }),
+  shine: new THREE.MeshBasicMaterial({ color: '#ffffff' }),
+  mouth: clay(EYE, { roughness: 0.5 }),
+  blush: new THREE.MeshBasicMaterial({ color: '#FF9DB8', transparent: true, opacity: 0.35, depthWrite: false }),
+  cream: clay('#F3EFE8'), gold: new THREE.MeshPhysicalMaterial({ color: '#F2C14E', roughness: 0.35, metalness: 0.6, clearcoat: 0.4 }),
+  yes: clay('#3DDC84'), no: clay('#FF6B6B'), paper: clay('#FBF8F2', { roughness: 0.8 }),
+  heart: clay('#FF6F91'), steel: new THREE.MeshPhysicalMaterial({ color: '#C9CCD6', roughness: 0.3, metalness: 0.7 }),
+};
+
+function mesh(geo, mat, cast = true) {
+  const m = new THREE.Mesh(geo, mat);
+  m.castShadow = cast; m.receiveShadow = true;
+  return m;
+}
+
+// ---------------------------------------------------------------- body
+/// A pebble: a sphere pressed a little flatter at the base and front.
+function pebbleGeometry() {
+  const g = new THREE.SphereGeometry(1, 160, 120);
+  const p = g.attributes.position, v = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i);
+    v.x *= 1.0; v.y *= 0.96; v.z *= 0.9;
+    if (v.y < -0.7) v.y = -0.7 + (v.y + 0.7) * 0.5;       // sits flat
+    v.x *= 1 + 0.05 * Math.max(0, -v.y);                  // a little pear
+    p.setXYZ(i, v.x, v.y, v.z);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
+/// Where a point on the front of the body sits, for placing the face.
+function onFront(x, y, lift = 0.0) {
+  // The pebble's front surface: solve the scaled sphere for z.
+  const sx = x / (1 + 0.05 * Math.max(0, -y)), sy = y / 0.96;
+  const z = 0.9 * Math.sqrt(Math.max(0, 1 - sx * sx - sy * sy));
+  return new THREE.Vector3(x, y, z + lift);
+}
+function normalAt(x, y) {
+  const n = new THREE.Vector3(x, y / 0.9216, onFront(x, y).z / 0.81).normalize();
+  return n;
+}
+
+// ---------------------------------------------------------------- face
+function eye(x, y, shape, look = [0, 0]) {
+  const g = new THREE.Group();
+  const pos = onFront(x, y, -0.02);
+  g.position.copy(pos);
+  g.lookAt(pos.clone().add(normalAt(x, y)));
+  if (shape === 'open' || shape === 'wide') {
+    const r = shape === 'wide' ? 0.135 : 0.115;
+    if ((params.get('eyes') || 'cream') === 'cream') {
+      const white = mesh(new THREE.SphereGeometry(r * 1.34, 48, 32), mats.cream);
+      white.scale.set(1, 1.15, 0.4); white.position.z = 0.0; g.add(white);
+    }
+    const ball = mesh(new THREE.SphereGeometry(r, 48, 32), mats.eye);
+    ball.scale.set(1, 1.18, 0.55);
+    ball.position.set(look[0] * 0.03, look[1] * 0.03, 0.03);
+    g.add(ball);
+    const s = mesh(new THREE.SphereGeometry(r * 0.32, 24, 16), mats.shine, false);
+    s.position.set(-r * 0.35 + look[0] * 0.03, r * 0.5 + look[1] * 0.03, r * 0.5);
+    g.add(s);
+    const s2 = mesh(new THREE.SphereGeometry(r * 0.13, 16, 12), mats.shine, false);
+    s2.position.set(r * 0.32 + look[0] * 0.03, -r * 0.25 + look[1] * 0.03, r * 0.52);
+    g.add(s2);
+  } else {
+    // Closed: a soft arc, up for happy, down for asleep.
+    const happy = shape === 'happy';
+    const arc = mesh(new THREE.TorusGeometry(0.085, 0.026, 16, 40, Math.PI * 0.9), x > SPLIT ? mats.cream : mats.eye);
+    arc.rotation.z = happy ? Math.PI * 0.05 : Math.PI * 1.05;
+    arc.position.set(0, happy ? -0.03 : 0.03, 0.03);
+    g.add(arc);
+  }
+  return g;
+}
+
+function mouth(kind) {
+  const g = new THREE.Group();
+  const pos = onFront(0.0, -0.2, -0.01);
+  g.position.copy(pos);
+  g.lookAt(pos.clone().add(normalAt(0.0, -0.2)));
+  if (kind === 'smile') {
+    const m = mesh(new THREE.TorusGeometry(0.075, 0.02, 12, 40, Math.PI * 0.8), mats.mouth);
+    m.rotation.z = Math.PI * 1.1; m.position.z = 0.02; g.add(m);
+  } else if (kind === 'open') {
+    const m = mesh(new THREE.SphereGeometry(0.075, 32, 24), mats.mouth);
+    m.scale.set(1.15, 0.85, 0.35); m.position.y = -0.01; g.add(m);
+    const t = mesh(new THREE.SphereGeometry(0.045, 24, 16), mats.heart, false);
+    t.scale.set(1.2, 0.6, 0.3); t.position.set(0, -0.04, 0.02); g.add(t);
+  } else if (kind === 'o') {
+    const m = mesh(new THREE.TorusGeometry(0.035, 0.016, 12, 32), mats.mouth);
+    m.position.z = 0.02; g.add(m);
+  } else if (kind === 'flat') {
+    const m = mesh(new THREE.CapsuleGeometry(0.014, 0.08, 6, 12), mats.mouth);
+    m.rotation.z = Math.PI / 2; m.position.z = 0.02; g.add(m);
+  } else if (kind === 'wobbly') {
+    const m = mesh(new THREE.TorusGeometry(0.06, 0.017, 12, 40, Math.PI * 0.7), mats.mouth);
+    m.rotation.z = Math.PI * 0.15; m.position.set(0, -0.03, 0.02); g.add(m);
+  }
+  return g;
+}
+
+const blushDark = new THREE.MeshBasicMaterial({ color: '#FF9DB8', transparent: true, opacity: 0.16, depthWrite: false });
+function blush(x, y) {
+  const b = new THREE.Mesh(new THREE.CircleGeometry(0.09, 32), x > SPLIT ? blushDark : mats.blush);
+  const pos = onFront(x, y, 0.004);
+  b.position.copy(pos);
+  b.lookAt(pos.clone().add(normalAt(x, y)));
+  b.scale.set(1.3, 0.8, 1);
+  return b;
+}
+
+// ---------------------------------------------------------------- limbs
+/// An arm from the side of the body: angle 0 hangs down, PI/2 points out.
+function arm(side, angle, opts = {}) {
+  const pivot = new THREE.Group();
+  const sx = side === 'L' ? -1 : 1;
+  pivot.position.set(sx * 0.92, opts.y ?? -0.16, 0.14);
+  const len = opts.length ?? 0.36;
+  const limb = mesh(new THREE.CapsuleGeometry(0.135, len, 12, 24), side === 'L' ? mats.lilac : mats.graphite);
+  limb.position.y = -len / 2 - 0.02;
+  pivot.add(limb);
+  pivot.rotation.z = sx * angle;
+  pivot.rotation.x = opts.forward ?? 0;
+  pivot.userData.hand = new THREE.Vector3(0, -len - 0.1, 0);
+  return pivot;
+}
+function foot(side, opts = {}) {
+  const sx = side === 'L' ? -1 : 1;
+  const f = mesh(new THREE.SphereGeometry(0.2, 32, 24), side === 'L' ? mats.lilac : mats.graphite);
+  f.scale.set(1, 0.6, 1.3);
+  f.position.set(sx * 0.38, opts.y ?? -0.87, 0.2);
+  f.rotation.x = opts.tip ?? 0;
+  return f;
+}
+
+// ---------------------------------------------------------------- props
+function textTexture(text, color, bg, w = 512, h = 320, font = 170) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const x = c.getContext('2d');
+  x.fillStyle = bg; x.fillRect(0, 0, w, h);
+  x.fillStyle = color; x.font = `600 ${font}px -apple-system, Helvetica, Arial`;
+  x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(text, w / 2, h / 2 + 8);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  return t;
+}
+function card(text, color) {
+  const g = new THREE.Group();
+  const b = mesh(new RoundedBoxGeometry(0.62, 0.42, 0.04, 6, 0.05), mats.paper);
+  g.add(b);
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(0.54, 0.34),
+    new THREE.MeshStandardMaterial({ map: textTexture(text, color, '#FBF8F2'), roughness: 0.8 }));
+  face.position.z = 0.022; g.add(face);
+  return g;
+}
+function trophy() {
+  const g = new THREE.Group();
+  const cup = mesh(new THREE.CylinderGeometry(0.2, 0.09, 0.3, 48, 1, true), mats.gold);
+  cup.material.side = THREE.DoubleSide; cup.position.y = 0.2; g.add(cup);
+  const stem = mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.14, 24), mats.gold); stem.position.y = 0.0; g.add(stem);
+  const base = mesh(new RoundedBoxGeometry(0.26, 0.07, 0.2, 4, 0.02), mats.graphite); base.position.y = -0.09; g.add(base);
+  for (const s of [-1, 1]) {
+    const h = mesh(new THREE.TorusGeometry(0.07, 0.018, 12, 32, Math.PI), mats.gold);
+    h.position.set(s * 0.2, 0.22, 0); h.rotation.z = s * -Math.PI / 2; g.add(h);
+  }
+  return g;
+}
+function stopwatch() {
+  const g = new THREE.Group();
+  const body = mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.07, 48), mats.steel); body.rotation.x = Math.PI / 2; g.add(body);
+  const face = new THREE.Mesh(new THREE.CircleGeometry(0.17, 48), mats.paper); face.position.z = 0.037; g.add(face);
+  const hand = mesh(new THREE.BoxGeometry(0.016, 0.13, 0.01), mats.mouth); hand.position.set(0.03, 0.05, 0.045); hand.rotation.z = -0.6; g.add(hand);
+  const btn = mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.07, 24), mats.steel); btn.position.y = 0.24; g.add(btn);
+  return g;
+}
+function binoculars() {
+  const g = new THREE.Group();
+  for (const s of [-1, 1]) {
+    const t = mesh(new THREE.CylinderGeometry(0.075, 0.09, 0.24, 32), mats.graphite);
+    t.rotation.x = Math.PI / 2; t.position.x = s * 0.1; g.add(t);
+    const lens = new THREE.Mesh(new THREE.CircleGeometry(0.07, 32), new THREE.MeshPhysicalMaterial({ color: '#7f78b8', roughness: 0.05, metalness: 0.4, clearcoat: 1 }));
+    lens.position.set(s * 0.1, 0, 0.121); g.add(lens);
+  }
+  return g;
+}
+function heartShape() {
+  const s = new THREE.Shape();
+  s.moveTo(0, -0.18);
+  s.bezierCurveTo(-0.32, 0.02, -0.18, 0.26, 0, 0.12);
+  s.bezierCurveTo(0.18, 0.26, 0.32, 0.02, 0, -0.18);
+  const g = new THREE.ExtrudeGeometry(s, { depth: 0.08, bevelEnabled: true, bevelThickness: 0.04, bevelSize: 0.035, bevelSegments: 8, curveSegments: 32 });
+  g.center();
+  return mesh(g, mats.heart);
+}
+function book() {
+  const g = new THREE.Group();
+  const cover = mesh(new RoundedBoxGeometry(0.6, 0.42, 0.07, 4, 0.02), mats.lilac); g.add(cover);
+  const pages = mesh(new THREE.BoxGeometry(0.56, 0.38, 0.05), mats.paper); pages.position.z = 0.03; g.add(pages);
+  return g;
+}
+function confetti(n = 26, spread = 1.9, seed = 7) {
+  const g = new THREE.Group();
+  let r = seed;
+  const rand = () => (r = (r * 9301 + 49297) % 233280) / 233280;
+  const colors = [mats.lilac, mats.yes, mats.heart, mats.gold, mats.cream];
+  for (let i = 0; i < n; i++) {
+    const c = mesh(i % 3 ? new RoundedBoxGeometry(0.09, 0.04, 0.02, 2, 0.01) : new THREE.SphereGeometry(0.035, 16, 12), colors[i % colors.length], false);
+    const a = rand() * Math.PI * 2, d = 1.1 + rand() * (spread - 1.1);
+    c.position.set(Math.cos(a) * d, 0.2 + Math.sin(a) * d * 0.8, -0.2 + rand() * 0.6);
+    c.rotation.set(rand() * 6, rand() * 6, rand() * 6);
+    g.add(c);
+  }
+  return g;
+}
+function zees() {
+  const g = new THREE.Group();
+  [[0.85, 0.85, 0.16], [1.12, 1.15, 0.12]].forEach(([x, y, s]) => {
+    const t = new THREE.Mesh(new THREE.PlaneGeometry(s * 2, s * 2),
+      new THREE.MeshBasicMaterial({ map: textTexture('z', '#A797FF', 'rgba(0,0,0,0)', 256, 256, 220), transparent: true }));
+    t.position.set(x, y, 0.3); g.add(t);
+  });
+  return g;
+}
+function question() {
+  const t = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.5),
+    new THREE.MeshBasicMaterial({ map: textTexture('?', '#A797FF', 'rgba(0,0,0,0)', 256, 256, 230), transparent: true }));
+  t.position.set(0.95, 0.95, 0.3);
+  return t;
+}
+
+// ---------------------------------------------------------------- poses
+const POSES = {
+  idle:      { eyes: 'open', mouth: 'smile', arms: [0.18, 0.18] },
+  hello:     { eyes: 'open', mouth: 'open', arms: [0.15, 2.5], wave: true, tilt: 0.06 },
+  thinking:  { eyes: 'open', look: [0.8, 1], mouth: 'flat', arms: [0.2, 0.35], tilt: -0.1, extra: 'question' },
+  celebrate: { eyes: 'happy', mouth: 'open', arms: [2.6, 2.6], jump: 0.25, extra: 'confetti' },
+  oops:      { eyes: 'wide', mouth: 'wobbly', arms: [0.6, 0.6], forwardL: -0.6, forwardR: -0.6, tilt: 0.1 },
+  sleeping:  { eyes: 'sleep', mouth: 'o', arms: [0.1, 0.1], squash: 0.94, tilt: -0.12, extra: 'zees' },
+  reading:   { eyes: 'open', look: [0, -1], mouth: 'smile', arms: [0.7, 0.7], forwardL: -1.0, forwardR: -1.0, prop: 'book' },
+  pointing:  { eyes: 'open', look: [1, 0.3], mouth: 'smile', arms: [0.15, 1.55], tilt: -0.05 },
+  peeking:   { eyes: 'open', look: [0.3, 0.6], mouth: 'o', arms: [2.2, 2.2], forwardL: -0.4, forwardR: -0.4, sink: 0.55 },
+  sitting:   { eyes: 'open', mouth: 'smile', arms: [0.5, 0.5], seat: true },
+  jumping:   { eyes: 'happy', mouth: 'open', arms: [2.3, 2.3], jump: 0.45, stretch: 1.06 },
+  shrug:     { eyes: 'open', look: [0, 0.4], mouth: 'flat', arms: [1.3, 1.3], forwardL: -0.3, forwardR: -0.3 },
+  heart:     { eyes: 'happy', mouth: 'smile', arms: [0.9, 0.9], forwardL: -1.1, forwardR: -1.1, prop: 'heart', blush: true },
+  watching:  { eyes: 'open', mouth: 'o', arms: [1.25, 1.25], forwardL: -1.3, forwardR: -1.3, prop: 'binoculars' },
+  waiting:   { eyes: 'open', look: [0.6, -0.6], mouth: 'flat', arms: [0.15, 1.0], forwardR: -1.2, prop: 'stopwatch' },
+  trophy:    { eyes: 'happy', mouth: 'open', arms: [2.75, 2.75], prop: 'trophy', propHigh: true, extra: 'confetti' },
+  call:      { eyes: 'open', mouth: 'smile', arms: [0.15, 2.05], prop: 'card' },
+};
+
+const pose = POSES[POSE] ?? POSES.idle;
+const pip = new THREE.Group();
+scene.add(pip);
+const body = new THREE.Group();
+pip.add(body);
+
+if (LAYER !== 'eyes') {
+  const b = mesh(pebbleGeometry(), splitClay());
+  body.add(b);
+  body.add(arm('L', pose.arms[0], { forward: pose.forwardL }));
+  body.add(arm('R', pose.arms[1], { forward: pose.forwardR }));
+  const mt = mouth(pose.mouth); body.add(mt);
+  if (pose.blush || ['celebrate', 'jumping', 'trophy', 'hello'].includes(POSE)) {
+    body.add(blush(-0.5, -0.1)); body.add(blush(0.55, -0.1));
+  }
+}
+if (LAYER !== 'body') {
+  body.add(eye(-0.27, 0.12, pose.eyes, pose.look ?? [0, 0]));
+  body.add(eye(0.27, 0.12, pose.eyes, pose.look ?? [0, 0]));
+}
+if (LAYER === 'all') {
+  const feetY = pose.feetForward ? -0.89 : -0.87;
+  if (!pose.sink && !pose.seat) {
+    pip.add(foot('L', { y: feetY }));
+    pip.add(foot('R', { y: feetY }));
+  }
+  if (pose.seat) {
+    const f1 = foot('L', { y: -0.92 }); f1.position.z = 0.62; f1.rotation.x = -0.4; pip.add(f1);
+    const f2 = foot('R', { y: -0.92 }); f2.position.z = 0.62; f2.rotation.x = -0.4; pip.add(f2);
+    const block = mesh(new RoundedBoxGeometry(1.8, 1.24, 1.1, 6, 0.14), clay('#E8E4F3', { roughness: 0.75 }));
+    block.position.set(0, -0.37, 0.05); scene.add(block);
+  }
+
+  const hold = (obj, x, y, z) => { obj.position.set(x, y, z); body.add(obj); };
+  if (pose.prop === 'book') { const b = book(); b.rotation.x = -0.9; hold(b, 0, -0.5, 1.0); }
+  if (pose.prop === 'heart') hold(heartShape(), 0, -0.38, 0.95);
+  if (pose.prop === 'binoculars') { const b = binoculars(); b.scale.setScalar(1.5); hold(b, 0, 0.13, 1.05); }
+  if (pose.prop === 'stopwatch') hold(stopwatch(), 0.62, -0.25, 0.85);
+  if (pose.prop === 'trophy') { const t = trophy(); t.scale.setScalar(1.7); hold(t, 0, 1.22, 0.2); }
+  if (pose.prop === 'card') { const c = card('Yes', '#2EBD6B'); c.scale.setScalar(1.25); c.rotation.z = -0.12; hold(c, 1.22, 0.5, 0.3); }
+  if (pose.extra === 'confetti') scene.add(confetti());
+  if (pose.extra === 'zees') scene.add(zees());
+  if (pose.extra === 'question') scene.add(question());
+}
+
+// Body language.
+body.rotation.z = pose.tilt ?? 0;
+body.scale.y = (pose.squash ?? 1) * (pose.stretch ?? 1);
+pip.position.y = (pose.jump ?? 0) - (pose.sink ?? 0) + (pose.seat ? 0.9 : 0);
+if (pose.sink) {
+  // Peeking over an edge: a ledge hides the lower body.
+  const ledge = mesh(new RoundedBoxGeometry(3.2, 0.5, 1.2, 6, 0.08), clay('#ECE8F6', { roughness: 0.85 }));
+  ledge.position.set(0, -0.9, 0.55);
+  scene.add(ledge);
+}
+body.traverse((o) => { if (o.isMesh) { o.castShadow = true; } });
+
+// Camera.
+if (VIEW === 'close') { camera.position.set(0, 0.35, 5.2); camera.lookAt(0, 0.15, 0); }
+else { camera.position.set(0, 0.55, 7.6); camera.lookAt(0, 0.15 + (pose.jump ?? 0) * 0.5, 0); }
+if (pose.seat) { camera.position.set(0, 0.9, 8.6); camera.lookAt(0, 0.35, 0); }
+if (pose.propHigh) { camera.position.y += 0.2; camera.lookAt(0, 0.45, 0); camera.position.z += 0.8; }
+
+renderer.render(scene, camera);
+window.__done = true;
+</script>
+</body>
+</html>
