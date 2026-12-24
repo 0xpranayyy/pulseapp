@@ -1,34 +1,40 @@
 ---
-import Phone from "../components/Phone.astro";
-import Ticket from "../components/Ticket.astro";
 import "../style.css";
-const views = [
-  ["Markets", "dark-home", "Trending markets and live games in Pulse"],
-  ["Sports", "light-game", "Game prices and history for a basketball matchup"],
-  ["Crypto", "dark-market", "Bitcoin market with a price chart"],
-  ["Search", "switch-search-18", "Search for a prediction market"],
+import snapshot from "../data/markets.json";
+
+// Set this to the App Store page once it's live; the buttons follow it.
+const APP_STORE = "";
+const site = "https://pulse-markets-e2l.pages.dev";
+const title = "Pulse: trade what happens next";
+const description =
+  "Pulse is an iPhone and iPad app for prediction markets. See the odds on what happens next, make a practice trade and follow live prices.";
+
+// Rendered with the snapshot, so the page is complete before any script runs.
+const lead =
+  snapshot.markets.find((m) => m.price > 0.3 && m.price < 0.7) ?? snapshot.markets[0];
+const yes = Math.round(lead.price * 100);
+
+const chapters = [
+  ["home", "Home", "Open to what’s moving.", "Live games first, then the questions people are trading today.", "Pulse Home, with live games and trending markets"],
+  ["market", "A market", "One number, one line.", "The chance right now, and the path it took to get there. Buy Yes and Buy No stay under your thumb.", "A Pulse market page showing an 88% chance, its price chart and the buy buttons"],
+  ["portfolio", "Portfolio", "Know where you stand.", "Cash, positions and what you’d have if you’re right, on one screen.", "The Pulse portfolio, with total value, cash and open positions"],
+  ["receipt", "Receipt", "Every trade leaves paper.", "What you bought, what it cost, what it pays and what you could lose. Scroll on to print one.", "A Pulse trade receipt with shares, price, cost and payout"],
 ];
+
+const safety = [
+  ["Orders use a trade-only key.", "Your wallet approves it once so orders sign straight away. That key can’t withdraw your money."],
+  ["Withdrawals need you.", "Money leaves your account only when your wallet signs it, after Face ID or your passcode."],
+  ["Linked keys stay on the phone.", "If you connect the Polymarket account you already use, its key is sealed by your iPhone’s Secure Enclave."],
+];
+
 const faq = [
-  [
-    "Can I browse without an account?",
-    "Yes. Explore markets and read public prices without signing in. Trading requires an eligible account.",
-  ],
-  [
-    "Is the website demo a real order?",
-    "No. The demo uses fixed sample prices. It never connects to a wallet or submits an order.",
-  ],
-  [
-    "What happens if an order only partially fills?",
-    "Only matched shares trade. The remainder of a market order is cancelled. Check Activity for the status of any open limit order.",
-  ],
-  [
-    "Where can I use Pulse?",
-    "Pulse is built for iPhone and iPad with a read-only Apple Watch companion. Trading availability depends on your jurisdiction and account eligibility.",
-  ],
-  [
-    "What can I lose?",
-    "A position can lose its entire value. Prices reflect other traders’ orders and can change before execution. Review the estimated fees and price before confirming.",
-  ],
+  ["What is a prediction market?", "A question with a yes-or-no answer that people trade on. If Yes trades at 62¢, the market puts the chance at about 62%. A share pays $1 if it’s right and nothing if it’s wrong."],
+  ["Can I look around without an account?", "Yes. Markets, prices and charts are open to browse in the app. You sign in when you want to trade."],
+  ["I already trade on Polymarket. Can I use that account?", "Yes. You can connect the account you already have, and your balance, positions and open orders appear in Pulse."],
+  ["Are the prices on this page real?", "Yes, when it says live. They come from Polymarket’s public API and refresh every 15 seconds. If they can’t load, you’ll see saved prices with the date they were taken."],
+  ["Does the practice trade cost anything?", "No. It runs in your browser with no wallet, no sign-in and no order. Real trades can include fees, and large orders can fill at a different price."],
+  ["What can I lose?", "Everything you put into a position. If your side is wrong, its shares settle at $0. Trade only what you can afford to lose."],
+  ["Where does Pulse work?", "On iPhone and iPad, with an Apple Watch app for keeping an eye on things. Trading depends on where you live and whether your account is eligible."],
 ];
 ---
 
@@ -36,272 +42,271 @@ const faq = [
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>Pulse — Prediction Markets</title>
-    <meta
-      name="description"
-      content="Explore sports, crypto and culture on Pulse. See market prices, try a practice order and discover Pulse for iPhone and iPad."
-    />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <meta name="theme-color" content="#F4F4F6" />
+    <link rel="canonical" href={site + "/"} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:image" content={site + "/og.jpg"} />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="/pulse.svg" />
-    <link
-      rel="preload"
-      as="font"
-      type="font/woff2"
-      href="/AlloDisplay-SemiBold.woff2"
-      crossorigin
-    />
+    <link rel="preload" as="font" type="font/woff2" href="/AlloDisplay-SemiBold.woff2" crossorigin />
+    <link rel="preload" as="font" type="font/woff2" href="/AlloText-Medium.woff2" crossorigin />
+    <script is:inline>
+      // Decided before first paint, so the page never jumps between layouts.
+      if (!matchMedia("(prefers-reduced-motion: reduce)").matches)
+        document.documentElement.classList.add("live");
+    </script>
+    <noscript><style is:inline>.hero .call, .knock .call { display: none; }</style></noscript>
   </head>
   <body>
+    <a class="skip" href="#markets">Skip to live markets</a>
+
+    <header class="bar" id="bar">
+      <a class="bar-mark" href="#top" aria-label="Pulse, back to top">
+        <svg viewBox="0 0 100 100" aria-hidden="true"><use href="#mark" /></svg>
+        <span>Pulse</span>
+      </a>
+      <nav aria-label="Sections">
+        <a href="#markets">Markets</a>
+        <a href="#practice">Practice</a>
+        <a href="#questions">Questions</a>
+      </nav>
+      {APP_STORE && <a class="bar-get" href={APP_STORE}>Get the app</a>}
+    </header>
+
+    <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+      <symbol id="mark" viewBox="0 0 100 100">
+        <clipPath id="disc"><circle cx="50" cy="50" r="50" /></clipPath>
+        <g clip-path="url(#disc)">
+          <rect width="59.5" height="100" fill="currentColor" />
+          <rect x="64.5" width="36" height="100" fill="var(--mark-right, #A797FF)" />
+        </g>
+      </symbol>
+    </svg>
+
     <main>
-      <div class="sky" id="top">
-        <header class="wrap nav">
-          <a class="logo" href="#top">
-            <i></i>Pulse
-          </a>
-          <nav id="links">
-            <a href="#markets">Markets</a>
-            <a href="#trading">Trading</a>
-            <a href="#faq">FAQ</a>
-          </nav>
-          <a class="pill" href="#demo">
-            Try demo{" "}
-            <svg
-              width="19"
-              height="19"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              aria-hidden="true"
-            >
-              <path d="M5 19 19 5M5 5h14v14" />
-            </svg>
-          </a>
-          <button
-            id="menu"
-            aria-expanded="false"
-            aria-label="Menu"
-            aria-controls="links"
-          >
-            <svg
-              width="24"
-              height="24"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-              stroke-width="2"
-            >
-              <path d="M2 8h20M2 16h20" />
-            </svg>
-          </button>
-        </header>
-        <div class="wrap hero">
-          <div class="intro">
-            <h1>
-              Trade what
-              <br />
-              happens next<span>.</span>
-            </h1>
-            <p>
-              Follow live odds, explore prediction markets and trade events
-              across sports, crypto and culture.
-            </p>
-            <div class="actions">
-              <a href="#trading" class="pill">
-                Explore Pulse{" "}
-                <svg
-                  width="20"
-                  height="20"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  aria-hidden="true"
-                >
-                  <path d="M12 3v18m-7-7 7 7 7-7" />
-                </svg>
-              </a>
-              <button class="film">
-                <svg
-                  width="18"
-                  height="18"
-                  viewBox="0 0 18 18"
-                  fill="currentColor"
-                >
-                  <path d="M4 2Q4 1 6 2L16 8Q18 9 16 10L6 16Q4 17 4 15Z" />
-                </svg>
-                Watch film
-              </button>
+      <section class="scene" id="top" style={`--cut:${yes}%`}>
+        <div class="stick">
+          <div class="disc" aria-hidden="true">
+            <div class="screens">
+              {chapters.map(([file]) => <img src={`/app/${file}.webp`} alt="" width="804" height="1748" decoding="async" />)}
             </div>
+            <div class="half yes"></div>
+            <div class="half no"></div>
+            <div class="ghost"></div>
           </div>
-          <div class="stage">
-            <div class="orbit"></div>
-            <div class="orbit second"></div>
-            <img class="object ball" src="/ball.webp" alt="" />
-            <img class="object coin" src="/btc.webp" alt="" />
-            <div class="device">
-              <Phone src="/dark-home.webp" alt={views[0][2]} />
-            </div>
-            <img class="object star" src="/star.webp" alt="" />
-          </div>
-        </div>
-        <div class="wrap showcase" id="markets">
-          <div class="selector" role="group" aria-label="Preview app screens">
-            {views.map(([name, src, alt], i) => (
-              <button
-                data-src={"/" + src + ".webp"}
-                data-alt={alt}
-                aria-pressed={i === 0}
+          <div class="bezel" aria-hidden="true"></div>
+
+          <div class="hero">
+            <h1>Trade what happens next.</h1>
+            <div class="odds">
+              <p class="odd odd-yes" aria-hidden="true"><b>{yes}%</b><span>Yes</span></p>
+              <p class="odd odd-no" aria-hidden="true"><b>{100 - yes}%</b><span>No</span></p>
+              <div
+                class="grip"
+                role="slider"
+                tabindex="0"
+                aria-label="Your call: the chance of Yes"
+                aria-valuemin="1"
+                aria-valuemax="99"
+                aria-valuenow={yes}
+                aria-valuetext={`${yes}% chance of Yes`}
               >
-                {name}
-              </button>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l-6 6 6 6M15 6l6 6-6 6" /></svg>
+              </div>
+            </div>
+            <div class="ask">
+              <div>
+                <p class="question">{lead.question}</p>
+                <p class="call" aria-live="polite">Drag the line to make your call.</p>
+              </div>
+              <div class="hero-actions">
+                <button class="again" type="button" hidden>Back to the market</button>
+                <button class="next" type="button" hidden>Another question</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- The same words in paper, seen only inside the line. -->
+          <div class="knock" aria-hidden="true">
+            <p class="h1">Trade what happens next.</p>
+            <div class="ask"><div>
+              <p class="question">{lead.question}</p>
+              <p class="call">Drag the line to make your call.</p>
+            </div><i></i></div>
+          </div>
+
+          <div class="panels">
+            <div class="panel explain">
+              <h2>The line is the price.</h2>
+              <p>
+                Every market in Pulse is one question and one line. At 62¢, people
+                think there’s a 62% chance. Buy a share there and it pays $1 if
+                it happens, or nothing if it doesn’t.
+              </p>
+            </div>
+            {chapters.map(([file, name, head, copy, alt]) => (
+              <div class="panel">
+                <h2><span class="sr">{name}: </span>{head}</h2>
+                <p>{copy}</p>
+                <img src={`/app/${file}.webp`} alt={alt} width="804" height="1748" loading="lazy" />
+              </div>
             ))}
           </div>
-          <div class="steps">
-            <span id="num">01</span>
-            <div class="line">
-              <i></i>
-            </div>
-            04{" "}
-            <button id="prev" aria-label="Previous screen">
-              ←
-            </button>
-            <button id="next" aria-label="Next screen">
-              →
-            </button>
-          </div>
-        </div>
-      </div>
-      <section id="trading" class="wrap story">
-        <small>Inside Pulse</small>
-        <h2>
-          From tipoff to
-          <br />
-          the final whistle.
-        </h2>
-        <div class="photos">
-          <article>
-            <img
-              loading="lazy"
-              src="/hoops.webp"
-              alt="Basketball player reaching for the hoop"
-            />
-            <div>
-              <h3>Follow the game.</h3>
-              <p>
-                Check the score and see how prices move as the game unfolds.
-              </p>
-            </div>
-          </article>
-          <article>
-            <img
-              loading="lazy"
-              src="/court.webp"
-              alt="Tennis player on a purple court"
-            />
-            <div>
-              <h3>Pick your side.</h3>
-              <p>
-                Compare outcomes and check the order book before you decide.
-              </p>
-            </div>
-          </article>
         </div>
       </section>
-      <Ticket />
-      <section id="faq" class="wrap faq">
-        <h2>Questions?</h2>
-        <div>
-          {faq.map(([q, a]) => (
-            <details>
-              <summary>{q}</summary>
-              <p>{a}</p>
-            </details>
-          ))}
+
+      <section class="board" id="markets">
+        <div class="wrap">
+          <div class="board-head">
+            <h2>What people think, right now.</h2>
+            <p class="stamp"><i></i><span>Saved prices</span></p>
+          </div>
+          <ul class="rows">
+            {snapshot.markets.map((m) => (
+              <li>
+                <button type="button" class="row" style={`--p:${m.price * 100}%`}>
+                  <span class="row-q">{m.question}</span>
+                  <span class="row-move"></span>
+                  <span class="row-p">{Math.round(m.price * 100)}%</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          <p class="board-foot">Pick a question to try it in a practice trade.</p>
+        </div>
+      </section>
+
+      <section class="slip" id="practice">
+        <div class="wrap slip-grid">
+          <form class="ticket" onsubmit="return false">
+            <h2>Make a trade. Keep your money.</h2>
+            <p class="ticket-q">{lead.question}</p>
+            <div class="seg" role="group" aria-label="Your side">
+              <button type="button" data-side="yes" aria-pressed="true">Yes <b></b></button>
+              <button type="button" data-side="no" aria-pressed="false">No <b></b></button>
+            </div>
+            <label class="spend">
+              <span class="sr">Dollars to spend</span>
+              <span aria-hidden="true">$</span><input id="amount" inputmode="decimal" autocomplete="off" maxlength="7" value="10" />
+            </label>
+            <div class="chips" role="group" aria-label="Quick amounts">
+              {[5, 10, 25, 100].map((n) => <button type="button" data-amount={n}>${n}</button>)}
+            </div>
+            <p class="win" aria-live="polite"></p>
+            <button class="hold" type="button"><i></i><span>Hold to buy</span></button>
+            <p class="ticket-note">
+              <span>Practice only. No wallet, no order, fees not included.</span>
+              <button class="nohold" type="button" hidden>Print without holding</button>
+            </p>
+          </form>
+          <div class="printer">
+            <div class="slot"></div>
+            <div class="feed">
+              <div class="paper" aria-live="polite">
+                <div class="paper-in">
+                  <header>
+                    <svg viewBox="0 0 100 100" aria-hidden="true"><use href="#mark" /></svg>
+                    <b>Pulse</b><time></time>
+                  </header>
+                  <div class="paper-what"><strong></strong><em></em></div>
+                  <div class="paper-shares"><span>Shares</span><b></b></div>
+                  <dl></dl>
+                  <p>Practice receipt. No money moved.</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="pip" id="call">
+        <div class="wrap">
+          <div class="pip-copy">
+            <h2>This is Pip. One free call a day.</h2>
+            <p>
+              Each day Pip brings one real question. Say yes or no, keep a streak,
+              and see how often you’re right. No money involved. Goals never
+              reward depositing or trading more.
+            </p>
+          </div>
+          <div class="pip-stage">
+            <div class="call-card">
+              <img class="pip-body" src="/pip/perch.webp" alt="Pip, a round lilac and black clay character, sitting on the card" width="520" height="520" loading="lazy" />
+              <p class="call-q"></p>
+              <div class="call-buttons">
+                <button type="button" data-call="Yes">Yes</button>
+                <button type="button" data-call="No">No</button>
+              </div>
+              <p class="call-said" aria-live="polite">Free. It’s only your call.</p>
+            </div>
+            {["trophy", "reading", "watching", "heart", "sleeping", "jumping"].map((n) => (
+              <img class={`sticker s-${n}`} src={`/pip/sticker-${n}.webp`} alt="" width="520" height="520" loading="lazy" draggable="false" />
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section class="safe">
+        <div class="wrap safe-grid">
+          <h2>Your keys, your say.</h2>
+          <ul>
+            {safety.map(([head, copy]) => <li><h3>{head}</h3><p>{copy}</p></li>)}
+          </ul>
+        </div>
+      </section>
+
+      <section class="faq" id="questions">
+        <div class="wrap safe-grid">
+          <h2>Questions</h2>
+          <div>
+            {faq.map(([q, a]) => (
+              <details name="faq">
+                <summary>{q}<i></i></summary>
+                <p>{a}</p>
+              </details>
+            ))}
+          </div>
         </div>
       </section>
     </main>
-    <footer class="wrap">
-      <a class="logo" href="#top">
-        <i></i>Pulse
-      </a>
-      <p>
-        Pulse is an independent app built on Polymarket’s public API. It is not
-        affiliated with or endorsed by Polymarket. Trading is subject to
-        eligibility and regional restrictions. You may lose your entire
-        position. Nothing here is financial advice.
-      </p>
-      <a href="#top">Back to top ↑</a>
+
+    <footer class="end">
+      <div class="wrap">
+        <div class="end-top">
+          {APP_STORE ? (
+            <a class="button" href={APP_STORE}>Get Pulse on the App Store</a>
+          ) : (
+            <p class="soon">Coming to iPhone and iPad.</p>
+          )}
+          <nav aria-label="More">
+            <button class="film" type="button">Watch the film</button>
+            <a href="/support">Support</a>
+            <a href="/privacy">Privacy</a>
+          </nav>
+        </div>
+        <p class="legal">
+          Pulse is an independent app built on Polymarket’s public API. It isn’t
+          affiliated with or endorsed by Polymarket. Trading depends on
+          eligibility and where you live, and you can lose everything you put
+          into a position. Nothing here is financial advice.
+        </p>
+      </div>
+      <p class="wordmark" aria-hidden="true">Pulse</p>
     </footer>
+
     <dialog aria-label="Pulse film">
-      <button aria-label="Close film">×</button>
-      <video
-        controls
-        playsinline
-        preload="none"
-        src="/pulse.mp4"
-        aria-label="A tour of Pulse markets and trading"
-      ></video>
+      <button type="button" aria-label="Close film"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
+      <video controls playsinline preload="none" src="/pulse.mp4"></video>
     </dialog>
+
     <script>
-      const $ = (s: string) => document.querySelector<HTMLElement>(s)!;
-      const menu = $("#menu"),
-        nav = $("nav");
-      menu.onclick = () =>
-        menu.setAttribute(
-          "aria-expanded",
-          String(nav.classList.toggle("open")),
-        );
-      nav.onclick = () => {
-        menu.setAttribute("aria-expanded", "false");
-        nav.classList.remove("open");
-      };
-      const film = document.querySelector("dialog")!,
-        video = document.querySelector("video")!;
-      $(".film").onclick = () => {
-        film.showModal();
-        video.play().catch(() => {});
-      };
-      film.onclick = (e) => {
-        if (e.target === film || e.target === film.querySelector("button"))
-          film.close();
-      };
-      film.onclose = () => video.pause();
-      const buttons = [
-        ...document.querySelectorAll<HTMLButtonElement>("[data-src]"),
-      ];
-      const image = document.querySelector<HTMLImageElement>(".phone img")!;
-      let current = 0;
-      function screen(i: number) {
-        current = (i + buttons.length) % buttons.length;
-        const b = buttons[current];
-        buttons.forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
-        image.src = b.dataset.src!;
-        image.alt = b.dataset.alt!;
-        $("#num").textContent = "0" + (current + 1);
-        $(".line i").style.width = (current + 1) * 25 + "%";
-        if (!matchMedia("(prefers-reduced-motion: reduce)").matches)
-          image.animate([{ opacity: 0.4 }, { opacity: 1 }], { duration: 360 });
-      }
-      buttons.forEach((btn, i) => (btn.onclick = () => screen(i)));
-      $("#prev").onclick = () => screen(current - 1);
-      $("#next").onclick = () => screen(current + 1);
-      $(".showcase").addEventListener("keydown", (e) => {
-        if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
-          screen(current + (e.key === "ArrowRight" ? 1 : -1));
-          buttons[current].focus();
-        }
-      });
-      const obs = new IntersectionObserver((entries) =>
-        entries.forEach((e) => {
-          if (e.isIntersecting) {
-            e.target.classList.add("seen");
-            obs.unobserve(e.target);
-          }
-        }),
-      );
-      document
-        .querySelectorAll("article,.demo form")
-        .forEach((el) => obs.observe(el));
+      import "../scripts/scene";
+      import "../scripts/page";
     </script>
   </body>
 </html>

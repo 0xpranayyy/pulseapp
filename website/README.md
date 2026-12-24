@@ -1,5 +1,20 @@
 # Pulse website
 
-Use Node 24 and run `npm ci`, then `npm run dev`. Run `npm run build` and serve `dist/` from the root of a static web host. Use `npm run preview` to verify locally.
+One page, built with Astro and no runtime dependencies. Use Node 24.
 
-The calculator is a local illustration using fixed prices, without API calls, sign-in, tracking or wallet access. Images are static examples. The video is an optimized copy of the project trailer. No public store or TestFlight invitation URL is configured. Verify marketing and web font rights, product screenshots, legal disclosures, and support links before any public launch.
+- `npm ci`, then `npm run dev` to work on it.
+- `npm run snapshot` refreshes the saved prices in `src/data/markets.json`. Run it before a deploy.
+- `npm run build` writes `dist/`; `npm run preview` serves it.
+- Deploy: `npx wrangler pages deploy dist --project-name pulse-markets --branch main`
+
+## How it works
+
+- **The opening** (`src/scripts/scene.ts`) is the Pulse mark at full screen, cut at a real market's price. Dragging the line, or using the arrow keys on it, makes your own call. Scrolling folds it into the mark, then opens the mark into the app.
+- **Prices** (`src/scripts/markets.ts`) come from Polymarket's public API in the visitor's browser and refresh every 15 seconds. Politics, wars and deaths are filtered out. If the API can't be reached, the saved prices stay, labelled with their date.
+- **The practice trade** (`src/scripts/page.ts`) never leaves the browser: no wallet, no sign-in, no order.
+- With Reduce Motion on, or without JavaScript, the opening is an ordinary page with the same words and pictures.
+
+## Before the App Store launch
+
+- Set `APP_STORE` at the top of `src/pages/index.astro`; the buttons appear on their own.
+- Check the rights for the fonts and for the people, teams and market pictures visible in the app screenshots in `public/app`.
