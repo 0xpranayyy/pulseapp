@@ -190,6 +190,8 @@ final class HomeViewModel {
             if next != matches { matches = next }
             hasMatches = true
         }
+        // The Sports tab opens on these games while its longer list loads.
+        sports.seed(live: live, upcoming: upcoming)
     }
 
     /// Scores and odds move by the minute; this refreshes only the games.
@@ -447,8 +449,7 @@ struct HomeView: View {
                 Button { open(folded) } label: { MatchStrip(event: folded, isCompact: true) }
                     .buttonStyle(PressableStyle())
                     .padding(.horizontal, Layout.gutter)
-                    .padding(.top, Layout.Space.s)
-                    .frame(height: 56, alignment: .top)
+                    .frame(height: 56)
                     .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
             }
         }
@@ -511,7 +512,7 @@ struct HomeView: View {
             guard requested != visibleTab else { return }
             if requested != "home" {
                 let next = model.model(for: requested)
-                if next.state != .loaded {
+                if next.state != .loaded, next.isEmpty {
                     if let list = next as? CategoryFeedModel { await list.load(rowsOnly: true) } else { await next.load() }
                 }
             }
