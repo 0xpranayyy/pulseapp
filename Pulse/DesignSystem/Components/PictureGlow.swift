@@ -65,7 +65,7 @@ private struct GlowBox: @unchecked Sendable {
 /// chart, so numbers below always sit on plain canvas.
 struct PictureGlow: View {
     let url: URL?
-    var height: CGFloat = 520
+    var height: CGFloat = 460
     /// How far above the content it reaches.
     static let reach: CGFloat = 360
 
@@ -73,7 +73,7 @@ struct PictureGlow: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var image: UIImage?
 
-    init(url: URL?, height: CGFloat = 520) {
+    init(url: URL?, height: CGFloat = 460) {
         self.url = url
         self.height = height
         _image = State(initialValue: url.flatMap { GlowCache.shared.cached($0) })
@@ -86,6 +86,9 @@ struct PictureGlow: View {
                     .resizable()
                     .interpolation(.high)
                     .aspectRatio(contentMode: .fill)
+                    // Small pictures blur to grey-brown; a little more
+                    // colour keeps the glow clean, the page's own tint.
+                    .saturation(1.35)
                     .frame(maxWidth: .infinity)
                     .frame(height: height + Self.reach)
                     .clipped()
@@ -109,7 +112,7 @@ struct PictureGlow: View {
     /// Light mode washes the colour paler, so dark text on it stays easy
     /// to read; dark mode lets it show.
     private var fade: some View {
-        let wash = colorScheme == .dark ? 0.2 : 0.5
+        let wash = colorScheme == .dark ? 0.34 : 0.55
         let top = Self.reach / (height + Self.reach)
         return LinearGradient(stops: [
             .init(color: Brand.canvas.opacity(wash), location: 0),
