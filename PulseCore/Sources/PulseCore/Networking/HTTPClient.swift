@@ -123,6 +123,8 @@ public struct HTTPRequest: Sendable {
     public var method: Method
     public var path: String
     public var query: [String: String?]
+    /// A parameter Polymarket reads more than once (`exclude_tag_id=1&exclude_tag_id=2`).
+    public var repeated: [String: [String]]
     public var body: Data?
     public var headers: [String: String]
     /// Set when the endpoint requires CLOB L2 authentication.
@@ -134,6 +136,7 @@ public struct HTTPRequest: Sendable {
         method: Method = .get,
         path: String,
         query: [String: String?] = [:],
+        repeated: [String: [String]] = [:],
         body: Data? = nil,
         headers: [String: String] = [:],
         requiresAuth: Bool = false,
@@ -142,6 +145,7 @@ public struct HTTPRequest: Sendable {
         self.method = method
         self.path = path
         self.query = query
+        self.repeated = repeated
         self.body = body
         self.headers = headers
         self.requiresAuth = requiresAuth
@@ -194,13 +198,14 @@ public actor HTTPClient {
     public func get<T: Decodable & Sendable>(
         _ path: String,
         query: [String: String?] = [:],
+        repeated: [String: [String]] = [:],
         as type: T.Type = T.self,
         requiresAuth: Bool = false,
         freshness: NetworkCache.Freshness = .live
     ) async throws -> T {
         try await send(
             HTTPRequest(
-                path: path, query: query,
+                path: path, query: query, repeated: repeated,
                 requiresAuth: requiresAuth, freshness: freshness
             )
         )
@@ -346,12 +351,16 @@ public actor HTTPClient {
             resolvingAgainstBaseURL: false
         ) else { throw APIError.invalidURL }
 
-        let items = request.query
+        let repeated = request.repeated.flatMap { key, values in
+            values.map { URLQueryItem(name: key, value: $0) }
+        }
+        let items = (request.query
             .compactMap { key, value -> URLQueryItem? in
                 guard let value, !value.isEmpty else { return nil }
                 return URLQueryItem(name: key, value: value)
             }
-            .sorted { $0.name < $1.name }
+            + repeated)
+            .sorted { ($0.name, $0.value ?? "") < ($1.name, $1.value ?? "") }
         if !items.isEmpty { components.queryItems = items }
 
         guard let url = components.url else { throw APIError.invalidURL }
