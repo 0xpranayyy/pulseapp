@@ -128,6 +128,7 @@ struct RootView: View {
     var body: some View {
         shell
             #if DEBUG
+            .fullScreenCover(isPresented: .constant(ScreenshotRoute.is("logos"))) { LogoCheck() }
             .fullScreenCover(isPresented: .constant((ScreenshotRoute.current ?? "").hasPrefix("unlock")
                                                     || (ScreenshotRoute.current ?? "").hasPrefix("recap"))) {
                 let route = ScreenshotRoute.current ?? ""
