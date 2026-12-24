@@ -494,6 +494,10 @@ if [ "${ONLY:-}" = market ]; then
     for screen in market game game-lines trade; do shoot "$mode" "$screen" 16; done
   done
   for screen in result-bought result-sold result-placed result-failed; do shoot light "$screen" 18; done
+  # The welcome's pictures, sharp, across two stories.
+  shoot dark onboarding-1 8
+  PREFIX=later- shoot dark onboarding-1 14
+  unset PREFIX
   shoot light search 12
   shoot dark search 12
   shoot dark result-bought 18

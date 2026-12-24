@@ -86,7 +86,7 @@ struct OnboardingView: View {
             Ground.page
                 .ignoresSafeArea()
             // The welcome is dark: today's story on screen, its picture
-            // blurred into the background.
+            // sharp across the top.
             if step == .welcome {
                 PictureBackdrop(url: storyPicture)
                     .transition(.opacity)
@@ -545,7 +545,11 @@ private struct WelcomePage: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .animation(reduceMotion ? nil : Motion.standard, value: index)
         .onAppear { shown = true }
-        .onChange(of: current?.id, initial: true) { _, _ in picture = current?.event.imageURL }
+        .onChange(of: current?.id, initial: true) { _, _ in
+            picture = current?.event.imageURL
+            // The next story's picture is ready before it is needed.
+            if stories.count > 1 { GlowCache.shared.prefetchBackdrop(stories[(index + 1) % stories.count].event.imageURL) }
+        }
         // One timer for the whole carousel: each story fills its bar, then
         // the next one comes up. Reduce Motion leaves it on a tap.
         .task(id: "\(index)-\(stories.count)") {

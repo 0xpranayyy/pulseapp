@@ -57,6 +57,13 @@ public enum Brand {
     /// Never used for text, so it carries no contrast duty.
     public static let markLilac = Color.adaptive(light: "B9A9FF", dark: "A797FF")
 
+    /// Lilac as a line or a control on the page: the market's chart, the
+    /// chosen range, the selected outcome. On white the mark's pale lilac
+    /// disappears, so the light page takes a deeper violet.
+    public static let lilacLine = Color.adaptive(light: "6D4AFF", dark: "A797FF")
+    /// Text on `lilacLine`.
+    public static let onLilacLine = Color.adaptive(light: "FFFFFF", dark: "16131F")
+
     // MARK: Odds chart
 
     /// The lines of an odds chart with several outcomes, the leader first.

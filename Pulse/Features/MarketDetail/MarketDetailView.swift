@@ -399,7 +399,7 @@ struct MarketDetailView: View {
                             .accessibilityLabel("Prices may be out of date")
                             .transition(.opacity)
                     } else if model.socketState.isLive, model.canTrade {
-                        LiveDot()
+                        LivePricesDot()
                             .transition(.opacity.combined(with: .scale(scale: 0.8)))
                     }
                 }
@@ -808,11 +808,11 @@ struct MarketDetailView: View {
             .padding(.horizontal, Layout.Space.m)
             .background(
                 RoundedRectangle(cornerRadius: Layout.Radius.small, style: .continuous)
-                    .fill(isSelected ? Brand.markLilac.opacity(0.12) : .clear)
+                    .fill(isSelected ? Brand.lilacLine.opacity(0.12) : .clear)
             )
             .overlay(
                 RoundedRectangle(cornerRadius: Layout.Radius.small, style: .continuous)
-                    .strokeBorder(isSelected ? Brand.markLilac.opacity(0.35) : .clear, lineWidth: 1)
+                    .strokeBorder(isSelected ? Brand.lilacLine.opacity(0.35) : .clear, lineWidth: 1)
             )
             .padding(.horizontal, -Layout.Space.m)
             .contentShape(Rectangle())
@@ -838,7 +838,7 @@ struct MarketDetailView: View {
                     ZStack(alignment: .leading) {
                         Capsule().fill(Brand.hairline.opacity(0.45))
                         Capsule()
-                            .fill(isSelected ? Brand.markLilac : Brand.inkTertiary.opacity(0.55))
+                            .fill(isSelected ? Brand.lilacLine : Brand.inkTertiary.opacity(0.55))
                             .frame(width: max(3, proxy.size.width * (chance ?? 0)))
                     }
                 }
@@ -1202,7 +1202,7 @@ struct MarketDetailView: View {
     /// violet, so the button matches the line and the number above it.
     private func tradeStyle(_ model: MarketDetailViewModel, isYes: Bool) -> PulseButtonStyle {
         guard model.selectedMarket.isTwoSided else {
-            return isYes ? .buyYes : .buyNo
+            return isYes ? .washYes : .washNo
         }
         return .prominent(isYes ? Brand.series[0] : Brand.series[1], ink: Brand.onAccent)
     }
@@ -1246,6 +1246,7 @@ struct OddsChart: View {
     @Binding var selectedDate: Date?
 
     @Environment(AppEnvironment.self) private var environment: AppEnvironment?
+    @Environment(\.colorScheme) private var colorScheme
 
     private var isSingle: Bool { lines.count == 1 }
     private var isRace: Bool { lines.count > 2 || highlighted != nil }
@@ -1285,13 +1286,13 @@ struct OddsChart: View {
         if isRace { return Self.raceColor(line, highlighted: highlighted) }
         // One line is the market itself: Pulse's lilac. Two named sides
         // keep the colours their buttons and numbers use.
-        return isSingle ? Brand.markLilac : Brand.series[line.colorIndex % Brand.series.count]
+        return isSingle ? Brand.lilacLine : Brand.series[line.colorIndex % Brand.series.count]
     }
 
     /// In a race, the market on screen is lilac and the field is grey, so
     /// the eye follows one line and the rest are context.
     static func raceColor(_ line: OddsLine, highlighted: String?) -> Color {
-        line.marketId == highlighted ? Brand.markLilac : Brand.inkTertiary.opacity(0.6)
+        line.marketId == highlighted ? Brand.lilacLine : Brand.inkTertiary.opacity(0.6)
     }
 
     private func isLead(_ line: OddsLine) -> Bool { isSingle || line.marketId == highlighted }
@@ -1348,7 +1349,7 @@ struct OddsChart: View {
                         .interpolationMethod(.monotone)
                         .foregroundStyle(
                             LinearGradient(
-                                colors: [Brand.markLilac.opacity(0.26), Brand.markLilac.opacity(0)],
+                                colors: [Brand.lilacLine.opacity(colorScheme == .dark ? 0.26 : 0.16), Brand.lilacLine.opacity(0)],
                                 startPoint: .top,
                                 endPoint: .bottom
                             )
