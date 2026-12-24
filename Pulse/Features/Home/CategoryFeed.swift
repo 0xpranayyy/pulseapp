@@ -6,8 +6,10 @@ import PulseCore
 /// tab (Politics, Crypto…) or a league circle (NBA, EPL…) opens.
 @MainActor
 @Observable
-final class CategoryFeedModel {
-    enum State: Equatable { case loading, loaded, failed(ScreenProblem) }
+final class CategoryFeedModel: HomeTopicModel {
+    typealias State = TopicState
+
+    var isEmpty: Bool { events.isEmpty }
 
     private(set) var events: [Event] = []
     private(set) var state: State = .loading
@@ -24,7 +26,9 @@ final class CategoryFeedModel {
 
     @ObservationIgnored private var revision = 0
 
-    func load(rowsOnly: Bool = false) async {
+    func load() async { await load(rowsOnly: false) }
+
+    func load(rowsOnly: Bool) async {
         revision += 1
         let current = revision
         if events.isEmpty && state != .loaded { state = .loading }
@@ -156,7 +160,8 @@ struct CategoryFeed: View {
 /// A league circle's page: its markets under its name.
 struct CategoryPage: View {
     let title: String
-    let slug: String
+    /// Nil is every market, most traded first.
+    let slug: String?
     @State private var route: MarketRoute?
 
     var body: some View {
