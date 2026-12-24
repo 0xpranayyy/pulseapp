@@ -5,6 +5,10 @@ throughout; the number in brackets is the build. Times are UTC.
 
 ## Next build
 
+- **Legal links** in the app open on www.pulseswipe.online ([#14](https://github.com/0xpranayyy/pulseapp/pull/14)).
+
+## Build 44: 24 Dec, 16:16 ([#13](https://github.com/0xpranayyy/pulseapp/pull/13))
+
 - **Fixed: black team logos** disappeared on Home, Live and market pages in dark
   mode. They are now drawn in white; coloured logos and flags don't change.
 
