@@ -25,20 +25,21 @@ function pchart(W, H, lead, o = {}) {
   const pl = o.pl ?? 0, pr = o.pr ?? 0, pt = o.pt ?? 10, pb = o.pb ?? 10;
   const x = (i) => pl + (i / (N - 1)) * (W - pl - pr), y = (v) => pt + (1 - (v - lo) / (hi - lo)) * (H - pt - pb);
   const P = ls.map((v, i) => [x(i), y(v)]), line = smooth(P), e = P[N - 1], id = 'pc' + (gid++), c = o.color || t.lilac;
+  const th = o.th || { grid: 'rgba(255,255,255,.07)', label: t.ink3, ring: t.bg, field: 'rgba(255,255,255,.2)', cursor: 'rgba(255,255,255,.4)' };
   const step = [.05, .1, .2, .25].find((s) => (hi - lo) / s <= 4) || .25;
   const ticks = o.ticks || []; if (!o.ticks) for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) ticks.push(+v.toFixed(2));
-  const grid = o.grid === false ? '' : ticks.map((v) => `<line x1="${pl}" x2="${W - (o.labelPad ?? 0)}" y1="${y(v)}" y2="${y(v)}" stroke="rgba(255,255,255,.07)" stroke-dasharray="2 4"/>${o.labels ? `<text x="${W}" y="${y(v) + 4}" text-anchor="end" font-family="AT" font-size="11" fill="${t.ink3}">${Math.round(v * 100)}%</text>` : ''}`).join('');
+  const grid = o.grid === false ? '' : ticks.map((v) => `<line x1="${pl}" x2="${W - (o.labelPad ?? 0)}" y1="${y(v)}" y2="${y(v)}" stroke="${th.grid}" stroke-dasharray="2 4"/>${o.labels ? `<text x="${W}" y="${y(v) + 4}" text-anchor="end" font-family="AT" font-size="11" fill="${th.label}">${Math.round(v * 100)}%</text>` : ''}`).join('');
   const sIdx = o.scrub != null ? Math.round(o.scrub * (N - 1)) : null;
   const sx = sIdx != null ? P[sIdx][0] : 0;
   const clipL = `<clipPath id="${id}l"><rect x="0" y="0" width="${sx}" height="${H}"/></clipPath><clipPath id="${id}r"><rect x="${sx}" y="0" width="${W}" height="${H}"/></clipPath>`;
-  const others = os.map((h) => `<path d="${smooth(h.map((v, i) => [x(i), y(v)]))}" fill="none" stroke="rgba(255,255,255,.2)" stroke-width="1.5" stroke-linecap="round"/>`).join('');
+  const others = os.map((h) => `<path d="${smooth(h.map((v, i) => [x(i), y(v)]))}" fill="none" stroke="${th.field}" stroke-width="1.5" stroke-linecap="round"/>`).join('');
   const area = o.fill === false ? '' : `<path d="${line} L${e[0]},${H} L${P[0][0]},${H} Z" fill="url(#${id})"${sIdx != null ? ` clip-path="url(#${id}l)"` : ''}/>`;
   const leadPath = sIdx != null
     ? `<path d="${line}" fill="none" stroke="${c}" stroke-width="2.25" stroke-linecap="round" clip-path="url(#${id}l)"/><path d="${line}" fill="none" stroke="${c}" stroke-opacity=".28" stroke-width="2.25" stroke-linecap="round" clip-path="url(#${id}r)"/>`
     : `<path d="${line}" fill="none" stroke="${c}" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"/>`;
   const dot = sIdx != null
-    ? `<line x1="${sx}" x2="${sx}" y1="0" y2="${H}" stroke="rgba(255,255,255,.4)" stroke-width="1"/><circle cx="${sx}" cy="${P[sIdx][1]}" r="13" fill="${c}" opacity=".2"/><circle cx="${sx}" cy="${P[sIdx][1]}" r="5.5" fill="${c}" stroke="${t.bg}" stroke-width="2.5"/>`
-    : `<circle cx="${e[0]}" cy="${e[1]}" r="11" fill="${c}" opacity=".18"/><circle cx="${e[0]}" cy="${e[1]}" r="4.5" fill="${c}" stroke="${t.bg}" stroke-width="2.5"/>`;
+    ? `<line x1="${sx}" x2="${sx}" y1="0" y2="${H}" stroke="${th.cursor}" stroke-width="1"/><circle cx="${sx}" cy="${P[sIdx][1]}" r="13" fill="${c}" opacity=".2"/><circle cx="${sx}" cy="${P[sIdx][1]}" r="5.5" fill="${c}" stroke="${th.ring}" stroke-width="2.5"/>`
+    : `<circle cx="${e[0]}" cy="${e[1]}" r="11" fill="${c}" opacity=".18"/><circle cx="${e[0]}" cy="${e[1]}" r="4.5" fill="${c}" stroke="${th.ring}" stroke-width="2.5"/>`;
   const ghost = o.ghost != null ? `<line x1="${pl}" x2="${W}" y1="${y(o.ghost)}" y2="${y(o.ghost)}" stroke="rgba(255,255,255,.35)" stroke-dasharray="3 4"/>` : '';
   return `<svg width="${W}" height="${H}" style="display:block;overflow:visible"><defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c}" stop-opacity="${o.fillTop ?? .28}"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></linearGradient>${clipL}</defs>${grid}${ghost}${others}${area}${leadPath}${dot}${o.extra ? o.extra(x, y, N) : ''}</svg>`;
 }
