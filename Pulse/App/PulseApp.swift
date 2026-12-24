@@ -264,8 +264,7 @@ struct RootView: View {
                 tabIcon("clock", "Activity")
             }
             // B · Search is the system's own orb, apart from the four tabs.
-            // The system's own label: a custom one keeps it in the row.
-            Tab("Search", systemImage: "magnifyingglass", value: AppTab.explore, role: .search) {
+            Tab("Search", systemImage: "magnifyingglass", value: AppTab.explore, role: .orb) {
                 ExploreView()
             }
         }
@@ -426,6 +425,15 @@ extension View {
         } else {
             self
         }
+    }
+}
+
+private extension TabRole {
+    /// The tab drawn apart from the others. iOS 26 does this for the search
+    /// role; from iOS 27 it takes the prominent role.
+    static var orb: TabRole {
+        if #available(iOS 27.0, *) { return .prominent }
+        return .search
     }
 }
 

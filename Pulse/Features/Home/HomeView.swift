@@ -383,6 +383,7 @@ struct HomeView: View {
                 }
                 PulseTabs(items: homeTabs, selection: $homeTab,
                               hapticsEnabled: environment.settings.hapticsEnabled)
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             }
             .background(Brand.canvas.ignoresSafeArea(edges: .top))
             ZStack(alignment: .top) {
