@@ -1297,6 +1297,22 @@ struct OddsChart: View {
 
     private func isLead(_ line: OddsLine) -> Bool { isSingle || line.marketId == highlighted }
 
+    /// Where the lead line's fill stops: the floor for one line, a shallow
+    /// band under the line in a race.
+    private func fillFloor(_ p: Double) -> Double {
+        guard isRace else { return domain.lowerBound }
+        return max(domain.lowerBound, p - (domain.upperBound - domain.lowerBound) * 0.16)
+    }
+
+    private var fillOpacity: Double {
+        switch (isRace, colorScheme == .dark) {
+        case (true, true): 0.2
+        case (true, false): 0.12
+        case (false, true): 0.26
+        case (false, false): 0.16
+        }
+    }
+
     private func width(_ line: OddsLine) -> CGFloat {
         guard let highlighted else { return 2 }
         return line.marketId == highlighted ? 2.6 : 1.6
@@ -1340,16 +1356,20 @@ struct OddsChart: View {
                     .lineStyle(StrokeStyle(lineWidth: width(line), lineCap: .round, lineJoin: .round))
 
                     if isLead(line) {
+                        // One line fills to the floor. In a race the leader
+                        // sits near the top of a 0–100% chart, and a fill to
+                        // the floor was a heavy lilac slab over the field, so
+                        // it gets a shallow glow that follows the line.
                         AreaMark(
                             x: .value("Time", point.date),
-                            yStart: .value("Floor", domain.lowerBound),
+                            yStart: .value("Floor", fillFloor(point.p)),
                             yEnd: .value("Chance", point.p),
                             series: .value("Outcome", line.id)
                         )
                         .interpolationMethod(.monotone)
                         .foregroundStyle(
                             LinearGradient(
-                                colors: [Brand.lilacLine.opacity(colorScheme == .dark ? 0.26 : 0.16), Brand.lilacLine.opacity(0)],
+                                colors: [Brand.lilacLine.opacity(fillOpacity), Brand.lilacLine.opacity(0)],
                                 startPoint: .top,
                                 endPoint: .bottom
                             )
