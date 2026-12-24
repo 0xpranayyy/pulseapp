@@ -290,6 +290,13 @@ final class SportsFeedModel: HomeTopicModel {
         self.clob = clob
     }
 
+    /// Games Home already has, so the tab never opens on a spinner.
+    func seed(live playing: [Event], upcoming soon: [Event]) {
+        guard isEmpty else { return }
+        live = playing.filter { !$0.gameSides.isEmpty }
+        upcoming = HomeFeed.upcoming(soon)
+    }
+
     func games(_ list: [Event]) -> [Event] {
         guard let family else { return list }
         return list.filter { ($0.sportFamily ?? .other) == family }

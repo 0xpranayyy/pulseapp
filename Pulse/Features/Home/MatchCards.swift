@@ -3,7 +3,7 @@ import PulseCore
 
 // The cut card: a match painted in its two teams' colours and split where
 // the market prices them, the way the Pulse mark is. In a match that can
-// end level the dark band between them is the draw, as wide as its chance.
+// end level the grey band between them is the draw, as wide as its chance.
 
 // MARK: - The cut
 
@@ -19,6 +19,8 @@ struct CutField: View {
 
     /// The same near-black in light and dark: it is part of the card.
     static let ink = Color(hex: "0B0B0D")
+    /// The draw. Lifted off the ink, so the card stays one card on a black page.
+    static let draw = Color(hex: "212127")
 
     var body: some View {
         GeometryReader { geo in
@@ -27,7 +29,11 @@ struct CutField: View {
             HStack(spacing: 0) {
                 Rectangle().fill(first)
                     .frame(width: max(3, width * firstChance / total - gap / 2))
-                Spacer(minLength: gap)
+                if drawChance > 0 {
+                    Rectangle().fill(Self.draw).padding(.horizontal, gap)
+                } else {
+                    Spacer(minLength: gap)
+                }
                 Rectangle().fill(second)
                     .frame(width: max(3, width * secondChance / total - gap / 2))
             }
@@ -311,7 +317,7 @@ struct MatchStrip: View {
             let league = environment.leagues.short(face)
             let odds = face.odds(format)
             let radius: CGFloat = isCompact ? 16 : 18
-            HStack(spacing: Layout.Space.s) {
+            HStack(spacing: 6) {
                 side(face.first.name, odds.first, .leading)
                 TeamLogo(side: face.first, size: isCompact ? 24 : 27)
                 VStack(spacing: 1) {
@@ -325,7 +331,7 @@ struct MatchStrip: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
                 .padding(.horizontal, Layout.Space.s)
-                .frame(width: 92, height: isCompact ? 40 : 50)
+                .frame(width: 86, height: isCompact ? 36 : 50)
                 .background(RoundedRectangle(cornerRadius: 13, style: .continuous).fill(CutField.ink))
                 TeamLogo(side: face.second, size: isCompact ? 24 : 27)
                 side(face.second.name, odds.second, .trailing)
@@ -333,7 +339,7 @@ struct MatchStrip: View {
             .foregroundStyle(.white)
             .padding(.horizontal, Layout.Space.m)
             .frame(maxWidth: .infinity)
-            .frame(height: isCompact ? 48 : 68)
+            .frame(height: isCompact ? 44 : 68)
             .background {
                 CutField(first: face.firstTone, second: face.secondTone,
                          firstChance: face.first.probability, secondChance: face.second.probability,
@@ -352,6 +358,7 @@ struct MatchStrip: View {
         VStack(alignment: alignment, spacing: 0) {
             Text(name)
                 .font(Typography.subheadlineMedium)
+                .minimumScaleFactor(0.8)
             Text(odds)
                 .font((isCompact ? Typography.buttonSmall : Typography.button).monospacedDigit())
                 .contentTransition(.numericText())
@@ -379,20 +386,21 @@ struct QuestionCard: View {
     private var zoomed: some View {
         let split = min(max(chance, 0.02), 0.98)
         return words(Color(hex: "F4F4F6"))
-            .background(Color(hex: "26262D"))
-            .overlay {
-                words(CutField.ink)
-                    .background(Color(hex: "A797FF"))
-                    .mask(alignment: .leading) {
-                        GeometryReader { geo in Rectangle().frame(width: geo.size.width * split) }
-                    }
-            }
-            .overlay {
+            // The gap runs behind the words, so it never hides a digit.
+            .background {
                 GeometryReader { geo in
                     Rectangle().fill(CutField.ink)
                         .frame(width: 6)
                         .offset(x: geo.size.width * split - 3)
                 }
+            }
+            .background(Color(hex: "26262D"))
+            .overlay {
+                words(CutField.ink)
+                    .background(Color(hex: "A797FF"))
+                    .mask(alignment: .leading) {
+                        GeometryReader { geo in Rectangle().frame(width: max(0, geo.size.width * split - 3)) }
+                    }
             }
             .animation(Motion.value, value: chance)
             .clipShape(RoundedRectangle(cornerRadius: MatchCard.radius, style: .continuous))
