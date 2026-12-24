@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://www.pulseswipe.online/sitemap.xml
+Sitemap: https://pulse-markets-e2l.pages.dev/sitemap.xml

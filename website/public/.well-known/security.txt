@@ -1,5 +1,5 @@
 Contact: mailto:support@pulseswipe.online
 Expires: 2027-12-24T00:00:00.000Z
 Preferred-Languages: en
-Canonical: https://www.pulseswipe.online/.well-known/security.txt
-Policy: https://www.pulseswipe.online/security
+Canonical: https://pulse-markets-e2l.pages.dev/.well-known/security.txt
+Policy: https://pulse-markets-e2l.pages.dev/security

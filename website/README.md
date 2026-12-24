@@ -5,7 +5,7 @@ One page, built with Astro and no runtime dependencies. Use Node 24.
 - `npm ci`, then `npm run dev` to work on it.
 - `npm run snapshot` refreshes the saved prices in `src/data/markets.json`. Run it before a deploy.
 - `npm run build` writes `dist/`; `npm run preview` serves it.
-- Deploy: nothing to run. Vercel (project `pulse-website`) publishes https://www.pulseswipe.online from the default branch, so merging there updates the live site.
+- Deploy: `npx wrangler pages deploy dist --project-name pulse-markets --branch main`
 
 ## How it works
 
