@@ -1,0 +1,119 @@
+# Changelog
+
+What changed in Pulse, newest first, by TestFlight build. The version is 1.0
+throughout; the number in brackets is the build. Times are UTC.
+
+## Build 43: in progress, 24 Dec
+
+- **Search is its own round button** beside the tab bar. iOS 27 changed how this
+  is asked for, so in build 42 it stayed in the row.
+- **Largest text size:** the Home header no longer cuts off your balance, and
+  "chance of Yes" sits under the big number on market pages instead of breaking
+  mid-word.
+- Behind the scenes: a read-only Codemagic check that reports TestFlight status.
+
+## Build 42: 24 Dec, 12:29 ([#11](https://github.com/0xpranayyy/pulseapp/pull/11))
+
+- **Tab bar:** a strip above it shows a position you hold, with its price and
+  profit. Market pages have a back button beside the Buy buttons.
+- **Legal page:** links to Terms, Privacy, Risks, Fees, regions and Licences.
+
+## Build 41: 24 Dec, 09:29 ([#10](https://github.com/0xpranayyy/pulseapp/pull/10))
+
+- **Charts with several outcomes:** a light glow under the leader replaces the
+  heavy lilac block.
+
+## Build 40: 24 Dec, 08:40 ([#9](https://github.com/0xpranayyy/pulseapp/pull/9))
+
+- **Pip, the mascot,** in empty and error screens, onboarding and trade results.
+  Settings has a "Show Pip" switch.
+- **Today's call:** one free Yes or No call a day on a real market, with a streak.
+- **Goals and stickers:** 16 goals, foil packs to tear open, and a yearly recap.
+  No goal rewards deposits, number of trades or volume.
+- **Market page:** the glow takes its colours from the market's picture. New range
+  picker, outcome rows with chance bars, and softer Yes and No buttons.
+- **Welcome:** shows the market's real picture, sharp and full width.
+- **Fixed:** share counts cut off in Portfolio; the Polymarket account row in
+  Settings opened the wrong page.
+
+## Build 39: 23 Dec ([#8](https://github.com/0xpranayyy/pulseapp/pull/8))
+
+- **Calmer design** on Home, Search, Watchlist, Live, Portfolio, Activity, Settings
+  and sign-in. Home leads with live games, then trending.
+- **Onboarding** is dark throughout and uses today's real markets.
+- **Trade sheet:** Pulse's own number keypad for market orders.
+- **Offline and errors:** a line says how old the prices are; an empty Portfolio
+  offers a next step.
+- **Money:** Share address on Add money, and a clearer withdrawal review.
+
+## Build 38: 23 Dec ([#6](https://github.com/0xpranayyy/pulseapp/pull/6) and [#7](https://github.com/0xpranayyy/pulseapp/pull/7))
+
+- **Trade sheet:** plain wording, what you'd win shown first, and an instant quote
+  that refreshes before the order is sent.
+- **Story welcome:** the first screen plays today's real moments.
+- **Market page:** the market's picture glows behind the header.
+
+## Build 37: 23 Dec ([#6](https://github.com/0xpranayyy/pulseapp/pull/6))
+
+- **Trade receipt redesigned:** printer slot, clearer heading, even spacing, and a
+  layout that holds at the largest text size.
+
+## Build 36: 23 Dec ([#5](https://github.com/0xpranayyy/pulseapp/pull/5))
+
+- **Opening animation:** the mark searches for its price, then opens into Home.
+- **Live scenes** on big football, basketball, tennis, American football and hockey
+  games. Hockey, basketball and American football can show real plays.
+- **Smoother changes** between loading, errors and content.
+
+## Build 35: 23 Dec ([#4](https://github.com/0xpranayyy/pulseapp/pull/4))
+
+- **Fixed: small positions couldn't be sold.** A market sale now needs $1 of value,
+  not 5 shares.
+- **Portfolio** rebuilt around one total.
+- **Share card** redesigned as a paper ticket.
+
+## Build 34: 22 Dec ([#2](https://github.com/0xpranayyy/pulseapp/pull/2), [#3](https://github.com/0xpranayyy/pulseapp/pull/3))
+
+- **Delete account** in Settings, which App Review requires.
+- **Region check** before trading. Blocked regions can still browse, withdraw and
+  redeem.
+- **Automatic redemption** controls, off unless you turn them on.
+- The Codex branches were merged.
+
+## Builds 28 to 33: 22 Dec
+
+- **Fixed: orders rejected with error 400.** Pulse explains rejections, refreshes the
+  exchange's balance and repairs approvals.
+- **Fixed: a crash** that testers hit in TestFlight.
+- **Printed trade receipts** with a printer sound, and a full withdrawal receipt.
+- **Security:** the relay only approves Pulse's own contracts and limits the wallets
+  it pays gas for; error details stay out of logs.
+- **Also:** football side markets, watchlist undo, iPad and wide-screen layouts.
+
+## Builds 21 to 27: 19 to 21 Dec
+
+- **Sign-in** moved to the current Privy app, with Apple, Google and email on.
+- **Fixed:** cash and open orders missing from linked Polymarket accounts.
+- **Account pictures:** your Polymarket photo, or a Pulse pattern.
+- **Accurate trading:** live order book rules and dollar precision on market buys.
+- **Clear errors** for each kind of problem, after an audit of every screen.
+
+## Build 20 and earlier: to 19 Dec
+
+- **Existing Polymarket accounts** can be linked by private key or recovery phrase.
+- **Live prices** from Polymarket's order book across the app, and category tabs in
+  Search.
+- **Activity** opens on open orders. Portfolio has Deposit and Withdraw.
+- **First redesign:** the Allo typeface, Liquid Glass, haptics and the Pulse mark.
+- **Every order** carries Pulse's builder code; an order without it is refused.
+- **Fixed:** the price chart, after Polymarket retired its old data source.
+
+## Website
+
+- **24 Dec:** a new home page built on a live market price, plus Support, Delete your
+  account, Security, Risks, Fees, regions, Terms, Privacy and Licences. Live at
+  https://pulse-markets-e2l.pages.dev.
+
+## Design only, not built
+
+- **Desktop web version:** eleven preview screens in `docs/desktop-*.jpg`.

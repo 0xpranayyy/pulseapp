@@ -405,6 +405,8 @@ struct MarketDetailView: View {
                 }
                 .animation(Motion.quick, value: model.socketState)
             }
+            // Three things on one line: past this size they'd break mid-phrase.
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
 
             VStack(alignment: .leading, spacing: Layout.Space.xs) {
                 // A ladder's page lists every strike, so its blank stays open.
@@ -467,7 +469,11 @@ struct MarketDetailView: View {
 
     /// One outcome's chance, large: the number the screen is about.
     private func figure(_ model: MarketDetailViewModel) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: Layout.Space.m) {
+        // At accessibility sizes the words go under the number, not beside it.
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Layout.Space.xs))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: Layout.Space.m))
+        return layout {
             // Tabular figures, so the number keeps its width as it ticks
             // and the change beside it stays put.
             Text(Format.probability(model.displayedProbability))

@@ -236,6 +236,9 @@ struct TopBar<Title: View>: View {
         }
         .padding(.horizontal, Layout.gutter)
         .frame(height: 56)
+        // A fixed-height bar: like the system's, it stops growing, and a
+        // long press shows the balance large instead.
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
 }
 
@@ -274,6 +277,7 @@ struct AccountButton: View {
         }
         .buttonStyle(.plain)
         .glassEffect(.regular.interactive(), in: .capsule)
+        .accessibilityShowsLargeContentViewer()
         .task(id: environment.session.address) { await environment.session.loadProfileIfNeeded() }
         .accessibilityLabel(signedIn ? "Account, \(environment.session.availableBalance.map { Format.currency($0) } ?? "balance loading") available" : "Sign in")
     }
