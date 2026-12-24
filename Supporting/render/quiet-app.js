@@ -535,9 +535,12 @@ S.mk_buy = () => withGlow(S.buy(), B.image, 520);
 
 // ===================== boards =====================
 // Market page options live in their own file to keep this one readable.
-eval(['market-options.inc.js', 'market-a.inc.js'].map((f) => fs.readFileSync(path.join(__dirname, f), 'utf8')).join('\n'));
+eval(['market-options.inc.js', 'market-a.inc.js', 'nav-options.inc.js'].map((f) => fs.readFileSync(path.join(__dirname, f), 'utf8')).join('\n'));
 
 const boards = [
+  ['nav', 'Tab bar, Liquid Glass', 'Five ways to float the tab bar, each over the real Home in dark and a page of pictures in light, so the glass has something to bend. A and B keep the system\u2019s layout; C, D and E go further.', [
+    ['nav_a_d', 'A · Lens'], ['nav_b_d', 'B · Split with search orb'], ['nav_bmin_d', 'B · scrolled: the bar steps aside'], ['nav_c_d', 'C · Morph'], ['nav_d_d', 'D · Live accessory'], ['nav_e_d', 'E · Market morph'],
+    ['nav_a_l', 'A · Lens'], ['nav_b_l', 'B · Split with search orb'], ['nav_bmin_l', 'B · scrolled'], ['nav_c_l', 'C · Morph'], ['nav_d_l', 'D · Live accessory'], ['nav_e_l', 'E · Market morph']], 6],
   ['market-a', 'Market page A, refined', 'Each page glows in its own picture\u2019s colours, found in the picture and placed where they sit in it, then toned for dark and light so text stays sharp. Top: the picture and its palette. Then the page in dark and in light.', [
     ['pal_cease', 'US x Iran ceasefire · picture and palette'], ['pal_fed', 'Fed decision · picture and palette'], ['pal_btc', 'Bitcoin $40K · picture and palette'], ['pal_ai', 'Best AI model · picture and palette'],
     ['ad_cease', 'Dark'], ['ad_fed', 'Dark'], ['ad_btc', 'Dark'], ['ad_ai', 'Dark'],
