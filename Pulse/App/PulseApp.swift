@@ -264,10 +264,9 @@ struct RootView: View {
                 tabIcon("clock", "Activity")
             }
             // B · Search is the system's own orb, apart from the four tabs.
-            Tab(value: AppTab.explore, role: .search) {
+            // The system's own label: a custom one keeps it in the row.
+            Tab("Search", systemImage: "magnifyingglass", value: AppTab.explore, role: .search) {
                 ExploreView()
-            } label: {
-                tabIcon("magnifyingglass", "Search")
             }
         }
         // D · what you hold rides above the tabs.
