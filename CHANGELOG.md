@@ -3,7 +3,7 @@
 What changed in Pulse, newest first, by TestFlight build. The version is 1.0
 throughout; the number in brackets is the build. Times are UTC.
 
-## Next build
+## Build 45: 24 Dec, 17:40 ([#16](https://github.com/0xpranayyy/pulseapp/pull/16))
 
 - **Home starts with the matches.** One big card at a time, split between the two
   teams' colours exactly at the odds: games in play first, then the biggest to
