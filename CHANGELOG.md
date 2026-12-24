@@ -3,7 +3,12 @@
 What changed in Pulse, newest first, by TestFlight build. The version is 1.0
 throughout; the number in brackets is the build. Times are UTC.
 
-## Build 43: in progress, 24 Dec
+## Next build
+
+- **Fixed: black team logos** disappeared on Home, Live and market pages in dark
+  mode. They are now drawn in white; coloured logos and flags don't change.
+
+## Build 43: 24 Dec, 15:38 ([#12](https://github.com/0xpranayyy/pulseapp/pull/12))
 
 - **Search is its own round button** beside the tab bar. iOS 27 changed how this
   is asked for, so in build 42 it stayed in the row.
