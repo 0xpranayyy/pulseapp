@@ -535,9 +535,13 @@ S.mk_buy = () => withGlow(S.buy(), B.image, 520);
 
 // ===================== boards =====================
 // Market page options live in their own file to keep this one readable.
-eval(fs.readFileSync(path.join(__dirname, 'market-options.inc.js'), 'utf8'));
+eval(['market-options.inc.js', 'market-a.inc.js'].map((f) => fs.readFileSync(path.join(__dirname, f), 'utf8')).join('\n'));
 
 const boards = [
+  ['market-a', 'Market page A, refined', 'Each page glows in its own picture\u2019s colours, found in the picture and placed where they sit in it, then toned for dark and light so text stays sharp. Top: the picture and its palette. Then the page in dark and in light.', [
+    ['pal_cease', 'US x Iran ceasefire · picture and palette'], ['pal_fed', 'Fed decision · picture and palette'], ['pal_btc', 'Bitcoin $40K · picture and palette'], ['pal_ai', 'Best AI model · picture and palette'],
+    ['ad_cease', 'Dark'], ['ad_fed', 'Dark'], ['ad_btc', 'Dark'], ['ad_ai', 'Dark'],
+    ['al_cease', 'Light'], ['al_fed', 'Light'], ['al_btc', 'Light'], ['al_ai', 'Light']]],
   ['market-options', 'Market page, four options', 'The same two live markets in four directions, each with the moment you touch it. Glow polishes today\u2019s page; Cut makes the Pulse mark the page; Two sides puts Yes and No first; Canvas gives the chart the whole width.', [
     ['oa_binary', 'A · Glow · Yes / No'], ['oa_multi', 'A · Glow · many outcomes'], ['oa_scrub', 'A · Glow · scrubbing the chart'],
     ['ob_binary', 'B · Cut · Yes / No'], ['ob_multi', 'B · Cut · many outcomes'], ['ob_press', 'B · Cut · tap Yes'],
