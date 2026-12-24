@@ -310,10 +310,22 @@ function heartShape() {
   g.center();
   return mesh(g, mats.heart);
 }
+/// An open book: two leaves in a shallow V, lilac outside, paper inside.
 function book() {
   const g = new THREE.Group();
-  const cover = mesh(new RoundedBoxGeometry(0.6, 0.42, 0.07, 4, 0.02), mats.lilac); g.add(cover);
-  const pages = mesh(new THREE.BoxGeometry(0.56, 0.38, 0.05), mats.paper); pages.position.z = 0.03; g.add(pages);
+  for (const s of [-1, 1]) {
+    const leaf = new THREE.Group();
+    const cover = mesh(new RoundedBoxGeometry(0.34, 0.46, 0.035, 3, 0.012), clay('#7B6BE0'));
+    cover.position.x = s * 0.17; leaf.add(cover);
+    const page = mesh(new THREE.BoxGeometry(0.31, 0.42, 0.03), mats.paper);
+    page.position.set(s * 0.165, 0, 0.03); leaf.add(page);
+    for (let i = 0; i < 4; i++) {
+      const line = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.014), new THREE.MeshBasicMaterial({ color: '#C9C3DD' }));
+      line.position.set(s * 0.165, 0.12 - i * 0.07, 0.047); leaf.add(line);
+    }
+    leaf.rotation.y = -s * 0.32;
+    g.add(leaf);
+  }
   return g;
 }
 function confetti(n = 26, spread = 1.9, seed = 7) {
@@ -394,14 +406,14 @@ if (LAYER === 'all') {
     pip.add(foot('R', { y: feetY }));
   }
   if (pose.seat) {
-    const f1 = foot('L', { y: -0.92 }); f1.position.z = 0.62; f1.rotation.x = -0.4; pip.add(f1);
-    const f2 = foot('R', { y: -0.92 }); f2.position.z = 0.62; f2.rotation.x = -0.4; pip.add(f2);
+    const f1 = foot('L', { y: -1.08 }); f1.position.z = 0.74; f1.rotation.x = 0.35; pip.add(f1);
+    const f2 = foot('R', { y: -1.08 }); f2.position.z = 0.74; f2.rotation.x = 0.35; pip.add(f2);
     const block = mesh(new RoundedBoxGeometry(1.8, 1.24, 1.1, 6, 0.14), clay('#E8E4F3', { roughness: 0.75 }));
     block.position.set(0, -0.37, 0.05); scene.add(block);
   }
 
   const hold = (obj, x, y, z) => { obj.position.set(x, y, z); body.add(obj); };
-  if (pose.prop === 'book') { const b = book(); b.rotation.x = -0.9; hold(b, 0, -0.5, 1.0); }
+  if (pose.prop === 'book') { const b = book(); b.rotation.x = -0.55; hold(b, 0, -0.46, 1.02); }
   if (pose.prop === 'heart') hold(heartShape(), 0, -0.38, 0.95);
   if (pose.prop === 'binoculars') { const b = binoculars(); b.scale.setScalar(1.5); hold(b, 0, 0.13, 1.05); }
   if (pose.prop === 'stopwatch') hold(stopwatch(), 0.62, -0.25, 0.85);
