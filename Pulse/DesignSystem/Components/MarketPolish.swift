@@ -3,7 +3,7 @@ import PulseCore
 
 /// "Live" as a quiet signal beside the market's facts: a breathing dot and
 /// one word, instead of a pill competing with the question.
-struct LiveDot: View {
+struct LivePricesDot: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var pulse = false
 
@@ -54,12 +54,12 @@ struct RangePicker: View {
                 } label: {
                     Text(interval.displayName)
                         .font(selected ? Typography.captionMedium : Typography.caption)
-                        .foregroundStyle(selected ? Color(hex: "16131F") : Brand.inkSecondary)
+                        .foregroundStyle(selected ? Brand.onLilacLine : Brand.inkSecondary)
                         .frame(maxWidth: .infinity, minHeight: 32)
                         .background {
                             if selected {
                                 Capsule()
-                                    .fill(Brand.markLilac)
+                                    .fill(Brand.lilacLine)
                                     .matchedGeometryEffect(id: "thumb", in: thumb)
                             }
                         }
