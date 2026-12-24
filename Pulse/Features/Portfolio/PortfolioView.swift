@@ -905,14 +905,17 @@ struct PositionRow: View {
     }
 
     /// "Yes · 80 sh · 41¢ → 49¢", with the leg when the market has several.
+    private var holdingSide: String? {
+        guard let outcome = position.outcome, !outcome.isEmpty else { return nil }
+        return position.groupItemTitle.flatMap { $0.isEmpty ? nil : "\(outcome) \($0)" } ?? outcome
+    }
+
+    private var holdingNumbers: String {
+        "\(Format.shares(position.currentSize)) sh · \(Format.tradePrice(position.avgPrice)) → \(Format.tradePrice(position.currentPrice))"
+    }
+
     private var holdingLine: String {
-        var parts: [String] = []
-        if let outcome = position.outcome, !outcome.isEmpty {
-            parts.append(position.groupItemTitle.flatMap { $0.isEmpty ? nil : "\(outcome) \($0)" } ?? outcome)
-        }
-        parts.append("\(Format.shares(position.currentSize)) sh")
-        parts.append("\(Format.tradePrice(position.avgPrice)) → \(Format.tradePrice(position.currentPrice))")
-        return parts.joined(separator: " · ")
+        [holdingSide, holdingNumbers].compactMap { $0 }.joined(separator: " · ")
     }
 
     private var positionSummary: some View {
@@ -931,11 +934,15 @@ struct PositionRow: View {
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
-                Text(holdingLine)
-                    .font(Typography.footnote.monospacedDigit())
-                    .foregroundStyle(Brand.inkTertiary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
+                ViewThatFits(in: .horizontal) {
+                    Text(holdingLine).lineLimit(1)
+                    VStack(alignment: .leading, spacing: 0) {
+                        if let holdingSide { Text(holdingSide).lineLimit(1) }
+                        Text(holdingNumbers).lineLimit(1).minimumScaleFactor(0.85)
+                    }
+                }
+                .font(Typography.footnote.monospacedDigit())
+                .foregroundStyle(Brand.inkTertiary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 

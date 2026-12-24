@@ -147,7 +147,7 @@ struct WatchlistView: View {
                 icon: "star",
                 title: "Nothing starred yet",
                 message: "Tap the star on any market to keep it here.",
-                mood: .zzz
+                mood: .star
             )
             .padding(.top, Layout.Space.xxxl)
             .swapsIn()

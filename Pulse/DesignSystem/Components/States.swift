@@ -87,13 +87,27 @@ enum Mood {
     case yay
     /// Welcome; signed out.
     case hello
+    /// Nothing starred yet.
+    case star
+
+    /// Pip's pose for the mood.
+    var pip: PipPose {
+        switch self {
+        case .hmm: .thinking
+        case .oops: .oops
+        case .zzz: .sleeping
+        case .yay: .celebrate
+        case .hello: .hello
+        case .star: .starry
+        }
+    }
 
     /// Where the split settles: the resting mark is 0.62; higher is a
     /// win, lower a loss, 0.5 undecided.
     var split: CGFloat {
         switch self {
         case .yay: 0.84
-        case .hello: PulseMark.restingSplit
+        case .hello, .star: PulseMark.restingSplit
         case .hmm: 0.5
         case .zzz: 0.5
         case .oops: 0.3
@@ -102,6 +116,25 @@ enum Mood {
 }
 
 struct MoodGlyph: View {
+    let mood: Mood
+    var size: CGFloat = 88
+
+    @Environment(AppEnvironment.self) private var environment: AppEnvironment?
+
+    var body: some View {
+        if environment?.settings.showsPip ?? true {
+            // Pip is drawn with room around him; a little larger keeps his
+            // body the size the mark was.
+            PipView(pose: mood.pip, size: size * 1.35)
+                .frame(width: size, height: size)
+        } else {
+            MarkMoodGlyph(mood: mood, size: size)
+        }
+    }
+}
+
+/// The plain Pulse mark acting out a mood, for people who turned Pip off.
+private struct MarkMoodGlyph: View {
     let mood: Mood
     var size: CGFloat = 88
 
@@ -143,7 +176,7 @@ struct MoodGlyph: View {
                         try? await Task.sleep(for: .milliseconds(320))
                         beat += 1
                     }
-                case .zzz:
+                case .zzz, .star:
                     breathe = true
                 case .oops, .hmm:
                     break

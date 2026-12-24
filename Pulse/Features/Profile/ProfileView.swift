@@ -20,6 +20,7 @@ struct ProfileView: View {
     @State private var showsLegal = false
     @State private var showsWatchlist = false
     @State private var showsWithdraw = false
+    @State private var showsLink = false
     @State private var confirmingDisconnect = false
     @State private var showsDeleteAccount = false
     /// "Copied" shows on the button for a moment after copying.
@@ -76,6 +77,7 @@ struct ProfileView: View {
             .sheet(isPresented: $showsKeySafety) { KeySafetyView() }
             .sheet(isPresented: $showsLegal) { LegalView() }
             .sheet(isPresented: $showsWithdraw) { WithdrawView() }
+            .sheet(isPresented: $showsLink) { LinkAccountView() }
             .sheet(isPresented: $showsDeleteAccount) { DeleteAccountView() }
             .confirmationDialog("Sign out?", isPresented: $confirmingDisconnect, titleVisibility: .visible) {
                 Button("Sign out", role: .destructive) {
@@ -308,8 +310,16 @@ struct ProfileView: View {
             if session.canWithdraw {
                 linkRow("Withdraw", icon: "arrow.up.right") { showsWithdraw = true }
             }
-            linkRow("Polymarket account", icon: "link",
-                    value: session.isLinked ? "Linked" : "Pulse wallet") { showsKeySafety = true }
+            if session.isLinked {
+                row("Polymarket account", icon: "link") {
+                    Text(session.profile?.displayName ?? "Linked")
+                        .font(Typography.callout)
+                        .foregroundStyle(Brand.inkSecondary)
+                        .lineLimit(1)
+                }
+            } else {
+                linkRow("Link a Polymarket account", icon: "link") { showsLink = true }
+            }
         }
     }
 
@@ -424,6 +434,8 @@ struct ProfileView: View {
                 }
             toggleRow("Sounds", icon: "speaker.wave.2", isOn: $settings.soundsEnabled)
                 .haptic(Haptics.selection(enabled:), on: settings.soundsEnabled)
+            toggleRow("Show Pip", icon: "face.smiling", isOn: $settings.showsPip)
+                .haptic(Haptics.selection(enabled:), on: settings.showsPip)
         }
     }
 

@@ -25,6 +25,8 @@ struct PulseButtonStyle: ButtonStyle {
     /// Prominent glass in this colour; nil for clear glass.
     var tint: Color?
     var ink: Color = .white
+    /// A hairline round a tinted button, for pale tints on a busy page.
+    var edge: Color?
     var height: CGFloat = 54
     var fullWidth: Bool = true
     var font: Font = Typography.button
@@ -55,6 +57,9 @@ struct PulseButtonStyle: ButtonStyle {
             if isActive, let tint {
                 label
                     .background(Capsule().fill(tint))
+                    .overlay {
+                        if let edge { Capsule().strokeBorder(edge.opacity(0.28), lineWidth: 0.5) }
+                    }
                     .brightness(pressed ? -0.06 : 0)
                     .scaleEffect(pressed && !reduceMotion ? 0.97 : 1)
                     .animation(pressed ? Motion.press : Motion.release, value: pressed)
@@ -121,6 +126,11 @@ extension ButtonStyle where Self == PulseButtonStyle {
     static var buyYes: PulseButtonStyle { .prominent(Brand.yes) }
     /// Buy No.
     static var buyNo: PulseButtonStyle { .prominent(Brand.no) }
+    /// Buy Yes on a market page: a green wash with green words, so the
+    /// pair sits quietly in the dock until the price, in ink, is read.
+    static var washYes: PulseButtonStyle { PulseButtonStyle(tint: Brand.yesTint, ink: Brand.yesInk, edge: Brand.yesInk) }
+    /// Buy No, the same in red.
+    static var washNo: PulseButtonStyle { PulseButtonStyle(tint: Brand.noTint, ink: Brand.noInk, edge: Brand.noInk) }
     /// The one primary action on a screen.
     static var primary: PulseButtonStyle { .prominent(Brand.accent, ink: Brand.onAccent) }
 }

@@ -27,6 +27,8 @@ final class AppEnvironment {
     private(set) var auth: PrivyAuth
     private(set) var session: SessionStore
     private(set) var watchlist: WatchlistStore
+    /// Your free daily calls, goals and stickers.
+    private(set) var calls: CallJournalStore
     private(set) var settings: SettingsStore
     /// League names and icons, from Polymarket's `/sports`.
     let leagues: LeagueStore
@@ -50,6 +52,7 @@ final class AppEnvironment {
         self.leagues = LeagueStore(gamma: self.gamma)
 
         self.watchlist = WatchlistStore()
+        self.calls = CallJournalStore(gamma: self.gamma)
         let settings = SettingsStore()
         self.settings = settings
 
@@ -1320,6 +1323,12 @@ final class SettingsStore {
         didSet { defaults.set(hapticsEnabled, forKey: "pulse.haptics") }
     }
 
+    /// Pip, the mascot, in empty states, results and the daily call. Off
+    /// shows the plain Pulse mark instead.
+    var showsPip: Bool {
+        didSet { defaults.set(showsPip, forKey: "pulse.showsPip") }
+    }
+
     /// Sound effects: today only the receipt printer. They also follow the
     /// phone's silent switch.
     var soundsEnabled: Bool {
@@ -1377,6 +1386,7 @@ final class SettingsStore {
         self.slippageLimit = slippage > 0 ? slippage : 0.05
         self.confirmBeforeTrading = defaults.object(forKey: "pulse.confirmBeforeTrading") as? Bool ?? true
         self.hapticsEnabled = defaults.object(forKey: "pulse.haptics") as? Bool ?? true
+        self.showsPip = defaults.object(forKey: "pulse.showsPip") as? Bool ?? true
         self.soundsEnabled = defaults.object(forKey: "pulse.sounds") as? Bool ?? true
         self.oddsFormat = defaults.string(forKey: "pulse.oddsFormat").flatMap(OddsFormat.init(rawValue:)) ?? .percent
         self.hasOnboarded = defaults.bool(forKey: "pulse.hasOnboarded")

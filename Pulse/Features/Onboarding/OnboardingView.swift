@@ -86,7 +86,7 @@ struct OnboardingView: View {
             Ground.page
                 .ignoresSafeArea()
             // The welcome is dark: today's story on screen, its picture
-            // blurred into the background.
+            // sharp across the top.
             if step == .welcome {
                 PictureBackdrop(url: storyPicture)
                     .transition(.opacity)
@@ -519,7 +519,7 @@ private struct WelcomePage: View {
                     .accessibilityHint(stories.count > 1 ? "Shows the next market trading today" : "")
                     .accessibilityAction(named: "Next") { step(1) }
             } else {
-                PulseMark(size: 96)
+                WelcomeMark()
                     .frame(maxWidth: .infinity)
                     .reveal(shown, delay: 0)
             }
@@ -545,7 +545,11 @@ private struct WelcomePage: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .animation(reduceMotion ? nil : Motion.standard, value: index)
         .onAppear { shown = true }
-        .onChange(of: current?.id, initial: true) { _, _ in picture = current?.event.imageURL }
+        .onChange(of: current?.id, initial: true) { _, _ in
+            picture = current?.event.imageURL
+            // The next story's picture is ready before it is needed.
+            if stories.count > 1 { GlowCache.shared.prefetchBackdrop(stories[(index + 1) % stories.count].event.imageURL) }
+        }
         // One timer for the whole carousel: each story fills its bar, then
         // the next one comes up. Reduce Motion leaves it on a tap.
         .task(id: "\(index)-\(stories.count)") {
@@ -820,9 +824,24 @@ private struct InterestChip: View {
 
 // MARK: - 3 · Price is probability
 
+/// Pip waving hello, or the Pulse mark for people who turned him off.
+private struct WelcomeMark: View {
+    @Environment(AppEnvironment.self) private var environment: AppEnvironment?
+
+    var body: some View {
+        if environment?.settings.showsPip ?? true {
+            PipStage(pose: .hello, size: 170, glow: true)
+                .frame(height: 150)
+        } else {
+            PulseMark(size: 96)
+        }
+    }
+}
+
 private struct LessonPage: View {
     let example: OnboardingToday.Example?
 
+    @Environment(AppEnvironment.self) private var environment
     @State private var shown = false
 
     var body: some View {
@@ -835,6 +854,13 @@ private struct LessonPage: View {
                         ? "A share's price is what traders think the chance is."
                         : "A real market, right now."
                 )
+                .padding(.trailing, environment.settings.showsPip ? 72 : 0)
+                .overlay(alignment: .topTrailing) {
+                    if environment.settings.showsPip {
+                        PipView(pose: .reading, size: 96)
+                            .offset(x: Layout.Space.s, y: -Layout.Space.s)
+                    }
+                }
                 let ex = example ?? .sample
                 card(ex).reveal(shown, delay: 0.12)
                 VStack(alignment: .leading, spacing: 0) {
@@ -850,7 +876,10 @@ private struct LessonPage: View {
                 .reveal(shown, delay: 0.2)
             }
         }
-        .onAppear { shown = true }
+        .onAppear {
+            shown = true
+            environment.calls.markLearnedPrices()
+        }
     }
 
     private func card(_ ex: OnboardingToday.Example) -> some View {
@@ -1149,6 +1178,13 @@ private struct ReadyPage: View {
                         ? "Your account is connected and ready to trade."
                         : "A few seconds. Pulse is doing what polymarket.com does when you sign up."
                 )
+                .padding(.trailing, environment.settings.showsPip ? 72 : 0)
+                .overlay(alignment: .topTrailing) {
+                    if environment.settings.showsPip {
+                        PipView(pose: phase >= 4 ? .celebrate : .waiting, size: 96)
+                            .offset(x: Layout.Space.s, y: -Layout.Space.s)
+                    }
+                }
 
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(rows.enumerated()), id: \.offset) { index, title in
