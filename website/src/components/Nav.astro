@@ -1,0 +1,25 @@
+---
+import Mark from "./Mark.astro";
+import { APP_STORE, sections } from "../links";
+const { ground = "ink" } = Astro.props;
+---
+
+<header class="nav" id="nav" data-on={ground}>
+  <a class="nav-mark" href="/" aria-label="Pulse, home"><Mark id="nav-disc" /><span>Pulse</span></a>
+  <nav aria-label="Main">
+    {sections.map(([href, name]) => <a href={href}>{name}</a>)}
+  </nav>
+  <a class="nav-go" href={APP_STORE || "/#trade"}>{APP_STORE ? "Get the app" : "Try a trade"}</a>
+  <button class="nav-menu" type="button" popovertarget="menu" aria-label="Menu"><i></i><i></i></button>
+</header>
+<div id="menu" popover>
+  <nav aria-label="Menu">
+    {sections.map(([href, name]) => <a href={href}>{name}</a>)}
+    <a href="/support">Support</a>
+  </nav>
+  <button type="button" popovertarget="menu" popovertargetaction="hide" aria-label="Close menu"><i></i><i></i></button>
+</div>
+<noscript><style is:inline>.nav { position: absolute; }</style></noscript>
+<script>
+  import "../scripts/nav";
+</script>
