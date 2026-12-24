@@ -68,6 +68,8 @@ public struct Market: Codable, Identifiable, Hashable, Sendable {
     // (Polymarket Protocol V2) markets trade position ids (`positionIds`).
     public let version: String?
     public let positionIds: [String]?
+    /// "enabled" when this market can be one pick of a combo.
+    public let comboStatus: String?
 
     // Negative risk (multi-outcome capital efficiency)
     public let negRisk: Bool?
@@ -128,6 +130,7 @@ public struct Market: Codable, Identifiable, Hashable, Sendable {
         orderMinSize: LenientDouble? = nil,
         version: String? = nil,
         positionIds: [String]? = nil,
+        comboStatus: String? = nil,
         negRisk: Bool? = nil,
         negRiskMarketID: String? = nil,
         feesEnabled: Bool? = nil,
@@ -174,6 +177,7 @@ public struct Market: Codable, Identifiable, Hashable, Sendable {
         self.orderMinSize = orderMinSize
         self.version = version
         self.positionIds = positionIds
+        self.comboStatus = comboStatus
         self.negRisk = negRisk
         self.negRiskMarketID = negRiskMarketID
         self.feesEnabled = feesEnabled
@@ -235,6 +239,7 @@ public struct Market: Codable, Identifiable, Hashable, Sendable {
         // its other id lists.
         positionIds = (try? c.decodeIfPresent([String].self, forKey: .positionIds))
             ?? (try? c.decodeIfPresent(JSONStringArray.self, forKey: .positionIds))?.values
+        comboStatus = try? c.decodeIfPresent(String.self, forKey: .comboStatus)
         negRisk = try c.decodeIfPresent(LenientBool.self, forKey: .negRisk)?.value
         negRiskMarketID = try c.decodeIfPresent(String.self, forKey: .negRiskMarketID)
         feesEnabled = try c.decodeIfPresent(LenientBool.self, forKey: .feesEnabled)?.value

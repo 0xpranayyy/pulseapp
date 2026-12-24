@@ -1,0 +1,240 @@
+{
+ "data": [
+  {
+   "combo_condition_id": "0x031136af7767ff46d478a5c9d857cf1a370000000000000000000000000000",
+   "outcome_index": 0,
+   "outcome_label": "Yes",
+   "combo_position_id": "1387352370719369805246888493852725989714625604801006458511599757238615408640",
+   "proxy_wallet": "0x4a9ba12ebef929353676e144ff8028eaeae093d8",
+   "current_size": 53.142246,
+   "entry_avg_price_usdc": 0.458023,
+   "entry_cost_usdc": 24.34037,
+   "gross_entry_cost_usdc": 25.0,
+   "entry_fees_usdc": 0.65959,
+   "realized_payout_usdc": 0.0,
+   "status": "OPEN",
+   "redeemable": false,
+   "first_entry_at": "2026-12-24T17:50:06Z",
+   "resolved_at": null,
+   "legs_total": 2,
+   "legs_resolved": 0,
+   "legs_pending": 2,
+   "legs": [
+    {
+     "leg_index": 0,
+     "leg_position_id": "796125868146972653446365549849804964094469168369934490793194553164685115392",
+     "leg_condition_id": "0x01c2975dab243391bcf5e7672deb18948d0000000000000000000000000000",
+     "leg_outcome_index": 0,
+     "leg_outcome_label": "Texans",
+     "leg_status": "OPEN",
+     "leg_resolved_at": null,
+     "leg_current_price": 0.725,
+     "market": {
+      "market_id": "7718031",
+      "slug": "nfl-hou-phi-2026-12-25",
+      "title": "Texans vs. Eagles",
+      "question": "Texans vs. Eagles",
+      "group_item_title": "",
+      "sports_market_type": "moneyline",
+      "line": null,
+      "outcomes": [
+       "Texans",
+       "Eagles"
+      ],
+      "outcome": "Texans",
+      "image_url": "https://polymarket-upload.s3.us-east-2.amazonaws.com/nfl.png",
+      "icon_url": "https://polymarket-upload.s3.us-east-2.amazonaws.com/nfl.png",
+      "category": "",
+      "subcategory": "",
+      "tags": [],
+      "end_date": "2026-12-25",
+      "event": {
+       "event_id": "1538029",
+       "event_slug": "nfl-hou-phi-2026-12-25",
+       "event_title": "Texans vs. Eagles",
+       "event_image": "https://polymarket-upload.s3.us-east-2.amazonaws.com/nfl.png"
+      }
+     }
+    },
+    {
+     "leg_index": 1,
+     "leg_position_id": "857313752084456323803795304301581310431507901762533050930285188544592871424",
+     "leg_condition_id": "0x01e538ee6c4a1b17b0090f325a5a7da1700000000000000000000000000000",
+     "leg_outcome_index": 0,
+     "leg_outcome_label": "Over",
+     "leg_status": "OPEN",
+     "leg_resolved_at": null,
+     "leg_current_price": 0.61,
+     "market": {
+      "market_id": "7838049",
+      "slug": "nfl-hou-phi-2026-12-25-total-32pt5",
+      "title": "O/U 32.5",
+      "question": "Texans vs. Eagles: O/U 32.5",
+      "group_item_title": "O/U 32.5",
+      "sports_market_type": "totals",
+      "line": 32.5,
+      "outcomes": [
+       "Over",
+       "Under"
+      ],
+      "outcome": "Over",
+      "image_url": "https://polymarket-upload.s3.us-east-2.amazonaws.com/nfl.png",
+      "icon_url": "https://polymarket-upload.s3.us-east-2.amazonaws.com/nfl.png",
+      "category": "",
+      "subcategory": "",
+      "tags": [],
+      "end_date": "2026-12-25",
+      "event": {
+       "event_id": "1538029",
+       "event_slug": "nfl-hou-phi-2026-12-25",
+       "event_title": "Texans vs. Eagles",
+       "event_image": "https://polymarket-upload.s3.us-east-2.amazonaws.com/nfl.png"
+      }
+     }
+    }
+   ],
+   "first_entry_at_micros": 1798134606000000,
+   "updated_at": "2026-12-24T17:50:09Z",
+   "updated_at_micros": 1798134609933041
+  },
+  {
+   "combo_condition_id": "0x03c68c44033c2c065e98674cbd29b2916e0000000000000000000000000000",
+   "outcome_index": 0,
+   "outcome_label": "Yes",
+   "combo_position_id": "1707742342681533496172730397643440544558776277754605801565111854150860144640",
+   "proxy_wallet": "0x84cfffc3f16dcc353094de30d4a45226eccd2f63",
+   "current_size": 12.472445,
+   "entry_avg_price_usdc": 0.388999,
+   "entry_cost_usdc": 4.851768,
+   "gross_entry_cost_usdc": 5.0,
+   "entry_fees_usdc": 0.14822,
+   "realized_payout_usdc": 0.0,
+   "status": "RESOLVED_LOSS",
+   "redeemable": false,
+   "first_entry_at": "2026-10-12T21:13:05Z",
+   "resolved_at": "2026-10-13T01:01:29Z",
+   "legs_total": 3,
+   "legs_resolved": 3,
+   "legs_pending": 0,
+   "legs": [
+    {
+     "leg_index": 0,
+     "leg_position_id": "489489513256713577474240572826291473409111096386951802927611173144071503872",
+     "leg_condition_id": "0x01150a8f21f7d63ebbaa70893eb8acf8bd0000000000000000000000000000",
+     "leg_outcome_index": 0,
+     "leg_outcome_label": "Yes",
+     "leg_status": "RESOLVED_LOSS",
+     "leg_resolved_at": "2026-10-13T04:22:05Z",
+     "leg_current_price": 0.0,
+     "market": {
+      "market_id": "5420427",
+      "slug": "nfl-buf-la-2026-10-13-team-first-td-51-josh-allen",
+      "title": "Josh Allen: Team First TD (Buffalo Bills)",
+      "question": "Josh Allen: Team First TD (Buffalo Bills)",
+      "group_item_title": "Josh Allen: Team First TD (Buffalo Bills)",
+      "sports_market_type": "team_first_touchdowns",
+      "line": null,
+      "outcomes": [
+       "Yes",
+       "No"
+      ],
+      "outcome": "Yes",
+      "image_url": "https://polymarket-upload.s3.us-east-2.amazonaws.com/nfl-player-props/buf-josh-allen.png",
+      "icon_url": "https://polymarket-upload.s3.us-east-2.amazonaws.com/nfl-player-props/buf-josh-allen.png",
+      "category": "",
+      "subcategory": "",
+      "tags": [],
+      "end_date": "2026-10-13",
+      "event": {
+       "event_id": "1151154",
+       "event_slug": "nfl-buf-la-2026-10-13-player-props",
+       "event_title": "Bills vs. Rams - Player Props",
+       "event_image": "https://polymarket-upload.s3.us-east-2.amazonaws.com/nfl.png"
+      }
+     }
+    },
+    {
+     "leg_index": 1,
+     "leg_position_id": "620313314299775569940336497242580224823198350902605252722293008769220608000",
+     "leg_condition_id": "0x015f15bb9b87c25c0dc3e1aef342c4f1250000000000000000000000000000",
+     "leg_outcome_index": 0,
+     "leg_outcome_label": "Bills",
+     "leg_status": "RESOLVED_WIN",
+     "leg_resolved_at": "2026-10-13T04:17:33Z",
+     "leg_current_price": 1.0,
+     "market": {
+      "market_id": "4058840",
+      "slug": "nfl-buf-la-2026-10-13",
+      "title": "Bills vs. Rams",
+      "question": "Bills vs. Rams",
+      "group_item_title": "",
+      "sports_market_type": "moneyline",
+      "line": null,
+      "outcomes": [
+       "Bills",
+       "Rams"
+      ],
+      "outcome": "Bills",
+      "image_url": "https://polymarket-upload.s3.us-east-2.amazonaws.com/nfl.png",
+      "icon_url": "https://polymarket-upload.s3.us-east-2.amazonaws.com/nfl.png",
+      "category": "",
+      "subcategory": "",
+      "tags": [],
+      "end_date": "2026-10-13",
+      "event": {
+       "event_id": "947407",
+       "event_slug": "nfl-buf-la-2026-10-13",
+       "event_title": "Bills vs. Rams",
+       "event_image": "https://polymarket-upload.s3.us-east-2.amazonaws.com/nfl.png"
+      }
+     }
+    },
+    {
+     "leg_index": 2,
+     "leg_position_id": "897495468256211074624187705440750753702630119292106982359852269186444165120",
+     "leg_condition_id": "0x01fbf6e51c56da15b0486620a075f7aafe0000000000000000000000000000",
+     "leg_outcome_index": 0,
+     "leg_outcome_label": "Yes",
+     "leg_status": "RESOLVED_LOSS",
+     "leg_resolved_at": "2026-10-13T01:02:03Z",
+     "leg_current_price": 0.0,
+     "market": {
+      "market_id": "5353848",
+      "slug": "nfl-buf-la-2026-10-13-1q-btts-points",
+      "title": "Both Teams to Score Points - 1Q",
+      "question": "Bills vs. Rams: Both Teams to Score Points - 1Q",
+      "group_item_title": "Both Teams to Score Points - 1Q",
+      "sports_market_type": "q1_both_teams_to_score_points",
+      "line": null,
+      "outcomes": [
+       "Yes",
+       "No"
+      ],
+      "outcome": "Yes",
+      "image_url": "https://polymarket-upload.s3.us-east-2.amazonaws.com/nfl.png",
+      "icon_url": "https://polymarket-upload.s3.us-east-2.amazonaws.com/nfl.png",
+      "category": "",
+      "subcategory": "",
+      "tags": [],
+      "end_date": "2026-10-13",
+      "event": {
+       "event_id": "947407",
+       "event_slug": "nfl-buf-la-2026-10-13",
+       "event_title": "Bills vs. Rams",
+       "event_image": "https://polymarket-upload.s3.us-east-2.amazonaws.com/nfl.png"
+      }
+     }
+    }
+   ],
+   "first_entry_at_micros": 1791839585000000,
+   "updated_at": "2026-10-13T01:01:31Z",
+   "updated_at_micros": 1791853291165656
+  }
+ ],
+ "pagination": {
+  "limit": 100,
+  "offset": 0,
+  "has_more": false,
+  "next_cursor": null
+ }
+}

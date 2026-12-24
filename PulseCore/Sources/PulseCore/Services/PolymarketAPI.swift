@@ -11,6 +11,8 @@ public enum PolymarketHost {
     public static let data = URL(string: "https://data-api.polymarket.com")!
     public static let marketSocket = URL(string: "wss://ws-subscriptions-clob.polymarket.com/ws/market")!
     public static let userSocket = URL(string: "wss://ws-subscriptions-clob.polymarket.com/ws/user")!
+    /// Prices and trades for combos (several picks as one position).
+    public static let combos = URL(string: "https://combos-rfq-gateway-requester-api.polymarket.com")!
     /// Live scores for every game in progress. Public; no subscription.
     public static let sportsSocket = URL(string: "wss://sports-api.polymarket.com/ws")!
 }
@@ -698,6 +700,27 @@ public actor DataService {
             "interval": interval.requestInterval.rawValue,
             "bucket_seconds": String(interval.bucketSeconds)
         ]
+    }
+
+    /// Combos the wallet holds, or held, with every pick's own state.
+    ///
+    /// `redeemable` can't be mixed with other statuses, so it is its own call.
+    public func combos(user: String, statuses: [ComboPosition.Status]) async throws -> [ComboPosition] {
+        var collected: [ComboPosition] = []
+        var cursor: String?
+        for _ in 0..<5 {
+            var query: [String: String?] = [
+                "user": user, "limit": "100",
+                "status": statuses.map(\.rawValue).joined(separator: ",")
+            ]
+            if let cursor { query["cursor"] = cursor }
+            let page = try await client.get("/v2/positions/combos", query: query,
+                                            as: DataEnvelope<[ComboPosition]>.self)
+            collected += page.data ?? []
+            guard page.pagination?.hasMore == true, let next = page.pagination?.nextCursor else { break }
+            cursor = next
+        }
+        return collected
     }
 
     public func positions(
