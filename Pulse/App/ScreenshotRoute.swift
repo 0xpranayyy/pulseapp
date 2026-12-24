@@ -20,6 +20,7 @@ import PulseCore
 /// `trade`, `result-bought`, `result-sold`, `result-placed`, `result-failed`
 /// (the trade sheet showing that result, from a made-up order),
 /// `withdrawn` (a withdrawal receipt, from a made-up withdrawal),
+/// `logos` (team logos that need redrawing in dark mode, and ones that don't),
 /// `scene-soccer`, `scene-basketball`, `scene-tennis`, `scene-football`,
 /// `scene-hockey` (a big game of that sport, with a scripted replay driving
 /// its live scene), and `match`, `match-goal` (soccer's).
@@ -109,7 +110,7 @@ enum ScreenshotRoute {
         case let screen? where screen.hasPrefix("activity"): .activity
         case "live": .live
         case "profile", "signin", "keysafety", "legal", "watchlist", "drawer", "link", "avatars", "withdrawn",
-             "call-made", "goals": .home
+             "call-made", "goals", "logos": .home
         case let screen? where screen.hasPrefix("unlock") || screen.hasPrefix("recap"): .home
         default: nil
         }
