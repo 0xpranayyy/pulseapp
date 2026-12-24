@@ -147,16 +147,87 @@ function pebbleGeometry() {
   return g;
 }
 
+/// Tick: a candlestick, tall and soft, with a wick on top.
+function tickGeometry() {
+  const g = new THREE.CapsuleGeometry(0.64, 1.02, 32, 96);
+  const p = g.attributes.position, v = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i);
+    v.z *= 0.9; v.x *= 1 + 0.035 * Math.max(0, -v.y);
+    v.y += 0.33;
+    p.setXYZ(i, v.x, v.y, v.z);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+/// Blip: a wide, low mochi that sits heavy on the floor.
+function mochiGeometry() {
+  const g = new THREE.SphereGeometry(1, 160, 120);
+  const p = g.attributes.position, v = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i);
+    if (v.y < -0.35) v.y = -0.35 + (v.y + 0.35) * 0.35;   // a flat, squashed base
+    v.x *= 1.3; v.y = v.y * 1.02 - 0.44; v.z *= 1.04;
+    v.x *= 1 + 0.07 * Math.max(0, -(v.y + 0.44));
+    p.setXYZ(i, v.x, v.y, v.z);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+/// Cent: a thick coin standing on its edge, rim softly rounded.
+function coinGeometry() {
+  const pts = [], R = 1.0, H = 0.3, r = 0.16;
+  pts.push(new THREE.Vector2(0, -H));
+  for (let i = 0; i <= 12; i++) { const a = -Math.PI / 2 + (i / 12) * Math.PI / 2; pts.push(new THREE.Vector2(R - r + Math.cos(a) * r, -H + r + Math.sin(a) * r)); }
+  for (let i = 0; i <= 12; i++) { const a = (i / 12) * Math.PI / 2; pts.push(new THREE.Vector2(R - r + Math.cos(a) * r, H - r + Math.sin(a) * r)); }
+  pts.push(new THREE.Vector2(0, H));
+  const g = new THREE.LatheGeometry(pts, 160);
+  g.rotateX(Math.PI / 2);
+  g.translate(0, 0.12, 0);
+  g.computeVertexNormals();
+  return g;
+}
+/// Ping: a drop, round at the bottom with a soft point on top.
+function dropGeometry() {
+  const pts = [];
+  for (let i = 0; i <= 80; i++) {
+    const a = Math.PI - (i / 80) * Math.PI;              // bottom to top
+    const x = Math.sin(a) * Math.pow(Math.sin(a / 2), 1.1);
+    pts.push(new THREE.Vector2(Math.max(x * 1.02, 0.0001), Math.cos(a) * 1.18 + 0.2));
+  }
+  const g = new THREE.LatheGeometry(pts, 160);
+  const p = g.attributes.position, v = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); v.z *= 0.92; p.setXYZ(i, v.x, v.y, v.z); }
+  g.computeVertexNormals();
+  return g;
+}
+
+const CHAR = params.get('char') || 'pip';
+const CHARS = {
+  pip:  { geo: pebbleGeometry, split: SPLIT, eye: [0.27, 0.12], mouth: -0.2, arm: [0.92, -0.16], foot: [0.38, -0.87], blush: [0.52, -0.1], eyeScale: 1, camY: 0 },
+  tick: { geo: tickGeometry, split: 0.15, eye: [0.21, 0.62], mouth: 0.36, arm: [0.62, 0.05], foot: [0.3, -0.88], blush: [0.42, 0.42], eyeScale: 0.86, camY: 0.3, wick: true },
+  blip: { geo: mochiGeometry, split: 0.32, eye: [0.25, -0.02], mouth: -0.27, arm: [1.2, -0.38], foot: [0.62, -0.92], blush: [0.62, -0.22], eyeScale: 0.82, camY: -0.25, noFeet: true },
+  cent: { geo: coinGeometry, split: 0.24, eye: [0.3, 0.26], mouth: -0.08, arm: [0.98, 0.0], foot: [0.34, -0.9], blush: [0.56, 0.04], eyeScale: 1, camY: 0.05, rim: true },
+  ping: { geo: dropGeometry, split: 0.2, eye: [0.25, -0.1], mouth: -0.36, arm: [0.86, -0.24], foot: [0.36, -0.9], blush: [0.5, -0.36], eyeScale: 0.95, camY: 0.1 },
+};
+const C = CHARS[CHAR] ?? CHARS.pip;
+const BODY_GEO = C.geo();
+const probe = new THREE.Mesh(BODY_GEO, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+const ray = new THREE.Raycaster();
+function hitAt(x, y) {
+  ray.set(new THREE.Vector3(x, y, 6), new THREE.Vector3(0, 0, -1));
+  return ray.intersectObject(probe)[0];
+}
 /// Where a point on the front of the body sits, for placing the face.
 function onFront(x, y, lift = 0.0) {
-  // The pebble's front surface: solve the scaled sphere for z.
-  const sx = x / (1 + 0.05 * Math.max(0, -y)), sy = y / 0.96;
-  const z = 0.9 * Math.sqrt(Math.max(0, 1 - sx * sx - sy * sy));
-  return new THREE.Vector3(x, y, z + lift);
+  const h = hitAt(x, y);
+  return new THREE.Vector3(x, y, (h ? h.point.z : 0.8) + lift);
 }
 function normalAt(x, y) {
-  const n = new THREE.Vector3(x, y / 0.9216, onFront(x, y).z / 0.81).normalize();
-  return n;
+  const h = hitAt(x, y);
+  const n = h && h.face ? h.face.normal.clone() : new THREE.Vector3(0, 0, 1);
+  if (n.z < 0) n.negate();
+  return n.normalize();
 }
 
 // ---------------------------------------------------------------- face
@@ -166,7 +237,7 @@ function eye(x, y, shape, look = [0, 0]) {
   g.position.copy(pos);
   g.lookAt(pos.clone().add(normalAt(x, y)));
   if (shape === 'open' || shape === 'wide') {
-    const r = shape === 'wide' ? 0.135 : 0.115;
+    const r = (shape === 'wide' ? 0.135 : 0.115) * C.eyeScale;
     if ((params.get('eyes') || 'cream') === 'cream') {
       const white = mesh(new THREE.SphereGeometry(r * 1.34, 48, 32), mats.cream);
       white.scale.set(1, 1.15, 0.4); white.position.z = 0.0; g.add(white);
@@ -184,7 +255,7 @@ function eye(x, y, shape, look = [0, 0]) {
   } else {
     // Closed: a soft arc, up for happy, down for asleep.
     const happy = shape === 'happy';
-    const arc = mesh(new THREE.TorusGeometry(0.085, 0.026, 16, 40, Math.PI * 0.9), x > SPLIT ? mats.cream : mats.eye);
+    const arc = mesh(new THREE.TorusGeometry(0.085, 0.026, 16, 40, Math.PI * 0.9), x > C.split ? mats.cream : mats.eye);
     arc.rotation.z = happy ? Math.PI * 0.05 : Math.PI * 1.05;
     arc.position.set(0, happy ? -0.03 : 0.03, 0.03);
     g.add(arc);
@@ -194,9 +265,9 @@ function eye(x, y, shape, look = [0, 0]) {
 
 function mouth(kind) {
   const g = new THREE.Group();
-  const pos = onFront(0.0, -0.2, -0.01);
+  const pos = onFront(0.0, C.mouth, -0.01);
   g.position.copy(pos);
-  g.lookAt(pos.clone().add(normalAt(0.0, -0.2)));
+  g.lookAt(pos.clone().add(normalAt(0.0, C.mouth)));
   if (kind === 'smile') {
     const m = mesh(new THREE.TorusGeometry(0.075, 0.02, 12, 40, Math.PI * 0.8), mats.mouth);
     m.rotation.z = Math.PI * 1.1; m.position.z = 0.02; g.add(m);
@@ -220,7 +291,7 @@ function mouth(kind) {
 
 const blushDark = new THREE.MeshBasicMaterial({ color: '#FF9DB8', transparent: true, opacity: 0.16, depthWrite: false });
 function blush(x, y) {
-  const b = new THREE.Mesh(new THREE.CircleGeometry(0.09, 32), x > SPLIT ? blushDark : mats.blush);
+  const b = new THREE.Mesh(new THREE.CircleGeometry(0.09, 32), x > C.split ? blushDark : mats.blush);
   const pos = onFront(x, y, 0.004);
   b.position.copy(pos);
   b.lookAt(pos.clone().add(normalAt(x, y)));
@@ -233,7 +304,7 @@ function blush(x, y) {
 function arm(side, angle, opts = {}) {
   const pivot = new THREE.Group();
   const sx = side === 'L' ? -1 : 1;
-  pivot.position.set(sx * 0.92, opts.y ?? -0.16, 0.14);
+  pivot.position.set(sx * C.arm[0], opts.y ?? C.arm[1], 0.14);
   const len = opts.length ?? 0.36;
   const limb = mesh(new THREE.CapsuleGeometry(0.135, len, 12, 24), side === 'L' ? mats.lilac : mats.graphite);
   limb.position.y = -len / 2 - 0.02;
@@ -247,7 +318,7 @@ function foot(side, opts = {}) {
   const sx = side === 'L' ? -1 : 1;
   const f = mesh(new THREE.SphereGeometry(0.2, 32, 24), side === 'L' ? mats.lilac : mats.graphite);
   f.scale.set(1, 0.6, 1.3);
-  f.position.set(sx * 0.38, opts.y ?? -0.87, 0.2);
+  f.position.set(sx * C.foot[0], opts.y ?? C.foot[1], 0.2);
   f.rotation.x = opts.tip ?? 0;
   return f;
 }
@@ -386,22 +457,33 @@ const body = new THREE.Group();
 pip.add(body);
 
 if (LAYER !== 'eyes') {
-  const b = mesh(pebbleGeometry(), splitClay());
+  const skin = splitClay(C.split);
+  const b = mesh(BODY_GEO, skin);
   body.add(b);
+  if (C.wick) {
+    const w = mesh(new THREE.CapsuleGeometry(0.06, 0.34, 8, 16), mats.graphite);
+    w.position.set(0, 1.62, 0); w.rotation.z = -0.12; body.add(w);
+  }
+  if (C.rim) {
+    for (const z of [0.31, -0.31]) {
+      const ring = mesh(new THREE.TorusGeometry(0.8, 0.035, 16, 160), skin);
+      ring.position.set(0, 0.12, z); body.add(ring);
+    }
+  }
   body.add(arm('L', pose.arms[0], { forward: pose.forwardL }));
   body.add(arm('R', pose.arms[1], { forward: pose.forwardR }));
   const mt = mouth(pose.mouth); body.add(mt);
   if (pose.blush || ['celebrate', 'jumping', 'trophy', 'hello'].includes(POSE)) {
-    body.add(blush(-0.5, -0.1)); body.add(blush(0.55, -0.1));
+    body.add(blush(-C.blush[0], C.blush[1])); body.add(blush(C.blush[0] + 0.03, C.blush[1]));
   }
 }
 if (LAYER !== 'body') {
-  body.add(eye(-0.27, 0.12, pose.eyes, pose.look ?? [0, 0]));
-  body.add(eye(0.27, 0.12, pose.eyes, pose.look ?? [0, 0]));
+  body.add(eye(-C.eye[0], C.eye[1], pose.eyes, pose.look ?? [0, 0]));
+  body.add(eye(C.eye[0], C.eye[1], pose.eyes, pose.look ?? [0, 0]));
 }
 if (LAYER === 'all') {
   const feetY = pose.feetForward ? -0.89 : -0.87;
-  if (!pose.sink && !pose.seat) {
+  if (!pose.sink && !pose.seat && !C.noFeet) {
     pip.add(foot('L', { y: feetY }));
     pip.add(foot('R', { y: feetY }));
   }
@@ -437,8 +519,8 @@ if (pose.sink) {
 body.traverse((o) => { if (o.isMesh) { o.castShadow = true; } });
 
 // Camera.
-if (VIEW === 'close') { camera.position.set(0, 0.35, 5.2); camera.lookAt(0, 0.15, 0); }
-else { camera.position.set(0, 0.55, 7.6); camera.lookAt(0, 0.15 + (pose.jump ?? 0) * 0.5, 0); }
+if (VIEW === 'close') { camera.position.set(0, 0.35 + C.camY, 5.2); camera.lookAt(0, 0.15 + C.camY, 0); }
+else { camera.position.set(0, 0.55 + C.camY, 7.6 + Math.abs(C.camY)); camera.lookAt(0, 0.15 + C.camY + (pose.jump ?? 0) * 0.5, 0); }
 if (pose.seat) { camera.position.set(0, 0.9, 8.6); camera.lookAt(0, 0.35, 0); }
 if (pose.propHigh) { camera.position.y += 0.2; camera.lookAt(0, 0.45, 0); camera.position.z += 0.8; }
 
