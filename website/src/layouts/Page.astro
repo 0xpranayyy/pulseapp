@@ -2,13 +2,14 @@
 import "../style.css";
 import Links from "../components/Links.astro";
 import Legal from "../components/Legal.astro";
-import { CONTACT, SITE } from "../links";
+import Nav from "../components/Nav.astro";
+import { CONTACT, SITE, groups } from "../links";
 const { title, description, updated, missing } = Astro.props.frontmatter ?? Astro.props;
 const path = Astro.url.pathname.replace(/\.html$|\/$/g, "");
 ---
 
 <!doctype html>
-<html lang="en" data-over="ink">
+<html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
@@ -16,24 +17,20 @@ const path = Astro.url.pathname.replace(/\.html$|\/$/g, "");
     <meta name="description" content={description} />
     <meta name="theme-color" content="#0B0B0D" />
     {missing ? <meta name="robots" content="noindex" /> : <link rel="canonical" href={SITE + path} />}
-    <link rel="icon" href="/pulse.svg" />
+    <link rel="icon" href="/pulse.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="preload" as="font" type="font/woff2" href="/AlloDisplay-SemiBold.woff2" crossorigin />
     <link rel="preload" as="font" type="font/woff2" href="/AlloText-Medium.woff2" crossorigin />
   </head>
   <body class="page">
     <a class="skip" href="#text">Skip to the text</a>
-    <header class="wrap page-top">
-      <a href="/" aria-label="Pulse, home">
-        <svg viewBox="0 0 100 100" aria-hidden="true">
-          <clipPath id="disc"><circle cx="50" cy="50" r="50" /></clipPath>
-          <g clip-path="url(#disc)"><rect width="59.5" height="100" fill="currentColor" /><rect x="64.5" width="36" height="100" fill="#A797FF" /></g>
-        </svg>
-        Pulse
-      </a>
-    </header>
+    <Nav ground="ink" />
     <main class="wrap" id="text">
       <h1>{title}</h1>
       <div class="page-grid">
+        <nav class="page-nav" aria-label="Pages">
+          {groups.map((g) => g.links.map(([href, name]) => <a href={href} aria-current={href === path ? "page" : undefined}>{name}</a>))}
+        </nav>
         <article>
           {updated && <p class="updated">Last updated {updated}</p>}
           <slot />
