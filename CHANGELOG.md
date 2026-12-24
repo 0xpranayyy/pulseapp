@@ -13,6 +13,8 @@ throughout; the number in brackets is the build. Times are UTC.
   (15-minute up or down, and this month's Bitcoin prices), then the topics.
 - **Most traded today** now includes the busiest markets, which Home used to
   leave out. Today's call sits below it.
+- **Website:** rebuilt, with a market desk, live matches and a practice trade
+  ([#15](https://github.com/0xpranayyy/pulseapp/pull/15)).
 - **Legal links** in the app open on www.pulseswipe.online ([#14](https://github.com/0xpranayyy/pulseapp/pull/14)).
 
 ## Build 44: 24 Dec, 16:16 ([#13](https://github.com/0xpranayyy/pulseapp/pull/13))
