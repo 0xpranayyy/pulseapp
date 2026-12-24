@@ -423,7 +423,8 @@ struct PictureBackdrop: View {
         .accessibilityHidden(true)
         .task(id: url) {
             guard let url else { image = nil; shownURL = nil; return }
-            let picture = GlowCache.shared.cachedBackdrop(url) ?? (await GlowCache.shared.backdrop(for: url))
+            var picture = GlowCache.shared.cachedBackdrop(url)
+            if picture == nil { picture = await GlowCache.shared.backdrop(for: url) }
             guard !Task.isCancelled, let picture else { return }
             image = picture
             shownURL = url
