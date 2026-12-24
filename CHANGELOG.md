@@ -117,7 +117,7 @@ throughout; the number in brackets is the build. Times are UTC.
 
 - **24 Dec:** a new home page built on a live market price, plus Support, Delete your
   account, Security, Risks, Fees, regions, Terms, Privacy and Licences. Live at
-  https://pulse-markets-e2l.pages.dev.
+  https://www.pulseswipe.online.
 
 ## Design only, not built
 
