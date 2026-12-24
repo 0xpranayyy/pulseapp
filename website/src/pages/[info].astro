@@ -26,7 +26,13 @@ const contact = "support@pulseswipe.online";
   <body>
     <header>
       <a class="brand" href="/">
-        <img src="/pulse.svg" alt="" width="32" height="32" />
+        <svg viewBox="0 0 100 100" width="30" height="30" aria-hidden="true">
+          <clipPath id="disc"><circle cx="50" cy="50" r="50" /></clipPath>
+          <g clip-path="url(#disc)">
+            <rect width="59.5" height="100" fill="#f4f4f6" />
+            <rect x="64.5" width="36" height="100" fill="#a797ff" />
+          </g>
+        </svg>
         Pulse
       </a>
       <a href={privacy ? "/support" : "/privacy"}>
@@ -78,7 +84,9 @@ const contact = "support@pulseswipe.online";
           <h2>Website and support</h2>
           <p>
             The practice calculator runs in your browser. It does not send your
-            practice amount to a trading service. Our website uses locally
+            practice amount to a trading service. To show live
+            prices, your browser asks Polymarket’s public API directly, so
+            Polymarket can see your IP address. Our website uses locally
             hosted fonts. Our hosting provider Cloudflare may process IP addresses,
             browser details and request logs to serve and protect the site. When
             you contact support, we receive your email address and the
@@ -173,8 +181,8 @@ const contact = "support@pulseswipe.online";
   body {
     margin: auto;
     width: min(88%, 1080px);
-    background: #faf9fe;
-    color: #131218;
+    background: #0b0b0d;
+    color: #f4f4f6;
     font:
       17px/1.62 Text,
       sans-serif;
@@ -189,10 +197,10 @@ const contact = "support@pulseswipe.online";
   header,
   footer {
     padding: 26px 0;
-    border-bottom: 1px solid #dedbe8;
+    border-bottom: 1px solid rgba(244, 244, 246, 0.13);
   }
   footer {
-    border-top: 1px solid #dedbe8;
+    border-top: 1px solid rgba(244, 244, 246, 0.13);
     border-bottom: 0;
   }
   .brand {
@@ -208,7 +216,7 @@ const contact = "support@pulseswipe.online";
   h1,
   h2 {
     font: clamp(44px, 7vw, 82px)/1.04 Display;
-    letter-spacing: -0.055em;
+    letter-spacing: -0.045em;
   }
   h2 {
     font-size: clamp(26px, 3vw, 34px);
@@ -216,7 +224,7 @@ const contact = "support@pulseswipe.online";
     letter-spacing: -0.035em;
   }
   p {
-    color: #484453;
+    color: #b9b9c4;
     margin: 0 0 18px;
   }
   a {
@@ -225,10 +233,10 @@ const contact = "support@pulseswipe.online";
     overflow-wrap: anywhere;
   }
   main a {
-    color: #5434b7;
+    color: #a797ff;
   }
   .contact {
-    background: #ece6ff;
+    background: #1b1a22;
     padding: clamp(22px, 4vw, 42px);
     border-radius: 26px;
     margin-top: 48px;

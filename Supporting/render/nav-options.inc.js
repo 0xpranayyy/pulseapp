@@ -87,3 +87,52 @@ S.__css += `
 .lhdr{margin-top:14px;height:44px;display:flex;align-items:center}.lsec{font:600 22px AD;margin-top:14px}
 .lrow{display:flex;align-items:center;gap:14px;height:64px}.lrow img{width:44px;height:44px;border-radius:12px;object-fit:cover}.lt1{font:500 15px AT;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.lt2{font:400 13px AT;margin-top:2px}.lt3{font:600 18px AD}
 `;
+
+// ---------- Scrolling: how the bar answers going down and coming back ----------
+// A list scene that can start scrolled: the header goes, rows move up.
+const scrolledScene = (mode, offset, bar, opts = {}) => {
+  const dk = mode === 'dark', ink = dk ? '#F4F4F6' : '#111113', ink3 = dk ? '#8A8A94' : '#6B6B74', rule = dk ? 'rgba(255,255,255,.07)' : 'rgba(17,17,19,.07)';
+  const rows = [...H, ...H, ...H].slice(offset, offset + 13).map((x, i) => `<div class="lrow" style="${i ? `border-top:1px solid ${rule}` : ''}"><img src="${x.image}"/><div style="flex:1;min-width:0"><div class="lt1" style="color:${ink}">${x.title.replace('...?', '?')}</div><div class="lt2" style="color:${ink3}">${x.n > 1 ? x.lead : ''}</div></div><div class="lt3" style="color:${ink}">${pct(x.p)}</div></div>`).join('');
+  const head = offset ? `<div class="m20 chead" style="color:${ink}">${opts.compact || 'Trending'}</div>`
+    : `<div class="m20 lhdr"><div style="display:flex;align-items:center;gap:10px">${mark(26, ink, dk ? '#A797FF' : '#8F7CF0')}<span class="brand" style="color:${ink}">Pulse</span></div></div><div class="m20 lsec" style="color:${ink}">Trending</div>`;
+  return `<div class="ph" style="background:${dk ? '#0B0B0D' : '#FFFFFF'}">${statusBar(ink)}${head}<div class="m20" style="${offset ? 'margin-top:4px' : ''}">${rows}</div>${opts.edge ? `<div class="sedge ${mode}"></div>` : ''}${bar}<div class="hb" style="background:${ink}"></div></div>`;
+};
+const fed = () => M.outcomes[0];
+const strip = (th, m, inline) => inline
+  ? `<div class="${th.glass} cap" style="flex:1;height:52px;padding:0 14px 0 6px;gap:10px"><img src="${M.image}" class="accimg" style="width:34px;height:34px"/><span class="acct" style="flex:1;color:${th.ink}">Fed decision</span><span class="accv" style="font-size:15px;color:${m === 'dark' ? '#4ADE80' : '#15803D'}">+$1.20</span></div>`
+  : `<div class="${th.glass} cap accrow"><img src="${M.image}" class="accimg"/><div style="flex:1;min-width:0"><div class="acct" style="color:${th.ink}">Fed decision · 25 bps increase</div><div class="accs" style="color:${th.ink2}">You hold Yes · ${pct(fed().p)} now</div></div><div class="accv" style="color:${m === 'dark' ? '#4ADE80' : '#15803D'}">+$1.20</div></div>`;
+const tabsRow = (th, opts = {}) => `<div class="nb" style="position:static;padding:0"><div class="${th.glass} cap" style="flex:1;height:64px;padding:5px">
+  ${TABS.map(([k, l], i) => `<div class="nt">${i === 0 ? `<div class="${th.lens}"></div>` : ''}<div class="ni">${tabIcon(k, i ? th.ink2 : th.ink, th)}</div>${opts.noLabels ? '' : `<span style="color:${i ? th.ink2 : th.ink}">${l}</span>`}</div>`).join('')}</div>
+  <div class="${th.glass} orb">${NI.search(th.ink, 24)}</div></div>`;
+// At rest: strip above, tabs and orb below.
+const restBar = (m) => { const th = NT[m]; return `<div class="nb col">${strip(th, m)}${tabsRow(th)}</div>`; };
+// Scrolling down: the tabs fold to the current tab's orb; the strip slides
+// between the two orbs as one line; the page gets 76pt back.
+const downBar = (m) => { const th = NT[m]; return `<div class="nb"><div class="${th.glass} orb" style="width:52px;height:52px">${th.mark()}</div>${strip(th, m, true)}<div class="${th.glass} orb" style="width:52px;height:52px">${NI.search(th.ink, 22)}</div></div>`; };
+// Coming back up: everything opens again, from the orb out.
+const upBar = (m) => restBar(m).replace('class="nb col"', 'class="nb col" style="opacity:.98"');
+// Reduce Motion: no fold; the bar stays, the strip simply fades.
+const rmBar = (m) => { const th = NT[m]; return `<div class="nb col">${tabsRow(th)}</div>`; };
+// Largest text: labels drop, icons grow, the strip keeps one line.
+const bigBar = (m) => { const th = NT[m]; return `<div class="nb col"><div class="${th.glass} cap accrow"><img src="${M.image}" class="accimg"/><div class="acct" style="flex:1;font-size:19px;color:${th.ink}">Fed decision…</div><div class="accv" style="font-size:19px;color:#4ADE80">+$1.20</div></div>
+  <div class="nb" style="position:static;padding:0"><div class="${th.glass} cap" style="flex:1;height:64px;padding:5px">${TABS.map(([k], i) => `<div class="nt">${i === 0 ? `<div class="${th.lens}"></div>` : ''}<div class="ni" style="transform:scale(1.25)">${tabIcon(k, i ? th.ink2 : th.ink, th)}</div></div>`).join('')}</div><div class="${th.glass} orb">${NI.search(th.ink, 28)}</div></div></div>`; };
+// Reduce Transparency: the same shapes, frosted solid.
+const rtBar = (m) => restBar(m).replaceAll('lgd', 'lgsolid');
+
+S.sc_rest = () => scrolledScene('dark', 0, restBar('dark'));
+S.sc_down = () => scrolledScene('dark', 4, downBar('dark'), { compact: 'Trending', edge: true });
+S.sc_up = () => scrolledScene('dark', 2, upBar('dark'), { compact: 'Trending' });
+S.sc_market = () => marketScene('dark', navE('dark'));
+S.sc_rest_l = () => scrolledScene('light', 0, restBar('light'));
+S.sc_down_l = () => scrolledScene('light', 4, downBar('light'), { compact: 'Trending', edge: true });
+S.sc_rm = () => scrolledScene('dark', 4, rmBar('dark'), { compact: 'Trending' });
+S.sc_big = () => scrolledScene('dark', 0, bigBar('dark'));
+S.sc_rt = () => scrolledScene('dark', 0, rtBar('dark'));
+
+S.__css += `
+.chead{font:600 17px AT;height:44px;display:flex;align-items:center;justify-content:center;margin-top:2px}
+.sedge{position:absolute;left:0;right:0;top:0;height:104px;z-index:1;pointer-events:none}
+.ph .sb{z-index:3}.chead{position:relative;z-index:3}
+.sedge.dark{background:linear-gradient(180deg,rgba(11,11,13,.92) 40%,rgba(11,11,13,0))}.sedge.light{background:linear-gradient(180deg,rgba(255,255,255,.94) 40%,rgba(255,255,255,0))}
+.lgsolid{background:#1C1C20;box-shadow:inset 0 0 0 .5px rgba(255,255,255,.14),0 12px 30px rgba(0,0,0,.5)}
+`;
