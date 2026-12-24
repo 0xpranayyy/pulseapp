@@ -51,9 +51,8 @@ struct FoilPack: View {
                     }
                 }
                 VStack(spacing: width * 0.04) {
-                    PulseMark(size: width * 0.3, ink: Color(hex: "2A2634"))
-                        .opacity(0.82)
-                        .blendMode(.multiply)
+                    PulseMark(size: width * 0.3, ink: Color(hex: "2A2634"), accent: Color(hex: "8F7CF0"))
+                        .opacity(0.85)
                     Text("Pulse")
                         .font(BrandFont.display(.semibold, size: width * 0.09, relativeTo: .title))
                         .foregroundStyle(Color(hex: "2A2634").opacity(0.78))
@@ -62,8 +61,8 @@ struct FoilPack: View {
                         .foregroundStyle(Color(hex: "2A2634").opacity(0.55))
                 }
             } else {
-                PulseMark(size: width * 0.42, ink: Color(hex: "2A2634"))
-                    .opacity(0.8)
+                PulseMark(size: width * 0.42, ink: Color(hex: "2A2634"), accent: Color(hex: "8F7CF0"))
+                    .opacity(0.85)
             }
         }
         .frame(width: width, height: height)
@@ -142,7 +141,10 @@ struct StickerUnlockView: View {
                 Spacer(minLength: 0)
                 ZStack {
                     stickerOut
-                    pack
+                    if !packGone {
+                        pack
+                            .transition(.offset(y: 520).combined(with: .opacity))
+                    }
                 }
                 .frame(height: packHeight + 120)
                 Spacer(minLength: 0)
@@ -212,8 +214,7 @@ struct StickerUnlockView: View {
         }
         .rotation3DEffect(.degrees(appeared ? 0 : 18), axis: (x: 1, y: 0, z: 0))
         .scaleEffect(appeared ? 1 : 0.85)
-        .offset(y: packGone ? 520 : 40)
-        .opacity(packGone ? 0 : 1)
+        .offset(y: 40)
         .gesture(tearGesture, including: opened ? .none : .all)
         .onTapGesture {
             // Reduce Motion, VoiceOver and anyone who'd rather tap: open it.

@@ -63,7 +63,7 @@ final class CallJournalStore {
         }
         #if DEBUG
         // Screenshot runs show the card after a call.
-        if ScreenshotRoute.is("home-called"), journal.entry(on: key) == nil { call(.yes) }
+        if ScreenshotRoute.is("call-made"), journal.entry(on: key) == nil { call(.yes) }
         #endif
     }
 

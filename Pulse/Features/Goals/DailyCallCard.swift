@@ -19,7 +19,7 @@ struct DailyCallCard: View {
     private var haptics: Bool { environment.settings.hapticsEnabled }
     private var showsPip: Bool { environment.settings.showsPip }
 
-    private let pipSize: CGFloat = 96
+    private let pipSize: CGFloat = 128
 
     var body: some View {
         VStack(alignment: .leading, spacing: Layout.Space.l) {
@@ -45,12 +45,15 @@ struct DailyCallCard: View {
                 // Pip sits on the edge: his seat is 55% down the render, so
                 // that line meets the card's top and his feet hang over it.
                 PipView(pose: cheer ? .celebrate : .perch, size: pipSize)
-                    .offset(x: -Layout.Space.s, y: -pipSize * 0.55)
+                    .offset(x: Layout.Space.xs, y: -pipSize * 0.5)
                     .allowsHitTesting(false)
             }
         }
-        .padding(.top, showsPip ? pipSize * 0.38 : 0)
+        .padding(.top, showsPip ? pipSize * 0.42 : 0)
         .animation(Motion.expressive, value: entry?.side)
+        // The card is a glance; past the largest standard size the extra
+        // words only squeeze the question.
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
 
     private var header: some View {
@@ -61,7 +64,7 @@ struct DailyCallCard: View {
             Text("Free · no money")
                 .font(Typography.caption)
                 .foregroundStyle(Brand.inkTertiary)
-            Spacer(minLength: showsPip ? pipSize * 0.7 : 0)
+            Spacer(minLength: showsPip ? pipSize * 0.62 : 0)
         }
     }
 

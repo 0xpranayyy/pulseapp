@@ -404,7 +404,7 @@ if [ "${ONLY:-}" = pip ]; then
   DEMOCALLS=1
   for mode in dark light; do
     shoot $mode home 14
-    shoot $mode home-called 14
+    shoot $mode call-made 14
     shoot $mode goals 10
   done
   shoot dark unlock 6
