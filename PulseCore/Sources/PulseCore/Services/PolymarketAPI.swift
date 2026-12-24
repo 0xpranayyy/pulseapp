@@ -130,11 +130,7 @@ public actor GammaService {
         active: Bool? = true,
         minVolume: Double? = nil,
         featured: Bool? = nil,
-        live: Bool? = nil,
-        startsAfter: Date? = nil,
-        startsBefore: Date? = nil,
-        listedAfter: Date? = nil,
-        excludingTags: [Int] = []
+        live: Bool? = nil
     ) async throws -> [Event] {
         var query: [String: String?] = [
             "limit": String(limit),
@@ -154,45 +150,10 @@ public actor GammaService {
         if sort == .endDate {
             query["end_date_min"] = ISO8601DateFormatter().string(from: Date())
         }
-        // A game's kick-off, and the day a market was listed. Times are
-        // rounded to five minutes so a repeat request can use the cache.
-        func stamp(_ date: Date) -> String {
-            let step = 300.0
-            let rounded = (date.timeIntervalSince1970 / step).rounded(.down) * step
-            return ISO8601DateFormatter().string(from: Date(timeIntervalSince1970: rounded))
-        }
-        if let startsAfter { query["start_time_min"] = stamp(startsAfter) }
-        if let startsBefore { query["start_time_max"] = stamp(startsBefore) }
-        if let listedAfter { query["start_date_min"] = stamp(listedAfter) }
 
         return try await client.get(
-            "/events", query: query,
-            repeated: excludingTags.isEmpty ? [:] : ["exclude_tag_id": excludingTags.map(String.init)],
-            as: [Event].self, freshness: .list
+            "/events", query: query, as: [Event].self, freshness: .list
         )
-    }
-
-    /// Tags Polymarket files games under, and rounds it keeps off its own
-    /// "New" page (hourly prices, daily temperatures).
-    public static let gamesTag = 100639
-    public static let hiddenFromNewTag = 102169
-
-    /// The most traded games starting within `window`.
-    public func upcomingGames(within window: TimeInterval = 36 * 3600, limit: Int = 40) async throws -> [Event] {
-        let now = Date()
-        return try await events(limit: limit, tagSlug: "games", startsAfter: now,
-                                startsBefore: now.addingTimeInterval(window))
-    }
-
-    /// Markets listed in the last few days, most traded first.
-    public func newEvents(days: Double = 4) async throws -> [Event] {
-        try await events(limit: 100, listedAfter: Date().addingTimeInterval(-days * 86_400),
-                         excludingTags: [Self.gamesTag, Self.hiddenFromNewTag])
-    }
-
-    /// The 15-minute "up or down" rounds, soonest to close first.
-    public func upDownRounds() async throws -> [Event] {
-        try await events(limit: 60, sort: .endDate, tagSlug: "15M")
     }
 
     /// The sub-topics Polymarket files under a category, in Polymarket's

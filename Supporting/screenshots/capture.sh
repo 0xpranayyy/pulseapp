@@ -382,25 +382,6 @@ if [ "${ONLY:-}" = shell ]; then
   exit 0
 fi
 
-# ONLY=home: Home with its match cards, each of its tabs and the folded
-# header, dark and light, with the longest names and at the largest text.
-if [ "${ONLY:-}" = home ]; then
-  for screen in home home-folded home-new home-live home-sports home-crypto home-politics home-lower home-bottom; do
-    shoot dark "$screen" 13
-  done
-  for screen in home home-folded home-new home-sports home-crypto; do shoot light "$screen" 13; done
-  DATA=stress PREFIX=stress-
-  for screen in home home-live home-sports; do shoot dark "$screen" 10; done
-  unset DATA
-  PREFIX=large-
-  xcrun simctl ui "$UDID" content_size accessibility-extra-extra-extra-large
-  for screen in home home-new home-sports home-crypto; do shoot dark "$screen" 13; done
-  xcrun simctl ui "$UDID" content_size large
-  unset PREFIX
-  ls "$OUT"
-  exit 0
-fi
-
 # ONLY=tour: one dark shot of every main screen, signed out and on the
 # demo account, to compare the app against the design boards.
 if [ "${ONLY:-}" = tour ]; then
