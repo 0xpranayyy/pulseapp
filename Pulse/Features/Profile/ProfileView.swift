@@ -434,6 +434,8 @@ struct ProfileView: View {
                 }
             toggleRow("Sounds", icon: "speaker.wave.2", isOn: $settings.soundsEnabled)
                 .haptic(Haptics.selection(enabled:), on: settings.soundsEnabled)
+            toggleRow("Show Pip", icon: "face.smiling", isOn: $settings.showsPip)
+                .haptic(Haptics.selection(enabled:), on: settings.showsPip)
         }
     }
 

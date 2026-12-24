@@ -1320,6 +1320,12 @@ final class SettingsStore {
         didSet { defaults.set(hapticsEnabled, forKey: "pulse.haptics") }
     }
 
+    /// Pip, the mascot, in empty states, results and the daily call. Off
+    /// shows the plain Pulse mark instead.
+    var showsPip: Bool {
+        didSet { defaults.set(showsPip, forKey: "pulse.showsPip") }
+    }
+
     /// Sound effects: today only the receipt printer. They also follow the
     /// phone's silent switch.
     var soundsEnabled: Bool {
@@ -1377,6 +1383,7 @@ final class SettingsStore {
         self.slippageLimit = slippage > 0 ? slippage : 0.05
         self.confirmBeforeTrading = defaults.object(forKey: "pulse.confirmBeforeTrading") as? Bool ?? true
         self.hapticsEnabled = defaults.object(forKey: "pulse.haptics") as? Bool ?? true
+        self.showsPip = defaults.object(forKey: "pulse.showsPip") as? Bool ?? true
         self.soundsEnabled = defaults.object(forKey: "pulse.sounds") as? Bool ?? true
         self.oddsFormat = defaults.string(forKey: "pulse.oddsFormat").flatMap(OddsFormat.init(rawValue:)) ?? .percent
         self.hasOnboarded = defaults.bool(forKey: "pulse.hasOnboarded")
