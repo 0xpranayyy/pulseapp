@@ -488,6 +488,26 @@ if [ "${ONLY:-}" = tabs ]; then
   exit 0
 fi
 
+# ONLY=nav: the tab bar with its Search orb and the held-position strip
+# (demo account), the bar minimised on a scrolled Home, and a market's
+# back orb beside the Buy dock.
+if [ "${ONLY:-}" = nav ]; then
+  DATA=demo
+  for mode in dark light; do
+    shoot "$mode" home 12
+    shoot "$mode" home-lower 12
+    shoot "$mode" portfolio 12
+    shoot "$mode" market 14
+  done
+  xcrun simctl ui "$UDID" content_size accessibility-extra-extra-extra-large
+  PREFIX="large-"
+  shoot dark home 12
+  shoot dark market 14
+  xcrun simctl ui "$UDID" content_size large
+  unset DATA PREFIX
+  exit 0
+fi
+
 # ONLY=market shoots the market screens alone, normal and stressed.
 if [ "${ONLY:-}" = market ]; then
   for mode in light dark; do

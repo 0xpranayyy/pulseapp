@@ -1061,7 +1061,20 @@ struct MarketDetailView: View {
     // MARK: Trade bar
 
     private func tradeBar(_ model: MarketDetailViewModel) -> some View {
+        // E · the tab bar has folded away: its glass comes back as a back
+        // orb under the thumb and the Buy dock beside it.
         GlassEffectContainer(spacing: Layout.Space.s) {
+          HStack(spacing: Layout.Space.s) {
+            Button { dismiss() } label: {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 19, weight: .semibold))
+                    .foregroundStyle(Brand.ink)
+                    .frame(width: 66, height: 66)
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .glassEffect(.regular.interactive(), in: .circle)
+            .accessibilityLabel("Back")
             if !model.canTrade {
                 HStack(spacing: Layout.Space.s) {
                     Image(systemName: "moon.zzz")
@@ -1077,7 +1090,7 @@ struct MarketDetailView: View {
                     .foregroundStyle(Brand.inkSecondary)
                 }
                 .padding(.horizontal, Layout.Space.l)
-                .frame(maxWidth: .infinity, minHeight: 54)
+                .frame(maxWidth: .infinity, minHeight: 66)
                 .glassEffect(.regular, in: .capsule)
             } else {
                 HStack(spacing: Layout.Space.s) {
@@ -1099,6 +1112,7 @@ struct MarketDetailView: View {
                 .glassEffect(.regular, in: .capsule)
                 .animation(Motion.quick, value: model.selectedMarket.id)
             }
+          }
         }
         .padding(.horizontal, Layout.gutter)
         .padding(.top, Layout.Space.s)
