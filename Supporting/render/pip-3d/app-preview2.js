@@ -10,6 +10,7 @@ const D = JSON.parse(fs.readFileSync(process.env.DATA, 'utf8'));
 const OUT = process.env.OUT || path.join(__dirname, '..', '..', '..', 'docs');
 const font = (f) => 'data:font/woff2;base64,' + fs.readFileSync(path.join(__dirname, '..', 'fonts', f)).toString('base64');
 const P = (n) => 'data:image/png;base64,' + fs.readFileSync(path.join(PIP, 'all', `${n}.png`)).toString('base64');
+const S = (n) => 'data:image/png;base64,' + fs.readFileSync(path.join(PIP, 'clean', `${n}.png`)).toString('base64');
 
 const call = D.binary;
 const pct = (p) => (p < 0.01 ? '<1' : p > 0.99 ? '>99' : Math.round(p * 100)) + '%';
@@ -84,10 +85,10 @@ body{width:2280px;background:#ECEAF1;font-family:AT;-webkit-font-smoothing:antia
 .mrow .t{flex:1;min-width:0}.mrow .t div{font:400 16px/1.3 AT;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.mrow .t span{font:400 13px AT;color:#8E8C96}
 .mrow .v{text-align:right;font:500 17px AT}.mrow .v span{display:block;font:400 13px AT;color:#57E39A}.mrow .v span.dn{color:#FF8A8A}
 
-.call{position:relative;margin-top:96px;border-radius:30px;padding:22px 20px 18px;
+.call{position:relative;margin-top:104px;border-radius:30px;padding:22px 20px 18px;
   background:radial-gradient(120% 80% at 85% 0%,rgba(167,151,255,.30),transparent 55%),linear-gradient(170deg,#211D33 0%,#151419 70%);
   border:.5px solid rgba(167,151,255,.28);box-shadow:inset 0 1px 0 rgba(255,255,255,.06)}
-.call .pip{position:absolute;right:-2px;top:-136px;width:196px;filter:drop-shadow(0 18px 22px rgba(0,0,0,.45))}
+.call .pip{position:absolute;right:4px;top:-119px;width:214px;z-index:3;filter:drop-shadow(0 18px 22px rgba(0,0,0,.45))}
 .call .lbl{display:flex;align-items:center;gap:8px;font:500 13px AT;color:#C4B9FF}
 .call .lbl i{width:7px;height:7px;border-radius:50%;background:#A797FF;box-shadow:0 0 0 4px rgba(167,151,255,.18)}
 .call .qq{font:500 23px/1.22 AD;letter-spacing:-.02em;margin-top:12px;max-width:236px}
@@ -120,25 +121,27 @@ body{width:2280px;background:#ECEAF1;font-family:AT;-webkit-font-smoothing:antia
 .ring>div{width:38px;height:38px;border-radius:50%;background:#0B0B0D;display:flex;align-items:center;justify-content:center;font:500 12px AT;color:#C4B9FF}
 .goal{display:flex;align-items:center;gap:14px;padding:12px 0;border-bottom:.5px solid rgba(255,255,255,.07)}
 .goal .t{flex:1}.goal .t div{font:500 16px AT}.goal .t span{font:400 13px AT;color:#8E8C96}
-.goal .rw{width:52px;height:52px;border-radius:15px;background:#1A1920;display:flex;align-items:center;justify-content:center;overflow:hidden;position:relative}
-.goal .rw img{width:74px;max-width:none}
+.goal .rw{width:52px;height:52px;border-radius:15px;background:radial-gradient(circle,rgba(167,151,255,.14),#17161C 70%);display:flex;align-items:center;justify-content:center;overflow:hidden;position:relative}
+.goal .rw img{width:62px;max-width:none}
 .goal .rw.off img{filter:brightness(0) invert(1);opacity:.08}
 .goal .rw.off:after{content:"";position:absolute;inset:0}
 .stat{flex:1;border-radius:20px;background:#151419;border:.5px solid rgba(255,255,255,.07);padding:13px 14px}
 .stat b{display:block;font:600 24px AD;letter-spacing:-.02em}.stat span{font:400 12px AT;color:#8E8C96}
 
 .album{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:20px}
-.album .s{aspect-ratio:.82;border-radius:22px;position:relative;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;padding-bottom:10px}
-.album .s img{position:absolute;left:50%;top:45%;width:128%;transform:translate(-50%,-50%);max-width:none}
-.album .s span{position:relative;font:500 11.5px AT;color:rgba(255,255,255,.85)}
+.album .s{aspect-ratio:.82;border-radius:22px;position:relative;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;padding-bottom:10px;background:radial-gradient(80% 60% at 50% 38%,rgba(167,151,255,.16),#141318 75%);border:.5px solid rgba(255,255,255,.06)}
+.album .s img{position:absolute;left:50%;top:44%;width:116%;transform:translate(-50%,-50%) rotate(var(--r,0deg));max-width:none}
+.album .s span{position:relative;font:500 12px AT;color:#C9C4DD}
 .album .s.off{background:#141318!important;border:.5px dashed rgba(255,255,255,.1)}
-.album .s.off img{filter:brightness(0) invert(1);opacity:.06}
+.album .s.off img{filter:brightness(0) invert(1);opacity:.07}
 .album .s.off span{color:#6B6975;display:flex;gap:5px;align-items:center}
 .album .s.new{box-shadow:0 0 0 2px #A797FF}
 
 .bars{position:absolute;left:16px;right:16px;top:58px;display:flex;gap:5px;z-index:6}.bars i{flex:1;height:3px;border-radius:2px;background:rgba(255,255,255,.28)}.bars i.on{background:#fff}
 .sheet{position:absolute;left:8px;right:8px;bottom:8px;border-radius:52px;background:#16151A;border:.5px solid rgba(255,255,255,.08);padding:0 24px 30px}
 .grab{width:38px;height:5px;border-radius:3px;background:rgba(255,255,255,.22);margin:10px auto 0}
+.cut{filter:drop-shadow(2.5px 0 0 #fff) drop-shadow(-2.5px 0 0 #fff) drop-shadow(0 2.5px 0 #fff) drop-shadow(0 -2.5px 0 #fff) drop-shadow(0 10px 14px rgba(0,0,0,.5))}
+.floor{position:absolute;left:50%;transform:translateX(-50%);border-radius:50%;background:radial-gradient(closest-side,rgba(167,151,255,.34),rgba(167,151,255,.08) 60%,transparent)}
 .kv{display:flex;justify-content:space-between;padding:12px 0;border-bottom:.5px dashed rgba(255,255,255,.1);font:400 15px AT;color:#9A98A3}.kv b{font-weight:500;color:#F4F4F6}
 `;
 
@@ -168,11 +171,11 @@ const homeCall = (state) => {
       <div class="lab"><span>Yes ${at}%</span><span>No ${100 - at}%</span></div></div>
       <div class="free">${week(5, 5)}<div class="s">5-day streak<span>Resolves Jan 15</span></div></div>`;
   }
-  const pose = state === 'open' ? 'call' : 'celebrate';
+  const pose = state === 'open' ? 'perch' : 'celebrate';
   const conf = state === 'open' ? '' : '';
   return frame(`<div class="page">
     <div class="hdr"><div class="brand"><i></i>Pulse</div><div class="pill glass">$26.61</div></div>
-    <div class="call"><img class="pip" src="${P(pose)}">${conf}
+    <div class="call">${state === 'open' ? '<div style="position:absolute;right:62px;top:-6px;width:110px;height:14px;border-radius:50%;background:radial-gradient(closest-side,rgba(0,0,0,.55),transparent);z-index:2"></div>' : ''}<img class="pip" src="${state === 'open' ? S(pose) : P(pose)}">${conf}
       <div class="lbl"><i></i>${state === 'open' ? "Today's call" : 'Called · see you Jan 15'}</div>
       <div class="qq">${q}</div>
       <div class="meta"><img src="${call.image}">$95K traded · ends Jan 15</div>${body}</div>
@@ -181,7 +184,7 @@ const homeCall = (state) => {
 
 // 3 · Resolved: you called it
 const resolved = frame(`<div class="page" style="padding:0;background:radial-gradient(70% 42% at 50% 30%,rgba(167,151,255,.34),transparent 70%),#0B0B0D">
-  <div class="shadow" style="top:418px;width:200px"></div>
+  <div class="floor" style="top:380px;width:330px;height:90px"></div><div class="shadow" style="top:418px;width:200px"></div>
   <img src="${P('trophy')}" style="position:absolute;left:50%;top:70px;width:420px;transform:translateX(-50%)">
   <div style="position:absolute;left:0;right:0;top:470px;text-align:center;padding:0 30px">
     <div style="font:500 14px AT;color:#C4B9FF">Resolved Yes · Jan 15</div>
@@ -208,7 +211,7 @@ const goalsPage = frame(`<div class="page" style="background:radial-gradient(90%
   <div style="text-align:center;font:400 16px AT;color:#9A98A3;margin-top:-6px">day streak · keep it going</div>
   <div style="display:flex;gap:10px;margin-top:22px"><div class="stat"><b>7/10</b><span>calls right</span></div><div class="stat"><b>9/16</b><span>stickers</span></div><div class="stat"><b>12</b><span>best streak</span></div></div>
   <div class="sec" style="margin-top:22px"><b>This week</b><span>2 left</span></div>
-  ${goals.map(([p, t, s, f]) => `<div class="goal">${ring(f)}<div class="t"><div>${t}</div><span>${s}</span></div><div class="rw ${f >= 1 ? '' : 'off'}"><img src="${P(p)}"></div></div>`).join('')}
+  ${goals.map(([p, t, s, f]) => `<div class="goal">${ring(f)}<div class="t"><div>${t}</div><span>${s}</span></div><div class="rw ${f >= 1 ? '' : 'off'}"><img class="${f >= 1 ? 'cut' : ''}" src="${S(p)}" style="${f >= 1 ? 'transform:rotate(-6deg)' : ''}"></div></div>`).join('')}
 </div>`);
 
 // 5 · Sticker album
@@ -219,15 +222,15 @@ const albumPage = frame(`<div class="page">
   <div class="hdr"><div class="pill glass" style="width:36px;padding:0;justify-content:center">${icons.back}</div><div style="font:500 17px AT">Stickers</div><div class="pill glass" style="width:36px;padding:0;justify-content:center">${icons.share}</div></div>
   <div style="font:600 34px AD;letter-spacing:-.03em;margin-top:18px">9 of 16</div><div style="font:400 15px AT;color:#9A98A3;margin-top:4px">Tap one to share it. Earn the rest with calls and goals.</div>
   <div class="album">${album.map(([p, n], i) => i < 9
-    ? `<div class="s ${i === 5 ? 'new' : ''}" style="background:radial-gradient(90% 70% at 50% 25%,${tints[i]},#1B1828 95%)"><img src="${P(p)}"><span>${n}</span></div>`
-    : `<div class="s off"><img src="${P(p)}"><span>${icons.lock}${n}</span></div>`).join('')}</div>
+    ? `<div class="s ${i === 5 ? 'new' : ''}"><img class="cut" style="--r:${[-5, 4, -3, 5, -4, 3, -5, 4, -2][i]}deg" src="${S(p)}"><span>${n}</span></div>`
+    : `<div class="s off"><img src="${S(p)}"><span>${icons.lock}${n}</span></div>`).join('')}</div>
 </div>`);
 
 // 6 · Unlock
 const rays = Array.from({ length: 14 }, (_, i) => `<div style="position:absolute;left:50%;top:300px;width:3px;height:300px;transform-origin:50% 0;transform:rotate(${i * (360 / 14)}deg);background:linear-gradient(rgba(196,185,255,.22),transparent)"></div>`).join('');
 const unlock = frame(`<div class="page" style="padding:0;background:radial-gradient(65% 40% at 50% 32%,#3B3266,#0B0B0D 75%)">${rays}
   <div style="position:absolute;left:50%;top:150px;width:300px;height:300px;border-radius:50%;transform:translateX(-50%);background:radial-gradient(circle at 50% 35%,rgba(255,255,255,.18),rgba(167,151,255,.12) 45%,rgba(167,151,255,.04) 70%);border:.5px solid rgba(255,255,255,.2);box-shadow:inset 0 2px 0 rgba(255,255,255,.12),0 30px 60px rgba(0,0,0,.4)"></div>
-  <img src="${P('trophy')}" style="position:absolute;left:50%;top:84px;width:380px;transform:translateX(-50%)">
+  <img class="cut" src="${S('trophy')}" style="position:absolute;left:50%;top:130px;width:300px;transform:translateX(-50%) rotate(-6deg)">
   <div style="position:absolute;left:0;right:0;top:500px;text-align:center;padding:0 34px">
     <span class="chip" style="background:rgba(167,151,255,.16);color:#C4B9FF">New sticker · 10 of 16</span>
     <div style="font:600 40px/1.05 AD;letter-spacing:-.035em;margin-top:16px">7 days in a row</div>
@@ -279,8 +282,8 @@ const welcomeImg = home[0].image;
 const welcome = frame(`<div class="page" style="padding:0;background:#0B0B0D">
   <img src="${welcomeImg}" style="position:absolute;left:-40%;top:-10%;width:180%;height:70%;object-fit:cover;filter:blur(60px) saturate(1.4);opacity:.55">
   <div style="position:absolute;inset:0;background:linear-gradient(180deg,rgba(11,11,13,.2),#0B0B0D 62%)"></div>
-  <div class="glass" style="position:absolute;left:60px;top:130px;border-radius:22px 22px 22px 6px;padding:12px 16px;font:500 17px AT;z-index:3">Hi, I'm Pip 👋</div>
-  <img src="${P('hello')}" style="position:absolute;left:50%;top:120px;width:380px;transform:translateX(-50%)">
+  <div class="glass" style="position:absolute;left:60px;top:130px;border-radius:22px 22px 22px 6px;padding:12px 16px;font:500 17px AT;z-index:3">Hi, I'm Pip.</div>
+  <div class="floor" style="top:400px;width:340px;height:90px"></div><img src="${P('hello')}" style="position:absolute;left:50%;top:120px;width:380px;transform:translateX(-50%)">
   <div style="position:absolute;left:28px;right:28px;top:520px">
     <div style="font:600 42px/1.04 AD;letter-spacing:-.04em">See what the world thinks will happen.</div>
     <div style="font:400 17px/1.5 AT;color:#9A98A3;margin-top:14px">Live odds on news, sports and crypto, backed by real money on Polymarket.</div></div>
@@ -288,7 +291,7 @@ const welcome = frame(`<div class="page" style="padding:0;background:#0B0B0D">
   <div style="position:absolute;left:0;right:0;bottom:62px;text-align:center;font:500 16px AT;color:#C4B9FF">I already use Polymarket</div></div>`);
 const emptyWatch = frame(`<div class="page">
   <div class="hdr"><div style="font:600 34px AD;letter-spacing:-.03em">Watchlist</div></div>
-  <div class="shadow" style="top:438px;width:190px"></div>
+  <div class="floor" style="top:400px;width:320px;height:90px"></div><div class="shadow" style="top:436px;width:190px"></div>
   <img src="${P('starry')}" style="position:absolute;left:50%;top:150px;width:360px;transform:translateX(-50%)">
   <div style="position:absolute;left:30px;right:30px;top:500px;text-align:center">
     <div style="font:600 28px/1.1 AD;letter-spacing:-.03em">Nothing starred yet</div>

@@ -38,7 +38,7 @@ const server = http.createServer((req, res) => {
   for (const j of jobs) {
     const extra = process.env.VIEW ? `&view=${process.env.VIEW}` : '';
     const eyes = process.env.EYES ? '&eyes='+process.env.EYES : '';
-    const bg = (process.env.BG ? `&bg=${encodeURIComponent(process.env.BG)}` : '') + (process.env.CHAR ? `&char=${process.env.CHAR}` : '');
+    const bg = (process.env.BG ? `&bg=${encodeURIComponent(process.env.BG)}` : '') + (process.env.CHAR ? `&char=${process.env.CHAR}` : '') + (process.env.CLEAN ? '&clean=1' : '');
     await page.goto(`http://127.0.0.1:${port}/scene.html?pose=${j.pose}&size=${SIZE}&layer=${j.layer}${extra}${bg}${eyes}`);
     await page.waitForFunction(() => window.__done === true, null, { timeout: 120000 });
     await page.screenshot({ path: path.join(OUT, `${j.name}.png`), omitBackground: !process.env.BG });

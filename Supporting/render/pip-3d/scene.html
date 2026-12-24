@@ -27,7 +27,7 @@ const VIEW = params.get('view') || 'full';       // full | close | crowd
 const BG = params.get('bg');                     // transparent unless given
 
 const LILAC = new THREE.Color('#A797FF');
-const GRAPHITE = new THREE.Color(params.get('ink') || '#24212C');
+const GRAPHITE = new THREE.Color(params.get('ink') || '#2A2634');
 const EYE = new THREE.Color('#0E0D12');
 const SPLIT = 0.24;   // x of the cut in body units: 62% lilac
 
@@ -60,14 +60,21 @@ key.shadow.normalBias = 0.02;
 key.shadow.camera.left = -4; key.shadow.camera.right = 4;
 key.shadow.camera.top = 4; key.shadow.camera.bottom = -4;
 scene.add(key);
-const rim = new THREE.DirectionalLight('#cfc8ff', 1.4);
-rim.position.set(3, 2.5, -4);
+const rim = new THREE.DirectionalLight('#c9bfff', 2.6);
+rim.position.set(3.2, 2.2, -3.6);
 scene.add(rim);
+const rim2 = new THREE.DirectionalLight('#b3a6ff', 1.3);
+rim2.position.set(-3.4, 1.2, -3.2);
+scene.add(rim2);
+const bounce = new THREE.DirectionalLight('#ffd9c7', 0.35);
+bounce.position.set(0, -4, 3);
+scene.add(bounce);
 const fill = new THREE.HemisphereLight('#ffffff', '#2a2633', 0.55);
 scene.add(fill);
 
 // The ground only catches the shadow.
-const ground = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), new THREE.ShadowMaterial({ opacity: 0.3 }));
+const CLEAN = params.get('clean') === '1';
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), new THREE.ShadowMaterial({ opacity: CLEAN ? 0 : 0.3 }));
 ground.rotation.x = -Math.PI / 2;
 ground.position.y = -0.99;
 ground.receiveShadow = true;
@@ -460,6 +467,7 @@ const POSES = {
   waiting:   { eyes: 'open', look: [0.6, -0.6], mouth: 'flat', arms: [0.15, 1.0], forwardR: -1.2, prop: 'stopwatch' },
   trophy:    { eyes: 'happy', mouth: 'open', arms: [2.75, 2.75], prop: 'trophy', propHigh: true, extra: 'confetti' },
   call:      { eyes: 'open', mouth: 'smile', arms: [0.15, 2.05], prop: 'card' },
+  perch:     { eyes: 'open', mouth: 'smile', arms: [0.35, 2.05], prop: 'card', seat: true, noBlock: true },
   starry:    { eyes: 'happy', mouth: 'smile', arms: [0.9, 0.9], forwardL: -1.1, forwardR: -1.1, prop: 'star', blush: true, tilt: -0.06 },
 };
 
@@ -501,10 +509,11 @@ if (LAYER === 'all') {
     pip.add(foot('R', { y: feetY }));
   }
   if (pose.seat) {
-    const f1 = foot('L', { y: -1.08 }); f1.position.z = 0.74; f1.rotation.x = 0.35; pip.add(f1);
-    const f2 = foot('R', { y: -1.08 }); f2.position.z = 0.74; f2.rotation.x = 0.35; pip.add(f2);
+    const fy = pose.noBlock ? -0.84 : -1.08, fz = pose.noBlock ? 0.42 : 0.74;
+    const f1 = foot('L', { y: fy }); f1.position.z = fz; f1.rotation.x = 0.35; pip.add(f1);
+    const f2 = foot('R', { y: fy }); f2.position.z = fz; f2.rotation.x = 0.35; pip.add(f2);
     const block = mesh(new RoundedBoxGeometry(1.8, 1.24, 1.1, 6, 0.14), clay('#E8E4F3', { roughness: 0.75 }));
-    block.position.set(0, -0.37, 0.05); scene.add(block);
+    block.position.set(0, -0.37, 0.05); if (!pose.noBlock) scene.add(block);
   }
 
   const hold = (obj, x, y, z) => { obj.position.set(x, y, z); body.add(obj); };
@@ -515,7 +524,7 @@ if (LAYER === 'all') {
   if (pose.prop === 'stopwatch') hold(stopwatch(), 0.62, -0.25, 0.85);
   if (pose.prop === 'trophy') { const t = trophy(); t.scale.setScalar(1.7); hold(t, 0, 1.22, 0.2); }
   if (pose.prop === 'card') { const c = card('Yes', '#2EBD6B'); c.scale.setScalar(1.25); c.rotation.z = -0.12; hold(c, 1.22, 0.5, 0.3); }
-  if (pose.extra === 'confetti') scene.add(confetti());
+  if (pose.extra === 'confetti' && !CLEAN) scene.add(confetti());
   if (pose.extra === 'zees') scene.add(zees());
   if (pose.extra === 'question') scene.add(question());
 }
