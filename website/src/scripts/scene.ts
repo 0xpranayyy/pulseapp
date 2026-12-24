@@ -75,7 +75,7 @@ function draw() {
     knock.style.clipPath = `inset(0 ${W - line - gap}px 0 ${line - gap}px)`;
     // `translate`, not `transform`: the held grip also scales, which would move it off the line.
     grip.style.translate = `calc(${line}px - 50%) -50%`;
-    const pad = wide ? 44 : 34, edge = wide ? 32 : 20;
+    const pad = wide ? 44 : 34, edge = wide ? 32 : 8;
     oddYes.style.transform = `translate3d(${Math.max(edge, line - pad - oddYes.offsetWidth)}px,0,0)`;
     oddNo.style.transform = `translate3d(${Math.min(W - edge - oddNo.offsetWidth, line + pad)}px,0,0)`;
     oddYes.style.opacity = String(clamp((line - pad - oddYes.offsetWidth - edge + 10) / 10));
