@@ -204,7 +204,6 @@ final class LiveSmokeTests: XCTestCase {
 
     /// Home's match cards and tabs, from what Polymarket returns right now.
     func testHomeMatchesAndTabs() async throws {
-        try requireLive()
         let gamma = GammaService()
         async let live = gamma.events(limit: 40, sort: .volume24hr, live: true)
         async let soon = gamma.upcomingGames()
