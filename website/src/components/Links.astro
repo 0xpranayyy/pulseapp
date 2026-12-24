@@ -1,0 +1,13 @@
+---
+import { groups } from "../links";
+const here = Astro.url.pathname.replace(/\.html$|\/$/g, "");
+---
+
+<nav class="links" aria-label="Help, trading and legal pages">
+  {groups.map((g) => (
+    <div>
+      <p>{g.name}</p>
+      <ul>{g.links.map(([href, name]) => <li><a href={href} aria-current={href === here ? "page" : undefined}>{name}</a></li>)}</ul>
+    </div>
+  ))}
+</nav>

@@ -35,6 +35,15 @@ struct LegalView: View {
                         Polymarket. Gas-free wallet transactions pass through Pulse's \
                         relay server on their way to Polymarket's relayer.
                         """)
+                    DottedRule()
+                    VStack(alignment: .leading, spacing: 0) {
+                        page("Terms of Use", "terms")
+                        page("Privacy Policy", "privacy")
+                        page("Risks", "risk")
+                        page("Fees", "fees")
+                        page("Where you can trade", "regions")
+                        page("Licences", "licences")
+                    }
                 }
                 .padding(Layout.gutter)
             }
@@ -46,6 +55,26 @@ struct LegalView: View {
                 }
             }
         }
+    }
+
+    private static let site = URL(string: "https://pulse-markets-e2l.pages.dev")!
+
+    /// A full page on the Pulse website, opened in the browser.
+    private func page(_ title: String, _ path: String) -> some View {
+        Link(destination: Self.site.appending(path: path)) {
+            HStack {
+                Text(title)
+                Spacer()
+                Image(systemName: "arrow.up.right")
+                    .foregroundStyle(Brand.inkSecondary)
+                    .accessibilityHidden(true)
+            }
+            .font(Typography.callout)
+            .foregroundStyle(Brand.ink)
+            .frame(maxWidth: .infinity, minHeight: 48)
+            .contentShape(.rect)
+        }
+        .accessibilityHint("Opens in your browser")
     }
 
     private func section(_ title: String, _ body: String) -> some View {

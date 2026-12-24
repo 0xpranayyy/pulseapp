@@ -538,6 +538,9 @@ S.mk_buy = () => withGlow(S.buy(), B.image, 520);
 eval(['market-options.inc.js', 'market-a.inc.js', 'nav-options.inc.js'].map((f) => fs.readFileSync(path.join(__dirname, f), 'utf8')).join('\n'));
 
 const boards = [
+  ['nav-scroll', 'Tab bar, scrolling and access', 'How B with D answers the thumb: at rest, scrolling down (the tabs fold to orbs, the strip rides between them on one line, the page gets 76pt back), coming back up (everything opens from the orb out), and a market (E). Then the same bar for Reduce Motion, the largest text and Reduce Transparency.', [
+    ['sc_rest', '1 · At rest'], ['sc_down', '2 · Scrolling down'], ['sc_up', '3 · Coming back up'], ['sc_market', '4 · On a market'], ['sc_rest_l', '5 · At rest, light'], ['sc_down_l', '6 · Scrolling down, light'],
+    ['sc_rm', 'Reduce Motion: no fold'], ['sc_big', 'Largest text: icons, no labels'], ['sc_rt', 'Reduce Transparency: frosted solid']], 6],
   ['nav', 'Tab bar, Liquid Glass', 'Five ways to float the tab bar, each over the real Home in dark and a page of pictures in light, so the glass has something to bend. A and B keep the system\u2019s layout; C, D and E go further.', [
     ['nav_a_d', 'A · Lens'], ['nav_b_d', 'B · Split with search orb'], ['nav_bmin_d', 'B · scrolled: the bar steps aside'], ['nav_c_d', 'C · Morph'], ['nav_d_d', 'D · Live accessory'], ['nav_e_d', 'E · Market morph'],
     ['nav_a_l', 'A · Lens'], ['nav_b_l', 'B · Split with search orb'], ['nav_bmin_l', 'B · scrolled'], ['nav_c_l', 'C · Morph'], ['nav_d_l', 'D · Live accessory'], ['nav_e_l', 'E · Market morph']], 6],
