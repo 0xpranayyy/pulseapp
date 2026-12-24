@@ -72,6 +72,68 @@ workflows:
       - shots/*.mp4
       - build_logs/*.log
 
+  # Asks App Store Connect where the latest TestFlight builds stand: Apple's
+  # processing, export compliance, and which tester groups have them.
+  # Reads only; changes nothing.
+  ios-testflight-status:
+    name: Pulse → TestFlight status
+    instance_type: mac_mini_m2
+    max_build_duration: 10
+    integrations:
+      app_store_connect: hoyakerii-asc
+    environment:
+      vars:
+        BUNDLE_ID: com.pulse.polymarket
+    scripts:
+      - name: Read build status
+        script: |
+          set -e
+          PY=$(head -1 "$(command -v app-store-connect)" | sed 's/^#!//')
+          "$PY" - <<'PYEOF'
+          import os
+          from codemagic.apple.app_store_connect import AppStoreConnectApiClient, IssuerId, KeyIdentifier
+
+          def env(name):
+              value = os.environ[name]
+              if value.startswith("@file:"):
+                  return open(os.path.expanduser(value[6:])).read()
+              if value.startswith("@env:"):
+                  return os.environ[value[5:]]
+              return value
+
+          client = AppStoreConnectApiClient(
+              KeyIdentifier(env("APP_STORE_CONNECT_KEY_IDENTIFIER")),
+              IssuerId(env("APP_STORE_CONNECT_ISSUER_ID")),
+              env("APP_STORE_CONNECT_PRIVATE_KEY"),
+          )
+
+          def get(path, **params):
+              r = client.session.get(f"{client.API_URL}{path}", params=params)
+              if r.status_code >= 300:
+                  print("  !", path, r.status_code, r.text[:400])
+                  return {"data": [], "included": []}
+              return r.json()
+
+          app = get("/apps", **{"filter[bundleId]": os.environ["BUNDLE_ID"]})["data"][0]["id"]
+          d = get("/builds", **{"filter[app]": app, "sort": "-uploadedDate", "limit": 6, "include": "buildBetaDetail"})
+          detail = {x["id"]: x["attributes"] for x in d.get("included", []) if x["type"] == "buildBetaDetails"}
+          for b in d["data"]:
+              a = b["attributes"]
+              ref = (b["relationships"]["buildBetaDetail"].get("data") or {}).get("id")
+              print("build", a["version"], a["processingState"], "uploaded", a["uploadedDate"], "expired", a["expired"],
+                    "encryption", a.get("usesNonExemptEncryption"), "beta", detail.get(ref))
+          groups = get("/betaGroups", **{"filter[app]": app, "limit": 20})["data"]
+          for g in groups:
+              a = g["attributes"]
+              n = get(f"/betaGroups/{g['id']}/betaTesters", limit=200)["data"]
+              have = get(f"/betaGroups/{g['id']}/builds", limit=10)["data"]
+              print("group", a["name"], "internal", a["isInternalGroup"], "all builds", a.get("hasAccessToAllBuilds"),
+                    "testers", len(n), [t["attributes"].get("state") for t in n][:10], "builds", [x["attributes"]["version"] for x in have])
+          up = get(f"/apps/{app}/buildUploads", limit=6)["data"]
+          for u in up:
+              print("upload", u["attributes"])
+          PYEOF
+
   # Reads TestFlight crash reports (the ones testers share from the crash
   # prompt) through the App Store Connect API, so crashes can be fixed
   # without anyone copying logs by hand. Builds nothing.
