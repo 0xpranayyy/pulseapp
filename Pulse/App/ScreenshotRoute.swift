@@ -55,8 +55,16 @@ enum ScreenshotRoute {
     /// How far down Home to scroll: "lower" (movers) or "bottom" (ending
     /// soon), for `home-lower` and `home-bottom`.
     static var homeScroll: String? {
-        guard let current, current.hasPrefix("home-") else { return nil }
+        guard let current, current.hasPrefix("home-"), homeTopic == nil else { return nil }
         return String(current.dropFirst("home-".count))
+    }
+
+    /// The tab of Home to open on, for `home-new`, `home-live`,
+    /// `home-sports`, `home-crypto` and `home-politics`.
+    static var homeTopic: String? {
+        guard let current, current.hasPrefix("home-") else { return nil }
+        let id = String(current.dropFirst("home-".count))
+        return ["new", "live", "sports", "crypto", "politics"].contains(id) ? id : nil
     }
 
     /// The trade result to show, for `result-…`.
@@ -102,7 +110,8 @@ enum ScreenshotRoute {
         case "home", "market", "game", "game-lines", "trade", "match", "match-goal",
              "scene-soccer", "scene-basketball", "scene-tennis", "scene-football", "scene-hockey",
              "plays-hockey", "plays-basketball", "plays-football",
-             "home-lower", "home-bottom", "market-lower", "market-bottom": .home
+             "home-lower", "home-bottom", "home-folded", "home-new", "home-live", "home-sports", "home-crypto",
+             "home-politics", "market-lower", "market-bottom": .home
         case let screen? where screen.hasPrefix("result-"): .home
         case "search", "search-switch": .explore
         case "tabmotion": .home

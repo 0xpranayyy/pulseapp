@@ -14,13 +14,12 @@ final class HomeTests: XCTestCase {
         home.tap()
         XCTAssertTrue(home.wait(for: \.isSelected, toEqual: true, timeout: 6))
         let live = app.descendants(matching: .any)["home.live.card"].firstMatch
-        if !live.waitForExistence(timeout: 5) || !live.isHittable { app.swipeUp(velocity: .slow) }
         XCTAssertTrue(live.waitForExistence(timeout: 8), app.debugDescription)
         live.tap()
         XCTAssertTrue(app.buttons["More"].firstMatch.waitForExistence(timeout: 10), app.debugDescription)
         app.navigationBars.buttons.firstMatch.tap()
-        let lead = app.buttons["home.lead"].firstMatch
-        if !lead.waitForExistence(timeout: 4) || !lead.isHittable { app.swipeDown(velocity: .slow) }
+        let lead = app.descendants(matching: .any)["home.trending.row"].firstMatch
+        if !lead.waitForExistence(timeout: 4) || !lead.isHittable { app.swipeUp(velocity: .slow) }
         XCTAssertTrue(lead.waitForExistence(timeout: 10), app.debugDescription)
         lead.tap()
         XCTAssertTrue(app.buttons["More"].firstMatch.waitForExistence(timeout: 10), app.debugDescription)

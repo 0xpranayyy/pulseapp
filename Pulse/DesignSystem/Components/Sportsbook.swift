@@ -151,20 +151,26 @@ struct PulseTabs<ID: Hashable>: View {
         /// An outline SF Symbol for the section. It fills in when selected.
         var symbol: String? = nil
         var count: Int? = nil
+        /// A red dot after the name: something is happening there now.
+        var isLive = false
     }
 
     let items: [Item]
     @Binding var selection: ID
+    /// A line under the selected word, sliding from one to the next, for a
+    /// row of words without symbols.
+    var isUnderlined = false
     var hapticsEnabled = true
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Taps per tab, so only the tab just picked bounces.
     @State private var bounces: [ID: Int] = [:]
+    @Namespace private var underline
 
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: Layout.Space.l) {
+                HStack(spacing: isUnderlined ? Layout.Space.xl : Layout.Space.l) {
                     ForEach(items) { item in
                         tab(item)
                             .id(item.id)
@@ -207,17 +213,28 @@ struct PulseTabs<ID: Hashable>: View {
                         .foregroundStyle(Brand.inkTertiary)
                         .contentTransition(.numericText(value: Double(count)))
                 }
+                if item.isLive {
+                    LiveDot().offset(x: -2, y: -5).transition(.opacity)
+                }
             }
             .font(Typography.bodyMedium)
             .lineLimit(1)
             .fixedSize()
             .frame(height: 44)
+            .overlay(alignment: .bottom) {
+                if isUnderlined && isSelected {
+                    Capsule().fill(Brand.ink)
+                        .frame(height: 2.5)
+                        .matchedGeometryEffect(id: "underline", in: underline)
+                }
+            }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityIdentifier("topic.\(item.id)")
         .accessibilityLabel(item.count.map { "\(item.title), \($0)" } ?? item.title)
+        .accessibilityValue(item.isLive ? "Games in play" : "")
     }
 }
 

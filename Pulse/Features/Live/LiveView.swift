@@ -7,7 +7,7 @@ import PulseCore
 @MainActor
 @Observable
 final class LiveViewModel {
-    enum State: Equatable { case loading, loaded, failed(ScreenProblem) }
+    typealias State = TopicState
 
     private(set) var games: [Event] = []
     private(set) var state: State = .loading

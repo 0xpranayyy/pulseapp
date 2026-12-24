@@ -18,7 +18,7 @@ Built with Astro and no runtime dependencies. Use Node 24. `vercel.json` sets th
 
 ## Information pages
 
-Terms, privacy, risks, fees, regions and the rest are Markdown files in `src/pages`. Change the `updated` date when you change the text. The footer and its links live in `src/links.ts`; add new pages to `public/sitemap.xml` too. The app's Legal page links to them.
+Terms, privacy, risks, fees, regions and the rest are Markdown files in `src/pages`. Change the `updated` date when you change the text. The fee is stated only on `/fees`, never on the homepage. The footer and its links live in `src/links.ts`; add new pages to `public/sitemap.xml` too. The app's Legal page links to them.
 
 ## Before the App Store launch
 
