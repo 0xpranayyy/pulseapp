@@ -6,3 +6,6 @@ DerivedData/
 *.xcworkspace/xcuserdata/
 Secrets.xcconfig
 .env
+
+# Render tools install their own packages
+node_modules/

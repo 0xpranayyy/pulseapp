@@ -115,6 +115,7 @@ shoot() { # appearance screen seconds
   local extra=()
   [ -n "${DATA:-}" ] && extra+=(-PulseData "$DATA")
   [ -n "${AMOUNT:-}" ] && extra+=(-PulseAmount "$AMOUNT")
+  [ -n "${DEMOCALLS:-}" ] && extra+=(-PulseDemoCalls YES)
   xcrun simctl launch "$UDID" "$BUNDLE" -PulseScreen "$2" ${extra[@]+"${extra[@]}"} > /dev/null
   sleep "$3"
   # Read the whole list before matching: grep -q would close the pipe early.
@@ -395,6 +396,34 @@ if [ "${ONLY:-}" = tour ]; then
   exit 0
 fi
 
+# ONLY=pip: Pip and the daily call. Home's call card before and after a
+# call, goals and stickers, a pack being opened, the year's recap, Pip in
+# empty states, trade results and onboarding; dark and light, and the
+# largest text size. A made-up journal gives goals something to show.
+if [ "${ONLY:-}" = pip ]; then
+  DEMOCALLS=1
+  for mode in dark light; do
+    shoot $mode home 14
+    shoot $mode call-made 14
+    shoot $mode goals 10
+  done
+  shoot dark unlock 6
+  PREFIX=opening- shoot dark unlock-open 2
+  PREFIX=opened- shoot dark unlock-open 5
+  for page in 1 2 3; do shoot dark recap-$page 8; done
+  shoot dark watchlist 8
+  shoot light watchlist 8
+  DATA=stress shoot dark result-failed 12
+  DATA=stress shoot dark result-bought 14
+  for step in 3 6; do shoot dark onboarding-$step 10; done
+  xcrun simctl ui "$UDID" content_size accessibility-extra-extra-extra-large
+  PREFIX=large- shoot dark home 14
+  PREFIX=large- shoot dark goals 10
+  xcrun simctl ui "$UDID" content_size large
+  unset DEMOCALLS
+  exit 0
+fi
+
 # ONLY=welcome: the story welcome alone, first story and the next.
 if [ "${ONLY:-}" = welcome ]; then
   shoot dark onboarding-1 8
@@ -465,6 +494,10 @@ if [ "${ONLY:-}" = market ]; then
     for screen in market game game-lines trade; do shoot "$mode" "$screen" 16; done
   done
   for screen in result-bought result-sold result-placed result-failed; do shoot light "$screen" 18; done
+  # The welcome's pictures, sharp, across two stories.
+  shoot dark onboarding-1 8
+  PREFIX=later- shoot dark onboarding-1 14
+  unset PREFIX
   shoot light search 12
   shoot dark search 12
   shoot dark result-bought 18

@@ -534,7 +534,19 @@ S.mk_game = () => withGlow(S.game().replace(/color:[^"]*"> · Greek/, `color:${t
 S.mk_buy = () => withGlow(S.buy(), B.image, 520);
 
 // ===================== boards =====================
+// Market page options live in their own file to keep this one readable.
+eval(['market-options.inc.js', 'market-a.inc.js'].map((f) => fs.readFileSync(path.join(__dirname, f), 'utf8')).join('\n'));
+
 const boards = [
+  ['market-a', 'Market page A, refined', 'Each page glows in its own picture\u2019s colours, found in the picture and placed where they sit in it, then toned for dark and light so text stays sharp. Top: the picture and its palette. Then the page in dark and in light.', [
+    ['pal_cease', 'US x Iran ceasefire · picture and palette'], ['pal_fed', 'Fed decision · picture and palette'], ['pal_btc', 'Bitcoin $40K · picture and palette'], ['pal_ai', 'Best AI model · picture and palette'],
+    ['ad_cease', 'Dark'], ['ad_fed', 'Dark'], ['ad_btc', 'Dark'], ['ad_ai', 'Dark'],
+    ['al_cease', 'Light'], ['al_fed', 'Light'], ['al_btc', 'Light'], ['al_ai', 'Light']]],
+  ['market-options', 'Market page, four options', 'The same two live markets in four directions, each with the moment you touch it. Glow polishes today\u2019s page; Cut makes the Pulse mark the page; Two sides puts Yes and No first; Canvas gives the chart the whole width.', [
+    ['oa_binary', 'A · Glow · Yes / No'], ['oa_multi', 'A · Glow · many outcomes'], ['oa_scrub', 'A · Glow · scrubbing the chart'],
+    ['ob_binary', 'B · Cut · Yes / No'], ['ob_multi', 'B · Cut · many outcomes'], ['ob_press', 'B · Cut · tap Yes'],
+    ['oc_binary', 'C · Two sides · Yes / No'], ['oc_multi', 'C · Two sides · many outcomes'], ['oc_open', 'C · Two sides · tap Yes'],
+    ['od_binary', 'D · Canvas · Yes / No'], ['od_multi', 'D · Canvas · many outcomes'], ['od_scrub', 'D · Canvas · scrubbing']], 3],
   ['market-final', 'Market page, recommended', 'The market\u2019s picture glows softly behind the top of the page and fades into the dark before the chart, so numbers stay crisp. The small sharp thumbnail keeps the market recognisable; the buy dock is glass over the glow.', [
     ['mk_binary', 'Yes / No market'], ['mk_multi', 'Many outcomes'], ['mk_game', 'Live game'], ['mk_buy', 'Buy sheet over it']]],
   ['welcome', 'Welcome, better', 'Today\u2019s welcome tries to say four things at once. Each option below has one focus, sits on the blurred picture of a real market, and keeps sign-in in the same place.', [
@@ -648,7 +660,7 @@ const css = `@font-face{font-family:AT;font-weight:400;src:url(${font('AlloText-
 .tick{margin:22px 20px 0;padding:4px 16px;border-radius:24px;background:rgba(11,11,13,.38);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.1);backdrop-filter:blur(20px);-webkit-mask-image:linear-gradient(180deg,#000 75%,transparent)}
 .trow{display:flex;align-items:center;gap:12px;height:56px}.trow .rd{margin-right:7px}.trow.flash .rv{color:#4ADE80!important}
 .pill1{position:absolute;left:50%;top:478px;transform:translateX(-50%);display:flex;gap:8px;align-items:center;height:40px;padding:0 16px;border-radius:20px;white-space:nowrap;font:500 14px AT}.pill1 .rd{margin-right:0}
-.offb{display:flex;align-items:center;gap:8px;height:44px;border-radius:22px;padding:0 16px;margin-top:14px;font:500 14px AT}`;
+.offb{display:flex;align-items:center;gap:8px;height:44px;border-radius:22px;padding:0 16px;margin-top:14px;font:500 14px AT}${S.__css || ''}`;
 
 (async () => {
   const b = await chromium.launch();

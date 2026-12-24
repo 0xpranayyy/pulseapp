@@ -367,20 +367,29 @@ struct MarketDetailView: View {
     /// below starts right where the number ends.
     private func header(_ model: MarketDetailViewModel) -> some View {
         VStack(alignment: .leading, spacing: Layout.Space.m) {
-            HStack(spacing: Layout.Space.m) {
+            HStack(alignment: .center, spacing: Layout.Space.m) {
                 MarketArt(url: event.imageURL, category: category, fallbackText: event.displayTitle,
-                          size: 34, cornerRadius: 9)
-                Group {
-                    // The whole event's volume: a game's moneyline alone
-                    // undersells what is traded on it.
-                    if let volume = event.volumeTotal ?? model.selectedMarket.volumeTotal {
-                        Text("\(Format.compactCurrency(volume)) traded")
-                    } else {
-                        Text(category.title)
+                          size: 44, cornerRadius: 12)
+                    .shadow(color: .black.opacity(0.18), radius: 8, y: 4)
+                VStack(alignment: .leading, spacing: 2) {
+                    Group {
+                        // The whole event's volume: a game's moneyline alone
+                        // undersells what is traded on it.
+                        if let volume = event.volumeTotal ?? model.selectedMarket.volumeTotal {
+                            Text("\(Format.compactCurrency(volume)) traded")
+                        } else {
+                            Text(category.title)
+                        }
+                    }
+                    .font(Typography.subheadlineMedium.monospacedDigit())
+                    .foregroundStyle(Brand.inkSecondary)
+                    if let end = model.selectedMarket.resolvedEndDate ?? event.resolvedEndDate, !event.isGame {
+                        Text(end > .now ? "Ends \(end.formatted(.dateTime.month(.abbreviated).day().year(Calendar.current.isDate(end, equalTo: .now, toGranularity: .year) ? .omitted : .defaultDigits)))"
+                                        : "Ended \(end.formatted(.dateTime.month(.abbreviated).day()))")
+                            .font(Typography.caption)
+                            .foregroundStyle(Brand.inkTertiary)
                     }
                 }
-                .font(Typography.footnote.monospacedDigit())
-                .foregroundStyle(Brand.inkTertiary)
                 Spacer(minLength: 0)
                 Group {
                     if model.isPriceStale, model.canTrade {
@@ -390,7 +399,7 @@ struct MarketDetailView: View {
                             .accessibilityLabel("Prices may be out of date")
                             .transition(.opacity)
                     } else if model.socketState.isLive, model.canTrade {
-                        LiveBadge()
+                        LivePricesDot()
                             .transition(.opacity.combined(with: .scale(scale: 0.8)))
                     }
                 }
@@ -661,23 +670,15 @@ struct MarketDetailView: View {
                         highlighted: isRace ? model.selectedMarket.id : nil,
                         selectedDate: $scrubDate
                     )
-                    .frame(height: 220)
+                    .frame(height: 236)
                     .transition(.opacity)
                 }
             }
             .animation(Motion.quick, value: lines.map(\.id))
 
-            HStack(spacing: 0) {
-                ForEach(PriceHistoryInterval.allCases, id: \.self) { interval in
-                    FilterChip(
-                        title: interval.displayName,
-                        isSelected: model.interval == interval
-                    ) {
-                        model.interval = interval
-                        Haptics.selection(enabled: environment.settings.hapticsEnabled)
-                    }
-                    .frame(maxWidth: .infinity)
-                }
+            RangePicker(selection: model.interval) { interval in
+                model.interval = interval
+                Haptics.selection(enabled: environment.settings.hapticsEnabled)
             }
         }
         .padding(.horizontal, Layout.gutter)
@@ -686,12 +687,14 @@ struct MarketDetailView: View {
     /// Who each line is, and its chance: now, or at the moment under the
     /// finger while the chart is being scrubbed.
     private func legend(_ lines: [OddsLine]) -> some View {
-        FlowLayout(spacing: Layout.Space.m, lineSpacing: Layout.Space.s) {
+        let highlighted = model?.selectedMarket.id
+        return ScrollView(.horizontal) {
+          HStack(spacing: Layout.Space.l) {
             ForEach(lines) { line in
                 let value = scrubDate.flatMap { OddsChart.value(of: line, at: $0) } ?? line.current
                 HStack(spacing: Layout.Space.xs) {
                     Circle()
-                        .fill(Brand.series[line.colorIndex % Brand.series.count])
+                        .fill(OddsChart.raceColor(line, highlighted: highlighted))
                         .frame(width: 8, height: 8)
                     Text(line.label)
                         .font(Typography.footnote)
@@ -704,7 +707,10 @@ struct MarketDetailView: View {
                 }
                 .accessibilityElement(children: .combine)
             }
+          }
         }
+        .scrollIndicators(.hidden)
+        .scrollClipDisabled()
         .animation(Motion.quick, value: scrubDate)
     }
 
@@ -792,10 +798,6 @@ struct MarketDetailView: View {
             Haptics.selection(enabled: environment.settings.hapticsEnabled)
         } label: {
             HStack(alignment: market.isTwoSided ? .top : .center, spacing: Layout.Space.m) {
-                Image(systemName: isSelected ? "largecircle.fill.circle" : "circle")
-                    .font(.system(size: 17, weight: .medium))
-                    .foregroundStyle(isSelected ? Brand.ink : Brand.hairline)
-                    .contentTransition(.symbolEffect(.replace))
                 if market.isTwoSided {
                     twoSidedRow(model, market, isSelected: isSelected)
                 } else {
@@ -803,6 +805,16 @@ struct MarketDetailView: View {
                 }
             }
             .padding(.vertical, Layout.Space.m)
+            .padding(.horizontal, Layout.Space.m)
+            .background(
+                RoundedRectangle(cornerRadius: Layout.Radius.small, style: .continuous)
+                    .fill(isSelected ? Brand.lilacLine.opacity(0.12) : .clear)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: Layout.Radius.small, style: .continuous)
+                    .strokeBorder(isSelected ? Brand.lilacLine.opacity(0.35) : .clear, lineWidth: 1)
+            )
+            .padding(.horizontal, -Layout.Space.m)
             .contentShape(Rectangle())
             .animation(Motion.quick, value: isSelected)
         }
@@ -815,17 +827,24 @@ struct MarketDetailView: View {
     private func outcomeRow(_ model: MarketDetailViewModel, _ market: Market, isSelected: Bool) -> some View {
         let chance = model.chance(of: market)
         return HStack(spacing: Layout.Space.s) {
-            Text(MarketBoard.rowTitle(market, in: event))
-                .font(isSelected ? Typography.bodyMedium : Typography.body)
-                .foregroundStyle(Brand.ink)
-                .lineLimit(2)
-                .multilineTextAlignment(.leading)
-            if let index = model.lineIndex(of: market) {
-                // The row's key on the chart: the legend's dot.
-                Circle()
-                    .fill(Brand.series[index % Brand.series.count])
-                    .frame(width: 7, height: 7)
-                    .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: Layout.Space.s) {
+                Text(MarketBoard.rowTitle(market, in: event))
+                    .font(isSelected ? Typography.bodyMedium : Typography.body)
+                    .foregroundStyle(Brand.ink)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                // The chance as a bar: the one on screen in lilac.
+                GeometryReader { proxy in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Brand.hairline.opacity(0.45))
+                        Capsule()
+                            .fill(isSelected ? Brand.lilacLine : Brand.inkTertiary.opacity(0.55))
+                            .frame(width: max(3, proxy.size.width * (chance ?? 0)))
+                    }
+                }
+                .frame(height: 4)
+                .animation(Motion.value, value: chance)
+                .accessibilityHidden(true)
             }
             Spacer(minLength: Layout.Space.s)
             if let change = market.dayChange, abs(change) >= 0.01 {
@@ -1076,6 +1095,8 @@ struct MarketDetailView: View {
                         isYes: false
                     )
                 }
+                .padding(6)
+                .glassEffect(.regular, in: .capsule)
                 .animation(Motion.quick, value: model.selectedMarket.id)
             }
         }
@@ -1181,7 +1202,7 @@ struct MarketDetailView: View {
     /// violet, so the button matches the line and the number above it.
     private func tradeStyle(_ model: MarketDetailViewModel, isYes: Bool) -> PulseButtonStyle {
         guard model.selectedMarket.isTwoSided else {
-            return isYes ? .buyYes : .buyNo
+            return isYes ? .washYes : .washNo
         }
         return .prominent(isYes ? Brand.series[0] : Brand.series[1], ink: Brand.onAccent)
     }
@@ -1225,6 +1246,7 @@ struct OddsChart: View {
     @Binding var selectedDate: Date?
 
     @Environment(AppEnvironment.self) private var environment: AppEnvironment?
+    @Environment(\.colorScheme) private var colorScheme
 
     private var isSingle: Bool { lines.count == 1 }
     private var isRace: Bool { lines.count > 2 || highlighted != nil }
@@ -1254,15 +1276,26 @@ struct OddsChart: View {
     private var domain: ClosedRange<Double> {
         let values = lines.flatMap { $0.points.map(\.p) }
         guard let low = values.min(), let high = values.max() else { return 0...1 }
-        if isRace { return 0...min(1, max(0.1, high + 0.05)) }
+        if isRace { return 0...min(1, max(0.1, high + 0.08)) }
         // Pad by a tenth of the range so a flat line isn't glued to an edge.
         let padding = max(0.02, (high - low) * 0.1)
         return max(0, low - padding)...min(1, high + padding)
     }
 
     private func color(_ line: OddsLine) -> Color {
-        Brand.series[line.colorIndex % Brand.series.count]
+        if isRace { return Self.raceColor(line, highlighted: highlighted) }
+        // One line is the market itself: Pulse's lilac. Two named sides
+        // keep the colours their buttons and numbers use.
+        return isSingle ? Brand.lilacLine : Brand.series[line.colorIndex % Brand.series.count]
     }
+
+    /// In a race, the market on screen is lilac and the field is grey, so
+    /// the eye follows one line and the rest are context.
+    static func raceColor(_ line: OddsLine, highlighted: String?) -> Color {
+        line.marketId == highlighted ? Brand.lilacLine : Brand.inkTertiary.opacity(0.6)
+    }
+
+    private func isLead(_ line: OddsLine) -> Bool { isSingle || line.marketId == highlighted }
 
     private func width(_ line: OddsLine) -> CGFloat {
         guard let highlighted else { return 2 }
@@ -1306,16 +1339,17 @@ struct OddsChart: View {
                     .foregroundStyle(color(line))
                     .lineStyle(StrokeStyle(lineWidth: width(line), lineCap: .round, lineJoin: .round))
 
-                    if isSingle {
+                    if isLead(line) {
                         AreaMark(
                             x: .value("Time", point.date),
                             yStart: .value("Floor", domain.lowerBound),
-                            yEnd: .value("Chance", point.p)
+                            yEnd: .value("Chance", point.p),
+                            series: .value("Outcome", line.id)
                         )
                         .interpolationMethod(.monotone)
                         .foregroundStyle(
                             LinearGradient(
-                                colors: [color(line).opacity(0.08), color(line).opacity(0)],
+                                colors: [Brand.lilacLine.opacity(colorScheme == .dark ? 0.26 : 0.16), Brand.lilacLine.opacity(0)],
                                 startPoint: .top,
                                 endPoint: .bottom
                             )
@@ -1327,9 +1361,14 @@ struct OddsChart: View {
                 if anchor == nil, let last = line.points.last {
                     PointMark(x: .value("Time", last.date), y: .value("Chance", last.p))
                         .symbol {
-                            ZStack {
-                                Circle().fill(color(line).opacity(0.14)).frame(width: 16, height: 16)
-                                Circle().fill(color(line)).frame(width: 7, height: 7)
+                            if isLead(line) || !isRace {
+                                ZStack {
+                                    Circle().fill(color(line).opacity(0.2)).frame(width: 18, height: 18)
+                                    Circle().fill(color(line)).frame(width: 8, height: 8)
+                                        .overlay(Circle().strokeBorder(Brand.canvas, lineWidth: 1.5))
+                                }
+                            } else {
+                                Circle().fill(color(line)).frame(width: 5, height: 5)
                             }
                         }
                 }
@@ -1361,9 +1400,9 @@ struct OddsChart: View {
         .chartYScale(domain: domain, range: .plotDimension(padding: 8))
         .chartXScale(range: .plotDimension(startPadding: 0, endPadding: 10))
         .chartYAxis {
-            AxisMarks(position: .trailing, values: .automatic(desiredCount: 4)) { value in
-                AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5))
-                    .foregroundStyle(Brand.hairline.opacity(0.6))
+            AxisMarks(position: .trailing, values: .automatic(desiredCount: 3)) { value in
+                AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5, dash: [2, 4]))
+                    .foregroundStyle(Brand.hairline.opacity(0.7))
                 AxisValueLabel {
                     if let probability = value.as(Double.self) {
                         Text(Format.probability(probability))
