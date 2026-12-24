@@ -1,10 +1,12 @@
 ---
 import "../style.css";
 import snapshot from "../data/markets.json";
+import Links from "../components/Links.astro";
+import Legal from "../components/Legal.astro";
+import { SITE as site } from "../links";
 
 // Set this to the App Store page once it's live; the buttons follow it.
 const APP_STORE = "";
-const site = "https://pulse-markets-e2l.pages.dev";
 const title = "Pulse: trade what happens next";
 const description =
   "Pulse is an iPhone and iPad app for prediction markets. See the odds on what happens next, make a practice trade and follow live prices.";
@@ -33,6 +35,7 @@ const faq = [
   ["I already trade on Polymarket. Can I use that account?", "Yes. You can connect the account you already have, and your balance, positions and open orders appear in Pulse."],
   ["Are the prices on this page real?", "Yes, when it says live. They come from Polymarket’s public API and refresh every 15 seconds. If they can’t load, you’ll see saved prices with the date they were taken."],
   ["Does the practice trade cost anything?", "No. It runs in your browser with no wallet, no sign-in and no order. Real trades can include fees, and large orders can fill at a different price."],
+  ["What does it cost?", "The app is free. Pulse’s fee is 0.25% of a trade that fills straight away, and Polymarket charges its own fee in some markets. The app shows both before you confirm."],
   ["What can I lose?", "Everything you put into a position. If your side is wrong, its shares settle at $0. Trade only what you can afford to lose."],
   ["Where does Pulse work?", "On iPhone and iPad, with an Apple Watch app for keeping an eye on things. Trading depends on where you live and whether your account is eligible."],
 ];
@@ -283,18 +286,10 @@ const faq = [
           ) : (
             <p class="soon">Coming to iPhone and iPad.</p>
           )}
-          <nav aria-label="More">
-            <button class="film" type="button">Watch the film</button>
-            <a href="/support">Support</a>
-            <a href="/privacy">Privacy</a>
-          </nav>
+          <button class="film" type="button">Watch the film</button>
         </div>
-        <p class="legal">
-          Pulse is an independent app built on Polymarket’s public API. It isn’t
-          affiliated with or endorsed by Polymarket. Trading depends on
-          eligibility and where you live, and you can lose everything you put
-          into a position. Nothing here is financial advice.
-        </p>
+        <Links />
+        <Legal />
       </div>
       <p class="wordmark" aria-hidden="true">Pulse</p>
     </footer>
