@@ -74,7 +74,8 @@ scene.add(fill);
 
 // The ground only catches the shadow.
 const CLEAN = params.get('clean') === '1';
-const ground = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), new THREE.ShadowMaterial({ opacity: CLEAN ? 0 : 0.3 }));
+const NOFLOOR = CLEAN || params.get('floor') === '0';
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), new THREE.ShadowMaterial({ opacity: NOFLOOR ? 0 : 0.3 }));
 ground.rotation.x = -Math.PI / 2;
 ground.position.y = -0.99;
 ground.receiveShadow = true;
@@ -468,6 +469,7 @@ const POSES = {
   trophy:    { eyes: 'happy', mouth: 'open', arms: [2.75, 2.75], prop: 'trophy', propHigh: true, extra: 'confetti' },
   call:      { eyes: 'open', mouth: 'smile', arms: [0.15, 2.05], prop: 'card' },
   perch:     { eyes: 'open', mouth: 'smile', arms: [0.35, 2.05], prop: 'card', seat: true, noBlock: true },
+  blink:     { eyes: 'sleep', mouth: 'smile', arms: [0.18, 0.18] },
   starry:    { eyes: 'happy', mouth: 'smile', arms: [0.9, 0.9], forwardL: -1.1, forwardR: -1.1, prop: 'star', blush: true, tilt: -0.06 },
 };
 
