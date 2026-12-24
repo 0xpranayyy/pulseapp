@@ -118,7 +118,11 @@ public struct HTTPRequest: Sendable {
 
     // An interrupted placement may already have reached the matching engine.
     // Read-only batch requests (including POST /midpoints) can still retry.
-    var allowsAutomaticRetry: Bool { !(method == .post && path == "/order") }
+    // Asking for a combo price has no lookup if the answer is lost, so a
+    // retry would open a second request.
+    var allowsAutomaticRetry: Bool {
+        !(method == .post && (path == "/order" || path == ComboService.requestsPath))
+    }
 
     public var method: Method
     public var path: String
