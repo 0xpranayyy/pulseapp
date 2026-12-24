@@ -201,33 +201,4 @@ final class LiveSmokeTests: XCTestCase {
             "no result mentioned the query: \(titles)"
         )
     }
-
-    /// Home's match cards and tabs, from what Polymarket returns right now.
-    func testHomeMatchesAndTabs() async throws {
-        let gamma = GammaService()
-        async let live = gamma.events(limit: 40, sort: .volume24hr, live: true)
-        async let soon = gamma.upcomingGames()
-        async let listed = gamma.newEvents()
-        async let rounds = gamma.upDownRounds()
-        async let crypto = gamma.events(limit: 40, sort: .volume24hr, tagSlug: "crypto")
-        let cards = HomeFeed.matches(live: try await live, upcoming: try await soon)
-        for card in cards {
-            let teams = card.gameSides.filter { $0.kind != .draw }
-            print("card", card.isLiveGame ? "live" : "next", card.displayTitle, card.matchScore ?? "-",
-                  teams.map { "\($0.label) \($0.probability) \($0.team?.color ?? "-")" })
-        }
-        XCTAssertFalse(cards.isEmpty)
-        XCTAssertTrue(cards.allSatisfy { $0.gameSides.count >= 2 })
-        let days = HomeFeed.fixtures(try await soon)
-        print("days", days.map { $0.games.count })
-        let new = HomeFeed.newest(try await listed)
-        print("new", new.count, new.prefix(5).map(\.displayTitle), "lead", HomeFeed.newLead(new)?.displayTitle ?? "-")
-        XCTAssertGreaterThan(new.count, 3)
-        let calls = HomeFeed.upDown(try await rounds)
-        print("calls", calls.map { "\($0.coin) \($0.opens) \($0.closes) \($0.up)" })
-        XCTAssertEqual(calls.first?.coin, "Bitcoin")
-        let scale = HomeFeed.ladderEvent(try await crypto)
-        print("scale", scale?.ladderTitle ?? "-", scale?.ladder().map { "\($0.rises ? "up" : "down") \($0.strike) \($0.probability)" } ?? [])
-        XCTAssertNotNil(scale)
-    }
 }

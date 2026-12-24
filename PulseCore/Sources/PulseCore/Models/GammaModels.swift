@@ -452,17 +452,14 @@ public struct Team: Codable, Hashable, Sendable {
     public let abbreviation: String?
     public let logo: String?
     public let league: String?
-    /// The team's own colour, "#2144A2". Missing for many players.
-    public let color: String?
 
     public init(name: String? = nil, alias: String? = nil, abbreviation: String? = nil,
-                logo: String? = nil, league: String? = nil, color: String? = nil) {
+                logo: String? = nil, league: String? = nil) {
         self.name = name
         self.alias = alias
         self.abbreviation = abbreviation
         self.logo = logo
         self.league = league
-        self.color = color
     }
 
     public var displayName: String { alias ?? name ?? abbreviation?.uppercased() ?? "" }

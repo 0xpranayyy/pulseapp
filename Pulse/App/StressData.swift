@@ -87,13 +87,6 @@ enum StressFixtures {
             }
             if let id = query["id"] { return ok(events.filter { $0["id"] as? String == id }) }
             if query["live"] == "true" { return ok(games) }
-            if query["start_time_min"] != nil { return ok(upcoming) }
-            if query["tag_slug"] == "15M" { return ok(rounds) }
-            if query["start_date_min"] != nil {
-                return ok(events.enumerated().map { i, event in
-                    event.merging(["startDate": date(in: -3_600 * Double(i * 9 + 1))]) { _, new in new }
-                })
-            }
             if query["featured"] == "true" { return ok(Array(events.prefix(3))) }
             return ok(events + games)
         case ("gamma-api.polymarket.com", "/markets"):
@@ -244,7 +237,7 @@ enum StressFixtures {
         ]
         return [
             event("g1", title: "Borussia Mönchengladbach vs. Wolverhampton Wanderers",
-                  markets: [market("g1m", question: "Who wins?", yes: 0.93,
+                  markets: [market("g1m", question: "Who wins?", yes: 0.97,
                                    sportsType: "moneyline",
                                    outcomes: ["Borussia Mönchengladbach Fußball-Club Nordrhein-Westfalen", "Wolverhampton Wanderers"])],
                   volume: 5_400_000, tag: "sports",
@@ -259,36 +252,6 @@ enum StressFixtures {
                           "teams": [["name": "Team Liquid", "ordering": "home"], ["name": "Natus Vincere", "abbreviation": "navi", "ordering": "away"]]])
         ]
     }()
-
-    /// Games to come: a draw between two long names in one colour with no
-    /// logos, and an even game with no colours at all.
-    nonisolated(unsafe) static let upcoming: [[String: Any]] = {
-        let long = "Lokomotive Leipzig-Probstheida Traditionsverein", other = "Sint-Truidense Voetbalvereniging"
-        return [
-            event("u1", title: "\(long) vs. \(other)",
-                  markets: [
-                      market("u1a", question: "Will \(long) win?", yes: 0.13, title: long, sportsType: "moneyline"),
-                      market("u1d", question: "Will it end in a draw?", yes: 0.31, title: "Draw", sportsType: "moneyline"),
-                      market("u1b", question: "Will \(other) win?", yes: 0.56, title: other, sportsType: "moneyline")
-                  ],
-                  volume: 8_000_000, tag: "soccer",
-                  extra: ["gameId": 9101, "startTime": date(in: 5_400),
-                          "teams": [["name": long, "league": "bun", "color": "#FFE600", "ordering": "home"],
-                                    ["name": other, "league": "bun", "color": "#FFE600", "ordering": "away"]]]),
-            event("u2", title: "A vs. B",
-                  markets: [market("u2m", question: "Who wins?", yes: 0.5, sportsType: "moneyline", outcomes: ["A", "B"])],
-                  volume: 900, tag: "tennis",
-                  extra: ["gameId": 9102, "startTime": date(in: 86_400),
-                          "teams": [["name": "A", "ordering": "home"], ["name": "B", "ordering": "away"]]])
-        ]
-    }()
-
-    /// One up-or-down window nearly certain, with minutes to go.
-    nonisolated(unsafe) static let rounds: [[String: Any]] = [
-        event("r1", title: "Bitcoin Up or Down - 15 minutes",
-              markets: [market("r1m", question: "Bitcoin up or down?", yes: 0.99, endsIn: 400, outcomes: ["Up", "Down"])],
-              volume: 50_000, endsIn: 400, tag: "crypto", extra: ["startTime": date(in: -500)])
-    ]
 
     /// Absurd sizes on both sides, prices at the edges.
     nonisolated(unsafe) static let book: [String: Any] = [
