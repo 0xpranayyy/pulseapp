@@ -268,7 +268,7 @@ struct EventRow: View {
 /// for that list (how much is trading, or how long is left), and the price
 /// sits at the trailing edge where the eye ends the line.
 struct CompactEventRow: View {
-    enum Detail { case volume, closing }
+    enum Detail { case volume, closing, added }
 
     let event: Event
     var rank: Int?
@@ -320,6 +320,10 @@ struct CompactEventRow: View {
         case .closing:
             if let end = event.resolvedEndDate {
                 parts.append(Format.timeRemaining(until: end))
+            }
+        case .added:
+            if let listed = PolyDate.parse(event.startDate) {
+                parts.append("Added \(Format.relative(listed).lowercased())")
             }
         }
         return parts.joined(separator: " · ")
