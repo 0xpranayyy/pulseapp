@@ -271,14 +271,14 @@ struct RootView: View {
             }
         }
         // D · what you hold rides above the tabs.
-        .positionAccessory(heldPositions.top) {
+        .positionAccessory(chrome.coveringScreens == 0 ? heldPositions.top : nil) {
             if selection != .portfolio { selection = .portfolio }
         }
         .task(id: environment.session.address) {
             await heldPositions.follow(address: environment.session.address,
                                        data: environment.data, clob: environment.clob)
         }
-        .tabViewStyle(.sidebarAdaptable)
+        .adaptiveTabStyle()
         // Line icons in both states: the glass pill marks the selection, so
         // a filled variant would say it twice.
         .environment(\.symbolVariants, .none)
@@ -362,6 +362,9 @@ final class AppChrome {
 
     func openAccount() { showsAccount = true }
 
+    /// Screens on top that hide the tab bar, such as a market.
+    var coveringScreens = 0
+
     /// A tab a screen asked to show, such as Search from an empty Portfolio.
     var requestedTab: AppTab?
     func go(to tab: AppTab) { requestedTab = tab }
@@ -412,6 +415,30 @@ extension View {
     /// would compete.
     func hidesAppChrome() -> some View {
         toolbar(.hidden, for: .tabBar)
+            .modifier(CoversAppChrome())
+    }
+
+    /// iPad gets the sidebar; iPhone keeps the plain tab bar, the layout
+    /// that sets the Search tab apart as its own orb.
+    @ViewBuilder
+    func adaptiveTabStyle() -> some View {
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            tabViewStyle(.sidebarAdaptable)
+        } else {
+            self
+        }
+    }
+}
+
+/// Counts the screens that cover the tab bar, so the held-position strip
+/// steps away with it: hiding the bar doesn't hide its accessory.
+private struct CoversAppChrome: ViewModifier {
+    @Environment(AppChrome.self) private var chrome: AppChrome?
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear { chrome?.coveringScreens += 1 }
+            .onDisappear { chrome.map { $0.coveringScreens = max(0, $0.coveringScreens - 1) } }
     }
 }
 

@@ -89,6 +89,8 @@ struct PositionAccessory: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        // A one-line strip: past this size the title would be a word.
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .animation(Motion.quick, value: position.currentPrice)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(title). You hold \(position.outcome ?? "Yes"), \(Format.probability(position.currentPrice)) now, \(Format.currency(pnl, showSign: true)).")
