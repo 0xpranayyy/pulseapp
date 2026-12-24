@@ -1,6 +1,6 @@
 # Pulse website
 
-One page, built with Astro and no runtime dependencies. Use Node 24.
+Built with Astro and no runtime dependencies. Use Node 24. `vercel.json` sets the security headers; a new outside service must be added to its `connect-src`.
 
 - `npm ci`, then `npm run dev` to work on it.
 - `npm run snapshot` refreshes the saved prices in `src/data/markets.json`. Run it before a deploy.
@@ -10,8 +10,10 @@ One page, built with Astro and no runtime dependencies. Use Node 24.
 ## How it works
 
 - **The opening** (`src/scripts/scene.ts`) is the Pulse mark at full screen, cut at a real market's price. Dragging the line, or using the arrow keys on it, makes your own call. Scrolling folds it into the mark, then opens the mark into the app.
+- **The desk** (`src/scripts/page.ts`, `chart.ts`) is a working market screen: a list, a chart of the market's own price history, and a practice ticket that prints a receipt. It never leaves the browser: no wallet, no sign-in, no order.
+- **Games** (`src/scripts/games.ts`, `tones.ts`) are live matches, split between the team colours at the odds. The section stays hidden when there are fewer than three.
+- **The header** (`src/scripts/nav.ts`) takes the colour of the section under it, from each section's `data-ground`.
 - **Prices** (`src/scripts/markets.ts`) come from Polymarket's public API in the visitor's browser and refresh every 15 seconds. Politics, wars and deaths are filtered out. If the API can't be reached, the saved prices stay, labelled with their date.
-- **The practice trade** (`src/scripts/page.ts`) never leaves the browser: no wallet, no sign-in, no order.
 - With Reduce Motion on, or without JavaScript, the opening is an ordinary page with the same words and pictures.
 
 ## Information pages
@@ -22,5 +24,5 @@ Terms, privacy, risks, fees, regions and the rest are Markdown files in `src/pag
 
 - Have a lawyer read the Terms, Privacy Policy and Risks, and add the legal name and address of whoever runs Pulse, and the governing law.
 
-- Set `APP_STORE` at the top of `src/pages/index.astro`; the buttons appear on their own.
+- Set `APP_STORE` in `src/links.ts`; every button follows.
 - Check the rights for the fonts and for the people, teams and market pictures visible in the app screenshots in `public/app`.

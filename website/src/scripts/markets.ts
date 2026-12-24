@@ -13,7 +13,7 @@ export type Market = {
 };
 
 const GAMMA =
-  "https://gamma-api.polymarket.com/events?active=true&closed=false&order=volume24hr&ascending=false&limit=80";
+  "https://gamma-api.polymarket.com/events?active=true&closed=false&order=volume24hr&ascending=false&limit=100";
 const MIDS = "https://clob.polymarket.com/midpoints";
 
 // A product page shouldn't use wars, elections or anyone's death as decoration.
@@ -23,7 +23,7 @@ const KEEP_TAGS = /^(crypto|bitcoin|ethereum|tech|ai|economy|fed|business|financ
 
 export function pick(events: any[]): Market[] {
   const found: Market[] = [];
-  const subjects: Record<string, number> = {};
+  const subjects = new Set<string>();
   for (const event of events) {
     const tags: string[] = (event.tags ?? []).map((t: any) => String(t.slug));
     const isFed = tags.includes("fed");
@@ -37,12 +37,10 @@ export function pick(events: any[]): Market[] {
       })
       .sort((a: any, b: any) => (b.volume24hr ?? 0) - (a.volume24hr ?? 0))[0];
     if (!market) continue;
-    // One subject shouldn't fill the page: two questions each at most.
-    const subject = market.question.match(/bitcoin|ethereum|musk|the fed|rental price/i)?.[0].toLowerCase();
-    if (subject) {
-      if ((subjects[subject] ?? 0) >= 2) continue;
-      subjects[subject] = (subjects[subject] ?? 0) + 1;
-    }
+    // One subject shouldn't fill the page.
+    const subject = market.question.match(/bitcoin|ethereum|solana|musk|the fed|nba|nfl|openai|rental price/i)?.[0].toLowerCase();
+    if (subject && subjects.has(subject)) continue;
+    if (subject) subjects.add(subject);
     found.push({
       id: String(market.id),
       token: JSON.parse(market.clobTokenIds)[0],
@@ -53,7 +51,7 @@ export function pick(events: any[]): Market[] {
       ends: market.endDate ?? event.endDate ?? "",
     });
   }
-  return found.slice(0, 9);
+  return found.slice(0, 8);
 }
 
 type State = { markets: Market[]; at: Date; live: boolean };
@@ -70,7 +68,7 @@ export function onMarkets(fn: (s: State) => void) {
 }
 const tell = () => listeners.forEach((fn) => fn(state));
 
-async function json(url: string, init?: RequestInit) {
+export async function json(url: string, init?: RequestInit) {
   const response = await fetch(url, { ...init, signal: AbortSignal.timeout(8000) });
   if (!response.ok) throw new Error(String(response.status));
   return response.json();

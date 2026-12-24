@@ -1,54 +1,75 @@
-// The bar, the board, the practice trade and Pip.
+// The market desk, the practice trade and Pip.
 import { cents, clock, compact, dollars, onMarkets, percent, start, state, type Market } from "./markets";
+import { Chart, type Range } from "./chart";
 
 const $ = <T extends HTMLElement>(s: string) => document.querySelector<T>(s)!;
 const $$ = <T extends HTMLElement>(s: string) => [...document.querySelectorAll<T>(s)];
 const still = matchMedia("(prefers-reduced-motion: reduce)");
 
-// MARK: Bar. Folds to the mark on the way down, opens on the way up.
-const bar = $("#bar");
-let last = scrollY, turn = scrollY;
-addEventListener("scroll", () => {
-  const y = Math.max(0, scrollY);
-  if (y > last !== last > turn) turn = last;
-  if (y < 80 || turn - y > 24) bar.classList.remove("folded");
-  else if (y - turn > 24) bar.classList.add("folded");
-  last = y;
-}, { passive: true });
-bar.addEventListener("focusin", () => bar.classList.remove("folded"));
+// MARK: Desk. Pick a market on the left; its chart and ticket follow.
+const list = $(".list"), figure = $(".view-p"), when = $(".view-when");
+const chart = new Chart($(".chart"), (p, at) => {
+  figure.textContent = percent(p);
+  when.textContent = at === null ? "chance of Yes" : new Date(at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+}, (lo, hi) => { $(".fact-range").textContent = Number.isNaN(lo) ? "–" : percent(lo) === percent(hi) ? percent(lo) : `${percent(lo)} – ${percent(hi)}`; });
 
-// MARK: Board. Each row is cut at its own price.
-const rows = $(".rows");
-function board(markets: Market[]) {
-  if (rows.dataset.ids !== markets.map((m) => m.id).join()) {
-    rows.dataset.ids = markets.map((m) => m.id).join();
-    rows.replaceChildren(...markets.map((m) => {
+function desk(markets: Market[]) {
+  if (list.dataset.ids !== markets.map((m) => m.id).join()) {
+    list.dataset.ids = markets.map((m) => m.id).join();
+    list.replaceChildren(...markets.map((m) => {
       const li = document.createElement("li"), row = document.createElement("button");
       row.type = "button";
       row.className = "row";
-      for (const name of ["row-q", "row-move", "row-p"]) {
+      for (const name of ["row-q", "row-p"]) {
         const span = document.createElement("span");
         span.className = name;
         row.append(span);
       }
-      row.onclick = () => { load(m.id); $("#practice").scrollIntoView({ behavior: still.matches ? "auto" : "smooth" }); };
+      row.onclick = () => {
+        load(m.id);
+        if (innerWidth <= 860) $(".view").scrollIntoView({ behavior: still.matches ? "auto" : "smooth", block: "start" });
+      };
       li.append(row);
       return li;
     }));
   }
   markets.forEach((m, i) => {
-    const row = rows.children[i].firstElementChild as HTMLElement;
-    const [q, move, p] = row.children;
-    const points = Math.round(m.move * 100);
+    const row = list.children[i].firstElementChild as HTMLElement;
     row.style.setProperty("--p", `${m.price * 100}%`);
-    q.textContent = m.question;
-    move.textContent = points ? `${points > 0 ? "▲" : "▼"} ${Math.abs(points)}` : "";
-    move.className = `row-move ${points > 0 ? "up" : "down"}`;
-    p.textContent = percent(m.price);
-    row.setAttribute("aria-label",
-      `${m.question} ${percent(m.price)} chance of Yes${points ? `, ${points > 0 ? "up" : "down"} ${Math.abs(points)} points today` : ""}. ${compact(m.volume)} traded in 24 hours. Try it.`);
+    row.children[0].textContent = m.question;
+    row.children[1].textContent = percent(m.price);
+    const on = m.id === trade?.id;
+    // Where the list is a strip, the chosen market is in view from the start.
+    if (on && row.getAttribute("aria-pressed") !== "true" && list.scrollWidth > list.clientWidth)
+      list.scrollTo({ left: (row.parentElement as HTMLElement).offsetLeft - 20, behavior: "auto" });
+    row.setAttribute("aria-pressed", String(on));
   });
 }
+list.addEventListener("keydown", (e) => {
+  const step = { ArrowDown: 1, ArrowUp: -1 }[(e as KeyboardEvent).key];
+  if (!step) return;
+  e.preventDefault();
+  const rows = $$<HTMLButtonElement>(".row"), at = rows.indexOf(document.activeElement as HTMLButtonElement);
+  const to = rows[Math.min(rows.length - 1, Math.max(0, at + step))];
+  to.focus();
+  if (innerWidth > 860) to.click();
+});
+function view() {
+  const m = trade, points = Math.round(m.move * 100), move = $(".view-move");
+  $(".view-q").textContent = m.question;
+  move.textContent = points ? `${points > 0 ? "▲" : "▼"} ${Math.abs(points)} today` : "";
+  move.className = `view-move ${points > 0 ? "up" : "down"}`;
+  $(".fact-volume").textContent = compact(m.volume);
+  $(".fact-ends").textContent = m.ends ? new Date(m.ends).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "Open";
+  chart.show(m);
+}
+const ranges = $$<HTMLButtonElement>("[data-range]");
+const mark = (range?: string) => ranges.forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.range === range)));
+$(".chart").addEventListener("range", (e) => mark((e as CustomEvent).detail));
+ranges.forEach((b) => (b.onclick = () => {
+  mark(b.dataset.range);
+  chart.show(trade, b.dataset.range as Range);
+}));
 
 // MARK: Practice trade
 const amount = $<HTMLInputElement>("#amount"), hold = $<HTMLButtonElement>(".hold"), nohold = $(".nohold");
@@ -62,13 +83,13 @@ const priceOf = (s: string) => Math.max(0.001, Math.round((s === "yes" ? trade.p
 
 function ticket() {
   const price = priceOf(side), shares = spend() / price;
-  $(".ticket-q").textContent = trade.question;
   sides.forEach((b) => {
     b.setAttribute("aria-pressed", String(b.dataset.side === side));
     b.querySelector("b")!.textContent = cents(priceOf(b.dataset.side!));
   });
   $$("[data-amount]").forEach((b) => b.setAttribute("aria-pressed", String(Number(b.dataset.amount) === spend())));
   amount.style.width = `${Math.max(1, amount.value.length)}ch`;
+  amount.parentElement!.classList.toggle("long", amount.value.length > 3);
   hold.disabled = !valid();
   win.innerHTML = "";
   if (valid()) {
@@ -79,11 +100,19 @@ function ticket() {
 function load(id: string) {
   trade = state.markets.find((m) => m.id === id) ?? state.markets[0];
   side = "yes";
+  tear();
   ticket();
+  view();
+  desk(state.markets);
 }
 sides.forEach((b) => (b.onclick = () => { side = b.dataset.side as "yes" | "no"; ticket(); }));
 $$("[data-amount]").forEach((b) => (b.onclick = () => { amount.value = b.dataset.amount!; ticket(); }));
 amount.oninput = () => { amount.value = amount.value.replace(/[^\d.,]/g, ""); ticket(); };
+
+/// The receipt comes off and the ticket is back.
+const slip = $(".side");
+function tear() { slip.classList.remove("printed"); paper.inert = true; $(".ticket").inert = false; }
+$(".again-trade").onclick = () => { tear(); hold.focus({ preventScroll: true }); };
 
 function print() {
   const price = priceOf(side), cost = spend(), shares = cost / price, name = side === "yes" ? "Yes" : "No";
@@ -100,7 +129,10 @@ function print() {
     Object.assign(document.createElement("dt"), { textContent: k }),
     Object.assign(document.createElement("dd"), { textContent: v }),
   ]));
-  paper.classList.add("printed");
+  slip.classList.add("printed");
+  paper.inert = false;
+  $(".ticket").inert = true;
+  $(".again-trade").focus({ preventScroll: true });
   if (!still.matches) {
     // Fed a line at a time, with the small rests a printer takes.
     const lines = 16;
@@ -110,8 +142,6 @@ function print() {
     );
     navigator.vibrate?.([12, 60, 12, 60, 24]);
   }
-  if (innerWidth <= 860) $(".printer").scrollIntoView({ behavior: still.matches ? "auto" : "smooth", block: "center" });
-  hold.querySelector("span")!.textContent = "Hold to buy again";
 }
 
 let holding = 0, pressed = false;
@@ -184,14 +214,7 @@ $$(".sticker").forEach((el) => {
   for (const type of ["pointerup", "pointercancel"]) el.addEventListener(type, () => { held = false; el.classList.remove("held"); });
 });
 
-// MARK: Film
-const film = $<HTMLDialogElement>("dialog"), video = $<HTMLVideoElement>("dialog video");
-$(".film").onclick = () => { film.showModal(); video.play().catch(() => {}); };
-film.onclick = (e) => { if (e.target === film || (e.target as Element).closest("button")) film.close(); };
-film.onclose = () => video.pause();
-
 onMarkets((s) => {
-  board(s.markets);
   const stamp = $(".stamp");
   stamp.classList.toggle("on", s.live);
   stamp.lastElementChild!.textContent = s.live
@@ -199,10 +222,13 @@ onMarkets((s) => {
     : `Prices saved ${s.at.toLocaleDateString("en-US", { month: "short", day: "numeric" })}, ${clock(s.at)}`;
   const kept = trade && s.markets.find((m) => m.id === trade.id);
   trade = kept || s.markets.find((m) => m.price > 0.3 && m.price < 0.7) || s.markets[0];
+  desk(s.markets);
+  view();
   ticket();
   if (!calls.some((b) => b.getAttribute("aria-pressed") === "true")) {
     asked = s.markets.find((m) => m.id !== trade.id && m.price > 0.2 && m.price < 0.8) ?? s.markets[1];
     $(".call-q").textContent = asked.question;
   }
 });
+paper.inert = true;
 start();
