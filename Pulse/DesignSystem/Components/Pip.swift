@@ -152,19 +152,11 @@ struct PipStickerImage: View {
             .interpolation(.high)
             .scaledToFit()
             .frame(width: size, height: size)
-            // The die-cut edge: a white outline built from the art itself.
-            .background {
-                Image("Pip/sticker-\(sticker.rawValue)")
-                    .resizable().scaledToFit()
-                    .frame(width: size, height: size)
-                    .colorMultiply(.black).brightness(1)
-                    .blur(radius: 0.5)
-                    .scaleEffect(1.07)
-                    .shadow(color: .black.opacity(0.28), radius: 6, y: 3)
-            }
+            // The white die-cut border is part of the image; the shadow
+            // lifts it off the page like a real sticker.
+            .shadow(color: .black.opacity(locked ? 0 : 0.3), radius: size * 0.05, y: size * 0.025)
             .saturation(locked ? 0 : 1)
-            .brightness(locked ? -0.62 : 0)
-            .opacity(locked ? 0.5 : 1)
+            .opacity(locked ? 0.28 : 1)
             .accessibilityLabel(locked ? "\(sticker.name), locked" : sticker.name)
     }
 }

@@ -8,6 +8,7 @@ import PulseCore
 /// None counts money, trades or volume.
 struct GoalsView: View {
     @Environment(AppEnvironment.self) private var environment
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var opening: PipSticker?
     @State private var showsRecap = false
     @State private var focused: PipSticker?
@@ -88,7 +89,8 @@ struct GoalsView: View {
 
     private var stats: some View {
         let journal = store.journal
-        return HStack(spacing: Layout.Space.s) {
+        let columns = Array(repeating: GridItem(.flexible(), spacing: Layout.Space.s), count: typeSize.isAccessibilitySize ? 2 : 4)
+        return LazyVGrid(columns: columns, spacing: Layout.Space.s) {
             stat("\(journal.entries.count)", "Calls")
             stat("\(journal.rightCount)", "Right")
             stat(journal.accuracy.map { "\(Int(($0 * 100).rounded()))%" } ?? "–", "Accuracy")
