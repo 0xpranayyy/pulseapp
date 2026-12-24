@@ -16,6 +16,7 @@ struct FoilPack: View {
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: width * 0.05, style: .continuous)
+        let sheen = min(max(self.sheen, 0), 1)
         ZStack {
             shape.fill(Self.foil(sheen))
             // A soft band of light across the foil.

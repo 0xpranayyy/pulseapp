@@ -35,6 +35,7 @@ struct PipView: View {
     @State private var hop = 0
     @State private var blinking = false
     @State private var appeared = false
+    @State private var inhale = false
 
     private var current: PipPose { shown ?? pose }
     private var moving: Bool { alive && !reduceMotion }
@@ -51,9 +52,8 @@ struct PipView: View {
             }
         }
         .frame(width: size, height: size)
-        .phaseAnimator([false, true], trigger: moving) { content, inhale in
-            content.scaleEffect(x: inhale && moving ? 1.012 : 1, y: inhale && moving ? 1.028 : 1, anchor: .bottom)
-        } animation: { _ in moving ? .easeInOut(duration: 1.9) : nil }
+        // A slow breath: a little taller and narrower, from the feet.
+        .scaleEffect(x: inhale ? 0.992 : 1, y: inhale ? 1.026 : 1, anchor: .bottom)
         .keyframeAnimator(initialValue: Squash(), trigger: hop) { content, s in
             content
                 .scaleEffect(x: s.x, y: s.y, anchor: .bottom)
@@ -83,7 +83,10 @@ struct PipView: View {
         .onAppear {
             shown = pose
             withAnimation(.spring(response: 0.45, dampingFraction: 0.62)) { appeared = true }
-            if moving { hop += 1 }
+            if moving {
+                hop += 1
+                withAnimation(.easeInOut(duration: 1.9).repeatForever(autoreverses: true).delay(0.5)) { inhale = true }
+            }
         }
         .onChange(of: pose) { _, next in
             shown = next
