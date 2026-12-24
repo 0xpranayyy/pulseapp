@@ -1,5 +1,5 @@
 export const CONTACT = "support@pulseswipe.online";
-export const SITE = "https://pulse-markets-e2l.pages.dev";
+export const SITE = "https://www.pulseswipe.online";
 
 /** The footer, and the list beside every information page. */
 export const groups = [

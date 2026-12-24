@@ -32,14 +32,15 @@ Live Activities and widgets can show market information on your Lock Screen. You
 - **Polymarket** provides markets and prices, and receives your orders, wallet address and IP address. [Polymarket’s privacy policy](https://polymarket.com/privacy)
 - **Privy** handles sign-in and the wallet made for your account. [Privy’s website](https://www.privy.io)
 - **Apple or Google** confirm who you are, if you sign in with them.
-- **Cloudflare** runs our relay server and hosts this website. The relay checks your sign-in, passes on wallet setup and withdrawals, handles account deletion, and keeps a list of the wallet addresses each account has used so it can prevent abuse.
+- **Vercel** hosts this website.
+- **Cloudflare** runs our relay server. The relay checks your sign-in, passes on wallet setup and withdrawals, handles account deletion, and keeps a list of the wallet addresses each account has used so it can prevent abuse.
 - **Polygon network providers** receive wallet addresses to look up balances.
 
 These services may process data in countries other than yours. We don’t give your data to anyone for advertising. We may share data if the law requires it, or to protect people from harm or fraud.
 
 ## This website
 
-The site sets no cookies of its own and has no analytics. To show live prices, your browser asks Polymarket’s public API directly, so Polymarket can see your IP address. The practice trade runs in your browser and isn’t sent anywhere. Cloudflare may process IP addresses and browser details to deliver and protect the site.
+The site sets no cookies of its own and has no analytics. To show live prices, your browser asks Polymarket’s public API directly, so Polymarket can see your IP address. The practice trade runs in your browser and isn’t sent anywhere. Vercel may process IP addresses and browser details to deliver and protect the site.
 
 ## How long it’s kept
 
