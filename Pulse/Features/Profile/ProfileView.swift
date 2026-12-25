@@ -516,21 +516,6 @@ struct ProfileView: View {
     }
 }
 
-/// A row's icon: a line glyph in a fixed column, so labels line up.
-private struct IconTile: View {
-    static let size: CGFloat = 24
-    let systemName: String
-
-    var body: some View {
-        Image(systemName: systemName)
-            .font(.system(size: 19, weight: .regular))
-            .symbolVariant(.none)
-            .foregroundStyle(Brand.ink)
-            .frame(width: Self.size, height: Self.size)
-            .accessibilityHidden(true)
-    }
-}
-
 /// A whole row darkens slightly while pressed, like a system list row.
 private struct RowPressStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {

@@ -708,38 +708,6 @@ private struct StoryCard: View {
     }
 }
 
-/// "Live on Polymarket", with a dot that keeps pulsing.
-private struct LiveLabel: View {
-    @State private var pulse = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        HStack(spacing: Layout.Space.s) {
-            Circle()
-                .fill(Brand.accent)
-                .frame(width: 7, height: 7)
-                .background(
-                    // The repeating animation covers the ring's scale and
-                    // fade only, so it never drags the ring along when the
-                    // label itself moves into place.
-                    Circle()
-                        .fill(Brand.accent.opacity(0.4))
-                        .animation(pulse ? .easeOut(duration: 1.6).repeatForever(autoreverses: false) : nil) {
-                            $0.scaleEffect(pulse && !reduceMotion ? 2.6 : 1)
-                                .opacity(pulse && !reduceMotion ? 0 : 1)
-                        }
-                )
-            Text("Live on Polymarket")
-                .font(Typography.subheadlineMedium)
-                .foregroundStyle(Ground.inkSecondary)
-        }
-        .padding(.horizontal, Layout.Space.m)
-        .frame(height: 32)
-        .background(Capsule().fill(Ground.panel))
-        .onAppear { pulse = true }
-    }
-}
-
 // MARK: - 2 · Interests
 
 private struct InterestsPage: View {
