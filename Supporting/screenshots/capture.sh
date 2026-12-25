@@ -539,6 +539,23 @@ if [ "${ONLY:-}" = pip ]; then
   exit 0
 fi
 
+# ONLY=gallery: the screens listed in gallery.json, dark and light, for
+# docs/SCREENS.md. Then run gallery.py on the pictures.
+if [ "${ONLY:-}" = gallery ]; then
+  LIST=$(python3 -c 'import json; [print(x["id"], x.get("data") or "-", int(x.get("calls", False))) for s in json.load(open("Supporting/screenshots/gallery.json"))["sections"] for x in s["screens"]]')
+  for mode in dark light; do
+    while read -r screen data calls <&3; do
+      unset DATA DEMOCALLS
+      [ "$data" = - ] || DATA=$data
+      [ "$calls" = 1 ] && DEMOCALLS=1
+      shoot "$mode" "$screen" 13
+    done 3<<< "$LIST"
+  done
+  unset DATA DEMOCALLS
+  ls "$OUT"
+  exit 0
+fi
+
 # ONLY=welcome: the story welcome alone, first story and the next.
 if [ "${ONLY:-}" = welcome ]; then
   shoot dark onboarding-1 8

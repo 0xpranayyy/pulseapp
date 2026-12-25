@@ -1,0 +1,60 @@
+{
+  "comment": "The screens in docs/SCREENS.md. capture.sh photographs them (ONLY=gallery) and gallery.py builds the page. 'data' is the -PulseData to launch with, 'calls' adds demo daily calls, 'blur' hides other people's names (fractions of the screen: left, top, right, bottom).",
+  "hero": ["market", "home", "game", "combo-review", "perp-position"],
+  "sections": [
+    {"title": "Home", "line": "What's live, what's moving and what's new.", "screens": [
+      {"id": "home", "name": "Popular", "data": "demo"},
+      {"id": "home-live", "name": "Live", "data": "demo"},
+      {"id": "home-new", "name": "New", "data": "demo"},
+      {"id": "home-sports", "name": "Sports", "data": "demo"},
+      {"id": "home-crypto", "name": "Crypto", "data": "demo"},
+      {"id": "home-perps", "name": "Perps", "data": "demo"}
+    ]},
+    {"title": "Markets", "line": "The odds, then everything behind them.", "screens": [
+      {"id": "market", "name": "Odds", "data": "demo"},
+      {"id": "market-dates", "name": "By when", "data": "demo"},
+      {"id": "market-lower", "name": "What your money buys", "data": "demo"},
+      {"id": "market-trades", "name": "Latest trades", "data": "demo", "blur": [[0, 0.76, 1, 0.88]]},
+      {"id": "game", "name": "A live game", "data": "demo"},
+      {"id": "search", "name": "Search", "data": "demo"}
+    ]},
+    {"title": "Trading", "line": "One number to choose, and a receipt at the end.", "screens": [
+      {"id": "portfolio-buy", "name": "Buy", "data": "demo"},
+      {"id": "portfolio-sell", "name": "Sell", "data": "demo"},
+      {"id": "result-bought", "name": "Bought", "data": "ticket"},
+      {"id": "result-sold", "name": "Sold", "data": "ticket"},
+      {"id": "result-failed", "name": "Didn't go through", "data": "ticket"},
+      {"id": "share-preview", "name": "Share card"}
+    ]},
+    {"title": "Combos", "line": "Two or more picks, one payout.", "screens": [
+      {"id": "combo", "name": "Pick", "data": "demo"},
+      {"id": "combo-conflict", "name": "Picks that clash", "data": "demo"},
+      {"id": "combo-review", "name": "Your combo", "data": "demo"},
+      {"id": "combo-held", "name": "Following it", "data": "demo"}
+    ]},
+    {"title": "Perps", "line": "The forced-close price is always in view.", "screens": [
+      {"id": "perp-market", "name": "Market", "data": "demo"},
+      {"id": "perp-ticket", "name": "Open", "data": "demo"},
+      {"id": "perp-position", "name": "Watch", "data": "demo"},
+      {"id": "perp-danger", "name": "Close to the edge", "data": "demo"}
+    ]},
+    {"title": "Your money", "line": "One total, and every way in and out.", "screens": [
+      {"id": "portfolio", "name": "Portfolio", "data": "demo"},
+      {"id": "activity-history", "name": "History", "data": "demo"},
+      {"id": "deposit", "name": "Deposit", "data": "demo"},
+      {"id": "withdraw", "name": "Withdraw", "data": "demo"}
+    ]},
+    {"title": "Pip and the daily call", "line": "One free prediction a day. No money involved.", "screens": [
+      {"id": "call-made", "name": "Call made", "calls": true},
+      {"id": "goals", "name": "Goals", "calls": true},
+      {"id": "recap-2", "name": "Your week", "calls": true},
+      {"id": "unlock", "name": "A new sticker", "calls": true}
+    ]},
+    {"title": "Getting started", "line": "Three taps to your first market.", "screens": [
+      {"id": "onboarding-1", "name": "Welcome"},
+      {"id": "onboarding-3", "name": "How it works"},
+      {"id": "signin", "name": "Sign in"},
+      {"id": "link-key", "name": "Link an account"}
+    ]}
+  ]
+}
