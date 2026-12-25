@@ -18,6 +18,14 @@ throughout; the number in brackets is the build. Times are UTC.
 
 **Speed**
 - The odds chart asks for all its lines at once, not one after another.
+- Home downloads about half as much: games already have lists of their own.
+- Dates are read without a formatter, which sorting a feed did hundreds of times.
+- Rings and confetti stop redrawing once they finish.
+- Large pictures and downloads keep less in memory.
+
+**Relay** (live once deployed)
+- Live matches have a request limit of their own, so people watching a match
+  on one mobile network can't use up what a withdrawal needs.
 
 **Market page**
 - **Market page, lower half (redrawn):** below the chart is no longer grey

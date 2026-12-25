@@ -111,7 +111,7 @@ final class HomeViewModel {
         return cards.map { $0.withLivePrices(prices) }
     }
 
-    /// Four fetches in flight at once: the busiest 100 markets (trending,
+    /// Four fetches in flight at once: the busiest 80 markets (trending,
     /// movers and ending soon are all drawn from these), Polymarket's
     /// editorial picks, games in progress and the biggest games to come. A
     /// fetch that fails leaves the sections it feeds as they were.
@@ -126,7 +126,9 @@ final class HomeViewModel {
             defer { if !Task.isCancelled { isFilling = false } }
             // Fixed child tasks let cancellation propagate without a dynamic task group.
             async let picks = try? gamma.events(limit: 12, sort: .volume24hr, featured: true)
-            async let popular = gamma.events(limit: 100, sort: .volume24hr)
+            // Games have their own lists. Each brings 300 or more lines, so
+            // leaving them out halves this download.
+            async let popular = gamma.events(limit: 80, sort: .volume24hr, excludingTags: [GammaService.gamesTag])
             // On its own, so slow scores never hold the markets back.
             async let cards: Void = loadMatches()
 
