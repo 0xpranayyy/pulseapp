@@ -33,7 +33,7 @@ throughout; the number in brackets is the build. Times are UTC.
   report. It holds the place in the code, the versions and the phone model:
   no name, account or wallet. Settings has a switch to always send them.
 
-**Relay, not live yet**
+**Relay: reports and alerts** (live since 25 Dec, 12:48)
 - Takes those reports, groups the same fault together, and sends an alert for
   a new one. Checks Polymarket and the website every five minutes, and alerts
   when one goes down or comes back.
