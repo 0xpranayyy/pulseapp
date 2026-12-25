@@ -31,6 +31,9 @@ final class PerpsAccountStore {
     private(set) var readAt: Date?
     /// Something is being sent: the buttons wait.
     private(set) var isWorking = false
+    /// Pulse's fee on perps now, read from Polymarket.
+    private(set) var pulseFee: PerpBuilderFee?
+    private var hasReadFee = false
     /// The position that just became dangerous, for the banner.
     var alarm: PerpPosition?
 
@@ -79,6 +82,28 @@ final class PerpsAccountStore {
     /// Older than this and the figures are called out as old.
     func isStale(now: Date = Date()) -> Bool { readAt.map { now.timeIntervalSince($0) > 30 } ?? true }
 
+    // MARK: Fees
+
+    /// Polymarket's charge and Pulse's together, as a share of the size.
+    var feeRate: Double { PerpPlan.standardFeeRate + (pulseFee?.rate ?? 0) }
+
+    /// Reads Pulse's fee once an account. An order can't be priced without it.
+    func readFee() async throws {
+        guard !hasReadFee else { return }
+        #if DEBUG
+        if DemoAccount.isOn {
+            pulseFee = try? await PerpsTradingService.pulseFee(for: "")
+            hasReadFee = true
+            return
+        }
+        #endif
+        guard let owner = session.perpsOwner else { return }
+        let fee = try await PerpsTradingService.pulseFee(for: owner)
+        guard owner == session.perpsOwner else { return }
+        pulseFee = fee
+        hasReadFee = true
+    }
+
     // MARK: Following
 
     /// Runs while the app is on screen with this account.
@@ -87,6 +112,8 @@ final class PerpsAccountStore {
         hasReplacedKey = false
         let mine = generation
         account = nil
+        pulseFee = nil
+        hasReadFee = false
         lastHealth = [:]
         readAt = nil
         await begin()
@@ -186,7 +213,11 @@ final class PerpsAccountStore {
             #endif
             if self.session.region?.blocksPerps != false { throw PerpProblem.restricted }
             try await self.session.confirmPerpsOrder()
+            // The fee that was on the ticket, and no other.
+            try await self.readFee()
+            guard abs(plan.feeRate - self.feeRate) < 1e-9 else { throw PerpProblem.feeChanged }
             if self.session.perpsKey == nil { try await self.session.authorizePerps() }
+            try await self.session.approvePerpsFee(self.pulseFee)
             return try await self.service.open(plan)
         }
     }

@@ -10,10 +10,14 @@ public struct PerpCredentials: Codable, Sendable, Hashable {
     /// The account's own signer, which Polymarket files the perps account under.
     public let owner: String
     public let expires: Date
+    /// The Pulse fee this account has signed for. Orders carry exactly this
+    /// and never more. `nil` is no fee.
+    public var pulseFee: PerpBuilderFee?
 
-    public init(privateKeyHex: String, address: String, secret: String, owner: String, expires: Date) {
+    public init(privateKeyHex: String, address: String, secret: String, owner: String, expires: Date,
+                pulseFee: PerpBuilderFee? = nil) {
         self.privateKeyHex = privateKeyHex; self.address = address; self.secret = secret
-        self.owner = owner; self.expires = expires
+        self.owner = owner; self.expires = expires; self.pulseFee = pulseFee
     }
 
     /// The official client's lifetime.
@@ -23,6 +27,23 @@ public struct PerpCredentials: Codable, Sendable, Hashable {
     public func needsRenewal(now: Date = Date()) -> Bool { expires.timeIntervalSince(now) < 86_400 }
 
     var headers: [String: String] { ["polymarket-proxy": address, "polymarket-secret": secret] }
+}
+
+/// What Pulse adds to a perps order, and who receives it. The rate stays as
+/// text because the same characters are signed, sent and compared.
+public struct PerpBuilderFee: Codable, Sendable, Hashable {
+    public let address: String
+    /// A share of the position's size: "0.001" is 0.1%.
+    public let feeRate: String
+
+    public init(address: String, feeRate: String) { self.address = address; self.feeRate = feeRate }
+
+    public var rate: Double { Double(feeRate) ?? 0 }
+    /// Polymarket's own ceiling. Anything above it isn't ours.
+    static let highest = 0.001
+
+    var signed: PackedValue { .array([.string(address), .string(feeRate)]) }
+    var body: [String: Any] { ["address": address, "fee_rate": feeRate] }
 }
 
 /// A trading command as Polymarket signs it: a short array, packed as
@@ -140,8 +161,9 @@ struct PerpOrder: Sendable, Hashable {
     var reducesOnly = false
     var clientId: String?
     var trigger: Trigger?
+    var builder: PerpBuilderFee?
 
-    /// `[iid, buy, p, qty, tif, po, ro, c, tr]` with what's absent left out.
+    /// `[iid, buy, p, qty, tif, po, ro, c, tr, gtd, builder]` with what's absent left out.
     var signed: PackedValue {
         var items: [PackedValue] = [.uint(UInt64(instrument)), .bool(buys)]
         if let price { items.append(.string(price)) }
@@ -151,6 +173,7 @@ struct PerpOrder: Sendable, Hashable {
         if reducesOnly { items.append(.bool(true)) }
         if let clientId { items.append(.string(clientId)) }
         if let trigger { items.append(.array([.bool(true), .string(trigger.price), .string(trigger.kind)])) }
+        if let builder { items.append(builder.signed) }
         return .array(items)
     }
 
@@ -161,6 +184,7 @@ struct PerpOrder: Sendable, Hashable {
         if reducesOnly { body["ro"] = true }
         if let clientId { body["c"] = clientId }
         if let trigger { body["tr"] = ["market": true, "trp": trigger.price, "tpsl": trigger.kind] as [String: Any] }
+        if let builder { body["builder"] = builder.body }
         return body
     }
 }

@@ -354,7 +354,9 @@ struct PerpBasicsView: View {
         ("hand.raised", "A stop loss gets you out earlier",
          "Pulse sets one for you. It waits at Polymarket, so it works with the app closed. In a fast market it can close at a worse price than you set."),
         ("clock.arrow.circlepath", "Holding has a small hourly cost",
-         "Every hour one side pays the other. Each market shows how much, and who pays.")
+         "Every hour one side pays the other. Each market shows how much, and who pays."),
+        ("percent", "Fees come off the full size",
+         "Polymarket and Pulse each charge a small share of the position's size, not only what you put in, when you open and when you close. You see the total first.")
     ]
 
     var body: some View {
