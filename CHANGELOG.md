@@ -19,6 +19,8 @@ throughout; the number in brackets is the build. Times are UTC.
 - Held combos sit in Portfolio with their multiplier and return, each pick
   marked as it settles, a way to cash out early, and redeeming when it wins.
 - The portfolio total now stays right for accounts that hold combos.
+- **Withdrawals:** if the connection drops before the answer arrives, Pulse now
+  says to check your balance first, instead of saying the money hasn't moved.
 
 ## Build 45: 24 Dec, 17:40 ([#16](https://github.com/0xpranayyy/pulseapp/pull/16))
 
