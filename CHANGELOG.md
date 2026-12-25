@@ -15,6 +15,8 @@ throughout; the number in brackets is the build. Times are UTC.
   Pulse used.
 - Going back from a market, the tab bar comes in together with the page. It
   used to be missing for half a second and then pop in.
+- If you start a swipe back and let go, the tab bar no longer flashes over the
+  Buy buttons.
 - Going back from a game, the list shows the score you just saw, and catches up
   at once. It used to show an older one for up to 20 seconds.
 

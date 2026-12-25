@@ -607,7 +607,16 @@ private struct LeavingWatcher: UIViewControllerRepresentable {
             super.viewWillDisappear(animated)
             // Covered by another page or a full-screen sheet is not leaving.
             guard isBeingPopped else { return }
-            Task { onLeave() }
+            guard let swipe = transitionCoordinator, swipe.isInteractive else {
+                Task { onLeave() }
+                return
+            }
+            // A swipe still under the finger may yet be let go, so wait for
+            // the finger to lift.
+            swipe.notifyWhenInteractionChanges { [weak self] swipe in
+                guard !swipe.isCancelled else { return }
+                Task { self?.onLeave() }
+            }
         }
 
         private var isBeingPopped: Bool {
