@@ -421,7 +421,7 @@ struct ProfileView: View {
             toggleRow("Review before trading", icon: "checkmark.circle", isOn: $settings.confirmBeforeTrading)
             toggleRow("Confirm with Face ID", icon: "faceid", isOn: $settings.confirmTradesWithFaceID)
             menuRow("Max price impact", icon: "gauge.with.dots.needle.33percent", selection: $settings.slippageLimit,
-                    options: options) { "\(Int(($0 * 100).rounded()))%" }
+                    options: options) { "\(($0 * 100).whole)%" }
         }
     }
 

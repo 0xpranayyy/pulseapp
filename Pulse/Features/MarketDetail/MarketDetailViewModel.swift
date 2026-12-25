@@ -407,12 +407,15 @@ final class MarketDetailViewModel {
         // One request per distinct token: a two-sided line's sides share one.
         var fetched: [String: [PricePoint]] = [:]
         var failure: Error?
-        for token in Set(tokens) {
-            guard generation == chartGeneration, !Task.isCancelled else { return }
-            do {
-                fetched[token] = try await data.priceHistory(tokenId: token, interval: interval)
-            } catch {
-                failure = failure ?? error
+        // Side by side: four lines one after another took four round trips.
+        let answers = await concurrentMap(Array(Set(tokens))) { [data, interval] token in
+            do { return (token, Result<[PricePoint], Error>.success(try await data.priceHistory(tokenId: token, interval: interval))) }
+            catch { return (token, .failure(error)) }
+        }
+        for (token, answer) in answers {
+            switch answer {
+            case .success(let points): fetched[token] = points
+            case .failure(let error): failure = failure ?? error
             }
         }
         guard generation == chartGeneration, !Task.isCancelled else { return }

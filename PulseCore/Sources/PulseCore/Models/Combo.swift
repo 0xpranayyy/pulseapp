@@ -195,7 +195,7 @@ public enum ComboLegName {
            // The first bracket with a number in it: "Al Jazira (UAE) (-2.5)".
            let points = rest.firstMatch(of: /\(([+-]?[\d.]+)\)/).flatMap({ Double($0.1) }) {
             let signed = outcomeIndex == 0 ? points : -points
-            let size = abs(signed) == abs(signed).rounded() ? String(Int(abs(signed))) : String(abs(signed))
+            let size = abs(signed) == abs(signed).rounded() ? String(abs(signed).whole) : String(abs(signed))
             // "2H Spread: Eagles (-1.5)" is about the second half only.
             let part = rest.firstMatch(of: /^(\d(?:H|Q|P))\b/).map { "\($0.1) " } ?? ""
             let unit = type.hasPrefix("map") ? " maps" : ""

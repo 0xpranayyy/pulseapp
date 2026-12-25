@@ -82,6 +82,66 @@ if [ "${ONLY:-}" = share ]; then
   exit 0
 fi
 
+# ONLY=hunt: looks for crashes, freezes and growing memory. An optimised
+# build of the app is used at random, then for trades, then to save a card,
+# with a record of the main thread's stalls, memory and busiest code.
+if [ "${ONLY:-}" = hunt ]; then
+  LOGS=$PWD/build_logs
+  SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+  { xcodebuild -version; swift --version 2>/dev/null | head -1
+    grep -n -B1 -A1 "ResetHandler\|StoppedHandler" "$SDK/System/Library/Frameworks/CoreHaptics.framework/Headers/CHHapticEngine.h"; } > "$LOGS/toolchain.log" 2>&1
+  ruby -rxcodeproj - <<'RUBY' || exit 1
+project = Xcodeproj::Project.open('Pulse.xcodeproj')
+app = project.targets.find { |t| t.name == 'Pulse' }
+tests = project.new_target(:ui_test_bundle, 'HuntTests', :ios, '26.0')
+tests.add_dependency(app)
+tests.add_file_references([project.main_group.new_file('Supporting/screenshots/HuntTests.swift')])
+tests.build_configurations.each do |config|
+  config.build_settings.merge!('PRODUCT_NAME'=>'HuntTests', 'TEST_TARGET_NAME'=>'Pulse', 'PRODUCT_BUNDLE_IDENTIFIER'=>'com.pulse.HuntTests', 'GENERATE_INFOPLIST_FILE'=>'YES', 'SWIFT_VERSION'=>'5.0')
+end
+project.save
+scheme = Xcodeproj::XCScheme.new
+scheme.add_build_target(app)
+scheme.add_test_target(tests)
+scheme.set_launch_target(app)
+scheme.save_as(project.path, 'HuntTests', true)
+RUBY
+  COMMON=(-project Pulse.xcodeproj -scheme HuntTests -destination "id=$UDID" -derivedDataPath build/dd
+          -skipPackagePluginValidation -skipMacroValidation -parallel-testing-enabled NO)
+  xcodebuild build-for-testing "${COMMON[@]}" SWIFT_OPTIMIZATION_LEVEL=-O SWIFT_COMPILATION_MODE=wholemodule \
+    > "$LOGS/hunt-build.log" 2>&1
+  grep -E "error:|\*\* " "$LOGS/hunt-build.log" | sort -u | head -40
+  grep -q "BUILD SUCCEEDED" "$LOGS/hunt-build.log" || exit 1
+  APP=$(find build/dd/Build/Products -maxdepth 2 -name "Pulse.app" -path "*iphonesimulator*" | head -1)
+  touch "$LOGS/started"
+  hunt() { # test, log name
+    xcodebuild test-without-building "${COMMON[@]}" -only-testing:"HuntTests/HuntTests/$1" > "$LOGS/$2.log" 2>&1
+    grep -E "HUNT|error:|Executed|passed|failed" "$LOGS/$2.log" | sort -u | tail -30
+  }
+  # Memory every 5 seconds, and where the time goes, every 40.
+  ( n=0; while true; do
+      pid=$(pgrep -f "Pulse.app/Pulse" | head -1)
+      if [ -n "$pid" ]; then
+        echo "$(date +%s) $pid $(ps -o rss=,%cpu= -p "$pid")" >> "$LOGS/memory.log"
+        [ $((n % 8)) = 0 ] && sample "$pid" 3 -mayDie -file "$LOGS/sample-$n.log" > /dev/null 2>&1
+      fi
+      n=$((n + 1)); sleep 5
+    done ) &
+  WATCH=$!
+  hunt testBrowsing browsing
+  hunt testTrading trading
+  hunt testSavingACard saving
+  # The same, without the photo permission text: how it shipped until now.
+  /usr/libexec/PlistBuddy -c "Delete :NSPhotoLibraryAddUsageDescription" "$APP/Info.plist"
+  hunt testSavingACard saving-before-the-fix
+  kill "$WATCH"
+  for f in /tmp/pulse-hangs-*.txt; do [ -f "$f" ] && cp "$f" "$LOGS/$(basename "$f" .txt).log"; done
+  find ~/Library/Logs/DiagnosticReports -name "Pulse*" -newer "$LOGS/started" -print 2>/dev/null | while read -r f; do
+    cp "$f" "$LOGS/crash-$(basename "$f").log"; done
+  ls "$LOGS"
+  exit 0
+fi
+
 if [ "${ONLY:-}" = taps ]; then
   # Add a simulator-only UI test target in the disposable CI checkout.
   ruby -rxcodeproj - <<'RUBY' || exit 1

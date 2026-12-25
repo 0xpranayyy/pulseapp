@@ -20,8 +20,9 @@ public struct LenientDouble: Codable, Hashable, Sendable {
     public init(from decoder: Decoder) throws {
         let c = try decoder.singleValueContainer()
         if c.decodeNil() { value = nil; return }
-        if let d = try? c.decode(Double.self) { value = d; return }
-        if let s = try? c.decode(String.self) { value = Double(s); return }
+        if let d = try? c.decode(Double.self) { value = d.isFinite ? d : nil; return }
+        // "NaN" and "inf" parse as doubles, and no price is either.
+        if let s = try? c.decode(String.self) { value = Double(s).flatMap { $0.isFinite ? $0 : nil }; return }
         if let i = try? c.decode(Int.self) { value = Double(i); return }
         value = nil
     }
@@ -42,8 +43,12 @@ public struct LenientInt: Codable, Hashable, Sendable {
         let c = try decoder.singleValueContainer()
         if c.decodeNil() { value = nil; return }
         if let i = try? c.decode(Int.self) { value = i; return }
-        if let d = try? c.decode(Double.self) { value = Int(d); return }
-        if let s = try? c.decode(String.self) { value = Int(s) ?? Double(s).map(Int.init); return }
+        // `Int(d)` stops the app when `d` is too large or not a number.
+        if let d = try? c.decode(Double.self) { value = Int(exactly: d.rounded(.towardZero)); return }
+        if let s = try? c.decode(String.self) {
+            value = Int(s) ?? Double(s).flatMap { Int(exactly: $0.rounded(.towardZero)) }
+            return
+        }
         value = nil
     }
 

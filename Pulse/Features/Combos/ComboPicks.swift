@@ -240,7 +240,7 @@ struct ComboLadderRow: View {
         return HStack(spacing: Layout.Space.m) {
             Text(ladder.offers[0].line.map(text) ?? "")
             Slider(value: Binding(get: { Double(current) }, set: { value in
-                let next = min(max(Int(value.rounded()), 0), last)
+                let next = min(max(value.whole, 0), last)
                 guard next != current else { return }
                 Haptics.selection(enabled: environment.settings.hapticsEnabled)
                 index = next
@@ -262,7 +262,7 @@ struct ComboLadderRow: View {
     }
 
     static func plain(_ line: Double) -> String {
-        let size = abs(line) == abs(line).rounded() ? String(Int(abs(line))) : String(abs(line))
+        let size = abs(line) == abs(line).rounded() ? String(abs(line).whole) : String(abs(line))
         return line < 0 ? "−" + size : size
     }
 }

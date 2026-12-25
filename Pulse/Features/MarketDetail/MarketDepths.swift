@@ -50,7 +50,8 @@ struct MoneyBuysBand: View {
                     HStack {
                         Text("$0")
                         Spacer()
-                        Text(money(budget))
+                        // Everything on sale, when that is less than the sum.
+                        Text(money(curve.isFilled ? budget : curve.spent))
                     }
                     .font(Typography.caption.monospacedDigit())
                     .foregroundStyle(Band.onInkQuiet)
@@ -184,8 +185,8 @@ struct MoneyBuysBand: View {
         case .climbs: "The best price is \(best). \(sum) pushes it up to \(Format.preciseCents(curve.highest))."
         case .steep(let times):
             "The first few dollars cost \(best). Few people are selling, so \(sum) pays about "
-                + "\(times < 3 ? String(format: "%.1f", times) : String(Int(times.rounded()))) times that."
-        case .runsOut(let spent): "Only \(Format.compactCurrency(spent)) of \(label) is for sale right now."
+                + "\(times < 3 ? String(format: "%.1f", times) : String(times.whole)) times that."
+        case .runsOut(let spent): "Only \(money(spent)) of \(label) is for sale right now."
         }
         return body + " Before fees."
     }
@@ -239,7 +240,7 @@ private struct MoneyCurveChart: View {
         func path(in rect: CGRect) -> Path {
             var path = Path()
             for step in curve.steps {
-                let x = rect.width * step.from / curve.budget, end = rect.width * step.to / curve.budget
+                let x = rect.width * step.from / curve.spent, end = rect.width * step.to / curve.spent
                 let height = rect.height * step.price / top
                 // Half a point of overlap: no hairlines between steps.
                 path.addRect(CGRect(x: x, y: rect.height - height, width: end - x + 0.5, height: height))

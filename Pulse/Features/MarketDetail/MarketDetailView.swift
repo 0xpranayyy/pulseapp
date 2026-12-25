@@ -431,7 +431,9 @@ struct MarketDetailView: View {
 
             VStack(alignment: .leading, spacing: Layout.Space.xs) {
                 // A ladder's page lists every strike, so its blank stays open.
-                Text(event.title(filling: nil))
+                Text(event.title(filling: nil)
+                    // "by ... ?" would leave "... ?" on a line of its own.
+                    .replacingOccurrences(of: "\\s*(\\.\\.\\.|…)\\s*\\?", with: "…?", options: .regularExpression))
                     .font(Typography.title)
                     .tracking(Typography.displayTracking)
                     .foregroundStyle(Brand.ink)
@@ -1386,7 +1388,7 @@ struct OddsChart: View {
     /// A line's chance at a moment: the last sample at or before it.
     /// "Yes 48%, up from 35%, between 30% and 60%." per line, leaders first.
     private var spokenSummary: String {
-        let percent: (Double) -> String = { "\(Int(($0 * 100).rounded()))%" }
+        let percent: (Double) -> String = { "\(($0 * 100).whole)%" }
         return lines.prefix(4).compactMap { line -> String? in
             guard let first = line.points.first?.p, let last = line.current else { return nil }
             let values = line.points.map(\.p)

@@ -342,7 +342,8 @@ public enum PUSD {
     /// a fraction of a cent more than the balance.
     public static func baseUnits(_ dollars: Double) -> UInt64? {
         guard dollars.isFinite, dollars > 0 else { return nil }
-        return UInt64((dollars * 1_000_000).rounded(.down))
+        // nil, not a crash, for an amount too large to be real.
+        return UInt64(exactly: (dollars * 1_000_000).rounded(.down))
     }
 }
 
