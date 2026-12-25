@@ -113,7 +113,7 @@ public enum APIError: Error, Sendable, Equatable {
 
 public struct HTTPRequest: Sendable {
     public enum Method: String, Sendable {
-        case get = "GET", post = "POST", delete = "DELETE", put = "PUT"
+        case get = "GET", post = "POST", delete = "DELETE", put = "PUT", patch = "PATCH"
     }
 
     // An interrupted placement may already have reached the matching engine.
@@ -121,7 +121,10 @@ public struct HTTPRequest: Sendable {
     // Asking for a combo price has no lookup if the answer is lost, so a
     // retry would open a second request.
     var allowsAutomaticRetry: Bool {
-        !(method == .post && (path == "/order" || path == ComboService.requestsPath))
+        // Perps commands that change something go once: adding money to a
+        // position twice would move it twice.
+        if method != .get, path.hasPrefix("/v1/trade/") || path == "/v1/account/withdraw" { return false }
+        return !(method == .post && (path == "/order" || path == ComboService.requestsPath))
     }
 
     public var method: Method
