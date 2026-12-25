@@ -13,6 +13,7 @@ struct PaperView: View {
     @State private var opening: String?
     @State private var route: MarketRoute?
     @State private var couldNotOpen = false
+    @State private var isGone = false
 
     init(paper: DailyPaper) {
         self.paper = paper
@@ -52,6 +53,11 @@ struct PaperView: View {
         } message: {
             Text("Check your connection and tap it again.")
         }
+        .alert("That market is gone", isPresented: $isGone) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Polymarket has taken it down since this paper was printed.")
+        }
         .onChange(of: page) { old, _ in
             guard old != nil else { return }
             Haptics.selection(enabled: environment.settings.hapticsEnabled)
@@ -82,8 +88,12 @@ struct PaperView: View {
         Task {
             defer { opening = nil }
             do {
-                let event = try await environment.gamma.event(id: link.eventId)
-                route = MarketRoute(event: event, market: nil)
+                if let event = try await environment.gamma.event(id: link.eventId) {
+                    route = MarketRoute(event: event, market: nil)
+                } else {
+                    // Taken down since the paper was printed.
+                    isGone = true
+                }
             } catch is CancellationError {
             } catch {
                 couldNotOpen = true
