@@ -13,6 +13,9 @@ public enum PolymarketHost {
     public static let userSocket = URL(string: "wss://ws-subscriptions-clob.polymarket.com/ws/user")!
     /// Prices and trades for combos (several picks as one position).
     public static let combos = URL(string: "https://combos-rfq-gateway-requester-api.polymarket.com")!
+    /// Perps: trading a price itself, with no end date.
+    public static let perps = URL(string: "https://api.perpetuals.polymarket.com")!
+    public static let perpsSocket = URL(string: "wss://ws.perpetuals.polymarket.com/v1/ws")!
     /// Live scores for every game in progress. Public; no subscription.
     public static let sportsSocket = URL(string: "wss://sports-api.polymarket.com/ws")!
 }
