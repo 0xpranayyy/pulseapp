@@ -101,6 +101,11 @@ public struct PerpOpened: Sendable, Hashable {
     /// False only if Polymarket wouldn't take the stop that was asked for.
     /// The person must be told straight away.
     public let isStopOn: Bool
+
+    public init(position: PerpPosition, isStopOn: Bool) {
+        self.position = position
+        self.isStopOn = isStopOn
+    }
 }
 
 /// Opens, watches and closes perps positions.
