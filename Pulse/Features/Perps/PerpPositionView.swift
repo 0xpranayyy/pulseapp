@@ -663,7 +663,7 @@ struct PerpHoldings: View {
     let open: (Int) -> Void
 
     @Environment(AppEnvironment.self) private var environment
-    @State private var money: PerpMoneyView.Direction?
+    @State private var money: PerpMoneyView.Direction? = ScreenshotRoute.is("portfolio-money") ? .into : nil
     @State private var failure: PerpFailure?
     @State private var isConnecting = false
 

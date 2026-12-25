@@ -22,7 +22,7 @@ struct ProfileView: View {
     @State private var showsWithdraw = false
     @State private var showsLink = false
     @State private var confirmingDisconnect = false
-    @State private var showsDeleteAccount = false
+    @State private var showsDeleteAccount = ScreenshotRoute.is("delete")
     /// "Copied" shows on the button for a moment after copying.
     @State private var copiedAt: Date?
     @State private var stats: UserStats?
@@ -61,6 +61,8 @@ struct ProfileView: View {
                 .padding(.top, Layout.Space.s)
                 .padding(.bottom, Layout.Size.tabBarClearance)
             }
+            // Screenshot route: the end of the page.
+            .defaultScrollAnchor(ScreenshotRoute.is("profile-lower") ? .bottom : .top, for: .initialOffset)
             .background(Brand.canvas.ignoresSafeArea())
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.large)

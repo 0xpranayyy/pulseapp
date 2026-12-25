@@ -283,7 +283,7 @@ struct ExploreView: View {
     @Environment(AppChrome.self) private var chrome: AppChrome?
     @State private var model: ExploreViewModel?
     @State private var route: MarketRoute?
-    @State private var showsFilters = false
+    @State private var showsFilters = ScreenshotRoute.is("filters")
 
     private static let topID = "explore.top"
 
@@ -335,6 +335,8 @@ struct ExploreView: View {
                 await model?.reload()
                 await chips
             }
+            if ScreenshotRoute.is("search-results") { model?.query = "bitcoin" }
+            if ScreenshotRoute.is("search-empty") { model?.query = "zzqqxx" }
             // The audit run switches categories the way a thumb would, so
             // its frames show whether anything above the list moves.
             if ScreenshotRoute.is("search-switch"), let model {

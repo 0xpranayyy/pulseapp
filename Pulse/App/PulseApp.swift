@@ -113,14 +113,14 @@ struct RootView: View {
 
     private static var initialSheet: AccountDestination? {
         switch ScreenshotRoute.current {
-        case "profile": .settings
+        case "profile", "profile-lower", "delete": .settings
         case "watchlist": .watchlist
         case "signin": .signIn
         case "keysafety": .keySafety
         case "legal": .legal
         case "link", "link-key", "link-phrase", "link-phrase-full": .link
         case "avatars": .avatars
-        case "withdrawn": .withdrawn
+        case "withdrawn", "withdraw": .withdrawn
         case "goals": .goals
         default: nil
         }
@@ -397,7 +397,7 @@ final class AppChrome {
     /// The account sheet, opened from the capsule on Home and Live.
     var showsAccount = false
     /// The Deposit sheet, from the account.
-    var showsDeposit = false
+    var showsDeposit = ScreenshotRoute.is("deposit")
 
     func openAccount() { showsAccount = true }
 
