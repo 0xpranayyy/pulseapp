@@ -908,12 +908,15 @@ struct TradeSheet: View {
             VStack(spacing: Layout.Space.s) {
                 Button("Sign in to trade") { showsSignIn = true }
                     .buttonStyle(.primary)
-                Text("Browsing needs no account. A wallet is created for you.")
-                    .font(Typography.caption)
-                    .foregroundStyle(Brand.inkSecondary)
-                    .multilineTextAlignment(.center)
-                    .lineLimit(typeSize.isAccessibilitySize ? 2 : nil)
-                    .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+                // The smallest iPhones need this line's room for the amounts.
+                if !isShort {
+                    Text("Browsing needs no account. A wallet is created for you.")
+                        .font(Typography.caption)
+                        .foregroundStyle(Brand.inkSecondary)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(typeSize.isAccessibilitySize ? 2 : nil)
+                        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+                }
                 if !isTight { riskLine }
             }
             .padding(.horizontal, Layout.gutter)

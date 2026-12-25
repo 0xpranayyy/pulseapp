@@ -559,6 +559,19 @@ fi
 # SMALL=1 it runs the main screens on the smallest iPhone instead.
 # Only the screens the review's second pass changed, on either phone.
 if [ "${ONLY:-}" = recheck ]; then
+  # SCREENS names just a few instead, at the largest text on the full-size phone.
+  if [ -n "${SCREENS:-}" ]; then
+    if [ -n "${SMALL:-}" ]; then
+      PREFIX=small-
+      for screen in $SCREENS; do shoot dark "$screen" 17; done
+    else
+      for screen in onboarding-1 trade; do PREFIX=out- shoot dark "$screen" 17; done
+      xcrun simctl ui "$UDID" content_size accessibility-extra-extra-extra-large
+      for screen in $SCREENS; do DATA=demo PREFIX=large- shoot dark "$screen" 17; done
+    fi
+    ls "$OUT"
+    exit 0
+  fi
   [ -n "${SMALL:-}" ] && PREFIX=small-
   DATA=demo
   if [ -n "${SMALL:-}" ]; then
