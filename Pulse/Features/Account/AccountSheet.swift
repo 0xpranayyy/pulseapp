@@ -147,7 +147,7 @@ struct AccountSheet: View {
                     Text(accountLine(address))
                         .font(Typography.caption)
                         .foregroundStyle(Brand.inkTertiary)
-                        .lineLimit(1)
+                        .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
                         .padding(.top, Layout.Space.xxs)
                 } else {
                     Text("Guest")
@@ -189,7 +189,7 @@ struct AccountSheet: View {
                 .font(Typography.subheadline.monospacedDigit())
                 .foregroundStyle(Brand.inkSecondary)
                 .lineLimit(1)
-                .minimumScaleFactor(0.8)
+                .minimumScaleFactor(0.6)
         }
     }
 

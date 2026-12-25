@@ -23,7 +23,10 @@ throughout; the number in brackets is the build. Times are UTC.
 - **Sorting:** one tap picks an order and closes the sheet.
 - **Welcome:** the logo, Skip and the story stay readable over bright pictures.
 - **Largest text:** the order book, recent trades, the account menu and your
-  stats no longer overlap or break mid-word.
+  stats no longer overlap. Market titles and open orders take a full line, so
+  words don't break in half.
+- **Linking an account:** switching between private key and recovery phrase is
+  clean, without the two forms showing through each other.
 - **Smallest iPhone:** sign-in fits with its terms on screen.
 - **Smaller things:** a result of $0.00 is no longer green, an address shows its
   real last four, the position strip hides on Portfolio where it repeated, and

@@ -67,9 +67,10 @@ struct ComboSideButton: View {
                 Text(label ?? side.label)
                     .font(look == .wide ? Typography.subheadlineMedium : Typography.caption)
                     .foregroundStyle(look == .wide ? ink : soft)
-                    .lineLimit(look == .wide ? 2 : 1)
+                    // One word shrinks to fit; it would break mid-word on two lines.
+                    .lineLimit(look == .wide && (label ?? side.label).contains(" ") ? 2 : 1)
                     .multilineTextAlignment(alignment == .trailing ? .trailing : alignment == .center ? .center : .leading)
-                    .minimumScaleFactor(0.85)
+                    .minimumScaleFactor((label ?? side.label).contains(" ") ? 0.85 : 0.65)
                 HStack(spacing: Layout.Space.xs) {
                     if look == .wide, alignment == .trailing { chance(soft) }
                     Text(pays)

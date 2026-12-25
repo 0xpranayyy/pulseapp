@@ -498,8 +498,9 @@ public extension Event {
     var displayTitle: String {
         let shown = isLadder ? title(filling: favourite?.label) : (title ?? slug ?? id)
         // "launch a token by ... ?" would wrap with "... ?" on its own line.
-        guard shown.contains("...") else { return shown }
-        return shown.replacingOccurrences(of: "\\s*\\.\\.\\.\\s*\\?", with: "…?", options: .regularExpression)
+        // A ladder's empty blank leaves the same gap: "by … ?".
+        guard shown.contains("...") || shown.contains("…") else { return shown }
+        return shown.replacingOccurrences(of: "\\s*(\\.\\.\\.|…)\\s*\\?", with: "…?", options: .regularExpression)
     }
     var tradableMarkets: [Market] { (markets ?? []).filter(\.isTradable) }
 
