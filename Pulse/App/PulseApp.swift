@@ -109,6 +109,11 @@ struct RootView: View {
     /// The app settles to full size as the opening clears.
     @State private var settled = ScreenshotRoute.current != nil && !ScreenshotRoute.is("opening")
 
+    #if DEBUG
+    /// The market the screenshot of sending a side uses.
+    @State private var sideDemo: SideMatch?
+    #endif
+
     /// A sheet the account opened.
     @State private var drawerSheet: AccountDestination? = Self.initialSheet
 
@@ -123,6 +128,7 @@ struct RootView: View {
         case "avatars": .avatars
         case "withdrawn", "withdraw": .withdrawn
         case "goals": .goals
+        case "side-friends", "side-result", "side-lost": .friends
         default: nil
         }
     }
@@ -146,6 +152,37 @@ struct RootView: View {
                 if (ScreenshotRoute.current ?? "").hasPrefix("share-") { PulseSharePage(moment: .bought, market: "Will Bitcoin reach $100,000 this year?", outcome: "Yes", price: 0.35, shares: 28.57, imageURL: URL(string: "https://polymarket-upload.s3.us-east-2.amazonaws.com/BTC+fullsize.png")) } else { RedemptionReceipt(market: "Will Bitcoin reach $100,000 this year?", outcome: "Yes", shares: 28.57) }
             }
             .environment(\.isOpening, showsSplash)
+            // A friend's link, over whatever was open. It waits for the
+            // opening and for onboarding to be done.
+            .overlay {
+                if let link = environment.sides.incoming, !showsSplash, environment.settings.hasOnboarded {
+                    OtherSideView(link: link) {
+                        withAnimation(Motion.standard) { environment.sides.incoming = nil }
+                    }
+                    .id(link)
+                    .environment(\.oddsFormat, environment.settings.oddsFormat)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+            }
+            .animation(Motion.standard, value: environment.sides.incoming)
+            .onOpenURL { url in
+                guard environment.sides.open(url) else { return }
+                // Close what would sit over it, but never a screen where
+                // money may be moving: the link waits behind those.
+                chrome.showsAccount = false
+                if drawerSheet == .friends { drawerSheet = nil }
+            }
+            .task(id: scenePhase) {
+                if scenePhase == .active { await environment.sides.resolvePending() }
+            }
+            #if DEBUG
+            .task {
+                guard let route = ScreenshotRoute.current, route.hasPrefix("side-") else { return }
+                sideDemo = route == "side-send" ? await environment.sides.prepare(route) : nil
+                if route != "side-send" { _ = await environment.sides.prepare(route) }
+            }
+            .sheet(item: $sideDemo) { SendSideView(match: $0) }
+            #endif
             .scaleEffect(settled ? 1 : 0.965)
             // While the app settles in, its edges must show the canvas,
             // not the window's black.
@@ -203,6 +240,16 @@ struct RootView: View {
             case .goals:
                 NavigationStack {
                     GoalsView()
+                        .toolbar {
+                            ToolbarItem(placement: .topBarTrailing) {
+                                Button { drawerSheet = nil } label: { Image(systemName: "xmark") }
+                                    .accessibilityLabel("Close")
+                            }
+                        }
+                }
+            case .friends:
+                NavigationStack {
+                    FriendsView()
                         .toolbar {
                             ToolbarItem(placement: .topBarTrailing) {
                                 Button { drawerSheet = nil } label: { Image(systemName: "xmark") }

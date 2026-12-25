@@ -70,7 +70,7 @@ public struct SideLink: Equatable, Hashable, Sendable {
         self.isReply = isReply
     }
 
-    /// Reads `https://www.pulseswipe.online/side?…` and `pulse://side?…`.
+    /// Reads `https://www.pulseswipe.online/side#…` and `pulse://side?…`.
     public init?(url: URL) {
         guard url.absoluteString.count <= 500,
               let parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
@@ -84,7 +84,9 @@ public struct SideLink: Equatable, Hashable, Sendable {
             return nil
         }
         var values: [String: String] = [:]
-        for item in parts.queryItems ?? [] {
+        var said = URLComponents()
+        said.percentEncodedQuery = parts.percentEncodedFragment ?? parts.percentEncodedQuery
+        for item in said.queryItems ?? [] {
             // The same value twice is a link someone has played with.
             guard values.updateValue(item.value ?? "", forKey: item.name) == nil else { return nil }
         }
@@ -98,14 +100,18 @@ public struct SideLink: Equatable, Hashable, Sendable {
                   name: values["n"] ?? "", key: values["k"] ?? "", isReply: values["r"] == "1")
     }
 
-    /// The link to send. It opens a page that hands over to the app.
+    /// The link to send. It opens a page that hands over to the app. What it
+    /// says follows a `#`, which browsers keep to themselves: the friend's
+    /// name never reaches the website's server.
     public var url: URL {
         var parts = URLComponents(string: Self.site)!
-        parts.queryItems = [
+        var said = URLComponents()
+        said.queryItems = [
             URLQueryItem(name: "e", value: eventId), URLQueryItem(name: "m", value: marketId),
             URLQueryItem(name: "s", value: side == .yes ? "0" : "1"), URLQueryItem(name: "n", value: name),
             URLQueryItem(name: "k", value: key)
         ] + (isReply ? [URLQueryItem(name: "r", value: "1")] : [])
+        parts.percentEncodedFragment = said.percentEncodedQuery
         return parts.url!
     }
 
@@ -326,6 +332,16 @@ public enum SideWords {
 
     public static func reply(mine: String, title: String) -> String {
         "I’m in. \(lead(title)) I say \(isPlain(mine) ? mine.lowercased() : mine)."
+    }
+
+    /// Sent to the friend, so "you" is them. Nil until there's a result.
+    public static func result(_ pick: SidePick, score: FriendScore) -> String? {
+        guard pick.result != nil else { return nil }
+        guard let winner = pick.winner else { return "\(lead(pick.title)) no winner. Nobody scores." }
+        let who = pick.result == .right ? "I called it." : "You called it."
+        let high = max(score.you, score.them), low = min(score.you, score.them)
+        let tally = score.you == score.them ? "\(high)–\(low)." : "\(high)–\(low) to \(score.you > score.them ? "me" : "you")."
+        return "\(lead(pick.title)) \(isPlain(winner) ? "it’s a \(winner.lowercased())" : "it’s \(winner)"). \(who) \(tally)"
     }
 
     /// A question leads into what follows by itself; a match needs a colon.

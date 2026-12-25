@@ -6,6 +6,10 @@ throughout; the number in brackets is the build. Times are UTC.
 ## Next build
 
 **App**
+- **Take the other side (new):** pick a side of any market and send the other
+  one to a friend. It's free to take. When the market ends, whoever was right
+  scores, and "You and friends" in your account keeps the tally. Links hold a
+  first name, a market and a side, never an amount or a wallet.
 - Your free daily calls are marked right or wrong once their market ends. Until
   now they stayed open: Polymarket leaves finished markets out of the lookup
   Pulse used.

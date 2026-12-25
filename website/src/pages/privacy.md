@@ -24,6 +24,8 @@ You choose whether to give us an email address or trade. Without them you can st
 
 Your settings, watchlist, daily calls, goals and stickers are kept on your device. Keys used for trading are kept in the iPhone’s Keychain. Pulse asks for Face ID or your passcode through iOS and never receives your face data.
 
+If you take sides with a friend, the link you send holds your first name as you typed it, the market and your side. It never holds an amount or your wallet. Our website doesn’t receive what the link says, and the picks and scores stay on each person’s phone.
+
 If you use a recovery phrase to link an account, it’s used on your phone to find that account. Pulse doesn’t store the phrase or send it anywhere.
 
 Live Activities and widgets can show market information on your Lock Screen. You can turn them off in iOS Settings.

@@ -18,6 +18,8 @@ struct MarketDetailView: View {
     @State private var model: MarketDetailViewModel?
     @State private var liveActivity = LiveActivityController()
     @State private var tradeRequest: TradeRequest?
+    /// The market being sent to a friend.
+    @State private var sending: SideMatch?
     @State private var showsRules = ScreenshotRoute.is("rules")
     @State private var figures: MarketFiguresSheet.Kind?
     /// The dates that have passed, folded away until asked for.
@@ -102,6 +104,7 @@ struct MarketDetailView: View {
         .sheet(item: $figures) { kind in
             if let model { Observing { MarketFiguresSheet(kind: kind, model: model) } }
         }
+        .sheet(item: $sending) { SendSideView(match: $0) }
         .sheet(isPresented: $showsRules) {
             MarketRulesSheet(event: event, market: model?.selectedMarket)
                 .presentationDetents([.medium, .large])
@@ -278,12 +281,20 @@ struct MarketDetailView: View {
                 .disabled(model?.canTrade != true)
                 Button("Rules & resolution", systemImage: "doc.text") { showsRules = true }
                 Button("Share market", systemImage: "square.and.arrow.up") { showsShare = true }
+                if let sideMatch, !sideMatch.isOver {
+                    Button("Take sides with a friend", systemImage: "person.2") { sending = sideMatch }
+                }
             } label: {
                 Image(systemName: "ellipsis")
                     .font(.system(size: 17, weight: .medium))
             }
             .accessibilityLabel("More")
         }
+    }
+
+    /// The market on show, as two sides to take.
+    private var sideMatch: SideMatch? {
+        (model?.selectedMarket ?? initialMarket).flatMap { SideMatch(event: event, market: $0) }
     }
 
     private var shareURL: URL? {

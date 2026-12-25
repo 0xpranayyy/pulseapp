@@ -96,6 +96,7 @@ struct TradeReceiptScreen: View {
     /// 0 while the paper is inside the printer, 1 once it has fed out.
     @State private var fed: CGFloat = 0
     @State private var paperHeight: CGFloat = 520
+    @State private var sending: SideMatch?
     @State private var sharing = false
     @State private var copied = false
     @State private var printedAt = Date()
@@ -540,6 +541,17 @@ struct TradeReceiptScreen: View {
     // MARK: Controls
 
     private var controls: some View {
+        VStack(spacing: Layout.Space.s) {
+            mainControls
+            if isBuy, !isPlaced, let match = SideMatch(event: request.event, market: request.market), !match.isOver {
+                Button("Send a friend the other side") { sending = match }
+                    .buttonStyle(.text(palette.pill))
+            }
+        }
+        .sheet(item: $sending) { SendSideView(match: $0, start: request.isYes ? .yes : .no) }
+    }
+
+    private var mainControls: some View {
         HStack(spacing: Layout.Space.m) {
             roundButton("square.and.arrow.up", label: "Share trade") { sharing = true }
             Button(action: close) {

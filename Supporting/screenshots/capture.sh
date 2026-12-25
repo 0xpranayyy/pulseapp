@@ -532,6 +532,21 @@ if [ "${ONLY:-}" = market ]; then
   exit 0
 fi
 
+# ONLY=side: taking the other side of a friend's pick, dark, light and at
+# the largest text.
+if [ "${ONLY:-}" = side ]; then
+  for look in dark light; do
+    for screen in side-send side-take side-taken side-friends side-result side-lost; do shoot "$look" "$screen" 14; done
+  done
+  PREFIX=large-
+  xcrun simctl ui "$UDID" content_size accessibility-extra-extra-extra-large
+  for screen in side-send side-take side-taken side-friends side-result; do shoot dark "$screen" 14; done
+  xcrun simctl ui "$UDID" content_size large
+  unset PREFIX
+  ls "$OUT"
+  exit 0
+fi
+
 # ONLY=paper: the daily paper's card on Home and each of its six pages,
 # dark, light and at the largest text.
 if [ "${ONLY:-}" = paper ]; then

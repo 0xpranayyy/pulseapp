@@ -7,7 +7,7 @@ import UIKit
 
 /// Where the account sheet can take you, besides the tabs.
 enum AccountDestination: String, Identifiable {
-    case settings, watchlist, goals, keySafety, legal, signIn, link, avatars
+    case settings, watchlist, goals, friends, keySafety, legal, signIn, link, avatars
     /// A finished withdrawal's receipt; opened only by the screenshot route.
     case withdrawn
     var id: String { rawValue }
@@ -43,6 +43,14 @@ struct AccountSheet: View {
         return calls.streak > 0 ? "\(calls.streak)-day streak" : nil
     }
 
+    /// "1 new" when a pick has settled, otherwise how many are open.
+    private var friendsValue: String? {
+        let sides = environment.sides
+        if !sides.fresh.isEmpty { return "\(sides.fresh.count) new" }
+        let open = sides.journal.picks.filter { $0.isOn && $0.result == nil }.count
+        return open > 0 ? "\(open) open" : nil
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Layout.Space.xl) {
@@ -53,6 +61,8 @@ struct AccountSheet: View {
                         value: environment.watchlist.count > 0 ? "\(environment.watchlist.count)" : nil) { open(.watchlist) }
                     divider
                     row("Goals and stickers", icon: "sparkles", value: goalsValue) { open(.goals) }
+                    divider
+                    row("You and friends", icon: "person.2", value: friendsValue) { open(.friends) }
                     divider
                     row("Activity", icon: "clock") { goTo(.activity) }
                     divider

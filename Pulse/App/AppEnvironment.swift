@@ -29,6 +29,8 @@ final class AppEnvironment {
     private(set) var watchlist: WatchlistStore
     /// Your free daily calls, goals and stickers.
     private(set) var calls: CallJournalStore
+    /// Picks made with friends.
+    let sides: FriendSidesStore
     /// The Pulse, printed once a day.
     let paper: PaperStore
     private(set) var settings: SettingsStore
@@ -65,6 +67,7 @@ final class AppEnvironment {
 
         self.watchlist = WatchlistStore()
         self.calls = CallJournalStore(gamma: self.gamma)
+        self.sides = FriendSidesStore(gamma: self.gamma, clob: self.clob)
         self.paper = PaperStore(gamma: self.gamma, data: self.data)
         let settings = SettingsStore()
         self.settings = settings

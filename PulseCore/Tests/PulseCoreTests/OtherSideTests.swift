@@ -8,8 +8,8 @@ final class OtherSideTests: XCTestCase {
     func testALinkSurvivesTheTrip() throws {
         let sent = try XCTUnwrap(SideLink(eventId: "1543101", marketId: "7739343", side: .no, name: "Zoë O’Neil"))
         XCTAssertEqual(SideLink(url: sent.url), sent)
-        XCTAssertTrue(sent.url.absoluteString.hasPrefix("https://www.pulseswipe.online/side?"))
-        let query = try XCTUnwrap(sent.url.query)
+        XCTAssertTrue(sent.url.absoluteString.hasPrefix("https://www.pulseswipe.online/side#"))
+        let query = try XCTUnwrap(URLComponents(url: sent.url, resolvingAgainstBaseURL: false)?.percentEncodedFragment)
         XCTAssertEqual(SideLink(url: try XCTUnwrap(URL(string: "pulse://side?\(query)"))), sent)
     }
 
@@ -166,5 +166,17 @@ final class OtherSideTests: XCTestCase {
         let second = String(1 - (Double(first) ?? 0))
         let json = #"{"id":"2","closed":\#(closed),"outcomes":"[\"76ers\",\"Lakers\"]","outcomePrices":"[\"\#(first)\",\"\#(second)\"]"}"#
         return try JSONDecoder().decode(Market.self, from: Data(json.utf8))
+    }
+
+    func testTheResultIsWordedForTheFriend() {
+        func pick(_ result: CallResult) -> SidePick {
+            SidePick(key: "abcdefgh23", eventId: "1", marketId: "2", title: "76ers vs. Lakers", side: .no,
+                     mine: "Lakers", theirs: "76ers", friend: "Sam", endsAt: nil, result: result)
+        }
+        func score(_ you: Int, _ them: Int) -> FriendScore { FriendScore(name: "Sam", you: you, them: them, open: 0) }
+        XCTAssertEqual(SideWords.result(pick(.right), score: score(3, 2)), "76ers vs. Lakers: it’s Lakers. I called it. 3–2 to me.")
+        XCTAssertEqual(SideWords.result(pick(.wrong), score: score(1, 2)), "76ers vs. Lakers: it’s 76ers. You called it. 2–1 to you.")
+        XCTAssertEqual(SideWords.result(pick(.wrong), score: score(2, 2)), "76ers vs. Lakers: it’s 76ers. You called it. 2–2.")
+        XCTAssertEqual(SideWords.result(pick(.void), score: score(0, 0)), "76ers vs. Lakers: no winner. Nobody scores.")
     }
 }
