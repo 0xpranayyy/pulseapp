@@ -6,7 +6,7 @@ const path = require('path');
 const { chromium } = require('playwright');
 
 const PIP = process.env.PIP || path.join(__dirname, 'out');
-const OUT = process.env.OUT || path.join(__dirname, '..', '..', '..', 'docs');
+const OUT = process.env.OUT || path.join(__dirname, '..', '..', '..', 'docs', 'design', 'brand');
 const SCALE = +(process.env.SCALE || 1);
 const img = (rel) => 'data:image/png;base64,' + fs.readFileSync(path.join(PIP, rel)).toString('base64');
 const font = (f) => 'data:font/woff2;base64,' + fs.readFileSync(path.join(__dirname, '..', 'fonts', f)).toString('base64');

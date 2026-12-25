@@ -5,7 +5,16 @@ throughout; the number in brackets is the build. Times are UTC.
 
 ## Next build
 
-Nothing yet.
+**App**
+- Nothing yet.
+
+**Repo**
+- Every screen now has a picture, dark and light, in `docs/SCREENS.md`. They're
+  real screenshots, and one list and one command rebuild them all.
+- New README, led by the app itself.
+- The design boards are sorted into folders by topic, with an index.
+- A new check fails if a guide links to something that isn't there, or a screen
+  has no picture. It runs with the other tests.
 
 ## Build 49: 25 Dec, 15:56
 

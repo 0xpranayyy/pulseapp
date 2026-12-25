@@ -71,6 +71,7 @@ The app itself is compiled on [Codemagic](RELEASING.md). The `ios-screenshots` w
 | `audit` | Every screen scrolled top to bottom, then idle frames compared to catch jitter |
 | `hunt` | Browses and trades at random, looking for crashes, freezes and memory growth |
 | `scenes` | Records the live games |
+| `gallery` | Photographs the screens in [the gallery](SCREENS.md), see [keeping the pictures current](RELEASING.md#keeping-the-pictures-current) |
 
 `Supporting/screenshots/capture.sh` lists the rest. Debug builds can also be started with `-PulseData stress` (very long names, broken pictures, absurd numbers) or `-PulseData offline`.
 

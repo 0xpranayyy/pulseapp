@@ -8,7 +8,7 @@
 //
 //   cd Supporting/render && SCALE=2 node redesign.js
 //
-// Writes docs/design/redesign.png (every screen) and docs/design/redesign/<screen>.png.
+// Writes docs/design/early/redesign.png (every screen) and docs/design/early/redesign/<screen>.png.
 // OUT=<dir> writes there instead; SCALE sets the device pixel ratio.
 const fs = require('fs');
 const path = require('path');
@@ -644,7 +644,7 @@ fs.writeFileSync(path.join(htmlPath, 'index.html'), html);
   await page.evaluate(() => document.fonts.ready);
   await page.waitForLoadState('networkidle').catch(() => {});
   await page.waitForTimeout(1200);
-  const out = process.env.OUT || path.join(ROOT, 'docs');
+  const out = process.env.OUT || path.join(ROOT, 'docs', 'design', 'early');
   fs.mkdirSync(path.join(out, 'redesign'), { recursive: true });
   await page.screenshot({ path: path.join(out, 'redesign.png'), fullPage: true });
   const names = ['onboarding', 'home', 'market', 'trade', 'portfolio-dark'];

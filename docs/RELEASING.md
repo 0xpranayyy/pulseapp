@@ -24,9 +24,30 @@ How a change gets from a branch to someone's phone.
 4. Move **Next build** in the changelog under the new build's number.
 5. Apple takes 10 to 20 minutes. `ios-testflight-status` shows `IN_BETA_TESTING` when internal testers can install it. External testers also need Apple's beta review.
 
+6. If a screen changed, update [the gallery](SCREENS.md), as below.
+
 **When a build fails,** the step's name says where to look: "Fetch signing files" is an API key, bundle ID or certificate problem, "Build IPA" is a compile or signing problem, and "Publishing" means App Store Connect refused it.
 
 **Apple refuses a build** unless every app in it has an icon (the watch app too), `Info.plist` explains every protected feature the app uses, and `Pulse/PrivacyInfo.xcprivacy` lists every required-reason API.
+
+## Keeping the pictures current
+
+[SCREENS.md](SCREENS.md), the picture at the top of the README and the website's app pictures come from one list, `Supporting/screenshots/gallery.json`. Never edit them by hand.
+
+1. In Codemagic, run `ios-screenshots` with `ONLY=gallery` and download the `shots` folder. On a Mac with Xcode, this does the same:
+
+   ```bash
+   ONLY=gallery bash Supporting/screenshots/capture.sh
+   ```
+
+2. Look through the pictures. If one caught a screen still loading, or a number mid-roll, run it again with `SCREENS="portfolio game"` naming just those. It takes four shots of each: keep the best and drop `-take2` from its name.
+3. Build the page:
+
+   ```bash
+   python3 Supporting/screenshots/gallery.py shots
+   ```
+
+To add a screen, give it a line in `gallery.json`. The names it can use are in `Pulse/App/ScreenshotRoute.swift`.
 
 ## The relay
 

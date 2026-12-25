@@ -1,5 +1,5 @@
 // Puff — Pulse's character, developed: construction, icons, lockups,
-// expressions, the beat, small sizes and grounds. Writes docs/design/puff.png.
+// expressions, the beat, small sizes and grounds. Writes docs/design/logo/puff.png.
 //
 //   SCALE=2 node puff.js      (OUT=dir to redirect)
 
@@ -255,7 +255,7 @@ const html = `<!doctype html><html><head><meta charset="utf-8"><style>${css}</st
   const page = await browser.newPage({ viewport: { width: 1840, height: 900 }, deviceScaleFactor: Number(process.env.SCALE || 1) });
   await page.goto('file://' + path.join(dir, 'index.html'));
   await page.evaluate(() => document.fonts.ready);
-  const out = process.env.OUT || path.join(ROOT, 'docs');
+  const out = process.env.OUT || path.join(ROOT, 'docs', 'design', 'logo');
   await page.screenshot({ path: path.join(out, 'puff.png'), fullPage: true });
   await browser.close();
   fs.rmSync(dir, { recursive: true, force: true });

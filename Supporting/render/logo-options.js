@@ -1,6 +1,6 @@
 // A wide first pass at a Pulse character: twelve original directions, each
 // on its pastel with a name, the idea, an app icon and a small-size check.
-// Writes docs/design/logo-options.png.
+// Writes docs/design/logo/logo-options.png.
 //
 //   SCALE=2 node logo-options.js     (OUT=dir to redirect)
 
@@ -122,7 +122,7 @@ const html = `<!doctype html><html><head><meta charset="utf-8"><style>${css}</st
   const page = await browser.newPage({ viewport: { width: 1840, height: 900 }, deviceScaleFactor: Number(process.env.SCALE || 1) });
   await page.goto('file://' + path.join(dir, 'index.html'));
   await page.evaluate(() => document.fonts.ready);
-  const out = process.env.OUT || path.join(ROOT, 'docs');
+  const out = process.env.OUT || path.join(ROOT, 'docs', 'design', 'logo');
   await page.screenshot({ path: path.join(out, 'logo-options.png'), fullPage: true });
   await browser.close();
   fs.rmSync(dir, { recursive: true, force: true });

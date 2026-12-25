@@ -7,7 +7,7 @@ const { chromium } = require('playwright');
 
 const PIP = process.env.PIP;
 const D = JSON.parse(fs.readFileSync(process.env.DATA, 'utf8'));
-const OUT = process.env.OUT || path.join(__dirname, '..', '..', '..', 'docs');
+const OUT = process.env.OUT || path.join(__dirname, '..', '..', '..', 'docs', 'design', 'logo');
 const font = (f) => 'data:font/woff2;base64,' + fs.readFileSync(path.join(__dirname, '..', 'fonts', f)).toString('base64');
 const P = (n) => 'data:image/png;base64,' + fs.readFileSync(path.join(PIP, 'all', `${n}.png`)).toString('base64');
 const S = (n) => 'data:image/png;base64,' + fs.readFileSync(path.join(PIP, 'clean', `${n}.png`)).toString('base64');

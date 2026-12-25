@@ -29,10 +29,10 @@ Add a body when the reason isn't obvious from the change.
 ## Before you open a pull request
 
 1. `cd PulseCore && swift test`
-2. `python3 Supporting/check_sources.py`
+2. `python3 Supporting/check_sources.py && python3 Supporting/check_docs.py`
 3. If you touched the relay: `cd server/pulse-relay && npx tsc --noEmit && npm test`
 4. If you touched the website: `cd website && npm run build`
-5. If you touched a screen: look at it in light and dark, at the largest text size, and with long names.
+5. If you touched a screen: look at it in light and dark, at the largest text size, and with long names. Then [update its picture](docs/RELEASING.md#keeping-the-pictures-current).
 6. Add a line to **Next build** in [CHANGELOG.md](CHANGELOG.md), written for someone who uses the app.
 
 ## Review

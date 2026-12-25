@@ -11,6 +11,7 @@
 - [ ] Relay tests pass, or the relay didn't change
 - [ ] Website builds, or the website didn't change
 - [ ] Screens seen in light, dark and the largest text size, or no screen changed
+- [ ] Gallery updated, or no screen changed
 - [ ] Changelog updated
 
 ## Not checked

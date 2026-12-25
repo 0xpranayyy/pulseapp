@@ -5,14 +5,14 @@
 //   Live odds — a solid circle split at a market's odds, the same split as
 //               the app's Yes/No bar. The logo is a price, so it can move.
 //
-//   node brand-bold.js            -> docs/design/brand-bold.png
+//   node brand-bold.js            -> docs/design/logo/brand-bold.png
 //   OUT=/tmp/x SCALE=1 node brand-bold.js
 const path = require('path');
 const fs = require('fs');
 const { chromium } = require('playwright');
 
 const ROOT = path.resolve(__dirname, '../..');
-const OUT = process.env.OUT || path.join(ROOT, 'docs');
+const OUT = process.env.OUT || path.join(ROOT, 'docs', 'design', 'logo');
 const SCALE = Number(process.env.SCALE || 2);
 
 const INK = '#111113';

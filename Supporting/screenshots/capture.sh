@@ -540,15 +540,23 @@ if [ "${ONLY:-}" = pip ]; then
 fi
 
 # ONLY=gallery: the screens listed in gallery.json, dark and light, for
-# docs/SCREENS.md. Then run gallery.py on the pictures.
+# docs/SCREENS.md. Then run gallery.py on the pictures. SCREENS="home market"
+# takes just those, four shots of each, for one that caught a number mid-roll.
 if [ "${ONLY:-}" = gallery ]; then
   LIST=$(python3 -c 'import json; [print(x["id"], x.get("data") or "-", int(x.get("calls", False))) for s in json.load(open("Supporting/screenshots/gallery.json"))["sections"] for x in s["screens"]]')
   for mode in dark light; do
     while read -r screen data calls <&3; do
+      [[ -z "${SCREENS:-}" || " $SCREENS " == *" $screen "* ]] || continue
       unset DATA DEMOCALLS
       [ "$data" = - ] || DATA=$data
       [ "$calls" = 1 ] && DEMOCALLS=1
       shoot "$mode" "$screen" 13
+      if [ -n "${SCREENS:-}" ]; then
+        for take in 2 3 4; do
+          sleep 0.7
+          xcrun simctl io "$UDID" screenshot --type=png "$OUT/$mode-$screen-take$take.png" > /dev/null 2>&1
+        done
+      fi
     done 3<<< "$LIST"
   done
   unset DATA DEMOCALLS

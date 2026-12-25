@@ -5,7 +5,7 @@
 // tile, and soft light that makes it feel like an object. Every direction
 // keeps Pulse's own pebble silhouette and its own colours.
 //
-//   node brand-icons.js            -> docs/design/brand-icons.png
+//   node brand-icons.js            -> docs/design/logo/brand-icons.png
 //   OUT=/tmp/x SCALE=1 node brand-icons.js
 const path = require('path');
 const fs = require('fs');
@@ -13,7 +13,7 @@ const { chromium } = require('playwright');
 const { BODY } = require('./pebble');
 
 const ROOT = path.resolve(__dirname, '../..');
-const OUT = process.env.OUT || path.join(ROOT, 'docs');
+const OUT = process.env.OUT || path.join(ROOT, 'docs', 'design', 'logo');
 const SCALE = Number(process.env.SCALE || 2);
 const font = f => `url(fonts/${f})`;
 

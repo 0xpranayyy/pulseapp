@@ -4,14 +4,14 @@
 // has. Here the idea is in the silhouette, so each mark still reads as
 // Pulse in one flat colour, as a stamp, and at 29 px. Faces are secondary.
 //
-//   node brand-marks.js            -> docs/design/brand-marks.png
+//   node brand-marks.js            -> docs/design/logo/brand-marks.png
 //   OUT=/tmp/x SCALE=1 node brand-marks.js
 const path = require('path');
 const fs = require('fs');
 const { chromium } = require('playwright');
 
 const ROOT = path.resolve(__dirname, '../..');
-const OUT = process.env.OUT || path.join(ROOT, 'docs');
+const OUT = process.env.OUT || path.join(ROOT, 'docs', 'design', 'logo');
 const SCALE = Number(process.env.SCALE || 2);
 
 const INK = '#111113';

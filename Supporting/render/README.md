@@ -1,11 +1,17 @@
 # Design render
 
-> **Current:** `compare.js` (the Quiet screens in `docs/design/quiet.png` and
-> `docs/design/quiet/`, and the before-and-after board in `docs/design/compare.png`) and
-> `make_icon.js` (the app icon and the Home tab's mark, both drawn from
-> `pebble.js`). The other scripts reproduce earlier designs and are kept
-> for reference only; `redesign.js` drew the design before Quiet and no
-> longer runs against today's tokens.
+Drawings of Pulse's screens, made in a browser. They are for trying a design before
+building it. **For the app as it is, see [the screens](../../docs/SCREENS.md).**
+
+Two scripts still matter:
+
+| Script | Makes |
+|---|---|
+| `make_icon.js` | The app icon and the Home tab's mark, both drawn from `pebble.js` |
+| `pip-3d/render.js` | Every pose of Pip in `Assets.xcassets/Pip` |
+
+The rest made the boards in [`docs/design/`](../../docs/design/README.md). They're kept
+so a board can be traced back to how it was drawn, and may not run against today's colours.
 
 A browser reproduction of Pulse's screens, used to review the design without
 a Mac. **It is not the app** — it is HTML built from the same inputs the app

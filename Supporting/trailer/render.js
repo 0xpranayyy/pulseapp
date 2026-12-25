@@ -1,8 +1,8 @@
 // Renders the Pulse trailer frame by frame and encodes it with its score.
 //
-//   node render.js                 full film, 60 fps, docs/pulse-trailer.mp4
+//   node render.js                 full film, 60 fps, docs/design/trailer/pulse-trailer.mp4
 //   STILLS=5,11,24 node render.js  a few stills to check composition
-//   CUT=vertical node render.js    the 9:16 cut, docs/pulse-trailer-vertical.mp4
+//   CUT=vertical node render.js    the 9:16 cut, docs/design/trailer/pulse-trailer-vertical.mp4
 //
 // Every frame is a pure function of time (window.render(t)), so the film
 // is identical on every run and never drops a frame.
@@ -13,7 +13,7 @@ const fs = require('fs');
 
 const FPS = Number(process.env.FPS || 60);
 const VERTICAL = process.env.CUT === 'vertical';
-const OUT = process.env.OUT || path.join(__dirname, '..', '..', 'docs', VERTICAL ? 'pulse-trailer-vertical.mp4' : 'pulse-trailer.mp4');
+const OUT = process.env.OUT || path.join(__dirname, '..', '..', 'docs', 'design', 'trailer', VERTICAL ? 'pulse-trailer-vertical.mp4' : 'pulse-trailer.mp4');
 const TMP = process.env.TMP_DIR || path.join(__dirname, '.build');
 const CUES = path.join(__dirname, VERTICAL ? 'cues-vertical.json' : 'cues.json');
 const HTML = VERTICAL ? 'trailer-vertical.html' : 'trailer.html';

@@ -5,14 +5,14 @@
 // so it stays crisp from a billboard down to 16 px — and the face is
 // deliberately small and low, which is what makes it read as a character.
 //
-//   node puff-mark.js            -> docs/design/puff-mark.png
+//   node puff-mark.js            -> docs/design/logo/puff-mark.png
 //   OUT=/tmp/x SCALE=1 node puff-mark.js
 const path = require('path');
 const fs = require('fs');
 const { chromium } = require('playwright');
 
 const ROOT = path.resolve(__dirname, '../..');
-const OUT = process.env.OUT || path.join(ROOT, 'docs');
+const OUT = process.env.OUT || path.join(ROOT, 'docs', 'design', 'logo');
 const SCALE = Number(process.env.SCALE || 2);
 
 const INK = '#111113';

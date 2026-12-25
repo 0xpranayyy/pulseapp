@@ -1,6 +1,7 @@
 {
-  "comment": "The screens in docs/SCREENS.md. capture.sh photographs them (ONLY=gallery) and gallery.py builds the page. 'data' is the -PulseData to launch with, 'calls' adds demo daily calls, 'blur' hides other people's names (fractions of the screen: left, top, right, bottom).",
+  "comment": "The screens in docs/SCREENS.md. capture.sh photographs them (ONLY=gallery) and gallery.py builds the page. 'data' is the -PulseData to launch with, 'calls' adds demo daily calls, 'blur' hides other people's names (fractions of the screen: left, top, right, bottom). 'website' names the dark pictures the website shows, in website/public/app.",
   "hero": ["market", "home", "game", "combo-review", "perp-position"],
+  "website": {"live": "home-live", "market": "market", "portfolio": "portfolio", "receipt": "result-bought"},
   "sections": [
     {"title": "Home", "line": "What's live, what's moving and what's new.", "screens": [
       {"id": "home", "name": "Popular", "data": "demo"},
@@ -14,7 +15,7 @@
       {"id": "market", "name": "Odds", "data": "demo"},
       {"id": "market-dates", "name": "By when", "data": "demo"},
       {"id": "market-lower", "name": "What your money buys", "data": "demo"},
-      {"id": "market-trades", "name": "Latest trades", "data": "demo", "blur": [[0, 0.76, 1, 0.88]]},
+      {"id": "market-trades", "name": "Latest trades", "data": "demo", "blur": [[0.15, 0.821, 0.48, 0.843], [0.52, 0.821, 0.695, 0.843]]},
       {"id": "game", "name": "A live game", "data": "demo"},
       {"id": "search", "name": "Search", "data": "demo"}
     ]},

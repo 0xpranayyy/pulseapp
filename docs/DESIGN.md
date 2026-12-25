@@ -40,6 +40,6 @@ One family, **Allo** by Josh Puckett (OFL-1.1, bundled with its licence). Medium
 
 Debug builds take `-PulseData stress`: 200-character titles, right-to-left text, 1% and 99% odds, broken pictures. A screen isn't finished until it survives that at the largest text size.
 
-## Boards
+## See it
 
-`docs/design/` holds the boards behind these decisions, including the directions that were turned down. They are drawings, not the app. The scripts that made them are in `Supporting/render/`.
+[Every screen](SCREENS.md) shows the app as it is, from real screenshots. [The design boards](design/README.md) show how it got there, including the directions that were turned down.

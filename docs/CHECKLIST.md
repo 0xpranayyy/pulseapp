@@ -255,7 +255,7 @@ passed against production hosts. Read-only: no credentials, no orders.
 - [x] Dynamic Type throughout, VoiceOver labels, 44pt touch targets, Reduce
       Motion respected
 - [x] Browser mockups of the key screens, before and after
-      (`Supporting/render/compare.js` → `docs/design/quiet.png`, `docs/design/compare.png`)
+      (`Supporting/render/compare.js` → `docs/design/early/quiet.png`, `docs/design/early/compare.png`)
 
 ### Tooling
 

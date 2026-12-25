@@ -13,8 +13,8 @@ carries through the scenes (into the light half, back for sign-in, down into
 the mark), and text stays inside the platforms' safe area.
 
 ```bash
-node render.js                      # docs/pulse-trailer.mp4, 1080p60 with sound
-CUT=vertical node render.js         # docs/pulse-trailer-vertical.mp4, 1080×1920
+node render.js                      # docs/design/trailer/pulse-trailer.mp4, 1080p60 with sound
+CUT=vertical node render.js         # docs/design/trailer/pulse-trailer-vertical.mp4, 1080×1920
 STILLS=6.4,24.6,43.2 node render.js # stills into .build/ to check a frame
 ```
 
