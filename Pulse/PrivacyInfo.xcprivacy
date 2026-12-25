@@ -3,7 +3,8 @@
 <!--
   Pulse's privacy manifest. Pulse has no analytics and no tracking.
   Collected data is what sign-in and trading need, sent to the services that
-  provide them (Privy for sign-in, Polymarket for trading), never to Pulse.
+  provide them (Privy for sign-in, Polymarket for trading). Pulse itself
+  receives only crash reports people choose to send, tied to no one.
   Third-party SDKs (Privy) ship their own manifests.
 -->
 <plist version="1.0">
@@ -31,6 +32,19 @@
 			<string>NSPrivacyCollectedDataTypeOtherFinancialInfo</string>
 			<key>NSPrivacyCollectedDataTypeLinked</key>
 			<true/>
+			<key>NSPrivacyCollectedDataTypeTracking</key>
+			<false/>
+			<key>NSPrivacyCollectedDataTypePurposes</key>
+			<array>
+				<string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string>
+			</array>
+		</dict>
+		<dict>
+			<!-- Sent to Pulse's relay only when someone chooses to. -->
+			<key>NSPrivacyCollectedDataType</key>
+			<string>NSPrivacyCollectedDataTypeCrashData</string>
+			<key>NSPrivacyCollectedDataTypeLinked</key>
+			<false/>
 			<key>NSPrivacyCollectedDataTypeTracking</key>
 			<false/>
 			<key>NSPrivacyCollectedDataTypePurposes</key>

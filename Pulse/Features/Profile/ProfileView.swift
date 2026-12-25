@@ -447,7 +447,10 @@ struct ProfileView: View {
     }
 
     private var aboutSection: some View {
-        group("About") {
+        @Bindable var reports = environment.crashReports
+        return group("About") {
+            toggleRow("Send crash reports", icon: "stethoscope", isOn: $reports.sendsAlways)
+                .haptic(Haptics.selection(enabled:), on: reports.sendsAlways)
             linkRow("Account security", icon: "lock") { showsKeySafety = true }
             linkRow("Legal and risks", icon: "shield") { showsLegal = true }
         }
