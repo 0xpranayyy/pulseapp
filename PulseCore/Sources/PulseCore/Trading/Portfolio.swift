@@ -9,6 +9,8 @@ import Foundation
 /// derived quantity (counts, exposure, allocation shares).
 public struct Portfolio: Sendable, Hashable {
     public let positions: [Position]
+    /// Combos held. `/v2/value` counts them, so the local sum must too.
+    public let combos: [ComboPosition]
     /// Cash value of all positions, as reported by `/v2/value`. When that call
     /// fails this falls back to the sum of position values, which is the same
     /// figure computed a different way.
@@ -25,10 +27,12 @@ public struct Portfolio: Sendable, Hashable {
 
     public init(
         positions: [Position],
+        combos: [ComboPosition] = [],
         reportedValue: Double? = nil,
         availableBalance: Double? = nil
     ) {
         self.positions = positions
+        self.combos = combos
         self.reportedValue = reportedValue
         self.availableBalance = availableBalance
         self.byValue = positions.sorted { $0.currentValue > $1.currentValue }
@@ -50,7 +54,7 @@ public struct Portfolio: Sendable, Hashable {
             return repriced
         }
         guard moved else { return self }
-        return Portfolio(positions: next, reportedValue: nil, availableBalance: availableBalance)
+        return Portfolio(positions: next, combos: combos, reportedValue: nil, availableBalance: availableBalance)
     }
 
     // MARK: Totals
@@ -60,8 +64,13 @@ public struct Portfolio: Sendable, Hashable {
         positions.reduce(0) { $0 + $1.currentValue }
     }
 
+    /// What the combos held are worth at their picks' prices.
+    public var combosValue: Double { combos.reduce(0) { $0 + $1.roughValue } }
+    private var combosPnl: Double { combos.reduce(0) { $0 + $1.roughValue - $1.paid } }
+    private var combosCost: Double { combos.reduce(0) { $0 + $1.paid } }
+
     /// Prefers the API's own figure; falls back to the local sum.
-    public var totalValue: Double { reportedValue ?? positionsValue }
+    public var totalValue: Double { reportedValue ?? positionsValue + combosValue }
 
     /// Positions value plus spendable cash, when cash is known.
     public var netWorth: Double? {
@@ -70,11 +79,11 @@ public struct Portfolio: Sendable, Hashable {
     }
 
     public var totalCost: Double {
-        positions.reduce(0) { $0 + $1.totalCostUsdc }
+        combosCost + positions.reduce(0) { $0 + $1.totalCostUsdc }
     }
 
     public var unrealizedPnl: Double {
-        positions.reduce(0) { $0 + $1.unrealizedPnl }
+        combosPnl + positions.reduce(0) { $0 + $1.unrealizedPnl }
     }
 
     public var realizedPnl: Double {
@@ -82,7 +91,7 @@ public struct Portfolio: Sendable, Hashable {
     }
 
     public var totalPnl: Double {
-        positions.reduce(0) { $0 + $1.totalPnl }
+        combosPnl + positions.reduce(0) { $0 + $1.totalPnl }
     }
 
     /// Return on cost. `nil` when nothing has been invested, so the UI shows
@@ -95,7 +104,7 @@ public struct Portfolio: Sendable, Hashable {
 
     /// Return on currently open positions only.
     public var unrealizedReturn: Double? {
-        let cost = positions.reduce(0) { $0 + $1.totalCostUsdc }
+        let cost = totalCost
         guard cost > 0 else { return nil }
         return unrealizedPnl / cost
     }
@@ -114,7 +123,7 @@ public struct Portfolio: Sendable, Hashable {
     /// Maximum payout if every open position resolves in the user's favour.
     /// Shown as a ceiling, never as an expectation.
     public var maximumPayout: Double {
-        positions.reduce(0) { $0 + $1.payoutIfWon }
+        combos.reduce(0) { $0 + $1.fullPayout } + positions.reduce(0) { $0 + $1.payoutIfWon }
     }
 
     public var biggestWinner: Position? {

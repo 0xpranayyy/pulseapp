@@ -147,15 +147,24 @@ final class ComboTests: XCTestCase {
 
     // MARK: The exchange with the gateway
 
-    private func service(_ type: SignatureType = .depositWallet) async throws -> ComboService {
+    private func trader(_ type: SignatureType = .depositWallet) async throws -> (signer: PrivateKeySigner, account: TradingAccount) {
         let signer = try PrivateKeySigner(privateKeyHex: key)
-        let account = TradingAccount(signer: try await signer.address, wallet: wallet, type: type)
+        return (signer, TradingAccount(signer: try await signer.address, wallet: wallet, type: type))
+    }
+
+    private func accept(_ service: ComboService, _ quote: ComboQuote) async throws -> ComboStatus {
+        let trader = try await trader()
+        return try await service.accept(quote, signer: trader.signer, account: trader.account)
+    }
+
+    private func service(_ type: SignatureType = .depositWallet) async throws -> ComboService {
+        let account = try await trader(type).account
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [GatewayStub.self]
         let credentials = ClobCredentials(apiKey: "k", secret: "c2VjcmV0", passphrase: "p")
         let client = HTTPClient(baseURL: PolymarketHost.combos, session: URLSession(configuration: configuration),
                                 authorizer: ClobAuthenticator(credentials: credentials, signerAddress: account.signer))
-        return ComboService(client: client, account: { account }, signerProvider: { (signer, account) })
+        return ComboService(client: client, account: { account })
     }
 
     private func reply(legs: String = #""11","22""#, position: String? = nil, required: String = "10000000",
@@ -180,7 +189,7 @@ final class ComboTests: XCTestCase {
         XCTAssertEqual(quote.dollars, 10)
         XCTAssertEqual(quote.shares, 29.4)
         XCTAssertEqual(quote.fees, 0.3, accuracy: 1e-9)
-        let accepted = try await service.accept(quote)
+        let accepted = try await accept(service, quote)
         XCTAssertEqual(accepted.state, .working, "executing isn't a fill")
         let final = try await service.settle(quote, from: accepted, every: 0.01)
         XCTAssertEqual(final, ComboStatus(state: .done, transaction: "0xabc", problem: nil))
@@ -224,7 +233,7 @@ final class ComboTests: XCTestCase {
                                makerAmount: 1, takerAmount: 2, required: 1, received: 2,
                                receivedAt: now.addingTimeInterval(-10), deadline: now.addingTimeInterval(-5))
         GatewayStub.script([])
-        do { _ = try await service().accept(quote); XCTFail() } catch { XCTAssertEqual(error as? ComboProblem, .priceExpired) }
+        do { _ = try await accept(try await service(), quote); XCTFail() } catch { XCTAssertEqual(error as? ComboProblem, .priceExpired) }
         XCTAssertTrue(GatewayStub.requests.isEmpty)
     }
 
@@ -270,7 +279,7 @@ final class ComboTests: XCTestCase {
                             (200, #"{"rfq_id":"r1","status":"FAILED","error":{"code":"MAKER_DECLINED"}}"#)])
         let service = try await service()
         let quote = try await service.priceToBuy(legs: ["11", "22"], dollars: 10)
-        let accepted = try await service.accept(quote)
+        let accepted = try await accept(service, quote)
         do { _ = try await service.settle(quote, from: accepted, every: 0.01); XCTFail() }
         catch { XCTAssertEqual(error as? ComboProblem, .declined) }
     }
@@ -280,7 +289,7 @@ final class ComboTests: XCTestCase {
                            + [(200, #"{"rfq_id":"r1","status":"CONFIRMED"}"#)])
         let service = try await service()
         let quote = try await service.priceToBuy(legs: ["11", "22"], dollars: 10)
-        let accepted = try await service.accept(quote)
+        let accepted = try await accept(service, quote)
         XCTAssertEqual(accepted.state, .working)
         let final = try await service.settle(quote, from: accepted, every: 0.01)
         XCTAssertEqual(final.state, .done)

@@ -127,7 +127,7 @@ private struct StripList: View {
 }
 
 /// Choices in a line, the picked one filled.
-private struct ChipRow: View {
+struct ChipRow: View {
     struct Item: Identifiable {
         let family: SportFamily?
         let title: String
@@ -361,6 +361,8 @@ struct SportsTopic: View {
                 }
                 .padding(.vertical, -Layout.Space.s)
             }
+            ComboEntryRow()
+                .padding(.horizontal, Layout.gutter)
             let playing = model.games(model.live)
             if !playing.isEmpty {
                 VStack(alignment: .leading, spacing: Layout.Space.m) {

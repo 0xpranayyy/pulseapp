@@ -56,6 +56,7 @@ actor DemoFixtures {
     static func handles(_ url: URL) -> Bool {
         switch (url.host ?? "", url.path) {
         case ("data-api.polymarket.com", "/v2/positions"), ("data-api.polymarket.com", "/v2/activity"),
+             ("data-api.polymarket.com", "/v2/positions/combos"),
              ("data-api.polymarket.com", "/v2/value"), ("data-api.polymarket.com", "/v2/user-stats"),
              ("clob.polymarket.com", "/data/orders"), ("clob.polymarket.com", "/balance-allowance"):
             true
@@ -96,6 +97,10 @@ actor DemoFixtures {
             default: []
             }
             return ok(["data": rows, "pagination": ["limit": 100, "has_more": false]])
+        case "/v2/positions/combos":
+            let statuses = query["status"] ?? ""
+            let rows = await combos().filter { statuses.contains($0["demo_status"] as? String ?? "") }
+            return ok(["data": rows, "pagination": ["limit": 100, "has_more": false]])
         case "/v2/activity":
             return ok(["data": book.activity, "pagination": ["limit": 50, "has_more": false]])
         case "/v2/value":
@@ -118,6 +123,51 @@ actor DemoFixtures {
 
     private func ok(_ object: Any) -> (Int, Data) {
         (200, (try? JSONSerialization.data(withJSONObject: object)) ?? Data("{}".utf8))
+    }
+
+    // MARK: Combos
+
+    private var builtCombos: [[String: Any]]?
+
+    /// Two combos on real games: one with a pick already right, one that won.
+    private func combos() async -> [[String: Any]] {
+        if let builtCombos { return builtCombos }
+        guard let url = URL(string: "https://gamma-api.polymarket.com/events?active=true&closed=false&tag_slug=games&order=volume24hr&ascending=false&limit=30"),
+              let (data, _) = try? await URLSession(configuration: .ephemeral).data(from: url),
+              let events = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]] else { return [] }
+        var legs: [[String: Any]] = []
+        for event in events where legs.count < 5 {
+            guard let market = (event["markets"] as? [[String: Any]])?.first(where: {
+                $0["sportsMarketType"] as? String == "moneyline" && $0["comboStatus"] as? String == "enabled"
+            }), let ids = Self.strings(market["positionIds"]), ids.count == 2,
+                let outcomes = Self.strings(market["outcomes"]), outcomes.count == 2,
+                let prices = Self.strings(market["outcomePrices"])?.compactMap(Double.init), prices.count == 2,
+                prices[0] > 0.05, prices[0] < 0.95 else { continue }
+            let side = prices[0] >= 0.5 ? 0 : 1
+            legs.append([
+                "leg_index": legs.count, "leg_position_id": ids[side], "leg_outcome_index": side,
+                "leg_outcome_label": outcomes[side], "leg_status": "OPEN", "leg_current_price": prices[side],
+                "market": ["question": market["question"] as? String ?? "", "outcomes": outcomes,
+                           "sports_market_type": "moneyline", "slug": market["slug"] as? String ?? "",
+                           "event": ["event_title": event["title"] as? String ?? ""]]
+            ])
+        }
+        guard legs.count >= 5 else { return [] }
+        func row(_ picks: [[String: Any]], id: String, status: String, shares: Double, paid: Double) -> [String: Any] {
+            ["proxy_wallet": DemoAccount.wallet, "combo_condition_id": "0x03" + String(repeating: id, count: 60),
+             "combo_position_id": "10\(id)", "outcome_index": 0, "current_size": shares, "gross_entry_cost_usdc": paid,
+             "status": status == "REDEEMABLE" ? "RESOLVED_WIN" : status, "demo_status": status,
+             "redeemable": status == "REDEEMABLE", "legs": picks]
+        }
+        func right(_ leg: [String: Any]) -> [String: Any] {
+            leg.merging(["leg_status": "RESOLVED_WIN", "leg_current_price": 1]) { _, new in new }
+        }
+        let made = [
+            row([right(legs[0]), legs[1], legs[2]], id: "1", status: "PARTIAL", shares: 29.4, paid: 10),
+            row([right(legs[3]), right(legs[4])], id: "2", status: "REDEEMABLE", shares: 13.2, paid: 5)
+        ]
+        builtCombos = made
+        return made
     }
 
     // MARK: Building

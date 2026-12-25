@@ -16,19 +16,17 @@ public actor ComboService {
     static let requestsPath = "/v1/requester/rfq/requests"
 
     private let client: HTTPClient
-    private let signerProvider: @Sendable () async throws -> (signer: EthereumSigner, account: TradingAccount)
     private let accountProvider: @Sendable () async throws -> TradingAccount
 
-    /// - Parameters:
-    ///   - account: who is trading. Asking for a price signs nothing, so it
-    ///     must not prompt.
-    ///   - signerProvider: the key that signs, which may ask for Face ID.
-    public init(client: HTTPClient,
-                account: @escaping @Sendable () async throws -> TradingAccount,
-                signerProvider: @escaping @Sendable () async throws -> (signer: EthereumSigner, account: TradingAccount)) {
+    /// - Parameter account: who is trading. Asking for a price signs nothing,
+    ///   so it must not prompt.
+    public init(client: HTTPClient, account: @escaping @Sendable () async throws -> TradingAccount) {
         self.client = client
         self.accountProvider = account
-        self.signerProvider = signerProvider
+    }
+
+    public init(authenticator: ClobAuthenticator, account: @escaping @Sendable () async throws -> TradingAccount) {
+        self.init(client: HTTPClient(baseURL: PolymarketHost.combos, authorizer: authenticator), account: account)
     }
 
     // MARK: Asking
@@ -81,12 +79,10 @@ public actor ComboService {
     // MARK: Taking it
 
     /// Signs and accepts a quote. Returns as soon as the exchange has it;
-    /// follow with `settle`.
-    public func accept(_ quote: ComboQuote) async throws -> ComboStatus {
-        guard !quote.hasExpired() else { throw ComboProblem.priceExpired }
-        let (signer, account) = try await signerProvider()
+    /// follow with `settle`. The key comes from the caller because a price
+    /// lasts five seconds: any Face ID prompt has to come before asking.
+    public func accept(_ quote: ComboQuote, signer: EthereumSigner, account: TradingAccount) async throws -> ComboStatus {
         guard account.maker.lowercased() == quote.wallet.lowercased() else { throw ComboProblem.accountChanged }
-        // Face ID may have used up the time.
         guard !quote.hasExpired() else { throw ComboProblem.priceExpired }
 
         let order = PolymarketOrder(
@@ -435,7 +431,7 @@ public enum ComboProblem: Error, Hashable, Sendable {
         case .amountTooSmall: "This amount is too small to price."
         case .tooFewPicks: "A combo needs at least two picks."
         case .unexpectedQuote: "Pulse turned it down because it wasn’t for what you asked. Nothing was traded."
-        case .unavailable: "Polymarket couldn’t take this combo. Nothing was traded. Try again in a moment."
+        case .unavailable: "Polymarket couldn’t price this combo. One of the picks may have closed. Nothing was traded."
         }
     }
 }

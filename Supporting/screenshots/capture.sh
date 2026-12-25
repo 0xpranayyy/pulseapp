@@ -507,6 +507,25 @@ if [ "${ONLY:-}" = tabs ]; then
   exit 0
 fi
 
+# ONLY=combos: building, pricing, buying and holding a combo on the demo
+# account, dark and light, then the largest text and the longest names.
+if [ "${ONLY:-}" = combos ]; then
+  DATA=demo
+  for mode in dark light; do
+    for screen in combo combo-review combo-price combo-done combo-held portfolio-lower; do shoot "$mode" "$screen" 13; done
+  done
+  for screen in combo-failed home home-sports game portfolio-redeemable; do shoot dark "$screen" 14; done
+  xcrun simctl ui "$UDID" content_size accessibility-extra-extra-extra-large
+  PREFIX=large-
+  for screen in combo combo-review combo-price combo-done combo-held; do shoot dark "$screen" 13; done
+  xcrun simctl ui "$UDID" content_size large
+  DATA=stress PREFIX=stress-
+  for screen in combo combo-review; do shoot dark "$screen" 11; done
+  unset DATA PREFIX
+  ls "$OUT"
+  exit 0
+fi
+
 # ONLY=logos: black team logos in dark and light mode, then the live lists.
 if [ "${ONLY:-}" = logos ]; then
   for mode in dark light; do

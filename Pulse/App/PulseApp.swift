@@ -216,6 +216,11 @@ struct RootView: View {
             case .withdrawn: WithdrawView()
             }
         }
+        .fullScreenCover(isPresented: Binding(get: { chrome.showsCombo }, set: { chrome.showsCombo = $0 })) {
+            ComboFlow()
+                .environment(chrome)
+                .environment(\.oddsFormat, environment.settings.oddsFormat)
+        }
         .sheet(isPresented: Binding(get: { chrome.showsDeposit }, set: { chrome.showsDeposit = $0 })) {
             if let address = environment.session.address {
                 DepositSheet(address: address)
@@ -225,6 +230,7 @@ struct RootView: View {
             }
         }
         .task {
+            if ScreenshotRoute.opensCombo { chrome.showsCombo = true }
             if ScreenshotRoute.is("drawer") || ScreenshotRoute.is("account") {
                 try? await Task.sleep(for: .seconds(1))
                 chrome.openAccount()
@@ -360,6 +366,9 @@ final class AppChrome {
     var showsDeposit = false
 
     func openAccount() { showsAccount = true }
+
+    /// The combo being built, over whatever screen asked for it.
+    var showsCombo = false
 
     /// Screens on top that hide the tab bar, such as a market.
     var coveringScreens = 0

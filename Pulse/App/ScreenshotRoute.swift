@@ -67,6 +67,14 @@ enum ScreenshotRoute {
         return ["new", "live", "sports", "crypto", "politics"].contains(id) ? id : nil
     }
 
+    /// `combo` (picking), `combo-review`, `combo-price`, `combo-done`,
+    /// `combo-failed`: the combo flow with three picks made. Run these with
+    /// `-PulseData demo`. `combo-held` is a held one, in Portfolio.
+    static var opensCombo: Bool {
+        guard let current else { return false }
+        return current == "combo" || (current.hasPrefix("combo-") && current != "combo-held")
+    }
+
     /// The trade result to show, for `result-…`.
     static var result: String? {
         guard let current, current.hasPrefix("result-") else { return nil }
@@ -115,6 +123,8 @@ enum ScreenshotRoute {
         case let screen? where screen.hasPrefix("result-"): .home
         case "search", "search-switch": .explore
         case "tabmotion": .home
+        case "combo-held": .portfolio
+        case let screen? where screen.hasPrefix("combo"): .home
         case let screen? where screen.hasPrefix("portfolio"): .portfolio
         case let screen? where screen.hasPrefix("activity"): .activity
         case "live": .live

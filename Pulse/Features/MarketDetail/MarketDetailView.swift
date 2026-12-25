@@ -303,6 +303,10 @@ struct MarketDetailView: View {
                         .frame(maxWidth: .infinity)
                 }
 
+                Observing { ComboAddRow(event: event, market: model.selectedMarket, outcomeIndex: model.isViewingYes ? 0 : 1,
+                                        price: model.displayedProbability) }
+                    .padding(.horizontal, Layout.gutter)
+
                 if !groups.isEmpty {
                     Observing { marketsSection(model) }
                         .id("markets")
