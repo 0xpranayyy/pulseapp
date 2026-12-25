@@ -101,8 +101,13 @@ final class CrashReports {
                 done += 1
             }
             isSending = false
-            outbox.removeFirst(min(done, outbox.count))
+            // By value: reports agreed to meanwhile may have moved the rest.
+            for report in batch.prefix(done) {
+                if let place = outbox.firstIndex(of: report) { outbox.remove(at: place) }
+            }
             save()
+            // Everything went, so go on with whatever arrived meanwhile.
+            if done == batch.count { deliver() }
         }
     }
 }
@@ -156,7 +161,7 @@ struct CrashNote: View {
             }
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: Layout.Space.s) { buttons }
-                VStack(spacing: Layout.Space.s) { buttons }
+                VStack(alignment: .leading, spacing: Layout.Space.s) { buttons }
             }
         }
         .padding(Layout.Space.l)

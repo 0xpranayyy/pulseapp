@@ -523,25 +523,6 @@ struct ColourField: View {
     }
 }
 
-/// Standard scrolling content on the page. The system tab bar insets the
-/// scroll view itself; the bottom padding is breathing room.
-struct FieldScroll<Content: View>: View {
-    var spacing: CGFloat = Layout.Space.m
-    @ViewBuilder var content: () -> Content
-
-    var body: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: spacing) {
-                content()
-            }
-            .padding(.horizontal, Layout.gutter)
-            .padding(.top, Layout.Space.s)
-            .padding(.bottom, Layout.Size.tabBarClearance)
-        }
-        .scrollDismissesKeyboard(.immediately)
-    }
-}
-
 extension View {
     /// A tab's root: a native large title in Allo, the canvas behind, and
     /// the system's glass navigation bar with its soft scroll-edge fade.
