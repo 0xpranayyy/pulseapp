@@ -291,7 +291,7 @@ struct PerpTicketView: View {
 
     static func percent(_ share: Double) -> String {
         let value = share * 100
-        return value < 10 && abs(value - value.rounded()) > 0.05 ? String(format: "%.1f%%", value) : "\(Int(value.rounded()))%"
+        return value < 10 && abs(value - value.rounded()) > 0.05 ? String(format: "%.1f%%", value) : "\(value.whole)%"
     }
 
     // MARK: The button

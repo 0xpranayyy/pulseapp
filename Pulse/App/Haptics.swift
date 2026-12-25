@@ -306,7 +306,10 @@ private final class HapticDriver {
             engine.isAutoShutdownEnabled = true
             // The system can reset the engine (a call, the app sent to the
             // background); build a new one on the next pattern.
-            engine.resetHandler = {
+            // Core Haptics calls this on its own thread. Without `@Sendable`
+            // the closure belongs to the main actor, and Swift stops the app
+            // when it runs anywhere else.
+            engine.resetHandler = { @Sendable in
                 Task { @MainActor in HapticDriver.shared.engine = nil }
             }
             self.engine = engine

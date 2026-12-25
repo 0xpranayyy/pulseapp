@@ -301,7 +301,7 @@ struct TradeSheet: View {
             }
             if !typeSize.isAccessibilitySize { Spacer(minLength: Layout.Space.s) }
             if let price, price > 0, price < 1 {
-                Text("\(Int((price * 100).rounded()))% chance")
+                Text("\((price * 100).whole)% chance")
                     .font(Typography.callout.monospacedDigit())
                     .foregroundStyle(isYes ? Brand.yesInk : Brand.noInk)
             }

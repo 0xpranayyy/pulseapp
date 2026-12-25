@@ -2,7 +2,7 @@
 layout: ../layouts/Page.astro
 title: "Privacy Policy"
 description: "What data Pulse uses, who sees it, how long it stays and how to have it deleted."
-updated: "December 24, 2026"
+updated: "December 25, 2026"
 ---
 
 This policy covers the Pulse apps for iPhone, iPad and Apple Watch, and this website. In short: you can browse without an account, we don’t sell your data, Pulse has no ads, and we don’t use analytics or tracking tools.
@@ -15,6 +15,7 @@ This policy covers the Pulse apps for iPhone, iPad and Apple Watch, and this web
 | Account ID and wallet addresses | To show your account and set up trading |
 | Balance, positions, orders and history | To show your portfolio and carry out the orders you approve |
 | IP address and request details | To check whether trading is available where you are, and to stop abuse |
+| A crash report, if you choose to send one | To find and fix what went wrong |
 | What you send to support | To answer you |
 
 You choose whether to give us an email address or trade. Without them you can still browse.
@@ -27,13 +28,17 @@ If you use a recovery phrase to link an account, it’s used on your phone to fi
 
 Live Activities and widgets can show market information on your Lock Screen. You can turn them off in iOS Settings.
 
+## Crash reports
+
+If Pulse stops unexpectedly, it asks whether to send a report. Nothing is sent unless you agree, or turn on “Send crash reports” in Settings. A report says where in the app’s code it stopped, the app and iOS versions, and the model of your phone. It has no name, account, wallet or trading information, and we can’t tell who sent it. We keep reports for up to 90 days.
+
 ## Who else is involved
 
 - **Polymarket** provides markets and prices, and receives your orders, wallet address and IP address. [Polymarket’s privacy policy](https://polymarket.com/privacy)
 - **Privy** handles sign-in and the wallet made for your account. [Privy’s website](https://www.privy.io)
 - **Apple or Google** confirm who you are, if you sign in with them.
 - **Vercel** hosts this website.
-- **Cloudflare** runs our relay server. The relay checks your sign-in, passes on wallet setup and withdrawals, handles account deletion, and keeps a list of the wallet addresses each account has used so it can prevent abuse. To spot problems it also notes the time, type and result of each request for a few days, without your account, wallet or IP address.
+- **Cloudflare** runs our relay server. The relay checks your sign-in, passes on wallet setup and withdrawals, handles account deletion, and keeps a list of the wallet addresses each account has used so it can prevent abuse. It also receives any crash reports you send. To spot problems it also notes the time, type and result of each request for a few days, without your account, wallet or IP address.
 - **Polygon network providers** receive wallet addresses to look up balances.
 
 These services may process data in countries other than yours. We don’t give your data to anyone for advertising. We may share data if the law requires it, or to protect people from harm or fraud.

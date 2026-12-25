@@ -30,6 +30,8 @@ final class AppEnvironment {
     /// Your free daily calls, goals and stickers.
     private(set) var calls: CallJournalStore
     private(set) var settings: SettingsStore
+    /// Crashes iOS told us about, waiting for a yes before they're sent.
+    let crashReports: CrashReports
     /// League names and icons, from Polymarket's `/sports`.
     let leagues: LeagueStore
     /// The onboarding page on screen is drawn dark (the welcome's stories),
@@ -61,6 +63,7 @@ final class AppEnvironment {
         self.calls = CallJournalStore(gamma: self.gamma)
         let settings = SettingsStore()
         self.settings = settings
+        self.crashReports = CrashReports(relay: configuration.relayURL)
 
         let auth = PrivyAuth(configuration: configuration)
         self.auth = auth
@@ -548,18 +551,19 @@ final class SessionStore {
 
         var lookupFailed = false
         var found: [(Int, LinkPreview)] = []
-        let lookups: [(LinkPreview?, Bool)] = await concurrentMap(keys) { [weak self] hex in
+        struct Lookup: Sendable { var preview: LinkPreview?; var failed = false }
+        let lookups: [Lookup] = await concurrentMap(keys) { [weak self] hex in
             do {
-                return (try await self?.preview(forKey: hex), false)
+                return Lookup(preview: try await self?.preview(forKey: hex))
             } catch is LinkError {
-                return (nil, false)
+                return Lookup()
             } catch {
-                return (nil, true)
+                return Lookup(failed: true)
             }
         }
         for (i, lookup) in lookups.enumerated() {
-            if let preview = lookup.0 { found.append((i, preview)) }
-            if lookup.1 { lookupFailed = true }
+            if let preview = lookup.preview { found.append((i, preview)) }
+            if lookup.failed { lookupFailed = true }
         }
         found.sort { $0.0 < $1.0 }
         // Offline is not "no account": say so instead.

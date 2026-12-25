@@ -564,7 +564,7 @@ struct PerpMoneyView: View {
     /// Whole cents, rounded down, as the keypad would type it.
     private static func typed(_ dollars: Double) -> String {
         let cents = (dollars * 100 + 1e-6).rounded(.down) / 100
-        return cents == cents.rounded() ? String(Int(cents)) : String(format: "%.2f", cents)
+        return cents == cents.rounded() ? String(cents.whole) : String(format: "%.2f", cents)
     }
 }
 

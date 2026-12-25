@@ -15,12 +15,12 @@ import FoundationNetworking
 /// positions always go to the network.
 public enum NetworkCache {
 
-    /// 64 MB memory, 256 MB disk. Artwork dominates, and these sizes hold a
-    /// few hundred images — enough that ordinary scrolling never refetches,
-    /// while staying far below what iOS will evict under pressure.
+    /// 32 MB memory, 256 MB disk. Artwork dominates, and decoded pictures
+    /// are already kept in memory by `ImagePipeline`, so holding their files
+    /// there too would only bring the app closer to being closed by iOS.
     public static let shared: URLCache = {
         URLCache(
-            memoryCapacity: 64 * 1024 * 1024,
+            memoryCapacity: 32 * 1024 * 1024,
             diskCapacity: 256 * 1024 * 1024,
             diskPath: "pulse.network"
         )

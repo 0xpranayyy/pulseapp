@@ -421,7 +421,7 @@ struct ProfileView: View {
             toggleRow("Review before trading", icon: "checkmark.circle", isOn: $settings.confirmBeforeTrading)
             toggleRow("Confirm with Face ID", icon: "faceid", isOn: $settings.confirmTradesWithFaceID)
             menuRow("Max price impact", icon: "gauge.with.dots.needle.33percent", selection: $settings.slippageLimit,
-                    options: options) { "\(Int(($0 * 100).rounded()))%" }
+                    options: options) { "\(($0 * 100).whole)%" }
         }
     }
 
@@ -447,7 +447,10 @@ struct ProfileView: View {
     }
 
     private var aboutSection: some View {
-        group("About") {
+        @Bindable var reports = environment.crashReports
+        return group("About") {
+            toggleRow("Send crash reports", icon: "stethoscope", isOn: $reports.sendsAlways)
+                .haptic(Haptics.selection(enabled:), on: reports.sendsAlways)
             linkRow("Account security", icon: "lock") { showsKeySafety = true }
             linkRow("Legal and risks", icon: "shield") { showsLegal = true }
         }
