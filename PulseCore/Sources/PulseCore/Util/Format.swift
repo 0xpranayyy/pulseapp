@@ -39,6 +39,33 @@ public enum Format {
         }
     }
 
+    /// A combo's "x": "2.47x", "38.1x", "1,240x".
+    public static func multiplier(_ value: Double) -> String {
+        guard value.isFinite, value > 0 else { return "0x" }
+        switch value {
+        case ..<10: return String(format: "%.2fx", value)
+        case ..<100: return String(format: "%.1fx", value)
+        case ..<100_000: return "\(grouped(value))x"
+        default: return "\(compactCurrency(value).dropFirst())x"
+        }
+    }
+
+    /// A return on what was paid: "+364%", "−12%".
+    public static func returnRate(_ value: Double) -> String {
+        guard value.isFinite else { return "—" }
+        let percent = (value * 100).rounded()
+        return "\(percent < 0 ? "−" : "+")\(grouped(abs(percent)))%"
+    }
+
+    private static func grouped(_ value: Double) -> String {
+        var digits = String(Int(min(value.rounded(), 9e15))), out = ""
+        while digits.count > 3 {
+            out = "," + digits.suffix(3) + out
+            digits.removeLast(3)
+        }
+        return digits + out
+    }
+
     /// One decimal unless it would be `.0`.
     private static func trim(_ value: Double) -> String {
         value >= 100 || value == value.rounded()

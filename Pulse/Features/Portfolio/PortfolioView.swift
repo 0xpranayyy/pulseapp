@@ -31,6 +31,8 @@ final class PortfolioViewModel {
     private var hasSummary = false
     /// Winnings waiting to be redeemed, so the banner shows from any filter.
     private(set) var redeemableValue: Double = 0
+    /// The last read of combos failed; positions may still be fine.
+    private(set) var combosFailed = false
 
     private let data: DataService
     private let clob: ClobService
@@ -77,6 +79,20 @@ final class PortfolioViewModel {
         return collected
     }
 
+    /// Combos sit beside positions, under the filter that fits their state.
+    /// Nil when they couldn't be read, so the screen can say so.
+    private func fetchCombos(_ filter: PositionStatus, user: String) async -> [ComboPosition]? {
+        let statuses: [ComboPosition.Status] = switch filter {
+        case .open: [.open, .partial]
+        case .redeemable: [.redeemable]
+        case .redeemableLost: [.lost]
+        case .closed: [.won, .settled]
+        case .mergeable: []
+        }
+        guard !statuses.isEmpty else { return [] }
+        return try? await data.combos(user: user, statuses: statuses)
+    }
+
     func load(force: Bool = false) async {
         if loadedAddress != session.address {
             generation += 1
@@ -84,6 +100,7 @@ final class PortfolioViewModel {
             portfolio = .empty
             summary = .empty
             hasSummary = false
+            combosFailed = false
             redeemableValue = 0
             livePrices = [:]
             loadedFilter = nil
@@ -119,25 +136,36 @@ final class PortfolioViewModel {
         // Winnings to redeem, for the banner, beside the main load.
         if filter != .redeemable {
             Task {
-                guard let won = try? await fetch(.redeemable, user: address),
-                      address == session.address else { return }
+                async let combos = fetchCombos(.redeemable, user: address)
+                guard let won = try? await fetch(.redeemable, user: address) else { return }
+                let wonCombos = await combos ?? []
+                guard address == session.address else { return }
                 redeemableValue = won.filter { $0.redeemable }.reduce(0) { $0 + $1.currentValue }
+                    + wonCombos.reduce(0) { $0 + $1.roughValue }
             }
         }
 
         do {
+            async let combosRead = fetchCombos(filter, user: address)
             let collected = try await fetch(filter, user: address)
+            let readCombos = await combosRead
             // Opened on another filter first: the summary still needs the
             // open positions.
             let open = filter != .open && !hasSummary ? try? await fetch(.open, user: address) : nil
+            var openCombos: [ComboPosition]?
+            if open != nil { openCombos = await fetchCombos(.open, user: address) }
 
             let value = try? await data.portfolioValue(user: address)
             guard current == generation, address == session.address else { return }
+            // A failed read keeps the combos already shown for this filter.
+            let combos = readCombos ?? (loadedFilter == filter ? portfolio.combos : [])
+            combosFailed = readCombos == nil
             loadedFilter = filter
             // Mark at the last live prices straight away, so a reload never
             // flashes the API's older figures before the next tick.
             portfolio = Portfolio(
                 positions: collected,
+                combos: combos,
                 reportedValue: value,
                 availableBalance: session.availableBalance
             ).repriced(livePrices)
@@ -145,12 +173,13 @@ final class PortfolioViewModel {
                 summary = portfolio
                 hasSummary = true
             } else if let open {
-                summary = Portfolio(positions: open, reportedValue: value,
+                summary = Portfolio(positions: open, combos: openCombos ?? [], reportedValue: value,
                                     availableBalance: session.availableBalance).repriced(livePrices)
                 hasSummary = true
             }
             if filter == .redeemable {
                 redeemableValue = collected.filter { $0.redeemable }.reduce(0) { $0 + $1.currentValue }
+                    + combos.reduce(0) { $0 + $1.roughValue }
             }
         } catch let error as APIError {
             guard current == generation else { return }
@@ -201,7 +230,7 @@ struct PortfolioView: View {
     @Environment(AppChrome.self) private var chrome: AppChrome?
 
     /// Screenshot routes: a pushed holding (sell sheets) and the filter.
-    @State private var path: [HoldingRoute] = []
+    @State private var path: [PortfolioRoute] = []
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -217,8 +246,11 @@ struct PortfolioView: View {
                 }
             }
             .tabScreen("Portfolio")
-            .navigationDestination(for: HoldingRoute.self) { route in
-                HoldingDestination(route: route)
+            .navigationDestination(for: PortfolioRoute.self) { route in
+                switch route {
+                case .holding(let holding): HoldingDestination(route: holding)
+                case .combo(let combo): ComboDetailView(combo: combo) { Task { await model?.load(force: true) } }
+                }
             }
         }
         .sheet(item: $redeemed) { position in
@@ -248,6 +280,8 @@ struct PortfolioView: View {
             redeemError = nil
             if let wallet = environment.session.address { await readMode(wallet) }
         }
+        // A combo bought or sold elsewhere in the app shows here at once.
+        .onChange(of: environment.comboDraft.trades) { _, _ in Task { await model?.load(force: true) } }
         .sheet(isPresented: $showsWithdraw) { WithdrawView() }
         .sheet(isPresented: $showsSignIn) { SignInView() }
         .sheet(isPresented: $showsLink) { LinkAccountView() }
@@ -268,16 +302,17 @@ struct PortfolioView: View {
             // Sell sheets: the first holding, or the one worth under $1.
             if let positions = model?.portfolio.positions, !positions.isEmpty {
                 switch ScreenshotRoute.current {
-                case "portfolio-sell": path = [HoldingRoute(position: positions[0], side: .sell)]
-                case "portfolio-buy": path = [HoldingRoute(position: positions[0], side: .buy)]
+                case "portfolio-sell": path = [.holding(HoldingRoute(position: positions[0], side: .sell))]
+                case "portfolio-buy": path = [.holding(HoldingRoute(position: positions[0], side: .buy))]
                 case "portfolio-sell-small":
                     if let small = positions.min(by: { $0.currentValue < $1.currentValue }) {
-                        path = [HoldingRoute(position: small, side: .sell)]
+                        path = [.holding(HoldingRoute(position: small, side: .sell))]
                     }
-                case "portfolio-holding": path = [HoldingRoute(position: positions[0])]
+                case "portfolio-holding": path = [.holding(HoldingRoute(position: positions[0]))]
                 default: break
                 }
             }
+            if ScreenshotRoute.is("combo-held"), let combo = model?.portfolio.combos.first { path = [.combo(combo)] }
             // While Portfolio is on screen, value and P&L follow the order
             // book every 10 seconds. Ends when the tab goes away.
             var ticks = 0
@@ -384,6 +419,7 @@ struct PortfolioView: View {
                     StateView.problem(problem, ink: ink) { Task { await model.load(force: true) } }
                         .padding(.top, Layout.Space.xl)
                         .swapsIn()
+                    PerpHoldings { chrome?.perp = $0 }
                 } else {
                     loaded(model).swapsIn()
                 }
@@ -411,6 +447,8 @@ struct PortfolioView: View {
     private func loaded(_ model: PortfolioViewModel) -> some View {
         summaryCard(model)
 
+        PerpHoldings { chrome?.perp = $0 }
+
         positionsHeader(model)
             .id("positions")
         if model.statusFilter == .redeemableLost {
@@ -428,6 +466,12 @@ struct PortfolioView: View {
             }
         }
 
+        if model.combosFailed, model.loadedFilter == model.statusFilter {
+            InlineNotice(message: "Couldn’t load your combos.", actionTitle: "Retry") {
+                Task { await model.load(force: true) }
+            }
+        }
+
         if model.loadedFilter != model.statusFilter && !model.isLoading {
             Button("Retry loading positions") { Task { await model.load(force: true) } }
         } else if model.loadedFilter != model.statusFilter {
@@ -435,13 +479,13 @@ struct PortfolioView: View {
             ForEach(0..<3, id: \.self) { _ in
                 SkeletonBlock(height: 96, cornerRadius: Layout.Radius.large, ink: ink)
             }
-        } else if model.portfolio.positions.isEmpty {
+        } else if model.portfolio.positions.isEmpty && model.portfolio.combos.isEmpty {
             VStack(spacing: Layout.Space.s) {
                 StateView(
                     icon: "tray",
                     title: emptyTitle(for: model.statusFilter),
                     message: model.statusFilter == .open
-                        ? "Buy a side on any market and it shows here, with what it's worth now."
+                        ? "Buy a side on any market, or a combo, and it shows here, with what it's worth now."
                         : "Positions you take will appear here.",
                     ink: ink,
                     actionTitle: model.statusFilter == .open && (environment.session.availableBalance ?? 0) < 1 ? "Add money" : nil,
@@ -461,9 +505,15 @@ struct PortfolioView: View {
 
             let rows = model.portfolio.byValue
             let total = model.portfolio.positionsValue
+            let combos = model.portfolio.combos
             LazyVStack(spacing: 0) {
+                ForEach(combos) { combo in
+                    if combo.id != combos.first?.id { DottedRule() }
+                    NavigationLink(value: PortfolioRoute.combo(combo)) { ComboRow(combo: combo) }
+                        .buttonStyle(PressableStyle())
+                }
                 ForEach(rows) { position in
-                    if position.id != rows.first?.id { DottedRule() }
+                    if position.id != rows.first?.id || !combos.isEmpty { DottedRule() }
                     PositionRow(
                         position: position,
                         total: total,
@@ -630,7 +680,9 @@ struct PortfolioView: View {
     private func summaryCard(_ model: PortfolioViewModel) -> some View {
         let portfolio = model.summary
         let invested = portfolio.totalValue
-        let total = (cash ?? 0) + invested
+        // Perps money sits apart at Polymarket, but it's still yours.
+        let perps = environment.perpsAccount.isReady ? environment.perpsAccount.total : 0
+        let total = (cash ?? 0) + invested + perps
         return VStack(alignment: .leading, spacing: Layout.Space.xl) {
             // One number is the point of this screen: everything you have.
             VStack(alignment: .leading, spacing: Layout.Space.xs) {
@@ -651,7 +703,7 @@ struct PortfolioView: View {
                             .font(Typography.caption)
                         Text(Format.currency(portfolio.totalPnl, showSign: true))
                         Text("(\(Format.percentChange(totalReturn)))")
-                        Text("all time").foregroundStyle(Brand.inkTertiary)
+                        Text(perps >= 0.01 ? "on predictions" : "all time").foregroundStyle(Brand.inkTertiary)
                     }
                     .font(Typography.subheadlineMedium.monospacedDigit())
                     .foregroundStyle(up ? Brand.yesInk : Brand.noInk)
@@ -660,7 +712,7 @@ struct PortfolioView: View {
             .padding(.top, Layout.Space.xs)
             .accessibilityElement(children: .combine)
 
-            moneyPanel(cash: cash, invested: invested, total: total)
+            moneyPanel(cash: cash, invested: invested, perps: perps, total: total)
 
             // Results, as three even columns between two rules.
             flow(spacing: Layout.Space.m, alignment: .top) {
@@ -713,28 +765,40 @@ struct PortfolioView: View {
 
     /// Where the money is: cash beside positions, the split as one bar,
     /// and the two things you do with cash right under it.
-    private func moneyPanel(cash: Double?, invested: Double, total: Double) -> some View {
+    private func moneyPanel(cash: Double?, invested: Double, perps: Double, total: Double) -> some View {
         let cashShare = total > 0 ? (cash ?? 0) / total : 0
+        let perpShare = total > 0 && perps >= 0.01 ? perps / total : 0
         // On the page, not in a box: the split as one bar, the two halves
         // named under it, then the two things you do with cash.
         return VStack(alignment: .leading, spacing: Layout.Space.m) {
             // Ink for cash, lilac for positions: never green or red, which
             // would read as winning and losing.
             GeometryReader { geometry in
-                let gap: CGFloat = total > 0 && cashShare > 0 && cashShare < 1 ? 3 : 0
-                let cashWidth = max(0, (geometry.size.width - gap) * cashShare)
-                HStack(spacing: gap) {
-                    if cashShare > 0 { Capsule().fill(Brand.ink).frame(width: max(cashWidth, 6)) }
-                    if cashShare < 1 { Capsule().fill(Brand.markLilac) }
+                let hasRest = total <= 0 || invested > 0
+                let parts = (cashShare > 0 ? 1 : 0) + (perpShare > 0 ? 1 : 0) + (hasRest ? 1 : 0)
+                let width = geometry.size.width - 3 * CGFloat(max(0, parts - 1))
+                HStack(spacing: 3) {
+                    if cashShare > 0 { Capsule().fill(Brand.ink).frame(width: max(width * cashShare, 6)) }
+                    if hasRest { Capsule().fill(Brand.markLilac).frame(minWidth: 6, maxWidth: .infinity) }
+                    if perpShare > 0 { Capsule().fill(Brand.inkTertiary).frame(width: max(width * perpShare, 6)) }
                 }
             }
             .frame(height: 6)
             .animation(Motion.value, value: cashShare)
             .accessibilityHidden(true)
 
-            flow(spacing: Layout.Space.l) {
-                moneyFigure("Cash", value: cash, dot: Brand.ink)
-                moneyFigure("In positions", value: invested, dot: Brand.markLilac)
+            Group {
+                if perpShare > 0 {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: Layout.Space.l) { moneyFigures(cash, invested, perps) }
+                        VStack(alignment: .leading, spacing: Layout.Space.xs) { moneyFigures(cash, invested, perps) }
+                    }
+                } else {
+                    flow(spacing: Layout.Space.l) {
+                        moneyFigure("Cash", value: cash, dot: Brand.ink)
+                        moneyFigure("In positions", value: invested, dot: Brand.markLilac)
+                    }
+                }
             }
             .padding(.bottom, Layout.Space.xs)
 
@@ -763,6 +827,13 @@ struct PortfolioView: View {
     }
 
     /// "● Cash $412.35": the dot ties the figure to its half of the bar.
+    @ViewBuilder
+    private func moneyFigures(_ cash: Double?, _ invested: Double, _ perps: Double) -> some View {
+        moneyFigure("Cash", value: cash, dot: Brand.ink)
+        moneyFigure("Predictions", value: invested, dot: Brand.markLilac)
+        moneyFigure("Perps", value: perps, dot: Brand.inkTertiary)
+    }
+
     private func moneyFigure(_ label: String, value: Double?, dot: Color) -> some View {
         HStack(spacing: Layout.Space.xs) {
             Circle().fill(dot).frame(width: 7, height: 7)
@@ -786,8 +857,8 @@ struct PortfolioView: View {
                     .foregroundStyle(ink)
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
-                if model.loadedFilter == model.statusFilter, !model.portfolio.positions.isEmpty {
-                    Text("\(model.portfolio.positions.count)")
+                if model.loadedFilter == model.statusFilter, model.portfolio.positions.count + model.portfolio.combos.count > 0 {
+                    Text("\(model.portfolio.positions.count + model.portfolio.combos.count)")
                         .font(Typography.tabularMedium)
                         .foregroundStyle(Brand.inkTertiary)
                         .contentTransition(.numericText())
@@ -818,7 +889,12 @@ struct PortfolioView: View {
     }
 }
 
-private struct HoldingRoute: Hashable {
+enum PortfolioRoute: Hashable {
+    case holding(HoldingRoute)
+    case combo(ComboPosition)
+}
+
+struct HoldingRoute: Hashable {
     let position: Position
     var side: OrderSide?
 }
@@ -890,7 +966,7 @@ struct PositionRow: View {
         // and what it's worth now. Selling, buying more and sharing live on
         // the holding page a tap away, so the list stays a list.
         VStack(alignment: .leading, spacing: Layout.Space.s) {
-            NavigationLink(value: HoldingRoute(position: position)) {
+            NavigationLink(value: PortfolioRoute.holding(HoldingRoute(position: position))) {
                 positionSummary
                     .contentShape(Rectangle())
             }

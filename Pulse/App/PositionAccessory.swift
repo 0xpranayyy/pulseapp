@@ -98,14 +98,70 @@ struct PositionAccessory: View {
     }
 }
 
+/// The combo being built, in the same place: it comes first, because it
+/// was started a moment ago and its prices are moving.
+struct ComboAccessory: View {
+    var open: () -> Void
+
+    @Environment(AppEnvironment.self) private var environment
+    @Environment(\.tabViewBottomAccessoryPlacement) private var placement
+
+    var body: some View {
+        let store = environment.comboDraft, draft = store.draft, estimate = store.estimate
+        Button(action: open) {
+            HStack(spacing: Layout.Space.s) {
+                ComboGlyph(chances: draft.legs.prefix(4).map(\.chance), isBare: true)
+                Text(ComboWords.picks(draft.legs.count))
+                    .font(Typography.subheadlineMedium)
+                    .foregroundStyle(Brand.ink)
+                if placement != .inline {
+                    Text(draft.isReady ? "\(ComboWords.money(estimate.dollars)) → \(ComboWords.money(estimate.payout))" : "Add one more")
+                        .font(Typography.footnote.monospacedDigit())
+                        .foregroundStyle(Brand.inkSecondary)
+                }
+                Spacer(minLength: Layout.Space.xs)
+                Text(Format.multiplier(estimate.multiplier))
+                    .font(Typography.probability)
+                    .foregroundStyle(Brand.ink)
+                    .contentTransition(.numericText(value: estimate.multiplier))
+            }
+            .lineLimit(1)
+            .padding(.leading, Layout.Space.s)
+            .padding(.trailing, Layout.Space.l)
+            .frame(maxHeight: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+        .contextMenu {
+            Button("Clear combo", systemImage: "trash", role: .destructive) { store.clear() }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Your combo, \(ComboWords.picks(draft.legs.count)), pays \(Format.multiplier(estimate.multiplier))")
+        .accessibilityAddTraits(.isButton)
+        .task {
+            while !Task.isCancelled {
+                await store.refreshPrices(clob: environment.clob)
+                try? await Task.sleep(for: .seconds(15))
+            }
+        }
+    }
+}
+
 extension View {
-    /// The strip shows only while there's something held. Hiding it needs
+    /// The strip shows only while there's something in it. Hiding it needs
     /// iOS 26.1; on 26.0 the bar goes without it rather than show an empty pill.
     @ViewBuilder
-    func positionAccessory(_ position: Position?, open: @escaping () -> Void) -> some View {
+    func heldAccessory(_ position: Position?, perp: PerpPosition?, hasCombo: Bool, openCombo: @escaping () -> Void,
+                       openPerp: @escaping (Int) -> Void, open: @escaping () -> Void) -> some View {
         if #available(iOS 26.1, *) {
-            tabViewBottomAccessory(isEnabled: position != nil) {
-                if let position {
+            tabViewBottomAccessory(isEnabled: position != nil || perp != nil || hasCombo) {
+                if hasCombo {
+                    ComboAccessory(open: openCombo)
+                } else if let perp {
+                    // Ahead of a prediction: this one can be closed by force.
+                    PerpAccessory(position: perp) { openPerp(perp.id) }
+                } else if let position {
                     PositionAccessory(position: position, open: open)
                 }
             }

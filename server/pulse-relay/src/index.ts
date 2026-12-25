@@ -71,6 +71,8 @@ export const ALLOWED_CALLS: Record<string, readonly string[]> = {
   // Collateral adapters: redeemPositions
   '0xada100db00ca00073811820692005400218fce1f': ['0x01b7037c'],
   '0xada2005600dec949baf300f4c6120000bdb6eaab': ['0x01b7037c'],
+  // Perps: deposit(token,amount,to), to the owner's own perps account only.
+  '0xdca4af75705dbb50f62437045aff9921947917d2': ['0xf45346dc'],
 };
 
 /**
@@ -89,12 +91,13 @@ const NEG_RISK_COLLATERAL_ADAPTER = '0xada2005600dec949baf300f4c6120000bdb6eaab'
 const PROTOCOL_V2_ROUTER = '0x12121212006e4cd160d18e3f00711da5c3372600';
 const BINARY_MODULE = '0x1000008dd9001b968442c1000017eae6e0da00ba';
 const NEG_RISK_MODULE = '0x200000900045e3b6259600682756002200028933';
+const PERPS_DEPOSIT = '0xdca4af75705dbb50f62437045aff9921947917d2';
 const AUTO_REDEEM_OPERATOR = '0xa1200000d0002264c9a1698e001292d00e1b00af';
 
 export const ALLOWED_APPROVEES: Record<string, readonly string[]> = {
   [PUSD]: [
     STANDARD_EXCHANGE, NEG_RISK_EXCHANGE, COLLATERAL_ADAPTER,
-    NEG_RISK_COLLATERAL_ADAPTER, PROTOCOL_V2_ROUTER, EXCHANGE_V3,
+    NEG_RISK_COLLATERAL_ADAPTER, PROTOCOL_V2_ROUTER, EXCHANGE_V3, PERPS_DEPOSIT,
   ],
   [CONDITIONAL_TOKENS]: [
     STANDARD_EXCHANGE, NEG_RISK_EXCHANGE, COLLATERAL_ADAPTER, NEG_RISK_COLLATERAL_ADAPTER,
@@ -105,6 +108,7 @@ export const ALLOWED_APPROVEES: Record<string, readonly string[]> = {
 
 const APPROVE = '0x095ea7b3';
 const SET_APPROVAL_FOR_ALL = '0xa22cb465';
+const PERPS_DEPOSIT_CALL = '0xf45346dc';
 
 /** Largest request body the relay reads. Pulse's biggest batch is about 4 KB. */
 export const MAX_BODY_BYTES = 32 * 1024;
@@ -128,89 +132,150 @@ export function routeMethod(path: string): 'GET' | 'POST' | undefined {
   return ROUTES[path];
 }
 
+/** What a request's log line adds about the service behind the relay. */
+type Trace = { upstream?: number; upstreamMs?: number; reason?: 'timeout' | 'unreachable' | 'exception' };
+
+/**
+ * How long each kind of call may take. The app gives up after 25 seconds, so
+ * a write answers before that and the app hears "timed out" from the relay.
+ */
+export const TIMEOUTS = { read: 10_000, write: 20_000, plays: 6_000 } as const;
+
+/**
+ * A fetch that ends. When it doesn't answer in time the result is a 504, and
+ * a 502 when it can't be reached: after a write either one means "unknown",
+ * and the app says so instead of calling it a failure.
+ */
+export async function upstreamFetch(url: string, init: RequestInit, ms: number, trace: Trace): Promise<Response> {
+  const started = Date.now();
+  try {
+    const response = await fetch(url, { ...init, signal: AbortSignal.timeout(ms) });
+    trace.upstream = response.status;
+    return response;
+  } catch (error) {
+    const timedOut = (error as { name?: string } | undefined)?.name === 'TimeoutError';
+    trace.reason = timedOut ? 'timeout' : 'unreachable';
+    return json({ error: timedOut ? 'upstream timed out' : 'upstream unreachable' }, timedOut ? 504 : 502);
+  } finally {
+    trace.upstreamMs = Date.now() - started;
+  }
+}
+
+/** The route's name for logs: never an id, an address or a stranger's path. */
+export function routeName(path: string): string {
+  if (path === '/account/delete' || path === '/sports/plays') return path;
+  if (!path.startsWith('/relayer/')) return 'unknown';
+  const relayerPath = path.slice('/relayer'.length);
+  if (ROUTES[relayerPath]) return path;
+  return TRANSACTION_STATUS.test(relayerPath) ? '/relayer/v1/account/transactions/:id' : 'unknown';
+}
+
+/**
+ * One line of JSON per request: what was asked, how it ended and how long it
+ * took. No account, wallet, address, token or body is ever in it.
+ */
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
-    const url = new URL(request.url);
-
-    if (url.pathname === '/health') return json({ ok: true });
-    if (url.pathname === '/account/delete') return deleteAccount(request, env);
-    if (url.pathname === '/sports/plays') return sportsPlays(request, env);
-    if (!url.pathname.startsWith('/relayer/')) return json({ error: 'not found' }, 404);
-
-    const relayerPath = url.pathname.slice('/relayer'.length);
-    const method = routeMethod(relayerPath);
-    if (!method) return json({ error: 'not found' }, 404);
-    if (request.method !== method) return json({ error: 'method not allowed' }, 405);
-
-    if (!env.POLYMARKET_BUILDER_API_KEY || !env.POLYMARKET_BUILDER_SECRET || !env.POLYMARKET_BUILDER_PASSPHRASE) {
-      return json({ error: 'relay is not configured' }, 503);
+    const path = new URL(request.url).pathname;
+    if (path === '/health') return json({ ok: true });
+    const started = Date.now();
+    const trace: Trace = {};
+    let response: Response;
+    try {
+      response = await handle(request, env, trace);
+    } catch {
+      trace.reason = 'exception';
+      response = json({ error: 'something went wrong' }, 500);
     }
-
-    // Per IP, before any work: a flood of junk tokens is turned away
-    // without a signature check each.
-    const ip = request.headers.get('CF-Connecting-IP') ?? 'unknown';
-    if (!(await limited(env.CALLERS, `ip:${ip}`))) return json({ error: 'too many requests' }, 429);
-
-    // Every route needs a signed-in Pulse user (a valid Privy access token
-    // for this app), so the builder key only ever pays for Pulse's own
-    // users. Checked before the body is read, so anonymous callers cost
-    // nothing beyond the token check.
-    const user = await authenticate(request, env);
-    if (!user) return json({ error: 'unauthorized' }, 401);
-
-    let body: string | undefined;
-    if (method === 'POST') {
-      const declared = Number(request.headers.get('Content-Length') ?? '0');
-      if (declared > MAX_BODY_BYTES) return json({ error: 'body too large' }, 413);
-      body = await request.text();
-      if (body.length > MAX_BODY_BYTES) return json({ error: 'body too large' }, 413);
-
-      const problem = relayerPath === '/submit' ? validateSubmit(body) : validateSessionSigner(relayerPath, body);
-      if (problem) return json({ error: problem }, 400);
-      if (!(await allowWrite(user, env))) return json({ error: 'too many requests' }, 429);
-      const wallet = walletOf(relayerPath, body);
-      if (wallet && !(await claimWallet(env.WALLETS, user, wallet))) {
-        return json({ error: 'this account has reached its wallet limit' }, 403);
-      }
-    } else if (!(await limited(env.READS, user))) {
-      return json({ error: 'too many requests' }, 429);
-    }
-
-    // Reads take the relayer's documented query parameters; writes take none.
-    const search = method === 'GET' && url.search.length <= 512 ? url.search : '';
-
-    const headers = await builderHeaders(
-      {
-        key: env.POLYMARKET_BUILDER_API_KEY,
-        secret: env.POLYMARKET_BUILDER_SECRET,
-        passphrase: env.POLYMARKET_BUILDER_PASSPHRASE,
-      },
-      method,
-      relayerPath,
-      body,
-    );
-
-    const rawKey = request.headers.get('Idempotency-Key');
-    const idempotencyKey = rawKey && /^[A-Za-z0-9_-]{1,128}$/.test(rawKey) ? rawKey : undefined;
-    const upstream = await fetch(`${env.RELAYER_URL}${relayerPath}${search}`, {
-      method,
-      headers: {
-        ...headers,
-        ...(body !== undefined && { 'Content-Type': 'application/json' }),
-        ...(idempotencyKey && { 'Idempotency-Key': idempotencyKey }),
-      },
-      body,
+    const line = JSON.stringify({
+      route: routeName(path), method: request.method, status: response.status, ms: Date.now() - started, ...trace,
     });
-
-    return new Response(upstream.body, {
-      status: upstream.status,
-      headers: {
-        ...SECURITY_HEADERS,
-        'Content-Type': upstream.headers.get('Content-Type') ?? 'application/json',
-      },
-    });
+    if (response.status >= 500) console.error(line);
+    else console.log(line);
+    return response;
   },
 };
+
+async function handle(request: Request, env: Env, trace: Trace): Promise<Response> {
+  const url = new URL(request.url);
+
+  if (url.pathname === '/account/delete') return deleteAccount(request, env, trace);
+  if (url.pathname === '/sports/plays') return sportsPlays(request, env);
+  if (!url.pathname.startsWith('/relayer/')) return json({ error: 'not found' }, 404);
+
+  const relayerPath = url.pathname.slice('/relayer'.length);
+  const method = routeMethod(relayerPath);
+  if (!method) return json({ error: 'not found' }, 404);
+  if (request.method !== method) return json({ error: 'method not allowed' }, 405);
+
+  if (!env.POLYMARKET_BUILDER_API_KEY || !env.POLYMARKET_BUILDER_SECRET || !env.POLYMARKET_BUILDER_PASSPHRASE) {
+    return json({ error: 'relay is not configured' }, 503);
+  }
+
+  // Per IP, before any work: a flood of junk tokens is turned away
+  // without a signature check each.
+  const ip = request.headers.get('CF-Connecting-IP') ?? 'unknown';
+  if (!(await limited(env.CALLERS, `ip:${ip}`))) return json({ error: 'too many requests' }, 429);
+
+  // Every route needs a signed-in Pulse user (a valid Privy access token
+  // for this app), so the builder key only ever pays for Pulse's own
+  // users. Checked before the body is read, so anonymous callers cost
+  // nothing beyond the token check.
+  const user = await authenticate(request, env);
+  if (!user) return json({ error: 'unauthorized' }, 401);
+
+  let body: string | undefined;
+  if (method === 'POST') {
+    const declared = Number(request.headers.get('Content-Length') ?? '0');
+    if (declared > MAX_BODY_BYTES) return json({ error: 'body too large' }, 413);
+    body = await request.text();
+    if (body.length > MAX_BODY_BYTES) return json({ error: 'body too large' }, 413);
+
+    const problem = relayerPath === '/submit' ? validateSubmit(body) : validateSessionSigner(relayerPath, body);
+    if (problem) return json({ error: problem }, 400);
+    if (!(await allowWrite(user, env))) return json({ error: 'too many requests' }, 429);
+    const wallet = walletOf(relayerPath, body);
+    if (wallet && !(await claimWallet(env.WALLETS, user, wallet))) {
+      return json({ error: 'this account has reached its wallet limit' }, 403);
+    }
+  } else if (!(await limited(env.READS, user))) {
+    return json({ error: 'too many requests' }, 429);
+  }
+
+  // Reads take the relayer's documented query parameters; writes take none.
+  const search = method === 'GET' && url.search.length <= 512 ? url.search : '';
+
+  const headers = await builderHeaders(
+    {
+      key: env.POLYMARKET_BUILDER_API_KEY,
+      secret: env.POLYMARKET_BUILDER_SECRET,
+      passphrase: env.POLYMARKET_BUILDER_PASSPHRASE,
+    },
+    method,
+    relayerPath,
+    body,
+  );
+
+  const rawKey = request.headers.get('Idempotency-Key');
+  const idempotencyKey = rawKey && /^[A-Za-z0-9_-]{1,128}$/.test(rawKey) ? rawKey : undefined;
+  const upstream = await upstreamFetch(`${env.RELAYER_URL}${relayerPath}${search}`, {
+    method,
+    headers: {
+      ...headers,
+      ...(body !== undefined && { 'Content-Type': 'application/json' }),
+      ...(idempotencyKey && { 'Idempotency-Key': idempotencyKey }),
+    },
+    body,
+  }, method === 'POST' ? TIMEOUTS.write : TIMEOUTS.read, trace);
+
+  return new Response(upstream.body, {
+    status: upstream.status,
+    headers: {
+      ...SECURITY_HEADERS,
+      'Content-Type': upstream.headers.get('Content-Type') ?? 'application/json',
+    },
+  });
+}
 
 // MARK: Auth
 
@@ -266,7 +331,7 @@ export function validateSubmit(body: string): string | undefined {
     if (!params || !Array.isArray(params.calls) || params.calls.length === 0) return 'missing batch calls';
     if (params.calls.length > MAX_CALLS) return 'too many calls';
     for (const call of params.calls as unknown[]) {
-      const problem = validateCall(call);
+      const problem = validateCall(call, request.from);
       if (problem) return problem;
     }
     if (typeof request.signature !== 'string' || !/^0x[0-9a-fA-F]+$/.test(request.signature)) {
@@ -276,8 +341,11 @@ export function validateSubmit(body: string): string | undefined {
   return undefined;
 }
 
-/** One call of a batch: a Pulse function on a Pulse contract, sending no POL. */
-export function validateCall(call: unknown): string | undefined {
+/**
+ * One call of a batch: a Pulse function on a Pulse contract, sending no POL.
+ * `owner` is who the batch is from; only they can be credited by a deposit.
+ */
+export function validateCall(call: unknown, owner?: string): string | undefined {
   if (typeof call !== 'object' || call === null) return 'invalid call';
   const { target, value, data } = call as Record<string, unknown>;
   if (typeof target !== 'string' || typeof data !== 'string') return 'invalid call';
@@ -293,6 +361,14 @@ export function validateCall(call: unknown): string | undefined {
     if (!/^0{24}/.test(word)) return 'invalid call data';
     const approvee = `0x${word.slice(24)}`;
     if (!(ALLOWED_APPROVEES[target.toLowerCase()] ?? []).includes(approvee)) return 'approval is not allowed';
+  }
+  if (selector === PERPS_DEPOSIT_CALL) {
+    const pad = (address: string) => address.slice(2).toLowerCase().padStart(64, '0');
+    const words = data.slice(10).toLowerCase();
+    if (owner === undefined || words.length !== 192 || words.slice(0, 64) !== pad(PUSD) ||
+        /^0+$/.test(words.slice(64, 128)) || words.slice(128) !== pad(owner)) {
+      return 'invalid perps deposit';
+    }
   }
   if (selector === '0xd217a3cc') {
     // ABI bytes31 is right-padded, binary outcome is 0 or 1, amount is positive.
@@ -346,7 +422,7 @@ export function validateSessionSigner(path: string, body: string, now: number = 
  * and the relay forgets the wallets it recorded. Only the user's own
  * token can delete their account; the user id comes from that token.
  */
-export async function deleteAccount(request: Request, env: Env): Promise<Response> {
+export async function deleteAccount(request: Request, env: Env, trace: Trace = {}): Promise<Response> {
   if (request.method !== 'POST') return json({ error: 'method not allowed' }, 405);
   const ip = request.headers.get('CF-Connecting-IP') ?? 'unknown';
   if (!(await limited(env.CALLERS, `ip:${ip}`))) return json({ error: 'too many requests' }, 429);
@@ -355,13 +431,13 @@ export async function deleteAccount(request: Request, env: Env): Promise<Respons
   if (!env.PRIVY_APP_SECRET) return json({ error: 'account deletion is not configured' }, 503);
   if (!(await allowWrite(user, env))) return json({ error: 'too many requests' }, 429);
 
-  const upstream = await fetch(`https://api.privy.io/v1/users/${encodeURIComponent(user)}`, {
+  const upstream = await upstreamFetch(`https://api.privy.io/v1/users/${encodeURIComponent(user)}`, {
     method: 'DELETE',
     headers: {
       Authorization: `Basic ${btoa(`${env.PRIVY_APP_ID}:${env.PRIVY_APP_SECRET}`)}`,
       'privy-app-id': env.PRIVY_APP_ID,
     },
-  });
+  }, TIMEOUTS.write, trace);
   // 404: already gone, which is what was asked for.
   if (upstream.status !== 200 && upstream.status !== 204 && upstream.status !== 404) {
     return json({ error: 'could not delete the account' }, 502);
@@ -467,7 +543,10 @@ export async function sportsPlays(request: Request, env: Env, cache: Cache | und
   const get = async (source: string) => {
     // Scoreboards change slowly; a game's plays every few seconds.
     const ttl = /score(board)?[/?]/.test(source) ? 30 : 4;
-    const response = await fetch(source, { cf: { cacheTtl: ttl, cacheEverything: true } } as RequestInit);
+    const response = await fetch(source, {
+      cf: { cacheTtl: ttl, cacheEverything: true },
+      signal: AbortSignal.timeout(TIMEOUTS.plays),
+    } as RequestInit);
     if (!response.ok) throw new Error(`source ${response.status}`);
     return response.json();
   };

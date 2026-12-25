@@ -155,6 +155,10 @@ enum StressFixtures {
         ]
         if let title { m["groupItemTitle"] = title }
         if let sportsType { m["sportsMarketType"] = sportsType }
+        if sportsType != nil {
+            m["comboStatus"] = "enabled"
+            m["positionIds"] = ["\(m["id"] ?? "")1", "\(m["id"] ?? "")2"]
+        }
         return m
     }
 

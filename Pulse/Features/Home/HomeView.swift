@@ -280,6 +280,7 @@ struct HomeView: View {
     @State private var isFolded = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var league: LeagueStore.Shortcut?
+    @State private var perp: PerpRoute?
     private var theme: Palette.Theme { Palette.Tabs.fallback }
 
     private enum Anchor {
@@ -304,6 +305,7 @@ struct HomeView: View {
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(isPresented: $showsWatchlist) { WatchlistView() }
             .navigationDestination(isPresented: $showsMostTraded) { CategoryPage(title: "Most traded", slug: nil) }
+            .navigationDestination(item: $perp) { PerpMarketView(id: $0.id) }
             .navigationDestination(item: $league) { league in
                 CategoryPage(title: league.title, slug: league.tagSlug)
             }
@@ -317,11 +319,18 @@ struct HomeView: View {
         }
         .task {
             environment.leagues.load()
+            #if DEBUG
+            if let current = ScreenshotRoute.current, current.hasPrefix("perp-") {
+                if environment.perps.isEmpty { await environment.perps.load() }
+                let base = ["perp-short", "perp-risky"].contains(current) ? "ETH" : current == "perp-company" ? "OPENAI" : "BTC"
+                perp = environment.perps.board.markets.first { $0.instrument.base == base }.map { PerpRoute(id: $0.id) }
+            }
+            #endif
             if model == nil { model = HomeViewModel(gamma: environment.gamma, clob: environment.clob) }
             await reload(force: false)
             // Screenshot runs open the lead market, or its trade sheet, or
             // the busiest game with all its lines.
-            if ScreenshotRoute.is("game") || ScreenshotRoute.is("game-lines") {
+            if ScreenshotRoute.is("game") || ScreenshotRoute.is("game-lines") || ScreenshotRoute.is("combo-market") {
                 for tag in ["nba", "nfl", "nhl", "epl", "ucl"] {
                     let events = (try? await environment.gamma.events(limit: 20, sort: .volume24hr, tagSlug: tag)) ?? []
                     if let game = events.first(where: { MarketBoard.isSports($0) && ($0.markets?.count ?? 0) > 3 }) {
@@ -397,7 +406,7 @@ struct HomeView: View {
     }
 
     /// The tabs across the top: what's popular, then the topics.
-    private static let tabIDs = ["home", "new", "live", "sports", "crypto", "politics", "economy", "culture",
+    private static let tabIDs = ["home", "new", "live", "perps", "sports", "crypto", "politics", "economy", "culture",
                                  "tech", "world", "geopolitics", "science"]
 
     private func homeTabs(_ model: HomeViewModel) -> [PulseTabs<String>.Item] {
@@ -405,6 +414,7 @@ struct HomeView: View {
             let title = switch id {
             case "home": "Popular"
             case "live": "Live"
+            case "perps": "Perps"
             default: ExploreViewModel.Category.all.first { $0.id == id }?.title ?? id.capitalized
             }
             return .init(id: id, title: title, isLive: id == "live" && !model.live.isEmpty)
@@ -511,7 +521,7 @@ struct HomeView: View {
             let requested = homeTab
             guard requested != visibleTab else { return }
             if requested != "home" {
-                let next = model.model(for: requested)
+                let next: any HomeTopicModel = requested == "perps" ? environment.perps : model.model(for: requested)
                 if next.state != .loaded, next.isEmpty {
                     if let list = next as? CategoryFeedModel { await list.load(rowsOnly: true) } else { await next.load() }
                 }
@@ -529,6 +539,7 @@ struct HomeView: View {
         switch visibleTab {
         case "new": NewTopic(model: model.newest) { open($0) }
         case "live": LiveTopic(model: model.liveGames) { open($0) }
+        case "perps": PerpsTopic(store: environment.perps) { perp = PerpRoute(id: $0) }
         case "sports": SportsTopic(model: model.sports) { open($0) }
         case "crypto":
             CryptoTopic(model: model.crypto, open: { open($0) },
@@ -579,6 +590,12 @@ struct HomeView: View {
                         .padding(.top, Layout.Space.m)
                         .transition(.opacity)
                         .accessibilityHidden(true)
+                }
+
+                if !model.matches.isEmpty {
+                    ComboEntryRow()
+                        .padding(.horizontal, Layout.gutter)
+                        .padding(.top, -Layout.Space.m)
                 }
 
                 if let resolved = environment.calls.freshlyResolved.first {

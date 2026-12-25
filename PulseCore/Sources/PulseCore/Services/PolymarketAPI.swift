@@ -11,6 +11,11 @@ public enum PolymarketHost {
     public static let data = URL(string: "https://data-api.polymarket.com")!
     public static let marketSocket = URL(string: "wss://ws-subscriptions-clob.polymarket.com/ws/market")!
     public static let userSocket = URL(string: "wss://ws-subscriptions-clob.polymarket.com/ws/user")!
+    /// Prices and trades for combos (several picks as one position).
+    public static let combos = URL(string: "https://combos-rfq-gateway-requester-api.polymarket.com")!
+    /// Perps: trading a price itself, with no end date.
+    public static let perps = URL(string: "https://api.perpetuals.polymarket.com")!
+    public static let perpsSocket = URL(string: "wss://ws.perpetuals.polymarket.com/v1/ws")!
     /// Live scores for every game in progress. Public; no subscription.
     public static let sportsSocket = URL(string: "wss://sports-api.polymarket.com/ws")!
 }
@@ -26,6 +31,10 @@ public struct PulseConfiguration: Sendable {
     /// xcconfig was not applied still attributes every order. It is a
     /// public identifier, not a secret.
     public static let pulseBuilderCode = "0xbf6c25151535c7ab13e362497953bb4dbd848abe07222e53bb075c936c179377"
+
+    /// Pulse's builder account for perps, which goes by address instead
+    /// of a code. Public too.
+    public static let pulsePerpsBuilder = "0x3b72D01897B202624d90b0594e74254AFe3e96Ed"
 
     /// The builder code signed into orders. `nil` (tests only) means none,
     /// and `TradingService` then refuses to submit.
@@ -409,6 +418,25 @@ public actor ClobService {
         return all
     }
 
+    /// What a share of each outcome costs to buy right now: token id to the
+    /// lowest ask. Polymarket files that under `SELL`, the side resting on
+    /// the book.
+    public func buyPrices(tokenIds: [String]) async -> [String: Double] {
+        let unique = Array(Set(tokenIds.filter { !$0.isEmpty }))
+        var all: [String: Double] = [:]
+        for start in stride(from: 0, to: unique.count, by: Self.quoteChunk) {
+            guard !Task.isCancelled else { return [:] }
+            let part = unique[start..<min(start + Self.quoteChunk, unique.count)]
+            let body = try? JSONSerialization.data(withJSONObject: part.map { ["token_id": $0, "side": "SELL"] })
+            let prices = try? await client.send(HTTPRequest(method: .post, path: "/prices", body: body),
+                                                as: [String: [String: LenientDouble]].self)
+            for (token, sides) in prices ?? [:] {
+                if let ask = sides["SELL"]?.value, ask > 0, ask < 1 { all[token] = ask }
+            }
+        }
+        return all
+    }
+
     static let quoteChunk = 200
 
     private func quoteChunk(_ tokens: [String]) async -> [String: Double] {
@@ -698,6 +726,27 @@ public actor DataService {
             "interval": interval.requestInterval.rawValue,
             "bucket_seconds": String(interval.bucketSeconds)
         ]
+    }
+
+    /// Combos the wallet holds, or held, with every pick's own state.
+    ///
+    /// `redeemable` can't be mixed with other statuses, so it is its own call.
+    public func combos(user: String, statuses: [ComboPosition.Status]) async throws -> [ComboPosition] {
+        var collected: [ComboPosition] = []
+        var cursor: String?
+        for _ in 0..<5 {
+            var query: [String: String?] = [
+                "user": user, "limit": "100",
+                "status": statuses.map(\.rawValue).joined(separator: ",")
+            ]
+            if let cursor { query["cursor"] = cursor }
+            let page = try await client.get("/v2/positions/combos", query: query,
+                                            as: DataEnvelope<[ComboPosition]>.self)
+            collected += page.data ?? []
+            guard page.pagination?.hasMore == true, let next = page.pagination?.nextCursor else { break }
+            cursor = next
+        }
+        return collected
     }
 
     public func positions(

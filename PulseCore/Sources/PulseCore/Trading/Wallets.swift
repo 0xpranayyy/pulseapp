@@ -5,6 +5,8 @@ import Foundation
 public enum PolymarketContracts {
     public static let collateralToken = "0xC011a7E12a19f7B1f670d46F03B03f3342E82DFB"   // pUSD
     public static let conditionalTokens = "0x4D97DCd97eC945f40cF65F87097ACe5EA0476045"
+    /// Takes pUSD into Perps: https://docs.polymarket.com/perps/fund-your-account
+    public static let perpsDeposit = "0xDCa4af75705dbB50f62437045afF9921947917d2"
     public static let positionManager = "0x006F54F7f9A22e0000CC2AB60031000000ae9fEF"
     public static let standardExchange = "0xE111180000d2663C0091e4f400237545B87B996B"
     public static let negRiskExchange = "0xe2222d279d744050d28e00520010520000310F59"

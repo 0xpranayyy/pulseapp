@@ -3,7 +3,57 @@
 What changed in Pulse, newest first, by TestFlight build. The version is 1.0
 throughout; the number in brackets is the build. Times are UTC.
 
-## Next build
+## Build 46: 25 Dec, 06:34 ([#17](https://github.com/0xpranayyy/pulseapp/pull/17))
+
+- **Combos:** pick two or more results and get one bigger payout if every pick
+  is right. Everything Polymarket takes in combos is there: winners, spreads,
+  totals, player lines and exact scores for each game, plus world questions.
+- What it pays shows on every side and adds up as you tap: "4.64x, $10 pays
+  $46.40, +364%". It becomes exact once a trader's live price arrives.
+- Picks that can't both happen are caught by Polymarket's own rule, and Pulse
+  asks which one to keep.
+- A spread's slider shows the sign on both ends ("+26.5").
+- Every market's page has a combo button beside Buy that turns its prices into
+  picks. Your combo follows you above the tab bar until you buy or clear it.
+- One screen to change the amount, flip a pick, move its line or take it out.
+  Hold to buy: Pulse buys at the price you saw or a better one, never a worse one.
+- Held combos sit in Portfolio with their multiplier and return, each pick
+  marked as it settles, a way to cash out early, and redeeming when it wins.
+- The portfolio total now stays right for accounts that hold combos.
+- **Perps:** a new tab on Home with all 89 of Polymarket's perps markets:
+  crypto, stocks, companies before they list, indexes, commodities and AI chips.
+  The most traded, today's movers and the newest come first. Sort by volume,
+  gainers, fallers, newest, leverage or name, or search.
+- Going long or short shows the risk before the button: how far the price can
+  move before a forced close, what a 5% move earns or costs, and the most you
+  can lose. It starts at 2× with a stop loss on, never the market's highest.
+- The stop waits at Polymarket, so it works with Pulse closed. If Polymarket
+  doesn't take it, Pulse says so at once and asks you to set it.
+- An open position is watched live: profit, how much room is left, and buttons
+  to move the stop, add money or close. The riskiest one rides above the tab
+  bar, and a banner drops down on any screen when one gets close to closing.
+- An order fills in full within 0.5% of the price you saw, or not at all. If the
+  connection drops, Pulse checks what happened and never sends it twice.
+- Every perps order carries Pulse's builder account, so Pulse earns its fee:
+  0.1% of the position's size, shown beside Polymarket's before you open and
+  counted in the fee to close. You agree to it once. If the fee ever causes a refusal, closing goes ahead without it.
+- Portfolio's total counts the money in Perps, shown as its own part of the bar.
+- Perps keeps its own balance. Money moves in from your wallet and back to it.
+- **Withdrawals:** if the connection drops before the answer arrives, Pulse now
+  says to check your balance first, instead of saying the money hasn't moved.
+
+## Website: 25 Dec, with [#17](https://github.com/0xpranayyy/pulseapp/pull/17)
+
+- The Privacy page explains the relay's request logs, and the Fees page covers
+  perps. The homepage still shows no fees.
+
+## Relay: 25 Dec, 05:30
+
+- The relay now lets people move money from their wallet into Perps. It only
+  accepts pUSD, only through Polymarket's own Perps deposit contract, and only
+  into the sender's own Perps account.
+
+## Build 45: 24 Dec, 17:40 ([#16](https://github.com/0xpranayyy/pulseapp/pull/16))
 
 - **Home starts with the matches.** One big card at a time, split between the two
   teams' colours exactly at the odds: games in play first, then the biggest to
