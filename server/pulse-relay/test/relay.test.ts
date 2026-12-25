@@ -1,7 +1,7 @@
 import { createHmac } from 'node:crypto';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { builderHeaders, builderSignature } from '../src/hmac';
-import worker, { allow, claimWallet, MAX_WALLETS_PER_USER, routeMethod, validateCall, validateSessionSigner, validateSubmit, walletOf } from '../src/index';
+import worker, { allow, claimWallet, MAX_WALLETS_PER_USER, routeMethod, routeName, upstreamFetch, validateCall, validateSessionSigner, validateSubmit, walletOf } from '../src/index';
 
 // A made-up secret in the URL-safe base64 alphabet Polymarket issues.
 const secret = 'c2VjcmV0LWZvci10ZXN0cy1vbmx5LW5vdC1yZWFs_-A=';
@@ -244,4 +244,46 @@ it('allows only well-formed binary redemptions on the V2 router', () => {
     data.slice(0, 137) + '2' + data.slice(138), data.replace('d217a3cc', '095ea7b3')]) {
     expect(validateCall({ target, data: bad })).toBeDefined();
   }
+});
+
+describe('timeouts and logs', () => {
+  afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+  it('answers 504 when the service behind it never does', async () => {
+    vi.stubGlobal('fetch', (_: string, init: RequestInit) => new Promise((_, reject) => {
+      init.signal?.addEventListener('abort', () => reject(init.signal?.reason));
+    }));
+    const trace: Record<string, unknown> = {};
+    const response = await upstreamFetch('https://relayer.test/submit', { method: 'POST' }, 20, trace);
+    expect(response.status).toBe(504);
+    expect(trace.reason).toBe('timeout');
+  });
+
+  it('answers 502 when it cannot be reached', async () => {
+    vi.stubGlobal('fetch', async () => { throw new TypeError('connection refused'); });
+    const trace: Record<string, unknown> = {};
+    expect((await upstreamFetch('https://relayer.test', {}, 1000, trace)).status).toBe(502);
+    expect(trace.reason).toBe('unreachable');
+  });
+
+  it('names routes without ids, addresses or whatever a stranger typed', () => {
+    expect(routeName('/relayer/submit')).toBe('/relayer/submit');
+    expect(routeName('/relayer/v1/account/transactions/0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b')).toBe('/relayer/v1/account/transactions/:id');
+    expect(routeName('/relayer/0x7E5F4552091A69125d5DfCb7b8C2659029395Bdf')).toBe('unknown');
+    expect(routeName('/wp-admin.php')).toBe('unknown');
+  });
+
+  it('writes one line per request with nothing that identifies anyone', async () => {
+    const lines: string[] = [];
+    vi.spyOn(console, 'log').mockImplementation((line: string) => { lines.push(line); });
+    vi.spyOn(console, 'error').mockImplementation((line: string) => { lines.push(line); });
+    const wallet = '0x7E5F4552091A69125d5DfCb7b8C2659029395Bdf';
+    await worker.fetch(new Request(`https://relay.test/relayer/deployed?address=${wallet}`, {
+      headers: { Authorization: 'Bearer secret-token', 'CF-Connecting-IP': '203.0.113.9' },
+    }), { PRIVY_APP_ID: 'app', RELAYER_URL: 'https://relayer.test' } as never);
+    await worker.fetch(new Request('https://relay.test/health'), {} as never);
+    expect(lines).toHaveLength(1);
+    expect(Object.keys(JSON.parse(lines[0])).sort()).toEqual(['method', 'ms', 'route', 'status']);
+    expect(lines[0]).not.toMatch(/0x7e5f|secret-token|203\.0/i);
+  });
 });
