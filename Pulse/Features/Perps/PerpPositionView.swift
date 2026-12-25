@@ -33,9 +33,9 @@ struct PerpRoomBar: View {
     }
 
     private var words: String {
-        guard let room = position.room(at: mark) else { return "Can't be closed by force" }
+        guard let room = position.room(at: mark) else { return "Can’t be closed by force" }
         let move = "\(PerpTicketView.percent(room)) \(position.side == .long ? "fall" : "rise")"
-        return position.health(at: mark) == .danger ? "Only a \(move) from being closed" : "\(move) before it's closed"
+        return position.health(at: mark) == .danger ? "Only a \(move) from being closed" : "\(move) before it’s closed"
     }
 }
 
@@ -48,7 +48,7 @@ struct PerpHoldingCard: View {
         let profit = position.profit(at: market.price)
         VStack(alignment: .leading, spacing: Layout.Space.m) {
             HStack(alignment: .firstTextBaseline) {
-                Text("You're \(position.side.rawValue) · \(position.leverage)×").font(Typography.subheadlineMedium).foregroundStyle(Brand.inkSecondary)
+                Text("You’re \(position.side.rawValue) · \(position.leverage)×").font(Typography.subheadlineMedium).foregroundStyle(Brand.inkSecondary)
                 Spacer(minLength: Layout.Space.s)
                 Text(Format.currency(profit, showSign: true))
                     .font(Typography.probability)
@@ -93,7 +93,7 @@ struct PerpPositionView: View {
                 if let live = store[id], let position = account.position(in: id) {
                     page(position, live.market).onAppear { last = position }
                 } else if last != nil {
-                    StateView(icon: "checkmark", title: "Position closed", message: "What's left is back in your Perps balance.",
+                    StateView(icon: "checkmark", title: "Position closed", message: "What’s left is back in your Perps balance.",
                               actionTitle: "Done", action: { dismiss() })
                         .frame(maxHeight: .infinity)
                 } else {
@@ -139,7 +139,7 @@ struct PerpPositionView: View {
         return ScrollView {
             VStack(alignment: .leading, spacing: Layout.Space.xl) {
                 if account.isStale() {
-                    InlineNotice(message: "These figures are old. Pulse can't reach Polymarket right now. A stop loss still works.", kind: .caution)
+                    InlineNotice(message: "These figures are old. Pulse can’t reach Polymarket right now. A stop loss still works.", kind: .caution)
                 }
                 VStack(alignment: .leading, spacing: Layout.Space.xs) {
                     HStack(spacing: Layout.Space.s) {
@@ -180,11 +180,11 @@ struct PerpPositionView: View {
                     PerpFact("Opened at", market.text(for: position.entry))
                     DottedRule()
                     PerpFact("Stop loss", stop.map { market.text(for: $0.price) } ?? "Off",
-                             note: stop.map { "\(Format.currency(position.profit(at: $0.price), showSign: true)) if it's hit" })
+                             note: stop.map { "\(Format.currency(position.profit(at: $0.price), showSign: true)) if it’s hit" })
                     if let take {
                         DottedRule()
                         PerpFact("Take profit", market.text(for: take.price),
-                                 note: "\(Format.currency(position.profit(at: take.price), showSign: true)) if it's hit")
+                                 note: "\(Format.currency(position.profit(at: take.price), showSign: true)) if it’s hit")
                     }
                     if let forced = position.liquidationPrice {
                         DottedRule()
@@ -472,7 +472,7 @@ struct PerpAddMoneyView: View {
                 VStack(spacing: 0) {
                     PerpFact("Forced close now", position.liquidationPrice.map { market.text(for: $0) } ?? "None")
                     DottedRule()
-                    PerpFact("After adding", next.map { market.text(for: $0) } ?? "Can't be closed by force", colour: Brand.lilacLine)
+                    PerpFact("After adding", next.map { market.text(for: $0) } ?? "Can’t be closed by force", colour: Brand.lilacLine)
                 }
                 Text("This is also at risk. If the price keeps going, you can lose it too.")
                     .font(Typography.caption).foregroundStyle(Brand.inkTertiary)
@@ -613,9 +613,9 @@ struct PerpAccessory: View {
     }
 
     private func note(_ health: PerpPosition.Health, _ mark: Double) -> String {
-        guard let room = position.room(at: mark) else { return "Can't be closed by force" }
+        guard let room = position.room(at: mark) else { return "Can’t be closed by force" }
         let move = "\(PerpTicketView.percent(room)) \(position.side == .long ? "fall" : "rise")"
-        return health == .danger ? "Only a \(move) from being closed" : "\(move) before it's closed"
+        return health == .danger ? "Only a \(move) from being closed" : "\(move) before it’s closed"
     }
 }
 
@@ -674,7 +674,7 @@ struct PerpHoldings: View {
             case .ready where account.total >= 0.01 || !account.positions.isEmpty: held(account)
             case .off(hasAccount: true): connect(account)
             case .failed(let problem):
-                InlineNotice(message: "Your perps didn't load. \(problem.message)", actionTitle: "Retry") { Task { await account.refresh() } }
+                InlineNotice(message: "Your perps didn’t load. \(problem.message)", actionTitle: "Retry") { Task { await account.refresh() } }
             default: EmptyView()
             }
         }
@@ -697,7 +697,7 @@ struct PerpHoldings: View {
             }
             .frame(minHeight: Layout.Size.minimumTapTarget)
             if account.isStale(), !account.positions.isEmpty {
-                InlineNotice(message: "These figures are old. Pulse can't reach Polymarket right now.").padding(.bottom, Layout.Space.s)
+                InlineNotice(message: "These figures are old. Pulse can’t reach Polymarket right now.").padding(.bottom, Layout.Space.s)
             }
             ForEach(account.positions) { position in
                 if let market = environment.perps[position.id]?.market {

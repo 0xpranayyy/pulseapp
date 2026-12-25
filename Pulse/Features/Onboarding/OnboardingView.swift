@@ -275,7 +275,7 @@ struct OnboardingView: View {
         case .interests: interests.isEmpty ? " " : "\(interests.count) picked. Home will lead with \(interests.count == 1 ? "it" : "these")."
         case .lesson: "A real market, right now. Nothing is bought."
         case .honest: "Next, your account. Browsing never needs one."
-        case .account: path == .existing ? "You'll sign in to Pulse, then link your Polymarket account." : "Apple, Google or email. No password, no seed phrase."
+        case .account: path == .existing ? "You’ll sign in to Pulse, then link your Polymarket account." : "Apple, Google or email. No password, no seed phrase."
         case .ready: environment.session.canTrade ? "Your account is ready." : "Setup carries on in the background if you go ahead."
         }
     }
@@ -742,8 +742,8 @@ private struct InterestsPage: View {
                     eyebrow: "Step 1 of 5",
                     title: "What do you follow?",
                     message: today.isEmpty
-                        ? "Pick a few and we'll put them first."
-                        : "Pick a few and we'll put them first. Numbers are markets trending right now."
+                        ? "Pick a few and we’ll put them first."
+                        : "Pick a few and we’ll put them first. Numbers are markets trending right now."
                 )
                 FlowLayout(spacing: Layout.Space.s, lineSpacing: Layout.Space.s) {
                     ForEach(Array(ExploreViewModel.Category.interests.enumerated()), id: \.element.id) { index, category in
@@ -851,7 +851,7 @@ private struct LessonPage: View {
                     eyebrow: "Step 2 of 5",
                     title: "The price is the chance.",
                     message: example == nil
-                        ? "A share's price is what traders think the chance is."
+                        ? "A share’s price is what traders think the chance is."
                         : "A real market, right now."
                 )
                 .padding(.trailing, environment.settings.showsPip ? 72 : 0)
@@ -868,9 +868,9 @@ private struct LessonPage: View {
                          "$10 gets you \(Format.shares(ex.shares)) shares.")
                     DottedRule().padding(.leading, 28)
                     step(2, "If it happens, each share pays $1",
-                         "You'd get \(Format.currency(ex.shares)), a profit of \(Format.currency(ex.shares - 10)).")
+                         "You’d get \(Format.currency(ex.shares)), a profit of \(Format.currency(ex.shares - 10)).")
                     DottedRule().padding(.leading, 28)
-                    step(3, "If it doesn't, you lose what you paid",
+                    step(3, "If it doesn’t, you lose what you paid",
                          "Sell any time before then at the market price.")
                 }
                 .reveal(shown, delay: 0.2)
@@ -952,13 +952,13 @@ private struct HonestPage: View {
 
     private let points: [(icon: String, title: String, detail: String)] = [
         ("arrow.down.to.line", "You can lose what you put in.",
-         "A share pays $1 if it's right and nothing if it's wrong."),
+         "A share pays $1 if it’s right and nothing if it’s wrong."),
         ("person.2", "Prices are opinions.",
-         "They're what traders are paying, not a forecast or a promise."),
+         "They’re what traders are paying, not a forecast or a promise."),
         ("globe", "Not everyone can trade.",
-         "Polymarket decides who's eligible, based on where you live."),
+         "Polymarket decides who’s eligible, based on where you live."),
         ("info.circle", "Pulse is independent.",
-         "It isn't Polymarket, and nothing in it is financial advice.")
+         "It isn’t Polymarket, and nothing in it is financial advice.")
     ]
 
     var body: some View {
@@ -1034,7 +1034,7 @@ private struct AccountPage: View {
 
                 VStack(spacing: Layout.Space.m) {
                     choice(.new, mark: true, icon: nil,
-                           title: "I'm new to Polymarket",
+                           title: "I’m new to Polymarket",
                            detail: "Pulse creates your trading wallet. Free, and ready in under a minute.")
                         .reveal(shown, delay: 0.16)
                     choice(.existing, mark: false, icon: "link",
@@ -1173,7 +1173,7 @@ private struct ReadyPage: View {
             VStack(alignment: .leading, spacing: Layout.Space.xl) {
                 PageHeading(
                     eyebrow: "Step 5 of 5",
-                    title: phase >= 4 ? "You're in." : "Setting up.",
+                    title: phase >= 4 ? "You’re in." : "Setting up.",
                     message: phase >= 4
                         ? "Your account is connected and ready to trade."
                         : "A few seconds. Pulse is doing what polymarket.com does when you sign up."

@@ -72,7 +72,7 @@ final class PerpsStore: HomeTopicModel {
             if state != .loaded { state = .loaded }
         } catch {
             guard !Task.isCancelled, board.isEmpty else { return }
-            state = .failed(ScreenProblem(error, fallback: "Perps markets didn't load. Try again."))
+            state = .failed(ScreenProblem(error, fallback: "Perps markets didn’t load. Try again."))
         }
     }
 

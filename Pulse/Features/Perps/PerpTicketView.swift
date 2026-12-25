@@ -93,7 +93,7 @@ struct PerpTicketView: View {
                     PerpRiskPicture(plan: plan, market: market)
                     results(plan)
                     exits(plan, market)
-                    Text("Your position opens within 0.5% of the price shown, or not at all. A stop loss closes at the best price available once it's reached. In a fast market that can be worse than the price shown.")
+                    Text("Your position opens within 0.5% of the price shown, or not at all. A stop loss closes at the best price available once it’s reached. In a fast market that can be worse than the price shown.")
                         .font(Typography.caption).foregroundStyle(Brand.inkTertiary).lineSpacing(2)
                 }
             }
@@ -320,9 +320,9 @@ struct PerpTicketView: View {
         if let regionProblem {
             InlineNotice(message: regionProblem, kind: .info)
         } else if account.phase == .unsupported {
-            InlineNotice(message: "This is an older Polymarket account type, which can't hold perps in Pulse.", kind: .info)
+            InlineNotice(message: "This is an older Polymarket account type, which can’t hold perps in Pulse.", kind: .info)
         } else if case .failed(let problem) = account.phase {
-            InlineNotice(message: "Your perps balance didn't load. \(problem.message)", actionTitle: "Retry") { Task { await account.refresh() } }
+            InlineNotice(message: "Your perps balance didn’t load. \(problem.message)", actionTitle: "Retry") { Task { await account.refresh() } }
         } else if account.phase == .off(hasAccount: true) || account.phase == .loading {
             // Money is already there. Read it before asking for more.
             Button("Show my Perps balance") {
@@ -359,7 +359,7 @@ struct PerpTicketView: View {
     private func terms(_ plan: PerpPlan) -> String {
         let risk = "Up to \(Format.currency(plan.money)) at risk, plus \(Format.currency(plan.openingFee)) in fees."
         guard let fee = account.pulseFee else { return risk }
-        return risk + "\nYou agree to Pulse's \(Self.rate(fee.rate)) fee to open and to close."
+        return risk + "\nYou agree to Pulse’s \(Self.rate(fee.rate)) fee to open and to close."
     }
 
     private func problemText(_ plan: PerpPlan) -> String? {
@@ -401,7 +401,7 @@ struct PerpRiskPicture: View {
         let forced = plan.liquidationPrice, room = plan.roomBeforeClose
         VStack(alignment: .leading, spacing: Layout.Space.m) {
             HStack(alignment: .firstTextBaseline) {
-                Text(room.map { "\(PerpTicketView.percent($0)) \(plan.side == .long ? "fall" : "rise") to forced close" } ?? "Can't be closed by force")
+                Text(room.map { "\(PerpTicketView.percent($0)) \(plan.side == .long ? "fall" : "rise") to forced close" } ?? "Can’t be closed by force")
                     .font(Typography.bodyMedium).foregroundStyle(Brand.ink)
                     .contentTransition(.numericText())
                 Spacer(minLength: 0)
@@ -482,14 +482,14 @@ private struct PerpOpenedView: View {
             VStack(spacing: Layout.Space.xl) {
                 PipView(pose: opened.isStopOn ? .watching : .oops, size: 148)
                 VStack(spacing: Layout.Space.xs) {
-                    Text(position.side == .long ? "You're long \(market.name)" : "You're short \(market.name)")
+                    Text(position.side == .long ? "You’re long \(market.name)" : "You’re short \(market.name)")
                         .font(Typography.title).tracking(Typography.displayTracking).foregroundStyle(Brand.ink)
                     Text("\(Format.currency(position.putIn)) at \(position.leverage)×")
                         .font(Typography.body).foregroundStyle(Brand.inkSecondary)
                 }
                 .multilineTextAlignment(.center)
                 if !opened.isStopOn {
-                    InlineNotice(message: "Your position is open, but Polymarket didn't take the stop loss. Set it now.", kind: .error)
+                    InlineNotice(message: "Your position is open, but Polymarket didn’t take the stop loss. Set it now.", kind: .error)
                 }
                 VStack(spacing: 0) {
                     PerpFact("Opened at", market.text(for: position.entry))

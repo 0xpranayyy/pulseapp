@@ -184,10 +184,10 @@ final class PortfolioViewModel {
         } catch let error as APIError {
             guard current == generation else { return }
             guard error != .cancelled else { return }
-            problem = ScreenProblem(error, fallback: "Couldn't load your portfolio.")
+            problem = ScreenProblem(error, fallback: "Couldn’t load your portfolio.")
         } catch {
             guard current == generation else { return }
-            problem = ScreenProblem(error, fallback: "Couldn't load your portfolio. Pull down to try again.")
+            problem = ScreenProblem(error, fallback: "Couldn’t load your portfolio. Pull down to try again.")
         }
     }
 }
@@ -485,7 +485,7 @@ struct PortfolioView: View {
                     icon: "tray",
                     title: emptyTitle(for: model.statusFilter),
                     message: model.statusFilter == .open
-                        ? "Buy a side on any market, or a combo, and it shows here, with what it's worth now."
+                        ? "Buy a side on any market, or a combo, and it shows here, with what it’s worth now."
                         : "Positions you take will appear here.",
                     ink: ink,
                     actionTitle: model.statusFilter == .open && (environment.session.availableBalance ?? 0) < 1 ? "Add money" : nil,

@@ -255,10 +255,10 @@ final class ExploreViewModel {
             if events.isEmpty && isSearching { problem = nil }
         } catch let error as APIError {
             guard revision == generation, !Task.isCancelled, error != .cancelled else { return }
-            if events.isEmpty { problem = ScreenProblem(error, fallback: "Couldn't load markets.") }
+            if events.isEmpty { problem = ScreenProblem(error, fallback: "Couldn’t load markets.") }
         } catch {
             guard revision == generation, !Task.isCancelled else { return }
-            if events.isEmpty { problem = ScreenProblem(error, fallback: "Couldn't load markets. Try again.") }
+            if events.isEmpty { problem = ScreenProblem(error, fallback: "Couldn’t load markets. Try again.") }
         }
     }
 }
@@ -662,7 +662,7 @@ private struct SortOption: Identifiable {
         switch sort {
         case .volume24hr: "Most traded in the last 24 hours"
         case .volume: "Most traded since they opened"
-        case .liquidity: "Deepest order books, smallest price impact"
+        case .liquidity: "Easiest to trade without moving the price"
         case .startDate: "Recently opened"
         case .endDate: "Resolving soonest"
         case .competitive: "Odds closest to 50/50"

@@ -83,7 +83,7 @@ final class ComboFeedModel: HomeTopicModel {
         if !topics.contains(topic) { topic = .all }
         if case .failure(let error) = next, isEmpty {
             if case .cancelled? = error as? APIError { return }
-            state = .failed(ScreenProblem(error, fallback: "Couldn't load games. Pull down to try again."))
+            state = .failed(ScreenProblem(error, fallback: "Couldn’t load games. Pull down to try again."))
         } else {
             state = .loaded
         }

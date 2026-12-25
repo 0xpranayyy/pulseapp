@@ -484,7 +484,7 @@ struct ProfileView: View {
             Text("Pulse \(Self.appVersion)")
                 .font(Typography.caption)
                 .foregroundStyle(Brand.inkTertiary)
-            Text("Independent · built on Polymarket's public API")
+            Text("Independent · built on Polymarket’s public API")
                 .font(Typography.caption)
                 .foregroundStyle(Brand.inkTertiary)
         }

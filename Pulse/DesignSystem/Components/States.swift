@@ -321,11 +321,11 @@ extension StateView {
         retry: @escaping () -> Void
     ) -> StateView {
         // Being offline isn't the app going wrong: say what it is, calmly.
-        if message.hasPrefix("You're offline") {
+        if message.hasPrefix("You’re offline") {
             return StateView(
                 icon: "wifi.slash",
-                title: "You're offline",
-                message: "Markets load again when you're back online.",
+                title: "You’re offline",
+                message: "Markets load again when you’re back online.",
                 ink: ink,
                 actionTitle: "Try again",
                 action: retry,
