@@ -38,6 +38,12 @@ throughout; the number in brackets is the build. Times are UTC.
 - **Withdrawals:** if the connection drops before the answer arrives, Pulse now
   says to check your balance first, instead of saying the money hasn't moved.
 
+## Relay: 25 Dec, 05:30
+
+- The relay now lets people move money from their wallet into Perps. It only
+  accepts pUSD, only through Polymarket's own Perps deposit contract, and only
+  into the sender's own Perps account.
+
 ## Build 45: 24 Dec, 17:40 ([#16](https://github.com/0xpranayyy/pulseapp/pull/16))
 
 - **Home starts with the matches.** One big card at a time, split between the two
