@@ -465,8 +465,8 @@ struct LiveScene: View {
     private func sideLabel(_ side: MatchSide, alignment: HorizontalAlignment) -> some View {
         VStack(alignment: alignment, spacing: Layout.Space.xxs) {
             // Two sides read as a pair that adds up to 100%.
-            Text(sides.count == 2 && side == sides[1]
-                 ? Format.complementProbability(odds.chance(sides[0]))
+            Text(kind != .soccer && side == .away
+                 ? Format.complementProbability(odds.chance(.home))
                  : Format.probability(odds.chance(side)))
                 .font(Typography.probability)
                 .foregroundStyle(color(for: side))

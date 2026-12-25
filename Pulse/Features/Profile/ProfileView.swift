@@ -13,6 +13,7 @@ struct ProfileView: View {
     /// Shown as a sheet from the drawer, with its own close button.
     var isSheet = false
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
     @HotReloadObserver private var hotReload
     @Environment(AppEnvironment.self) private var environment
     @State private var showsConnect = false
