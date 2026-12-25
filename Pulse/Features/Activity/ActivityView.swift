@@ -570,12 +570,11 @@ struct OpenOrderRow: View {
     var body: some View {
         // The quiet row: picture, the market, what the order is, how much
         // has filled, and Cancel at the end of the line.
-        HStack(alignment: .center, spacing: Layout.Space.m) {
+        EventRowLayout {
             MarketArt(url: (market?.icon ?? market?.image).flatMap(URL.init(string:)), fallbackText: market?.displayTitle ?? "Order",
                       size: 44, cornerRadius: 12)
                 .accessibilityHidden(true)
-
-            VStack(alignment: .leading, spacing: Layout.Space.xxs) {
+        } words: {
                 // A placeholder line holds the height until the name arrives.
                 // Two lines: one cut "…$55,000 in D" just where the date starts.
                 Text(market?.question ?? market?.displayTitle ?? "Loading the name of the market this order is on")
@@ -590,13 +589,11 @@ struct OpenOrderRow: View {
                 HStack(spacing: Layout.Space.xs) {
                     FillRing(fraction: order.fillFraction)
                     Text(progressLine)
-                        .lineLimit(1)
+                        .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
                 }
                 .font(Typography.footnote.monospacedDigit())
                 .foregroundStyle(Brand.inkTertiary)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-
+        } trailing: {
             // Destructive, so it is a word to aim for, with a full target.
             Button { confirmingCancel = true } label: {
                 Text("Cancel")

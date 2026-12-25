@@ -438,13 +438,16 @@ private struct PageHeading: View {
 /// at large Dynamic Type sizes or on a small phone, nothing is clipped.
 private struct PageScroll<Content: View>: View {
     @ViewBuilder let content: () -> Content
+    /// The smallest iPhones start the page higher, to fit more of it.
+    @State private var isShort = false
 
     var body: some View {
         ScrollView {
             content()
-                .padding(.top, Layout.Space.xl)
+                .padding(.top, isShort ? Layout.Space.s : Layout.Space.xl)
                 .padding(.bottom, Layout.Space.l)
         }
+        .onGeometryChange(for: Bool.self) { $0.size.height < 540 } action: { isShort = $0 }
         .scrollIndicators(.hidden)
         .scrollBounceBehavior(.basedOnSize)
         // Where a page is taller than the phone, its last line fades out
@@ -1039,7 +1042,7 @@ private struct AccountPage: View {
                 PageHeading(
                     eyebrow: "Step 4 of 5",
                     title: "Make it yours.",
-                    message: "Sign in once and Pulse sets up everything trading needs. No password, no seed phrase."
+                    message: "Sign in once and Pulse sets up everything trading needs."
                 )
 
                 VStack(spacing: Layout.Space.m) {

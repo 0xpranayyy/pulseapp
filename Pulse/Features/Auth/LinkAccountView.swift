@@ -105,7 +105,9 @@ struct LinkAccountView: View {
                         case .phrase: phraseEntry
                         }
                     }
-                    .transition(.opacity)
+                    // The old form goes at once: fading, it was squeezed to a
+                    // sliver behind the new one.
+                    .transition(.asymmetric(insertion: .opacity, removal: .identity))
                     promises
                 }
                 if let message = error ?? session.lastError {

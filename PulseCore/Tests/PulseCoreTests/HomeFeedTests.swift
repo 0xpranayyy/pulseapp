@@ -260,6 +260,7 @@ final class HomeFeedTests: XCTestCase {
         }
         XCTAssertEqual(try title("Will Variational launch a token by ... ?"), "Will Variational launch a token by…?")
         XCTAssertEqual(try title("Ceasefire by...?"), "Ceasefire by…?")
+        XCTAssertEqual(try title("Will Variational launch a token by ___ ?"), "Will Variational launch a token by…?")
         XCTAssertEqual(try title("Wait... what?"), "Wait... what?")
     }
 }

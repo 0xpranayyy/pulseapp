@@ -206,12 +206,16 @@ struct TradeSheet: View {
             .safeAreaBar(edge: .bottom) {
                 VStack(spacing: 0) {
                     if model.mode == .market {
-                        AmountKeypad(text: $model.amountText, haptics: environment.settings.hapticsEnabled)
+                        AmountKeypad(text: $model.amountText, haptics: environment.settings.hapticsEnabled,
+                                     rowHeight: isShort || isSignedOut ? 40 : 44)
                             .dynamicTypeSize(...DynamicTypeSize.xxLarge)
                             .padding(.horizontal, Layout.gutter)
+                            .padding(.top, Layout.Space.xs)
                     }
                     actionBar(model)
                 }
+                // Solid: a figure sliding under the keys read as part of them.
+                .background(Brand.canvas)
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: {
@@ -280,7 +284,13 @@ struct TradeSheet: View {
     private func priceLine(_ model: TradeViewModel) -> some View {
         let isBuy = model.side == .buy
         let price = isBuy ? model.book.bestAsk : model.book.bestBid
-        return HStack(alignment: .firstTextBaseline, spacing: Layout.Space.s) {
+        // One under the other at the accessibility sizes, where "chance"
+        // broke across two lines.
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Layout.Space.xs))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: Layout.Space.s))
+        return layout {
+            HStack(alignment: .firstTextBaseline, spacing: Layout.Space.s) {
             Text(isBuy ? "Buy at" : "Sell at")
                 .font(Typography.callout)
                 .foregroundStyle(Brand.inkSecondary)
@@ -288,7 +298,8 @@ struct TradeSheet: View {
                 .font(Typography.bodyMedium.monospacedDigit())
                 .foregroundStyle(ink)
                 .numericValue(price ?? 0)
-            Spacer(minLength: Layout.Space.s)
+            }
+            if !typeSize.isAccessibilitySize { Spacer(minLength: Layout.Space.s) }
             if let price, price > 0, price < 1 {
                 Text("\(Int((price * 100).rounded()))% chance")
                     .font(Typography.callout.monospacedDigit())
@@ -524,10 +535,14 @@ struct TradeSheet: View {
                 .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: model.amountText.count)
                 .frame(maxWidth: .infinity)
 
-                outcomePreview(model)
-                Text(availabilityText(model))
-                    .font(Typography.footnote.monospacedDigit())
-                    .foregroundStyle(Brand.inkTertiary)
+                // On the smallest iPhones the two lines share one place: the
+                // balance until there's an amount, then what it wins.
+                if !isShort || model.prepared != nil { outcomePreview(model) }
+                if !isShort || model.prepared == nil {
+                    Text(isShort ? "\(availabilityText(model)) · $1 minimum" : availabilityText(model))
+                        .font(Typography.footnote.monospacedDigit())
+                        .foregroundStyle(Brand.inkTertiary)
+                }
 
             } else {
                 HStack {
@@ -1519,6 +1534,7 @@ struct RedemptionReceipt: View {
 struct AmountKeypad: View {
     @Binding var text: String
     let haptics: Bool
+    var rowHeight: CGFloat = 44
 
     private let keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "delete"]
 
@@ -1536,7 +1552,7 @@ struct AmountKeypad: View {
                         }
                     }
                     .foregroundStyle(Brand.ink)
-                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .frame(maxWidth: .infinity, minHeight: rowHeight)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(PressableStyle())

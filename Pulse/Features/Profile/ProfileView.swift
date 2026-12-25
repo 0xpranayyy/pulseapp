@@ -137,7 +137,7 @@ struct ProfileView: View {
             Text(title)
                 .font(Typography.body)
                 .foregroundStyle(ink)
-                .lineLimit(1)
+                .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
                 .minimumScaleFactor(0.85)
             Spacer(minLength: Layout.Space.s)
             trailing()

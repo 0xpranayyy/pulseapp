@@ -104,7 +104,12 @@ actor DemoFixtures {
         case "/v2/activity":
             return ok(["data": book.activity, "pagination": ["limit": 50, "has_more": false]])
         case "/v2/value":
-            return ok(["data": ["proxy_wallet": DemoAccount.wallet, "value": book.value]])
+            // Polymarket's figure counts the combos held, so this one does.
+            let held = await combos().filter { $0["demo_status"] as? String == "PARTIAL" }.reduce(0.0) { sum, combo in
+                let chances = (combo["legs"] as? [[String: Any]] ?? []).compactMap { ($0["leg_current_price"] as? NSNumber)?.doubleValue }
+                return sum + (combo["current_size"] as? Double ?? 0) * chances.reduce(1, *)
+            }
+            return ok(["data": ["proxy_wallet": DemoAccount.wallet, "value": book.value + held]])
         case "/v2/user-stats":
             return ok(["data": [
                 "proxy_wallet": DemoAccount.wallet, "trades": 23, "biggest_win": 41.20,
