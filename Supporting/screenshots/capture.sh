@@ -557,6 +557,29 @@ fi
 # ONLY=review: every screen of the app, for an end-to-end look: signed in on
 # the demo account, signed out, light, the largest text and offline. With
 # SMALL=1 it runs the main screens on the smallest iPhone instead.
+# Only the screens the review's second pass changed, on either phone.
+if [ "${ONLY:-}" = recheck ]; then
+  [ -n "${SMALL:-}" ] && PREFIX=small-
+  DATA=demo
+  if [ -n "${SMALL:-}" ]; then
+    for screen in portfolio-buy portfolio-sell game combo drawer portfolio; do shoot dark "$screen" 17; done
+    unset DATA
+    for screen in onboarding-5 onboarding-4 trade link-phrase; do shoot dark "$screen" 17; done
+    ls "$OUT"
+    exit 0
+  fi
+  for screen in portfolio-buy portfolio-sell drawer portfolio search delete; do shoot dark "$screen" 16; done
+  shoot light portfolio-buy 16
+  xcrun simctl ui "$UDID" content_size accessibility-extra-extra-extra-large
+  PREFIX=large-
+  for screen in search watchlist activity profile portfolio-buy drawer home-lower; do shoot dark "$screen" 16; done
+  xcrun simctl ui "$UDID" content_size large
+  unset DATA PREFIX
+  for screen in trade link-phrase onboarding-5; do PREFIX=out- shoot dark "$screen" 17; done
+  ls "$OUT"
+  exit 0
+fi
+
 if [ "${ONLY:-}" = review ]; then
   DATA=demo
   if [ -n "${SMALL:-}" ]; then
