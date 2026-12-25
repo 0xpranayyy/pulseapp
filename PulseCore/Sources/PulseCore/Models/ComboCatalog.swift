@@ -27,7 +27,7 @@ public struct ComboOffer: Identifiable, Hashable, Sendable {
     }
 
     public let id: String
-    public let line: Double?
+    public internal(set) var line: Double?
     public var sides: [Side]
 
     public init(id: String, line: Double? = nil, sides: [Side]) {
@@ -80,6 +80,12 @@ public struct ComboGame: Identifiable, Hashable, Sendable {
     public var answers: [ComboLadder]
     public let count: Int
     public var id: String { event.id }
+
+    /// Something here could still go either way. A question that is all but
+    /// answered adds nothing to a combo, so it goes after the open ones.
+    public var isOpen: Bool {
+        ([winner].compactMap(\.self) + answers.flatMap(\.offers)).contains { $0.tilt < 0.45 }
+    }
 
     public var legs: [ComboLeg] {
         [winner, spread, total].compactMap(\.self).flatMap(\.legs) + answers.flatMap { $0.offers.flatMap(\.legs) }
@@ -165,6 +171,16 @@ public enum ComboCatalog {
         return (lead.isEmpty ? [] : [ComboSection(id: "game", title: "Game", ladders: lead)]) + rest
     }
 
+    /// One market as a row of its own, for a page that already lists its lines.
+    public static func row(_ market: Market, in event: Event) -> ComboLadder? {
+        guard let offer = offer(market, in: event) else { return nil }
+        var title = MarketBoard.rowTitle(market, in: event)
+        if let line = offer.line, let folded = ladders([market], in: event).first?.title {
+            title = isSpread(market) ? folded : "\(folded) \(line.formatted(.number.grouping(.never)))"
+        }
+        return ComboLadder(id: market.id, title: title, offers: [offer])
+    }
+
     /// One market's two sides.
     public static func offer(_ market: Market, in event: Event) -> ComboOffer? {
         let legs = [0, 1].map { ComboLeg(event: event, market: market, outcomeIndex: $0) }
@@ -202,6 +218,7 @@ public enum ComboCatalog {
                     if teams[0] != first {
                         offer.sides.reverse()
                         line = -line
+                        offer.line = line
                     }
                 } else {
                     title = subject(title, type: market.sportsMarketType)

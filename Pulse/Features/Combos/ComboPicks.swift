@@ -424,6 +424,7 @@ struct ComboConflictSheet: View {
 
     @Environment(AppEnvironment.self) private var environment
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var height: CGFloat = 400
 
     var body: some View {
@@ -468,7 +469,10 @@ struct ComboConflictSheet: View {
         VStack(alignment: .leading, spacing: Layout.Space.s) {
             Text(title).font(Typography.footnote).foregroundStyle(Brand.inkTertiary)
             ForEach(legs) { leg in
-                HStack(spacing: Layout.Space.m) {
+                let layout = typeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: Layout.Space.xs))
+                    : AnyLayout(HStackLayout(spacing: Layout.Space.m))
+                layout {
                     VStack(alignment: .leading, spacing: Layout.Space.xxs) {
                         Text(leg.name).font(Typography.bodyMedium).foregroundStyle(Brand.ink)
                         let detail = ComboWords.detail(leg)

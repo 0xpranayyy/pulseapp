@@ -104,7 +104,7 @@ struct ComboPickView: View {
         .safeAreaBar(edge: .top) { if text.isEmpty { Observing { tabs } } }
         .safeAreaBar(edge: .bottom) { Observing { bar } }
         .scrollEdgeEffectStyle(.soft, for: [.top, .bottom])
-        .searchable(text: $text, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Team, player or question")
+        .searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always), prompt: "Team, player or question")
         .task(id: text) { await model.search(text) }
     }
 
