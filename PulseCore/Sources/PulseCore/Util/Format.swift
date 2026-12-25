@@ -128,11 +128,14 @@ public enum Format {
     public static func cents(_ value: Double?) -> String {
         guard let value, value.isFinite else { return "—" }
         let raw = (value * 100).rounded()
-        // 0¢ and 100¢ are resolution values. Showing them next to ">99%" on
-        // an open market is a contradiction, and "buy at 100¢" implies a
-        // trade that cannot win anything.
-        if value > 0, value < 1 {
-            return "\(Int(min(99, max(1, raw))))¢"
+        // 0¢ and 100¢ are resolution values: on an open market they would
+        // contradict "<1%" and offer a trade that cannot win anything. The
+        // first and last cent show their tenths instead, because 0.3¢
+        // rounded to 1¢ is three times the real price.
+        if value > 0, value < 1, value < 0.00995 || value > 0.99005 {
+            if value < 0.00095 { return "<0.1¢" }
+            if value > 0.99905 { return ">99.9¢" }
+            return preciseCents(value)
         }
         return "\(Int(raw))¢"
     }

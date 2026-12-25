@@ -412,6 +412,26 @@ if [ "${ONLY:-}" = home ]; then
   exit 0
 fi
 
+# ONLY=market: the market page from top to bottom, dark, light, at the
+# largest text and with the longest names.
+if [ "${ONLY:-}" = market ]; then
+  for look in dark light; do
+    for screen in market market-dates market-lower market-trades market-holders market-bottom game; do
+      shoot "$look" "$screen" 14
+    done
+  done
+  DATA=stress PREFIX=stress-
+  for screen in market-dates market-lower market-trades market-holders; do shoot light "$screen" 12; done
+  unset DATA
+  PREFIX=large-
+  xcrun simctl ui "$UDID" content_size accessibility-extra-extra-extra-large
+  for screen in market-dates market-lower market-trades market-holders market-bottom; do shoot light "$screen" 14; done
+  xcrun simctl ui "$UDID" content_size large
+  unset PREFIX
+  ls "$OUT"
+  exit 0
+fi
+
 # ONLY=tour: one dark shot of every main screen, signed out and on the
 # demo account, to compare the app against the design boards.
 if [ "${ONLY:-}" = tour ]; then

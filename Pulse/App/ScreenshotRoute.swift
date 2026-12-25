@@ -130,7 +130,7 @@ enum ScreenshotRoute {
              "scene-soccer", "scene-basketball", "scene-tennis", "scene-football", "scene-hockey",
              "plays-hockey", "plays-basketball", "plays-football",
              "home-lower", "home-bottom", "home-folded", "home-new", "home-live", "home-sports", "home-crypto",
-             "home-politics", "market-lower", "market-bottom": .home
+             "home-politics", "market-lower", "market-trades", "market-holders", "market-dates", "market-bottom": .home
         case let screen? where screen.hasPrefix("result-"): .home
         case "search", "search-switch", "search-results", "search-empty", "filters": .explore
         case "tabmotion": .home

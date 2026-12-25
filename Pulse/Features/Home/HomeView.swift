@@ -344,10 +344,12 @@ struct HomeView: View {
             if let kind = ScreenshotRoute.sceneReplay { await openSceneGame(kind) }
             #endif
             let opensTrade = ScreenshotRoute.is("trade") || ScreenshotRoute.result != nil
-            let opensMarket = ScreenshotRoute.is("market") || ScreenshotRoute.is("market-lower")
-                || ScreenshotRoute.is("market-bottom") || ScreenshotRoute.is("rules")
+            let opensMarket = ScreenshotRoute.is("market") || ScreenshotRoute.is("rules")
+                || (ScreenshotRoute.current ?? "").hasPrefix("market-")
             if opensMarket || opensTrade,
-               let event = model?.topStories.first ?? model?.trending.first {
+               let event = (ScreenshotRoute.is("market-dates")
+                            ? model?.pool.first { DatedOutcomes($0)?.passed.isEmpty == false } : nil)
+                   ?? model?.topStories.first ?? model?.trending.first {
                 route = MarketRoute(
                     event: event,
                     market: event.primaryMarket,
