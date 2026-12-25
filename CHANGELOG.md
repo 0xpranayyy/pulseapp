@@ -5,6 +5,10 @@ throughout; the number in brackets is the build. Times are UTC.
 
 ## Next build
 
+Nothing yet.
+
+## Build 50: 25 Dec, 17:55
+
 **App**
 - **The Pulse, a daily paper (new):** one short edition each morning on Home, up
   to six pages: the front page, markets, new questions, sport, what the market
