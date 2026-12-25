@@ -360,7 +360,7 @@ final class MarketDetailViewModel {
             errorMessage = error.userMessage
         } catch {
             guard generation == bookGeneration, tokenId == activeTokenId else { return }
-            errorMessage = "Couldn't load the order book."
+            errorMessage = "Couldn’t load the order book."
         }
     }
 
@@ -417,7 +417,7 @@ final class MarketDetailViewModel {
         guard generation == chartGeneration, !Task.isCancelled else { return }
         // Only when nothing at all came back: one side failing still draws.
         if fetched.isEmpty, let failure, (failure as? APIError) != .cancelled {
-            historyProblem = ScreenProblem(failure, fallback: "Couldn't load the chart.")
+            historyProblem = ScreenProblem(failure, fallback: "Couldn’t load the chart.")
         } else {
             historyProblem = nil
         }

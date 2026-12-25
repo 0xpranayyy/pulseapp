@@ -3,6 +3,35 @@
 What changed in Pulse, newest first, by TestFlight build. The version is 1.0
 throughout; the number in brackets is the build. Times are UTC.
 
+## Next build
+
+- **Wording:** plainer words where trades used jargon ("Now, at the best price"
+  instead of "fill and kill"), and the same apostrophes everywhere.
+- **Light mode:** small grey and green text is a shade darker, so it reads
+  clearly on tinted cards.
+- **Trade sheet:** the number keys now stand with the Buy button, so all twelve
+  are on screen on every iPhone and at every text size. Before, the button
+  covered most of them on the smallest one. The price is shown once, not three
+  times.
+- **Totals agree:** your account menu now counts Perps, like Portfolio does.
+  Deleting an account warns about money in Perps too.
+- **Odds that add up:** a line with two sides always totals 100%, on the welcome,
+  Home, Live and the game page, and so do long and short on Perps.
+- **Reads better:** question cards on Home no longer split a word into two
+  colours, market titles keep their date, and open orders show two lines.
+- **Offline:** one clear message, with no placeholders loading under it.
+- **Sorting:** one tap picks an order and closes the sheet.
+- **Welcome:** the logo, Skip and the story stay readable over bright pictures.
+- **Largest text:** the order book, recent trades, the account menu and your
+  stats no longer overlap. Market titles and open orders take a full line, so
+  words don't break in half.
+- **Linking an account:** switching between private key and recovery phrase is
+  clean, without the two forms showing through each other.
+- **Smallest iPhone:** sign-in fits with its terms on screen.
+- **Smaller things:** a result of $0.00 is no longer green, an address shows its
+  real last four, the position strip hides on Portfolio where it repeated, and
+  switches and selected lines are stronger in light mode.
+
 ## Build 46: 25 Dec, 06:34 ([#17](https://github.com/0xpranayyy/pulseapp/pull/17))
 
 - **Combos:** pick two or more results and get one bigger payout if every pick

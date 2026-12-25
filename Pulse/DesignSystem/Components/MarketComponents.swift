@@ -169,6 +169,7 @@ struct MarketArt: View {
 /// with the whole picture in view.
 struct EventRow: View {
     let event: Event
+    @Environment(\.dynamicTypeSize) private var typeSize
     let onOpen: (Market?) -> Void
     /// Kept for callers that pass a quick-buy handler; rows no longer
     /// show buy buttons.
@@ -197,21 +198,19 @@ struct EventRow: View {
 
     @ViewBuilder private var zoomed: some View {
         Button(action: { onOpen(event.primaryMarket) }) {
-            HStack(spacing: Layout.Space.m) {
+            EventRowLayout {
                 MarketArt(url: event.imageURL, category: category, fallbackText: event.displayTitle,
                           size: 44, cornerRadius: 12)
-
-                VStack(alignment: .leading, spacing: Layout.Space.xxs) {
-                    Text(event.displayTitle)
-                        .font(Typography.body)
-                        .foregroundStyle(Brand.ink)
-                        .lineLimit(2)
-                        .multilineTextAlignment(.leading)
-                        .fixedSize(horizontal: false, vertical: true)
-                    metadata
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-
+            } words: {
+                Text(event.displayTitle)
+                    .font(Typography.body)
+                    .foregroundStyle(Brand.ink)
+                    // Three lines: two cut the date off "…on December 25?".
+                    .lineLimit(typeSize.isAccessibilitySize ? 6 : 3)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                metadata
+            } trailing: {
                 trailing
             }
             .padding(.vertical, Layout.Space.m)
@@ -258,6 +257,39 @@ struct EventRow: View {
     }
 }
 
+// MARK: - Row layout
+
+/// A list row: picture, words, figure. At the accessibility text sizes the
+/// words take a full line under the other two, instead of a narrow column
+/// between them that broke "December" in half.
+struct EventRowLayout<Art: View, Words: View, Trailing: View>: View {
+    @ViewBuilder let art: Art
+    @ViewBuilder let words: Words
+    @ViewBuilder let trailing: Trailing
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        if typeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: Layout.Space.s) {
+                HStack(spacing: Layout.Space.m) {
+                    art
+                    Spacer(minLength: 0)
+                    trailing
+                }
+                VStack(alignment: .leading, spacing: Layout.Space.xxs) { words }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            HStack(spacing: Layout.Space.m) {
+                art
+                VStack(alignment: .leading, spacing: Layout.Space.xxs) { words }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                trailing
+            }
+        }
+    }
+}
+
 // MARK: - Compact row
 
 /// One event as a line in a list: the dense form, for ranked lists and
@@ -271,6 +303,7 @@ struct CompactEventRow: View {
     enum Detail { case volume, closing, added }
 
     let event: Event
+    @Environment(\.dynamicTypeSize) private var typeSize
     var rank: Int?
     var detail: Detail = .volume
 
@@ -279,7 +312,7 @@ struct CompactEventRow: View {
     var body: some View { zoomed.marketZoomSource("CompactEventRow/\(event.id)") }
 
     @ViewBuilder private var zoomed: some View {
-        HStack(spacing: Layout.Space.m) {
+        EventRowLayout {
             if let rank {
                 Text("\(rank)")
                     .font(Typography.tabularMedium)
@@ -289,21 +322,18 @@ struct CompactEventRow: View {
 
             MarketArt(url: event.imageURL, category: category, fallbackText: event.displayTitle,
                       size: 44, cornerRadius: 12)
-
-            VStack(alignment: .leading, spacing: Layout.Space.xxs) {
-                Text(event.displayTitle)
-                    .font(Typography.body)
-                    .foregroundStyle(Brand.ink)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text(metadata)
-                    .lineLimit(1)
-                    .font(Typography.footnote)
-                    .foregroundStyle(Brand.inkTertiary)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-
+        } words: {
+            Text(event.displayTitle)
+                .font(Typography.body)
+                .foregroundStyle(Brand.ink)
+                .lineLimit(typeSize.isAccessibilitySize ? 6 : 3)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(metadata)
+                .lineLimit(1)
+                .font(Typography.footnote)
+                .foregroundStyle(Brand.inkTertiary)
+        } trailing: {
             trailing
         }
         .padding(.vertical, Layout.Space.m)

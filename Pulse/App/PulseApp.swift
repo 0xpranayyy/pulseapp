@@ -113,14 +113,14 @@ struct RootView: View {
 
     private static var initialSheet: AccountDestination? {
         switch ScreenshotRoute.current {
-        case "profile": .settings
+        case "profile", "profile-lower", "delete": .settings
         case "watchlist": .watchlist
         case "signin": .signIn
         case "keysafety": .keySafety
         case "legal": .legal
         case "link", "link-key", "link-phrase", "link-phrase-full": .link
         case "avatars": .avatars
-        case "withdrawn": .withdrawn
+        case "withdrawn", "withdraw": .withdrawn
         case "goals": .goals
         default: nil
         }
@@ -276,9 +276,10 @@ struct RootView: View {
                 ExploreView()
             }
         }
-        // D · what you hold rides above the tabs.
-        .heldAccessory(chrome.coveringScreens == 0 ? heldPositions.top : nil,
-                       perp: chrome.coveringScreens == 0 ? environment.perpsAccount.mostAtRisk : nil,
+        // D · what you hold rides above the tabs, except over Portfolio,
+        // where it would cover the same position it repeats.
+        .heldAccessory(chrome.coveringScreens == 0 && selection != .portfolio ? heldPositions.top : nil,
+                       perp: chrome.coveringScreens == 0 && selection != .portfolio ? environment.perpsAccount.mostAtRisk : nil,
                        hasCombo: chrome.coveringScreens == 0 && !environment.comboDraft.draft.legs.isEmpty,
                        openCombo: { chrome.combo = environment.comboDraft.draft.isReady ? .review : .pick },
                        openPerp: { chrome.perp = $0 }) {
@@ -397,7 +398,7 @@ final class AppChrome {
     /// The account sheet, opened from the capsule on Home and Live.
     var showsAccount = false
     /// The Deposit sheet, from the account.
-    var showsDeposit = false
+    var showsDeposit = ScreenshotRoute.is("deposit")
 
     func openAccount() { showsAccount = true }
 
@@ -443,7 +444,7 @@ struct OfflineBanner: View {
         HStack(spacing: Layout.Space.s) {
             Image(systemName: "wifi.slash")
                 .font(.system(size: 12, weight: .medium))
-            Text("You're offline · prices from \(since.formatted(date: .omitted, time: .shortened))")
+            Text("You’re offline · prices from \(since.formatted(date: .omitted, time: .shortened))")
                 .font(Typography.footnote.monospacedDigit())
         }
         .foregroundStyle(Brand.ink)

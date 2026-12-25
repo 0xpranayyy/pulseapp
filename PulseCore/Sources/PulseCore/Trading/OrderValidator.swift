@@ -27,7 +27,7 @@ public enum OrderValidator {
         public var message: String {
             switch self {
             case .marketNotTradable:
-                "This market isn't accepting orders."
+                "This market isn’t accepting orders."
             case .priceOutOfRange(let p):
                 "Price \(formatted(p)) must be between 0 and 1."
             case .priceNotOnTick(let p, let tick):

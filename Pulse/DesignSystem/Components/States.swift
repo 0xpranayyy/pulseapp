@@ -293,7 +293,11 @@ struct ScreenProblem: Equatable {
         case .rateLimited: icon = "hourglass"
         default: icon = "exclamationmark.triangle"
         }
-        self.init(title: api.userTitle, message: api.userMessage, icon: icon, isCalm: api == .offline)
+        // The heading already says "You’re offline"; the line under it says
+        // what to do rather than repeating it.
+        self.init(title: api.userTitle,
+                  message: api == .offline ? "Connect to Wi-Fi or mobile data, then try again." : api.userMessage,
+                  icon: icon, isCalm: api == .offline)
     }
 }
 
@@ -321,11 +325,11 @@ extension StateView {
         retry: @escaping () -> Void
     ) -> StateView {
         // Being offline isn't the app going wrong: say what it is, calmly.
-        if message.hasPrefix("You're offline") {
+        if message.hasPrefix("You’re offline") {
             return StateView(
                 icon: "wifi.slash",
-                title: "You're offline",
-                message: "Markets load again when you're back online.",
+                title: "You’re offline",
+                message: "Markets load again when you’re back online.",
                 ink: ink,
                 actionTitle: "Try again",
                 action: retry,

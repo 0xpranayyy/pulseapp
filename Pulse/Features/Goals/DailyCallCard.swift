@@ -58,7 +58,7 @@ struct DailyCallCard: View {
 
     private var header: some View {
         HStack(spacing: Layout.Space.s) {
-            Text("Today's call")
+            Text("Today’s call")
                 .font(Typography.captionMedium)
                 .foregroundStyle(Brand.markLilac)
             Text("Free · no money")

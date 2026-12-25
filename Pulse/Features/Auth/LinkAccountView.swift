@@ -105,7 +105,9 @@ struct LinkAccountView: View {
                         case .phrase: phraseEntry
                         }
                     }
-                    .transition(.opacity)
+                    // The old form goes at once: fading, it was squeezed to a
+                    // sliver behind the new one.
+                    .transition(.asymmetric(insertion: .opacity, removal: .identity))
                     promises
                 }
                 if let message = error ?? session.lastError {
@@ -120,6 +122,8 @@ struct LinkAccountView: View {
             .animation(reduceMotion ? nil : Motion.quick, value: error)
         }
         .scrollDismissesKeyboard(.interactively)
+        // Solid under Cancel, so the words don't slide past behind it.
+        .scrollEdgeEffectStyle(.hard, for: .top)
         // The word being typed stays in view above the completions.
         .onChange(of: focusedWord) { _, i in
             guard let i else { return }
@@ -218,7 +222,7 @@ struct LinkAccountView: View {
     private var keyEntry: some View {
         VStack(alignment: .leading, spacing: Layout.Space.l) {
             VStack(alignment: .leading, spacing: Layout.Space.m) {
-                step(1, "On polymarket.com open Settings, then Export private key. From a wallet app, export the account's key.")
+                step(1, "On polymarket.com open Settings, then Export private key. From a wallet app, export the account’s key.")
                 step(2, "Copy it and tap Paste. Pulse clears your clipboard.")
             }
 
@@ -326,7 +330,7 @@ struct LinkAccountView: View {
     private var phraseEntry: some View {
         VStack(alignment: .leading, spacing: Layout.Space.l) {
             HStack {
-                Text("Enter your wallet app's recovery phrase, in order.")
+                Text("Enter your wallet app’s recovery phrase, in order.")
                     .font(Typography.callout)
                     .foregroundStyle(Brand.inkSecondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -463,15 +467,19 @@ struct LinkAccountView: View {
         var strong = false
         if !unknown.isEmpty {
             text = unknown.count == 1
-                ? "Word \(unknown[0] + 1) isn't on the recovery phrase list."
-                : "Words \(unknown.map { String($0 + 1) }.joined(separator: ", ")) aren't on the list."
+                ? "Word \(unknown[0] + 1) isn’t on the recovery phrase list."
+                : "Words \(unknown.map { String($0 + 1) }.joined(separator: ", ")) aren’t on the list."
             symbol = "exclamationmark.circle"
         } else if filled < length {
             text = "\(filled) of \(length) words"
             symbol = "circle.dotted"
         } else if phraseProblem == .checksum {
-            text = "These words don't form a phrase. One may be wrong or out of order."
+            text = "These words don’t form a phrase. One may be wrong or out of order."
             symbol = "exclamationmark.circle"
+        } else if phraseProblem != nil {
+            // Every box has letters, but the last word isn't finished.
+            text = "Finish the word you’re typing"
+            symbol = "circle.dotted"
         } else {
             text = "Valid recovery phrase"
             symbol = "checkmark.seal"
@@ -514,7 +522,7 @@ struct LinkAccountView: View {
                             RoundedRectangle(cornerRadius: Layout.Radius.medium, style: .continuous)
                                 .fill(Brand.card)
                         )
-                    Text("Only if you set an extra passphrase (a \"25th word\") in your wallet app. Most people didn't.")
+                    Text("Only if you set an extra passphrase (a \"25th word\") in your wallet app. Most people didn’t.")
                         .font(Typography.caption)
                         .foregroundStyle(Brand.inkSecondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -565,8 +573,8 @@ struct LinkAccountView: View {
     private var promises: some View {
         VStack(alignment: .leading, spacing: Layout.Space.s) {
             if method == .phrase {
-                fact("iphone", "Your phrase is used once, on this iPhone, to find your account. It's never saved, sent or backed up.")
-                fact("lock", "Pulse keeps only that one account's key, sealed by the Secure Enclave and opened with Face ID.")
+                fact("iphone", "Your phrase is used once, on this iPhone, to find your account. It’s never saved, sent or backed up.")
+                fact("lock", "Pulse keeps only that one account’s key, sealed by the Secure Enclave and opened with Face ID.")
             } else {
                 fact("lock", "Your key stays on this iPhone, sealed by the Secure Enclave and opened with Face ID.")
             }
@@ -642,12 +650,12 @@ struct LinkAccountView: View {
             }
 
             VStack(alignment: .leading, spacing: Layout.Space.s) {
-                fact("lock", "Pulse keeps this account's key only, sealed by this iPhone's Secure Enclave and opened with Face ID. It never leaves the phone and isn't backed up.")
+                fact("lock", "Pulse keeps this account’s key only, sealed by this iPhone’s Secure Enclave and opened with Face ID. It never leaves the phone and isn’t backed up.")
                 if method == .phrase {
                     fact("text.badge.xmark", "Your recovery phrase is already forgotten.")
                 }
                 if preview.usesSessionKey {
-                    fact("bolt", "Orders sign instantly with a trade-only key that can't withdraw and expires in 180 days.")
+                    fact("bolt", "Orders sign instantly with a trade-only key that can’t withdraw and expires in 180 days.")
                     fact("faceid", "Withdrawals ask for Face ID.")
                 } else {
                     fact("faceid", "This is an older account type, so each order asks for Face ID. Withdraw from it on polymarket.com.")
@@ -895,7 +903,7 @@ struct LinkAccountView: View {
             error = SessionStore.LinkError.invalidKey.message
             Haptics.reject(enabled: haptics)
         } catch {
-            self.error = "Couldn't look up the account. Check your connection and try again."
+            self.error = "Couldn’t look up the account. Check your connection and try again."
         }
     }
 
@@ -915,7 +923,7 @@ struct LinkAccountView: View {
             error = linkError.message
             Haptics.reject(enabled: haptics)
         } catch {
-            self.error = "Couldn't read this phrase. Check the words and try again."
+            self.error = "Couldn’t read this phrase. Check the words and try again."
         }
     }
 

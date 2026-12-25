@@ -159,7 +159,7 @@ struct PerpMarketView: View {
                 PerpChart(candles: saved, market: market, range: range, levels: levels(position), scrubbed: $scrubbed)
                     .transition(.opacity)
             } else if chartFailed {
-                InlineNotice(message: "The chart didn't load.", actionTitle: "Retry") { Task { await readChart() } }
+                InlineNotice(message: "The chart didn’t load.", actionTitle: "Retry") { Task { await readChart() } }
             } else if candles[range] != nil {
                 Text("Not enough prices for this range yet.").font(Typography.footnote).foregroundStyle(Brand.inkSecondary)
             } else {
@@ -183,7 +183,7 @@ struct PerpMarketView: View {
                 HStack {
                     Text("\(Format.probability(share)) long").foregroundStyle(Brand.ink)
                     Spacer()
-                    Text("\(Format.probability(1 - share)) short").foregroundStyle(Brand.inkSecondary)
+                    Text("\(Format.complementProbability(share)) short").foregroundStyle(Brand.inkSecondary)
                 }
                 .font(Typography.subheadlineMedium)
                 .lineLimit(1)
@@ -198,7 +198,7 @@ struct PerpMarketView: View {
                 Text("Traders holding a position now").font(Typography.caption).foregroundStyle(Brand.inkTertiary)
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(Format.probability(share)) of traders are long, \(Format.probability(1 - share)) short")
+            .accessibilityLabel("\(Format.probability(share)) of traders are long, \(Format.complementProbability(share)) short")
         }
     }
 
@@ -351,7 +351,7 @@ struct PerpBasicsView: View {
 
     private let points: [(icon: String, title: String, text: String)] = [
         ("arrow.up.arrow.down", "Bet on a price, either way",
-         "Go long if you think it rises, short if you think it falls. You don't own the thing itself, and there's no end date."),
+         "Go long if you think it rises, short if you think it falls. You don’t own the thing itself, and there’s no end date."),
         ("dial.medium", "Leverage makes every move bigger",
          "At 3×, $50 moves like $150. A 5% rise earns $7.50, and a 5% fall loses $7.50."),
         ("exclamationmark.octagon", "You can lose what you put in",
@@ -361,7 +361,7 @@ struct PerpBasicsView: View {
         ("clock.arrow.circlepath", "Holding has a small hourly cost",
          "Every hour one side pays the other. Each market shows how much, and who pays."),
         ("percent", "Fees come off the full size",
-         "Polymarket and Pulse each charge a small share of the position's size, not only what you put in, when you open and when you close. You see the total first.")
+         "Polymarket and Pulse each charge a small share of the position’s size, not only what you put in, when you open and when you close. You see the total first.")
     ]
 
     var body: some View {

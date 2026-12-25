@@ -46,7 +46,7 @@ struct WithdrawView: View {
     private var inputProblem: String? {
         if amount <= 0 { return nil }
         if let available = session.availableBalance, amount > available + 0.000_001 {
-            return "That's more than the \(Format.currency(available)) available."
+            return "That’s more than the \(Format.currency(available)) available."
         }
         if recipient.isEmpty { return nil }
         return EthereumAddress.withdrawalProblem(recipient, from: wallet)
@@ -179,7 +179,7 @@ struct WithdrawView: View {
                         .foregroundStyle(Palette.caution)
                         .padding(.top, Layout.Space.xxs)
                         .accessibilityHidden(true)
-                    Text("Only send to a Polygon address that accepts pUSD. Sending to another network, or to an exchange that doesn't support pUSD on Polygon, loses the funds.")
+                    Text("Only send to a Polygon address that accepts pUSD. Sending to another network, or to an exchange that doesn’t support pUSD on Polygon, loses the funds.")
                         .font(Typography.caption)
                         .foregroundStyle(Brand.inkSecondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -216,7 +216,7 @@ struct WithdrawView: View {
     private var review: some View {
         VStack(alignment: .leading, spacing: Layout.Space.xl) {
             VStack(spacing: Layout.Space.xs) {
-                Text("You're sending")
+                Text("You’re sending")
                     .font(Typography.subheadline)
                     .foregroundStyle(Brand.inkSecondary)
                 Text(Format.currency(amount))
@@ -253,7 +253,7 @@ struct WithdrawView: View {
                     reviewLine("Network fee", "Free · Pulse pays it")
                 }
                 .padding(.top, Layout.Space.s)
-                Text("Withdrawals can't be reversed. Check the address against where you copied it.")
+                Text("Withdrawals can’t be reversed. Check the address against where you copied it.")
                     .font(Typography.caption)
                     .foregroundStyle(Brand.inkSecondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -485,7 +485,7 @@ struct WithdrawView: View {
         } catch RelayerClient.RelayerError.timedOut {
             error = "Polymarket is taking a while. Check your balance in a minute before trying again."
         } catch {
-            self.error = "The withdrawal didn't go through. Your funds haven't moved."
+            self.error = "The withdrawal didn’t go through. Your funds haven’t moved."
         }
         if !done { Haptics.error(enabled: environment.settings.hapticsEnabled) }
     }

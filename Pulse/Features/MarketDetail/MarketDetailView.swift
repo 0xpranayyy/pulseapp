@@ -18,7 +18,7 @@ struct MarketDetailView: View {
     @State private var model: MarketDetailViewModel?
     @State private var liveActivity = LiveActivityController()
     @State private var tradeRequest: TradeRequest?
-    @State private var showsRules = false
+    @State private var showsRules = ScreenshotRoute.is("rules")
     /// The page's prices are picks for a combo instead of trades.
     @State private var isCombining = ScreenshotRoute.is("combo-market")
     @Environment(AppChrome.self) private var chrome: AppChrome?
@@ -67,7 +67,7 @@ struct MarketDetailView: View {
                 StateView(
                     icon: "questionmark.circle",
                     title: "Market unavailable",
-                    message: "Polymarket isn't listing any outcomes for this market right now.",
+                    message: "Polymarket isn’t listing any outcomes for this market right now.",
                     actionTitle: "Go back",
                     action: { dismiss() },
                     mood: .oops
@@ -958,7 +958,7 @@ struct MarketDetailView: View {
         VStack(alignment: .leading, spacing: Layout.Space.m) {
             SectionHeader(
                 title: "Order book",
-                subtitle: "\(model.outcomeLabel) · top of book"
+                subtitle: "\(model.outcomeLabel) · best prices"
             )
             .padding(.horizontal, Layout.gutter)
 
@@ -1001,12 +1001,16 @@ struct MarketDetailView: View {
                         Text(Format.relative(trade.date))
                             .font(Typography.footnote)
                             .foregroundStyle(Brand.inkTertiary)
-                            .frame(width: 58, alignment: .trailing)
+                            .lineLimit(1)
+                            .fixedSize()
+                            .frame(minWidth: 58, alignment: .trailing)
                     }
                     .padding(.vertical, Layout.Space.m)
                     .accessibilityElement(children: .combine)
                 }
             }
+            // Five columns: past this size they'd wrap a letter at a time.
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         }
         .padding(.horizontal, Layout.gutter)
     }
@@ -1111,7 +1115,7 @@ struct MarketDetailView: View {
                             ? "This market has closed."
                             : model.isAwaitingResult
                                 ? (model.event.ended == true ? "Game over · awaiting the result" : "Trading ended · awaiting the result")
-                                : "This market isn't accepting orders."
+                                : "This market isn’t accepting orders."
                     )
                     .font(Typography.subheadlineMedium)
                     .foregroundStyle(Brand.inkSecondary)
@@ -1226,7 +1230,7 @@ struct MarketDetailView: View {
             toast = liveActivity.isTracking
                 ? ResultToast(kind: .collected, title: "Tracking on your Lock Screen",
                               detail: "Until you leave this market")
-                : ResultToast(kind: .failed, title: "Couldn't start tracking",
+                : ResultToast(kind: .failed, title: "Couldn’t start tracking",
                               detail: liveActivity.isAvailable
                                 ? "Try again in a moment"
                                 : "Turn on Live Activities in Settings › Pulse")
@@ -1709,6 +1713,8 @@ struct OrderBookView: View {
     var ended: Bool = false
     var onRetry: (() -> Void)?
     var maxLevels: Int = 6
+    /// Grows with the text, so the levels never print over each other.
+    @ScaledMetric(relativeTo: .subheadline) private var levelHeight: CGFloat = 26
 
     /// Depth bars are scaled to the largest level in view, so the relative
     /// sizes are readable even when one side dwarfs the other.
@@ -1723,7 +1729,7 @@ struct OrderBookView: View {
                 ForEach(0..<4, id: \.self) { _ in SkeletonBlock(height: 18) }
             } else if failed {
                 VStack(spacing: Layout.Space.s) {
-                    Text(failureMessage ?? "Couldn't load the order book.")
+                    Text(failureMessage ?? "Couldn’t load the order book.")
                         .multilineTextAlignment(.center)
                         .font(Typography.subheadline)
                         .foregroundStyle(theme.onField.opacity(0.68))
@@ -1735,7 +1741,7 @@ struct OrderBookView: View {
                 .frame(maxWidth: .infinity, alignment: .center)
                 .padding(.vertical, Layout.Space.s)
             } else if book.bids.isEmpty && book.asks.isEmpty {
-                Text(ended ? "Trading has ended." : "No resting orders.")
+                Text(ended ? "Trading has ended." : "No open orders right now.")
                     .font(Typography.subheadline)
                     .foregroundStyle(theme.onField.opacity(0.68))
                     .frame(maxWidth: .infinity, alignment: .center)
@@ -1758,6 +1764,8 @@ struct OrderBookView: View {
             }
         }
         .padding(.top, Layout.Space.xs)
+        // Four columns of figures: past this size they no longer fit a phone.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
 
     private func column(
@@ -1798,7 +1806,8 @@ struct OrderBookView: View {
                     }
                     .padding(.horizontal, Layout.Space.xs)
                 }
-                .frame(height: 26)
+                .lineLimit(1)
+                .frame(height: levelHeight)
                 .animation(Motion.value, value: level.size)
             }
         }

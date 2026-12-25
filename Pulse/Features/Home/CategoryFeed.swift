@@ -49,7 +49,7 @@ final class CategoryFeedModel: HomeTopicModel {
         } catch {
             guard !Task.isCancelled, revision == current, events.isEmpty else { return }
             if case .cancelled? = error as? APIError { return }
-            state = .failed(ScreenProblem(error, fallback: "Couldn't load these markets. Pull down to try again."))
+            state = .failed(ScreenProblem(error, fallback: "Couldn’t load these markets. Pull down to try again."))
         }
     }
 

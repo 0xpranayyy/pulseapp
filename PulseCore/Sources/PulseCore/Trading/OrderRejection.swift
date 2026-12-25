@@ -86,11 +86,11 @@ public enum OrderRejection: Equatable, Sendable {
 
     public var title: String {
         switch self {
-        case .missingApproval: "Trading isn't switched on"
+        case .missingApproval: "Trading isn’t switched on"
         case .insufficientFunds, .balanceOrAllowance: "Not enough funds"
         case .belowMinimum: "Order too small"
         case .notFilled: "Not filled"
-        case .regionRestricted, .closedOnly, .banned, .accountUnavailable: "Account can't trade"
+        case .regionRestricted, .closedOnly, .banned, .accountUnavailable: "Account can’t trade"
         case .marketClosed: "Market closed"
         case .tradingPaused: "Trading paused"
         default: "Order not placed"
@@ -100,31 +100,31 @@ public enum OrderRejection: Equatable, Sendable {
     public var message: String {
         switch self {
         case .missingApproval:
-            "This wallet hasn't approved Polymarket's exchange yet. Pulse tried to switch it on; try again in a moment."
+            "This wallet hasn’t approved Polymarket’s exchange yet. Pulse tried to switch it on; try again in a moment."
         case .insufficientFunds, .balanceOrAllowance:
-            "There isn't enough pUSD in this account for the order. Add funds or lower the amount."
+            "There isn’t enough cash in this account for the order. Add money or lower the amount."
         case .belowMinimum(let minimum):
-            (minimum.map { "This market's minimum is \($0) shares." }
-                ?? "This order is below the market's minimum size.")
+            (minimum.map { "This market’s minimum is \($0) shares." }
+                ?? "This order is below the market’s minimum size.")
                 + " Raise the amount, or keep the shares: winning shares pay $1 each when the market ends."
         case .offTick:
-            "That price isn't on this market's price steps. Pick a price from the order book."
+            "That price isn’t on this market’s price steps. Pick a price from the order book."
         case .precision:
-            "Polymarket couldn't take that amount at this price. Change the amount slightly and try again."
+            "Polymarket couldn’t take that amount at this price. Change the amount slightly and try again."
         case .crossesBook:
             "That limit price would trade straight away. Use a market order, or move the price."
         case .notFilled:
-            "There wasn't enough on the order book to fill this at once. Nothing was spent. Try a smaller amount or a limit order."
+            "There wasn’t enough on the order book to fill this at once. Nothing was spent. Try a smaller amount or a limit order."
         case .duplicated:
             "This order was already sent. Check Activity before trying again."
         case .closedOnly:
-            "Polymarket has limited this account to closing positions. New buys aren't allowed."
+            "Polymarket has limited this account to closing positions. New buys aren’t allowed."
         case .banned:
-            "Polymarket doesn't allow this account to trade."
+            "Polymarket doesn’t allow this account to trade."
         case .regionRestricted:
-            "Polymarket doesn't allow trading from your current location."
+            "Polymarket doesn’t allow trading from your current location."
         case .accountUnavailable:
-            "Polymarket can't take orders from this account right now. Check it on polymarket.com."
+            "Polymarket can’t take orders from this account right now. Check it on polymarket.com."
         case .tooLarge:
             "This order is too large to match in one go. Split it into smaller orders."
         case .openOrderLimit:

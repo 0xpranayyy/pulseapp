@@ -73,7 +73,7 @@ struct GoalsView: View {
                 Text(streak == 1 ? "day streak" : "day streak")
                     .font(Typography.bodyMedium)
                     .foregroundStyle(Brand.inkSecondary)
-                Text(streak == 0 ? "Make today's call on Home to start one."
+                Text(streak == 0 ? "Make today’s call on Home to start one."
                      : store.todaysEntry == nil ? "Call today to keep it going." : "Called today. See you tomorrow.")
                     .font(Typography.caption)
                     .foregroundStyle(store.todaysEntry == nil && streak > 0 ? Brand.markLilac : Brand.inkTertiary)
@@ -130,7 +130,7 @@ struct GoalsView: View {
                         .foregroundStyle(Brand.ink)
                     Text("Tear it open")
                         .font(Typography.caption)
-                        .foregroundStyle(Brand.markLilac)
+                        .foregroundStyle(Brand.lilacLine)
                 }
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right")

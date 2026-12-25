@@ -162,21 +162,21 @@ public enum EthereumAddress {
     public static func withdrawalProblem(_ input: String, from wallet: String) -> String? {
         let address = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard address.hasPrefix("0x"), isValid(address) else {
-            return "That isn't a Polygon address. It should start with 0x and be 42 characters."
+            return "That isn’t a Polygon address. It should start with 0x and be 42 characters."
         }
         let body = address.dropFirst(2)
         let isMixedCase = body.contains(where: \.isLowercase) && body.contains(where: \.isUppercase)
         if isMixedCase, checksummed(address) != address {
-            return "This address has a typo: its checksum doesn't match. Copy it again."
+            return "This address has a typo: its checksum doesn’t match. Copy it again."
         }
         if address.lowercased() == "0x" + String(repeating: "0", count: 40) {
-            return "That's the zero address. Funds sent there are lost."
+            return "That’s the zero address. Funds sent there are lost."
         }
         if address.lowercased() == wallet.lowercased() {
-            return "That's this trading wallet itself."
+            return "That’s this trading wallet itself."
         }
         if PolymarketContracts.nonWallets.contains(address.lowercased()) {
-            return "That's a token or Polymarket contract, not a wallet. Funds sent there are lost."
+            return "That’s a token or Polymarket contract, not a wallet. Funds sent there are lost."
         }
         return nil
     }

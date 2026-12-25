@@ -184,10 +184,10 @@ final class PortfolioViewModel {
         } catch let error as APIError {
             guard current == generation else { return }
             guard error != .cancelled else { return }
-            problem = ScreenProblem(error, fallback: "Couldn't load your portfolio.")
+            problem = ScreenProblem(error, fallback: "Couldn’t load your portfolio.")
         } catch {
             guard current == generation else { return }
-            problem = ScreenProblem(error, fallback: "Couldn't load your portfolio. Pull down to try again.")
+            problem = ScreenProblem(error, fallback: "Couldn’t load your portfolio. Pull down to try again.")
         }
     }
 }
@@ -485,7 +485,7 @@ struct PortfolioView: View {
                     icon: "tray",
                     title: emptyTitle(for: model.statusFilter),
                     message: model.statusFilter == .open
-                        ? "Buy a side on any market, or a combo, and it shows here, with what it's worth now."
+                        ? "Buy a side on any market, or a combo, and it shows here, with what it’s worth now."
                         : "Positions you take will appear here.",
                     ink: ink,
                     actionTitle: model.statusFilter == .open && (environment.session.availableBalance ?? 0) < 1 ? "Add money" : nil,
@@ -676,6 +676,11 @@ struct PortfolioView: View {
 
     private var cash: Double? { environment.session.availableBalance }
 
+    /// Green for up, red for down, and plain ink for nothing yet.
+    private static func resultTint(_ value: Double) -> Color? {
+        abs(value) < 0.005 ? nil : value > 0 ? Brand.yesInk : Brand.noInk
+    }
+
     /// The account in one figure, then where it sits, then what it's done.
     private func summaryCard(_ model: PortfolioViewModel) -> some View {
         let portfolio = model.summary
@@ -720,13 +725,13 @@ struct PortfolioView: View {
                     label: "Unrealised",
                     value: Format.currency(portfolio.unrealizedPnl, showSign: true),
                     ink: ink,
-                    tint: portfolio.unrealizedPnl >= 0 ? Brand.yesInk : Brand.noInk
+                    tint: Self.resultTint(portfolio.unrealizedPnl)
                 )
                 StatTile(
                     label: "Realised",
                     value: Format.currency(portfolio.realizedPnl, showSign: true),
                     ink: ink,
-                    tint: portfolio.realizedPnl >= 0 ? Brand.yesInk : Brand.noInk
+                    tint: Self.resultTint(portfolio.realizedPnl)
                 )
                 // The payout only if every open position wins: a ceiling,
                 // and named as one, never presented as a forecast.
