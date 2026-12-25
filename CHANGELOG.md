@@ -5,6 +5,10 @@ throughout; the number in brackets is the build. Times are UTC.
 
 ## Next build
 
+Nothing yet.
+
+## Build 49: 25 Dec, 15:56
+
 **App**
 - A crash report agreed to while another is being sent now goes out straight away.
   Before, it waited until Pulse was next opened.
