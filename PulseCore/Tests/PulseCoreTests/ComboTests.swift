@@ -23,21 +23,138 @@ final class ComboTests: XCTestCase {
         XCTAssertEqual(draft.remaining[0], 0.725, accuracy: 1e-9)
         XCTAssertEqual(draft.remaining[1], 0.467625, accuracy: 1e-9)
         XCTAssertEqual(draft.chance, 0.32266, accuracy: 1e-5)
-        XCTAssertEqual(draft.roughPayout(10) ?? 0, 30.99, accuracy: 0.01)
-        XCTAssertNil(ComboDraft(legs: [leg("1", 0.5)]).roughPayout(10), "one pick isn't a combo")
     }
 
-    func testPicksThatRuleEachOtherOutSwap() {
-        var draft = ComboDraft()
-        XCTAssertEqual(draft.toggle(leg("yes", 0.6, market: "a")), .added)
-        XCTAssertEqual(draft.toggle(leg("no", 0.4, market: "a")), .swapped)
-        XCTAssertEqual(draft.legs.map(\.id), ["no"])
+    private func event(_ name: String) throws -> Event {
+        let url = try XCTUnwrap(Bundle.module.url(forResource: "Fixtures/combo_events", withExtension: "json"))
+        return try XCTUnwrap(JSONDecoder().decode([String: Event].self, from: Data(contentsOf: url))[name])
+    }
 
-        XCTAssertEqual(draft.toggle(leg("home", 0.5, market: "h", game: "g", winner: true)), .added)
-        XCTAssertEqual(draft.toggle(leg("draw", 0.2, market: "d", game: "g", winner: true)), .swapped)
-        XCTAssertEqual(draft.toggle(leg("over", 0.5, market: "o", game: "g")), .added, "a total goes with a winner")
-        XCTAssertEqual(draft.legs.map(\.id), ["no", "draw", "over"])
-        XCTAssertEqual(draft.toggle(leg("draw", 0.2, market: "d", game: "g", winner: true)), .removed)
+    private func pick(_ event: Event, _ market: Int, _ side: Int) throws -> ComboLeg {
+        try XCTUnwrap(ComboLeg(event: event, market: try XCTUnwrap(event.markets)[market], outcomeIndex: side))
+    }
+
+    /// Polymarket's rule, on the ids it really gives these markets.
+    func testPicksThatCannotBothHappenAreHeldBack() throws {
+        let nba = try event("nba"), soccer = try event("soccer"), score = try event("score")
+        // Both sides of one market.
+        var draft = ComboDraft(legs: [try pick(nba, 0, 0)])
+        XCTAssertEqual(draft.toggle(try pick(nba, 0, 1)), .conflict([try pick(nba, 0, 0)]))
+        XCTAssertEqual(draft.legs, [try pick(nba, 0, 0)], "nothing changes until the person decides")
+        // Two winners of one match, and two final scores.
+        for e in [soccer, score] {
+            var draft = ComboDraft(legs: [try pick(e, 0, 0)])
+            XCTAssertEqual(draft.toggle(try pick(e, 1, 0)), .conflict([try pick(e, 0, 0)]))
+            XCTAssertEqual(draft.toggle(try pick(e, 1, 1)), .added, "one wins and the other doesn't")
+            XCTAssertEqual(draft.toggle(try pick(e, 2, 1)), .added, "several can fail to win")
+        }
+        // Related isn't contradictory: a winner with a total, two totals.
+        let totals = (nba.markets ?? []).indices.filter { nba.markets?[$0].sportsMarketType == "totals" }
+        XCTAssertEqual(draft.toggle(try pick(nba, totals[0], 0)), .added)
+        XCTAssertEqual(draft.toggle(try pick(nba, totals[1], 0)), .added)
+        XCTAssertEqual(draft.toggle(try pick(soccer, 0, 0)), .added)
+    }
+
+    func testReplacingTakesThePlaceOfWhatItRulesOut() throws {
+        let soccer = try event("soccer"), nba = try event("nba")
+        var draft = ComboDraft(legs: [try pick(soccer, 0, 0), try pick(nba, 0, 0)])
+        draft.replace(with: try pick(soccer, 1, 0))
+        XCTAssertEqual(draft.legs, [try pick(soccer, 1, 0), try pick(nba, 0, 0)])
+        // Flipping a pick keeps its place too.
+        draft.replace(try pick(nba, 0, 0).id, with: try pick(nba, 0, 1))
+        XCTAssertEqual(draft.legs, [try pick(soccer, 1, 0), try pick(nba, 0, 1)])
+    }
+
+    // MARK: The numbers
+
+    func testMultiplierPayoutAndReturn() {
+        // 1/0.50 × 1/0.80 = 2.5: $10 pays $25, up $15, +150%.
+        let made = ComboEstimate(legs: [leg("1", 0.5), leg("2", 0.8)], dollars: 10)
+        XCTAssertEqual(made.multiplier, 2.5, accuracy: 1e-9)
+        XCTAssertEqual(made.payout, 25, accuracy: 1e-9)
+        XCTAssertEqual(made.profit, 15, accuracy: 1e-9)
+        XCTAssertEqual(made.returnRate, 1.5, accuracy: 1e-9)
+        XCTAssertFalse(made.isExact)
+        XCTAssertEqual(Format.multiplier(2.468), "2.47x")
+        XCTAssertEqual(Format.multiplier(38.12), "38.1x")
+        XCTAssertEqual(Format.multiplier(12_345), "12,345x")
+        XCTAssertEqual(Format.returnRate(3.64), "+364%")
+        XCTAssertEqual(Format.returnRate(-0.123), "−12%")
+        XCTAssertEqual(Format.returnRate(122.45), "+12,245%")
+    }
+
+    /// The multiplier is what buying costs, not the middle of the book.
+    func testPicksCostTheAskOnBothSides() throws {
+        let nba = try event("nba"), market = try XCTUnwrap(nba.markets?.first)
+        let bid = try XCTUnwrap(market.bestBid?.value), ask = try XCTUnwrap(market.bestAsk?.value)
+        XCTAssertEqual(try pick(nba, 0, 0).price, ask, accuracy: 1e-9)
+        XCTAssertEqual(try pick(nba, 0, 1).price, 1 - bid, accuracy: 1e-9)
+        let token = try XCTUnwrap(market.noTokenId)
+        XCTAssertEqual(try pick(nba, 0, 1).withBuyPrices([token: 0.25]).multiplier, 4, accuracy: 1e-9)
+    }
+
+    func testAQuoteGivesTheExactFigures() async throws {
+        GatewayStub.script([(200, reply())])
+        let quote = try await service().priceToBuy(legs: ["11", "22"], dollars: 10)
+        let made = ComboEstimate(quote: quote)
+        XCTAssertEqual(made.multiplier, 2.94, accuracy: 1e-9)
+        XCTAssertEqual(made.returnRate, 1.94, accuracy: 1e-9)
+        XCTAssertTrue(made.isExact)
+    }
+
+    func testOnlyTheSameOrABetterPriceStandsInForAnAgreedOne() {
+        func quote(_ paid: UInt64, _ got: UInt64, side: OrderSide = .buy, position: String = "p") -> ComboQuote {
+            ComboQuote(requestId: "r", quoteId: "\(paid)-\(got)", side: side, wallet: "w", positionId: position, legs: [],
+                       makerAmount: paid, takerAmount: got, required: paid, received: got, receivedAt: Date(), deadline: nil)
+        }
+        let agreed = quote(10, 25)
+        XCTAssertTrue(quote(10, 25).isNoWorse(than: agreed))
+        XCTAssertTrue(quote(10, 26).isNoWorse(than: agreed))
+        XCTAssertFalse(quote(10, 24).isNoWorse(than: agreed), "pays less")
+        XCTAssertFalse(quote(11, 30).isNoWorse(than: agreed), "costs more")
+        XCTAssertFalse(quote(10, 30, position: "q").isNoWorse(than: agreed), "another combo")
+        XCTAssertFalse(quote(10, 30, side: .sell).isNoWorse(than: agreed))
+    }
+
+    func testAsksStayUnderFifteenAMinute() {
+        var pace = ComboPace(), now = Date(timeIntervalSince1970: 0), sent: [Date] = []
+        for _ in 0..<60 {
+            now += pace.wait(at: now)
+            pace.record(at: now)
+            sent.append(now)
+            now += 0.5
+        }
+        for start in sent {
+            let inWindow = sent.filter { $0 >= start && $0.timeIntervalSince(start) < 60 }.count
+            XCTAssertLessThanOrEqual(inWindow, 14)
+        }
+    }
+
+    // MARK: What a game offers
+
+    func testAGameFoldsItsLinesIntoLadders() throws {
+        let nba = try event("nba"), sections = ComboCatalog.sections(nba)
+        let total = try XCTUnwrap(sections.first?.ladders.filter { $0.title == "Total" })
+        XCTAssertEqual(total.count, 1, "one row for every total")
+        XCTAssertEqual(total[0].title, "Total")
+        let lines = total[0].offers.compactMap(\.line)
+        XCTAssertEqual(lines.count, 8)
+        XCTAssertEqual(total[0].offers[0].sides.map(\.label), ["Over", "Under"])
+        let spread = try XCTUnwrap(sections.first?.ladders.filter { $0.title == "Spread" })
+        XCTAssertEqual(spread.count, 1, "both teams' lines share a ladder")
+        XCTAssertEqual(spread[0].title, "Spread")
+        // Every rung reads from the same team.
+        XCTAssertEqual(Set(spread[0].offers.map { $0.sides[0].label.split(separator: " ")[0] }).count, 1)
+        let points = try XCTUnwrap(sections.first { $0.id == "points" }?.ladders)
+        XCTAssertLessThan(points.count, 10)
+        XCTAssertTrue(points.allSatisfy { $0.title.hasSuffix(" points") }, "\(points.map(\.title))")
+        XCTAssertEqual(points[0].offers[0].sides.map(\.label), ["Over", "Under"], "Yes/No on a number is over/under")
+        XCTAssertEqual(sections[0].ladders.map(\.title), ["Winner", "Spread", "Total"])
+        XCTAssertEqual(sections[0].ladders[0].offers[0].sides.map(\.label), ["76ers", "Lakers"])
+        XCTAssertEqual(ComboCatalog.game(nba)?.count, nba.markets?.count)
+        // A match's three results are one row.
+        let soccer = ComboCatalog.sections(try event("soccer"))
+        XCTAssertEqual(soccer.flatMap(\.ladders).map { $0.offers[0].sides.count }, [3])
     }
 
     func testStopsAtTheMaximum() {
@@ -73,17 +190,24 @@ final class ComboTests: XCTestCase {
         XCTAssertEqual(name("Pelicans vs. Thunder: 1H O/U 129.5", ou, 1, "first_half_totals", "Pelicans vs. Thunder"),
                        "1H under 129.5 | Pelicans vs. Thunder")
         XCTAssertEqual(name("George Kittle: Receptions O/U 5.5", ou, 0, "receptions", "Commanders vs. 49ers - Player Props"),
-                       "George Kittle: Receptions over 5.5 | Commanders vs. 49ers")
+                       "George Kittle over 5.5 receptions | Commanders vs. 49ers")
         XCTAssertEqual(name("Cade Cunningham: Points O/U 14.5", yn, 1, "points", "Pistons vs. Spurs"),
-                       "Cade Cunningham: Points under 14.5 | Pistons vs. Spurs")
+                       "Cade Cunningham under 14.5 points | Pistons vs. Spurs")
+        // A second-half line says so, and brackets in a name don't confuse it.
+        XCTAssertEqual(name("2H Spread: Eagles (-1.5)", ["Eagles", "Texans"], 1, "second_half_spreads", "Texans vs. Eagles"),
+                       "2H Texans +1.5 | Texans vs. Eagles")
+        XCTAssertEqual(name("Spread: Al Jazira (UAE) (-2.5)", ["Al Jazira (UAE)", "Al Dhafra SSC"], 0, "spreads", nil),
+                       "Al Jazira (UAE) −2.5")
+        XCTAssertEqual(name("Texans vs. Eagles: 2H Moneyline", ["Texans", "Eagles"], 0, "second_half_moneyline", "Texans vs. Eagles"),
+                       "Texans win 2H | Texans vs. Eagles")
         XCTAssertEqual(name("Spread: Pistons (-18.5)", ["Pistons", "Hawks"], 1, "spreads", "Pistons vs. Hawks"),
                        "Hawks +18.5 | Pistons vs. Hawks")
         XCTAssertEqual(name("Game Handicap: TY (-1.5) vs Astra Invicta (+1.5)", ["Team Yandex", "Astra Invicta"], 0,
                             "map_handicap", "Dota 2: Team Yandex vs Astra Invicta (BO3) - Playoffs"),
-                       "Team Yandex −1.5 | Dota 2: Team Yandex vs Astra Invicta (BO3)")
+                       "Team Yandex −1.5 maps | Dota 2: Team Yandex vs Astra Invicta (BO3)")
         XCTAssertEqual(name("Dota 2: Zero Tenacity vs PuckChamp - Game 2 Winner", ["Zero Tenacity", "PuckChamp"], 0,
                             "child_moneyline", "Dota 2: Zero Tenacity vs PuckChamp (BO3) - League"),
-                       "Zero Tenacity: Game 2 Winner | Dota 2: Zero Tenacity vs PuckChamp (BO3)")
+                       "Zero Tenacity win game 2 | Dota 2: Zero Tenacity vs PuckChamp (BO3)")
         XCTAssertEqual(name("A vs. B: Both Teams to Score", yn, 0, "both_teams_to_score", "A vs. B - More Markets"),
                        "Both Teams to Score | A vs. B")
         XCTAssertEqual(name("Putin out as President of Russia by December 31?", yn, 1, nil, "Putin out by…?"),

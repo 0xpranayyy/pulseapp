@@ -328,6 +328,13 @@ public struct ComboQuote: Hashable, Sendable, Identifiable {
 
     public func hasExpired(at now: Date = Date()) -> Bool { now >= expires }
 
+    /// The same trade for the same money or better, so it can stand in for
+    /// one a person already agreed to.
+    public func isNoWorse(than agreed: ComboQuote) -> Bool {
+        side == agreed.side && positionId == agreed.positionId && wallet == agreed.wallet
+            && required <= agreed.required && received >= agreed.received
+    }
+
     /// The order takes no more than was offered up.
     func isWithin(_ size: UInt64) -> Bool {
         guard makerAmount > 0, takerAmount > 0, required <= size, makerAmount <= required else { return false }
