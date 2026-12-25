@@ -373,7 +373,7 @@ struct ProfileView: View {
                     stat("Volume", Format.compactCurrency(pnl.volume))
                     if !typeSize.isAccessibilitySize { statDivider }
                     stat(
-                        "All-time result",
+                        "Closed trades",
                         Format.currency(pnl.realizedPnl ?? 0, showSign: true),
                         tint: abs(pnl.realizedPnl ?? 0) < 0.005 ? nil : (pnl.realizedPnl ?? 0) > 0 ? Brand.yesInk : Brand.noInk
                     )
