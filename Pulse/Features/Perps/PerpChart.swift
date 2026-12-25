@@ -87,8 +87,9 @@ struct PerpChart: View {
                         Text(level.title)
                             .font(Typography.caption)
                             .foregroundStyle(level.colour)
-                            .padding(.horizontal, Layout.Space.xs)
-                            .background(Brand.canvas, in: .capsule)
+                            .padding(.trailing, Layout.Space.xs)
+                            // Over the start of its line, not beside a stub of it.
+                            .background { Brand.canvas.padding(.leading, -8) }
                     }
             }
             if let anchor {
@@ -128,6 +129,8 @@ struct PerpChart: View {
                 }
             }
         }
+        // The axes need room for the line; larger text only crowds them.
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
         .chartXSelection(value: $selected)
         .onChange(of: anchor) { _, new in
             scrubbed = new

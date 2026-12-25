@@ -307,8 +307,12 @@ public struct PerpPortfolio: Sendable, Hashable, Decodable {
     /// The one that needs attention first.
     public func mostAtRisk(_ mark: (Int) -> Double?) -> PerpPosition? {
         positions.min { a, b in
-            func left(_ p: PerpPosition) -> Double { mark(p.instrumentId).flatMap { p.roomLeft(at: $0) } ?? 1 }
-            return left(a) < left(b)
+            // Trouble first, then whichever needs the smaller move.
+            func rank(_ p: PerpPosition) -> (PerpPosition.Health, Double) {
+                guard let mark = mark(p.instrumentId) else { return (.fine, .infinity) }
+                return (p.health(at: mark), p.room(at: mark) ?? .infinity)
+            }
+            return rank(a) < rank(b)
         }
     }
 }

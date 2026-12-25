@@ -6,6 +6,7 @@ import PulseCore
 struct PerpMarketView: View {
     let id: Int
 
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(AppEnvironment.self) private var environment
     @Environment(\.dismiss) private var dismiss
     @State private var range: PerpRange = ScreenshotRoute.is("perp-position") ? .week : .day
@@ -50,7 +51,7 @@ struct PerpMarketView: View {
             guard let screen = ScreenshotRoute.current, screen.hasPrefix("perp-") else { return }
             while store[id] == nil || !account.isReady { try? await Task.sleep(for: .milliseconds(200)) }
             switch screen {
-            case "perp-ticket", "perp-keypad": sheet = .ticket(.long)
+            case "perp-ticket", "perp-fee", "perp-keypad": sheet = .ticket(.long)
             case "perp-short", "perp-risky": sheet = .ticket(.short)
             case "perp-position", "perp-danger", "perp-stop", "perp-close", "perp-add": sheet = .position
             case "perp-basics": sheet = .basics
@@ -185,6 +186,8 @@ struct PerpMarketView: View {
                     Text("\(Format.probability(1 - share)) short").foregroundStyle(Brand.inkSecondary)
                 }
                 .font(Typography.subheadlineMedium)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
                 GeometryReader { geo in
                     HStack(spacing: 3) {
                         Capsule().fill(Brand.lilacLine).frame(width: max(4, (geo.size.width - 3) * share))
@@ -266,7 +269,9 @@ struct PerpMarketView: View {
         } label: {
             VStack(spacing: 0) {
                 Text(title).font(Typography.button)
-                Text("Earns \(note)").font(Typography.caption).foregroundStyle(Brand.inkSecondary)
+                if !typeSize.isAccessibilitySize {
+                    Text("Earns \(note)").font(Typography.caption).foregroundStyle(Brand.inkSecondary)
+                }
             }
             .lineLimit(1)
             .minimumScaleFactor(0.75)

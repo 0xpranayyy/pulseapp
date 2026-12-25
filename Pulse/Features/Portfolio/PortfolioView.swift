@@ -680,7 +680,9 @@ struct PortfolioView: View {
     private func summaryCard(_ model: PortfolioViewModel) -> some View {
         let portfolio = model.summary
         let invested = portfolio.totalValue
-        let total = (cash ?? 0) + invested
+        // Perps money sits apart at Polymarket, but it's still yours.
+        let perps = environment.perpsAccount.isReady ? environment.perpsAccount.total : 0
+        let total = (cash ?? 0) + invested + perps
         return VStack(alignment: .leading, spacing: Layout.Space.xl) {
             // One number is the point of this screen: everything you have.
             VStack(alignment: .leading, spacing: Layout.Space.xs) {
@@ -701,7 +703,7 @@ struct PortfolioView: View {
                             .font(Typography.caption)
                         Text(Format.currency(portfolio.totalPnl, showSign: true))
                         Text("(\(Format.percentChange(totalReturn)))")
-                        Text("all time").foregroundStyle(Brand.inkTertiary)
+                        Text(perps >= 0.01 ? "on predictions" : "all time").foregroundStyle(Brand.inkTertiary)
                     }
                     .font(Typography.subheadlineMedium.monospacedDigit())
                     .foregroundStyle(up ? Brand.yesInk : Brand.noInk)
@@ -710,7 +712,7 @@ struct PortfolioView: View {
             .padding(.top, Layout.Space.xs)
             .accessibilityElement(children: .combine)
 
-            moneyPanel(cash: cash, invested: invested, total: total)
+            moneyPanel(cash: cash, invested: invested, perps: perps, total: total)
 
             // Results, as three even columns between two rules.
             flow(spacing: Layout.Space.m, alignment: .top) {
@@ -763,28 +765,38 @@ struct PortfolioView: View {
 
     /// Where the money is: cash beside positions, the split as one bar,
     /// and the two things you do with cash right under it.
-    private func moneyPanel(cash: Double?, invested: Double, total: Double) -> some View {
+    private func moneyPanel(cash: Double?, invested: Double, perps: Double, total: Double) -> some View {
         let cashShare = total > 0 ? (cash ?? 0) / total : 0
+        let perpShare = total > 0 && perps >= 0.01 ? perps / total : 0
         // On the page, not in a box: the split as one bar, the two halves
         // named under it, then the two things you do with cash.
         return VStack(alignment: .leading, spacing: Layout.Space.m) {
             // Ink for cash, lilac for positions: never green or red, which
             // would read as winning and losing.
             GeometryReader { geometry in
-                let gap: CGFloat = total > 0 && cashShare > 0 && cashShare < 1 ? 3 : 0
-                let cashWidth = max(0, (geometry.size.width - gap) * cashShare)
-                HStack(spacing: gap) {
-                    if cashShare > 0 { Capsule().fill(Brand.ink).frame(width: max(cashWidth, 6)) }
-                    if cashShare < 1 { Capsule().fill(Brand.markLilac) }
+                let hasRest = total <= 0 || invested > 0
+                let parts = (cashShare > 0 ? 1 : 0) + (perpShare > 0 ? 1 : 0) + (hasRest ? 1 : 0)
+                let width = geometry.size.width - 3 * CGFloat(max(0, parts - 1))
+                HStack(spacing: 3) {
+                    if cashShare > 0 { Capsule().fill(Brand.ink).frame(width: max(width * cashShare, 6)) }
+                    if hasRest { Capsule().fill(Brand.markLilac).frame(minWidth: 6, maxWidth: .infinity) }
+                    if perpShare > 0 { Capsule().fill(Brand.inkTertiary).frame(width: max(width * perpShare, 6)) }
                 }
             }
             .frame(height: 6)
             .animation(Motion.value, value: cashShare)
             .accessibilityHidden(true)
 
-            flow(spacing: Layout.Space.l) {
-                moneyFigure("Cash", value: cash, dot: Brand.ink)
-                moneyFigure("In positions", value: invested, dot: Brand.markLilac)
+            if perpShare > 0 {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: Layout.Space.l) { moneyFigures(cash, invested, perps) }
+                    VStack(alignment: .leading, spacing: Layout.Space.xs) { moneyFigures(cash, invested, perps) }
+                }
+            } else {
+                flow(spacing: Layout.Space.l) {
+                    moneyFigure("Cash", value: cash, dot: Brand.ink)
+                    moneyFigure("In positions", value: invested, dot: Brand.markLilac)
+                }
             }
             .padding(.bottom, Layout.Space.xs)
 
@@ -813,6 +825,13 @@ struct PortfolioView: View {
     }
 
     /// "● Cash $412.35": the dot ties the figure to its half of the bar.
+    @ViewBuilder
+    private func moneyFigures(_ cash: Double?, _ invested: Double, _ perps: Double) -> some View {
+        moneyFigure("Cash", value: cash, dot: Brand.ink)
+        moneyFigure("Predictions", value: invested, dot: Brand.markLilac)
+        moneyFigure("Perps", value: perps, dot: Brand.inkTertiary)
+    }
+
     private func moneyFigure(_ label: String, value: Double?, dot: Color) -> some View {
         HStack(spacing: Layout.Space.xs) {
             Circle().fill(dot).frame(width: 7, height: 7)
