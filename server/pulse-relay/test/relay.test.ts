@@ -76,6 +76,22 @@ describe('submit validation', () => {
     expect(validateCall({ target: pUSD, value: '0', data: '0x095ea7b3' })).toBeDefined();
   });
 
+  it('takes perps deposits of pUSD into the sender\'s own account only', () => {
+    const perps = '0xDCa4af75705dbB50f62437045afF9921947917d2';
+    const amount = '989680'.padStart(64, '0');
+    const deposit = (token: string, to: string, value = amount) => ({ target: perps, value: '0', data: `0xf45346dc${word(token)}${value}${word(to)}` });
+    const batch = (calls: unknown[]) => validateSubmit(JSON.stringify({ type: 'WALLET', from, to: factory, signature: '0x00', depositWalletParams: { calls } }));
+    const approvePerps = { target: pUSD, value: '0', data: `0x095ea7b3${word(perps)}${amount}` };
+
+    expect(batch([approvePerps, deposit(pUSD, from)])).toBeUndefined();
+    expect(batch([deposit(pUSD, exchange)])).toBe('invalid perps deposit');
+    expect(batch([deposit(exchange, from)])).toBe('invalid perps deposit');
+    expect(batch([deposit(pUSD, from, '0'.repeat(64))])).toBe('invalid perps deposit');
+    expect(batch([{ ...deposit(pUSD, from), data: `${deposit(pUSD, from).data}00` }])).toBe('invalid perps deposit');
+    expect(validateCall(deposit(pUSD, from))).toBe('invalid perps deposit');
+    expect(batch([{ target: perps, value: '0', data: `0xa9059cbb${'00'.repeat(64)}` }])).toBe('call is not allowed');
+  });
+
   it('refuses oversized batches', () => {
     const calls = Array.from({ length: 25 }, () => ({ target: pUSD, value: '0', data: approve }));
     expect(validateSubmit(JSON.stringify({ type: 'WALLET', from, to: factory, signature: '0x00', depositWalletParams: { calls } }))).toBeDefined();

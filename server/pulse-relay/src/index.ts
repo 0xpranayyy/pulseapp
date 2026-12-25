@@ -71,6 +71,8 @@ export const ALLOWED_CALLS: Record<string, readonly string[]> = {
   // Collateral adapters: redeemPositions
   '0xada100db00ca00073811820692005400218fce1f': ['0x01b7037c'],
   '0xada2005600dec949baf300f4c6120000bdb6eaab': ['0x01b7037c'],
+  // Perps: deposit(token,amount,to), to the owner's own perps account only.
+  '0xdca4af75705dbb50f62437045aff9921947917d2': ['0xf45346dc'],
 };
 
 /**
@@ -89,12 +91,13 @@ const NEG_RISK_COLLATERAL_ADAPTER = '0xada2005600dec949baf300f4c6120000bdb6eaab'
 const PROTOCOL_V2_ROUTER = '0x12121212006e4cd160d18e3f00711da5c3372600';
 const BINARY_MODULE = '0x1000008dd9001b968442c1000017eae6e0da00ba';
 const NEG_RISK_MODULE = '0x200000900045e3b6259600682756002200028933';
+const PERPS_DEPOSIT = '0xdca4af75705dbb50f62437045aff9921947917d2';
 const AUTO_REDEEM_OPERATOR = '0xa1200000d0002264c9a1698e001292d00e1b00af';
 
 export const ALLOWED_APPROVEES: Record<string, readonly string[]> = {
   [PUSD]: [
     STANDARD_EXCHANGE, NEG_RISK_EXCHANGE, COLLATERAL_ADAPTER,
-    NEG_RISK_COLLATERAL_ADAPTER, PROTOCOL_V2_ROUTER, EXCHANGE_V3,
+    NEG_RISK_COLLATERAL_ADAPTER, PROTOCOL_V2_ROUTER, EXCHANGE_V3, PERPS_DEPOSIT,
   ],
   [CONDITIONAL_TOKENS]: [
     STANDARD_EXCHANGE, NEG_RISK_EXCHANGE, COLLATERAL_ADAPTER, NEG_RISK_COLLATERAL_ADAPTER,
@@ -105,6 +108,7 @@ export const ALLOWED_APPROVEES: Record<string, readonly string[]> = {
 
 const APPROVE = '0x095ea7b3';
 const SET_APPROVAL_FOR_ALL = '0xa22cb465';
+const PERPS_DEPOSIT_CALL = '0xf45346dc';
 
 /** Largest request body the relay reads. Pulse's biggest batch is about 4 KB. */
 export const MAX_BODY_BYTES = 32 * 1024;
@@ -327,7 +331,7 @@ export function validateSubmit(body: string): string | undefined {
     if (!params || !Array.isArray(params.calls) || params.calls.length === 0) return 'missing batch calls';
     if (params.calls.length > MAX_CALLS) return 'too many calls';
     for (const call of params.calls as unknown[]) {
-      const problem = validateCall(call);
+      const problem = validateCall(call, request.from);
       if (problem) return problem;
     }
     if (typeof request.signature !== 'string' || !/^0x[0-9a-fA-F]+$/.test(request.signature)) {
@@ -337,8 +341,11 @@ export function validateSubmit(body: string): string | undefined {
   return undefined;
 }
 
-/** One call of a batch: a Pulse function on a Pulse contract, sending no POL. */
-export function validateCall(call: unknown): string | undefined {
+/**
+ * One call of a batch: a Pulse function on a Pulse contract, sending no POL.
+ * `owner` is who the batch is from; only they can be credited by a deposit.
+ */
+export function validateCall(call: unknown, owner?: string): string | undefined {
   if (typeof call !== 'object' || call === null) return 'invalid call';
   const { target, value, data } = call as Record<string, unknown>;
   if (typeof target !== 'string' || typeof data !== 'string') return 'invalid call';
@@ -354,6 +361,14 @@ export function validateCall(call: unknown): string | undefined {
     if (!/^0{24}/.test(word)) return 'invalid call data';
     const approvee = `0x${word.slice(24)}`;
     if (!(ALLOWED_APPROVEES[target.toLowerCase()] ?? []).includes(approvee)) return 'approval is not allowed';
+  }
+  if (selector === PERPS_DEPOSIT_CALL) {
+    const pad = (address: string) => address.slice(2).toLowerCase().padStart(64, '0');
+    const words = data.slice(10).toLowerCase();
+    if (owner === undefined || words.length !== 192 || words.slice(0, 64) !== pad(PUSD) ||
+        /^0+$/.test(words.slice(64, 128)) || words.slice(128) !== pad(owner)) {
+      return 'invalid perps deposit';
+    }
   }
   if (selector === '0xd217a3cc') {
     // ABI bytes31 is right-padded, binary outcome is 0 or 1, amount is positive.

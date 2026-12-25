@@ -39,6 +39,9 @@ final class AppEnvironment {
     /// Prices and trades for combos, and the one being put together.
     let combos: ComboService
     let comboDraft = ComboDraftStore()
+    /// Perps prices, and the account's perps money and positions.
+    let perps: PerpsStore
+    let perpsAccount: PerpsAccountStore
 
     init(
         configuration: PulseConfiguration = .fromEnvironment(),
@@ -79,6 +82,10 @@ final class AppEnvironment {
             relayer: relayer
         )
         self.session = session
+
+        let perps = PerpsStore()
+        self.perps = perps
+        self.perpsAccount = PerpsAccountStore(session: session, prices: perps)
 
         // `session` is a @MainActor type and therefore Sendable, so the
         // signer closure can safely cross into the TradingService actor.
@@ -680,6 +687,7 @@ final class SessionStore {
 
     /// Unlinks the Polymarket account and goes back to the Pulse wallet.
     func unlinkAccount() async {
+        await revokePerpsKey()
         await revokeSessionKey()
         forgetLinkedAccount()
         adoptedSigner = nil
@@ -991,6 +999,70 @@ final class SessionStore {
         try await runOwnerBatch([call], metadata: "Redeem a combo on Pulse", relayer: relayer)
     }
 
+    // MARK: Perps
+
+    /// The address Polymarket files this account's perps under: its own
+    /// signer, not the wallet that holds its cash.
+    var perpsOwner: String? {
+        guard let owner = ownerAccount, owner.type == .depositWallet else { return nil }
+        return owner.signer
+    }
+
+    /// The perps trading key on this phone, if one is stored and in date.
+    var perpsKey: PerpCredentials? {
+        guard let owner = perpsOwner,
+              let key = try? secretStore.getSealed(PerpCredentials.self, for: PerpsKeyStore.key(owner), sealer: sealer),
+              key.expires > Date() else { return nil }
+        return key
+    }
+
+    /// Approves a new trading key for the week. Silent for a Pulse wallet;
+    /// one Face ID for a linked account.
+    @discardableResult
+    func authorizePerps() async throws -> PerpCredentials {
+        guard let owner = perpsOwner else { throw PerpProblem.notReady }
+        let old = perpsKey
+        let signer = try ownerSigner()
+        let key = try await PerpsTradingService.authorize(owner: owner, signer: signer)
+        guard perpsOwner == owner else { throw PerpProblem.notReady }
+        try secretStore.setSealed(key, for: PerpsKeyStore.key(owner), sealer: sealer)
+        // A Pulse wallet signs without asking, so the old one can go too.
+        if let old, !isLinked { try? await PerpsTradingService.revoke(old, signer: signer) }
+        return key
+    }
+
+    func forgetPerpsKey() {
+        if let owner = perpsOwner { try? secretStore.remove(PerpsKeyStore.key(owner)) }
+    }
+
+    /// Moves cash from the wallet into Perps.
+    func depositToPerps(dollars: Double) async throws {
+        guard canWithdraw, let relayer, let owner = perpsOwner,
+              let calls = PerpsTradingService.depositCalls(dollars: dollars, owner: owner) else { throw WithdrawError.unavailable }
+        if let available = availableBalance, dollars > available + 0.000_001 {
+            throw WithdrawError.invalid("That's more than the \(Format.currency(available)) in your wallet.")
+        }
+        try await runOwnerBatch(calls, metadata: "Move money to Perps on Pulse", relayer: relayer)
+    }
+
+    /// Brings money back from Perps to the account's own wallet.
+    func withdrawFromPerps(dollars: Double) async throws {
+        guard let owner = perpsOwner, let wallet = account?.wallet else { throw PerpProblem.notReady }
+        try await PerpsTradingService.withdraw(dollars: dollars, owner: owner, wallet: wallet, signer: try ownerSigner())
+    }
+
+    /// Face ID before a perps order, if the person asked for it on orders.
+    func confirmPerpsOrder() async throws {
+        guard settings.confirmTradesWithFaceID else { return }
+        try await Self.confirmWithDeviceOwner(reason: "Confirm your order")
+    }
+
+    private func revokePerpsKey() async {
+        guard let key = perpsKey else { return }
+        if !isLinked, let signer = try? ownerSigner() { try? await PerpsTradingService.revoke(key, signer: signer) }
+        forgetPerpsKey()
+    }
+
     // MARK: Trading repair
 
     enum TradingRepair: Equatable {
@@ -1082,6 +1154,7 @@ final class SessionStore {
     /// The session key is also switched off on-chain (best effort, signed by
     /// the owner), so a copy of it could not trade even before it expires.
     func signOut() async {
+        await revokePerpsKey()
         await revokeSessionKey()
         try? secretStore.remove(SecretKey.clobCredentials)
         if let wallet = account?.wallet { try? secretStore.remove(SessionKeyStore.key(wallet)) }
@@ -1126,6 +1199,7 @@ final class SessionStore {
     func deleteAccount() async throws {
         guard let relayer, auth.state.address != nil else { throw DeleteAccountError.unavailable }
         try await Self.confirmWithDeviceOwner(reason: "Delete your Pulse account")
+        await revokePerpsKey()
         await revokeSessionKey()
         do {
             try await relayer.deleteAccount()
@@ -1220,6 +1294,11 @@ final class SessionStore {
 /// Where a wallet's session key is kept.
 private enum SessionKeyStore {
     static func key(_ wallet: String) -> String { "pulse.session.\(wallet.lowercased())" }
+}
+
+/// Where an owner's perps trading key is kept.
+private enum PerpsKeyStore {
+    static func key(_ owner: String) -> String { "pulse.perps.\(owner.lowercased())" }
 }
 
 /// A Polymarket account linked to a Pulse user, restored at launch. Holds no

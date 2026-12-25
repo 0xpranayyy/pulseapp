@@ -442,3 +442,22 @@ public actor PerpsTradingService {
         try JSONSerialization.data(withJSONObject: body, options: [.sortedKeys, .withoutEscapingSlashes])
     }
 }
+
+// MARK: - Ending a session
+
+extension PerpsTradingService {
+    /// Switches a trading key off at Polymarket. Positions and their stops
+    /// stay as they are.
+    public static func revoke(_ credentials: PerpCredentials, signer: EthereumSigner,
+                       client: HTTPClient = HTTPClient(baseURL: PolymarketHost.perps), now: Date = Date()) async throws {
+        let salt = UInt64(UInt32.random(in: 1...UInt32.max)), timestamp = milliseconds(now)
+        let signature = try await signer.signTypedData(PerpsTypedData.operation(
+            .array([.string("deleteProxy"), .array([.string(credentials.address)])]), salt: salt, timestamp: timestamp))
+        let body: [String: Any] = [
+            "op": ["type": "deleteProxy", "args": ["proxy": credentials.address]] as [String: Any],
+            "sig": signature, "salt": salt, "ts": timestamp
+        ]
+        let _: Ack = try await client.send(HTTPRequest(method: .delete, path: "/v1/account/proxy", body: try json(body),
+                                                       headers: ["Content-Type": "application/json"]))
+    }
+}

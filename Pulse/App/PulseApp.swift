@@ -97,6 +97,7 @@ struct RootView: View {
     @State private var selection: AppTab = ScreenshotRoute.tab ?? .home
     @State private var chrome = AppChrome()
     @State private var heldPositions = HeldPositionWatcher()
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.colorScheme) private var colorScheme
 
     /// The opening plays once per cold launch. Screenshot runs skip it,
@@ -277,14 +278,36 @@ struct RootView: View {
         }
         // D · what you hold rides above the tabs.
         .heldAccessory(chrome.coveringScreens == 0 ? heldPositions.top : nil,
+                       perp: chrome.coveringScreens == 0 ? environment.perpsAccount.mostAtRisk : nil,
                        hasCombo: chrome.coveringScreens == 0 && !environment.comboDraft.draft.legs.isEmpty,
-                       openCombo: { chrome.combo = environment.comboDraft.draft.isReady ? .review : .pick }) {
+                       openCombo: { chrome.combo = environment.comboDraft.draft.isReady ? .review : .pick },
+                       openPerp: { chrome.perp = $0 }) {
             if selection != .portfolio { selection = .portfolio }
         }
         .task(id: environment.session.address) {
             await heldPositions.follow(address: environment.session.address,
                                        data: environment.data, clob: environment.clob)
         }
+        .task(id: FollowKey(address: environment.session.address, isActive: scenePhase == .active)) {
+            guard scenePhase == .active else { return }
+            await environment.perpsAccount.follow()
+        }
+        .sheet(item: Binding(get: { chrome.perp.map(PerpRoute.init) }, set: { chrome.perp = $0?.id })) { route in
+            PerpPositionView(id: route.id)
+        }
+        .overlay(alignment: .top) {
+            if let alarm = environment.perpsAccount.alarm, chrome.perp == nil {
+                PerpAlarm(position: alarm) {
+                    chrome.perp = alarm.id
+                    environment.perpsAccount.alarm = nil
+                } dismiss: {
+                    environment.perpsAccount.alarm = nil
+                }
+                .padding(.top, Layout.Space.xs)
+                .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
+        .animation(Motion.standard, value: environment.perpsAccount.alarm?.id)
         .adaptiveTabStyle()
         // Line icons in both states: the glass pill marks the selection, so
         // a filled variant would say it twice.
@@ -353,6 +376,15 @@ struct RootView: View {
     }
 }
 
+/// A perps market, by its number.
+struct PerpRoute: Identifiable, Hashable { let id: Int }
+
+/// Starts the perps follower again for a new account or a return to the app.
+private struct FollowKey: Hashable {
+    let address: String?
+    let isActive: Bool
+}
+
 /// State the app shell shares with its screens.
 @Observable
 @MainActor
@@ -371,6 +403,9 @@ final class AppChrome {
 
     /// The combo being built, over whatever screen asked for it.
     var combo: ComboFlow.Start?
+
+    /// The perps position being managed, over whatever screen asked.
+    var perp: Int?
 
     /// Screens on top that hide the tab bar, such as a market.
     var coveringScreens = 0

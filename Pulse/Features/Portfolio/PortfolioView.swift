@@ -419,6 +419,7 @@ struct PortfolioView: View {
                     StateView.problem(problem, ink: ink) { Task { await model.load(force: true) } }
                         .padding(.top, Layout.Space.xl)
                         .swapsIn()
+                    PerpHoldings { chrome?.perp = $0 }
                 } else {
                     loaded(model).swapsIn()
                 }
@@ -445,6 +446,8 @@ struct PortfolioView: View {
     @ViewBuilder
     private func loaded(_ model: PortfolioViewModel) -> some View {
         summaryCard(model)
+
+        PerpHoldings { chrome?.perp = $0 }
 
         positionsHeader(model)
             .id("positions")

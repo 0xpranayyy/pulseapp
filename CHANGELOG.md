@@ -12,6 +12,7 @@ throughout; the number in brackets is the build. Times are UTC.
   $46.40, +364%". It becomes exact once a trader's live price arrives.
 - Picks that can't both happen are caught by Polymarket's own rule, and Pulse
   asks which one to keep.
+- A spread's slider shows the sign on both ends ("+26.5").
 - Every market's page has a combo button beside Buy that turns its prices into
   picks. Your combo follows you above the tab bar until you buy or clear it.
 - One screen to change the amount, flip a pick, move its line or take it out.
@@ -19,6 +20,21 @@ throughout; the number in brackets is the build. Times are UTC.
 - Held combos sit in Portfolio with their multiplier and return, each pick
   marked as it settles, a way to cash out early, and redeeming when it wins.
 - The portfolio total now stays right for accounts that hold combos.
+- **Perps:** a new tab on Home with all 89 of Polymarket's perps markets:
+  crypto, stocks, companies before they list, indexes, commodities and AI chips.
+  The most traded, today's movers and the newest come first. Sort by volume,
+  gainers, fallers, newest, leverage or name, or search.
+- Going long or short shows the risk before the button: how far the price can
+  move before a forced close, what a 5% move earns or costs, and the most you
+  can lose. It starts at 2× with a stop loss on, never the market's highest.
+- The stop waits at Polymarket, so it works with Pulse closed. If Polymarket
+  doesn't take it, Pulse says so at once and asks you to set it.
+- An open position is watched live: profit, how much room is left, and buttons
+  to move the stop, add money or close. The riskiest one rides above the tab
+  bar, and a banner drops down on any screen when one gets close to closing.
+- An order fills in full within 0.5% of the price you saw, or not at all. If the
+  connection drops, Pulse checks what happened and never sends it twice.
+- Perps keeps its own balance. Money moves in from your wallet and back to it.
 - **Withdrawals:** if the connection drops before the answer arrives, Pulse now
   says to check your balance first, instead of saying the money hasn't moved.
 
