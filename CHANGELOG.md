@@ -5,6 +5,14 @@ throughout; the number in brackets is the build. Times are UTC.
 
 ## Next build
 
+Nothing yet.
+
+## Build 48: 25 Dec, 13:36
+
+The crash test ran clean: 8.5 minutes of random browsing, 6.5 minutes of trading
+and saving a card, on a simulator. The crash testers reported on earlier builds is
+still not identified.
+
 **Crashes**
 - Every market page crashed as its chart arrived, in this build only: it came
   in with the faster charts and never reached TestFlight. Apple's Swift 6.4.2
