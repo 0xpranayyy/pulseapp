@@ -3,7 +3,7 @@
 What changed in Pulse, newest first, by TestFlight build. The version is 1.0
 throughout; the number in brackets is the build. Times are UTC.
 
-## Next build
+## Build 51: 25 Dec, 19:42
 
 **App**
 - **Take the other side (new):** pick a side of any market and send the other
