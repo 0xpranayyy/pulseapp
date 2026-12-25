@@ -408,11 +408,14 @@ final class MarketDetailViewModel {
         var fetched: [String: [PricePoint]] = [:]
         var failure: Error?
         // Side by side: four lines one after another took four round trips.
-        let answers = await concurrentMap(Array(Set(tokens))) { [data, interval] token in
-            do { return (token, Result<[PricePoint], Error>.success(try await data.priceHistory(tokenId: token, interval: interval))) }
-            catch { return (token, .failure(error)) }
+        // Each task returns its answer alone, never a (token, answer) pair:
+        // see `concurrentMap`.
+        let distinct = Array(Set(tokens))
+        let answers: [Result<[PricePoint], Error>] = await concurrentMap(distinct) { [data, interval] token in
+            do { return .success(try await data.priceHistory(tokenId: token, interval: interval)) }
+            catch { return .failure(error) }
         }
-        for (token, answer) in answers {
+        for (token, answer) in zip(distinct, answers) {
             switch answer {
             case .success(let points): fetched[token] = points
             case .failure(let error): failure = failure ?? error
