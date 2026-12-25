@@ -787,15 +787,17 @@ struct PortfolioView: View {
             .animation(Motion.value, value: cashShare)
             .accessibilityHidden(true)
 
-            if perpShare > 0 {
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: Layout.Space.l) { moneyFigures(cash, invested, perps) }
-                    VStack(alignment: .leading, spacing: Layout.Space.xs) { moneyFigures(cash, invested, perps) }
-                }
-            } else {
-                flow(spacing: Layout.Space.l) {
-                    moneyFigure("Cash", value: cash, dot: Brand.ink)
-                    moneyFigure("In positions", value: invested, dot: Brand.markLilac)
+            Group {
+                if perpShare > 0 {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: Layout.Space.l) { moneyFigures(cash, invested, perps) }
+                        VStack(alignment: .leading, spacing: Layout.Space.xs) { moneyFigures(cash, invested, perps) }
+                    }
+                } else {
+                    flow(spacing: Layout.Space.l) {
+                        moneyFigure("Cash", value: cash, dot: Brand.ink)
+                        moneyFigure("In positions", value: invested, dot: Brand.markLilac)
+                    }
                 }
             }
             .padding(.bottom, Layout.Space.xs)
