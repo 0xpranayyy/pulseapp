@@ -32,13 +32,13 @@ public struct DailyPaper: Codable, Equatable, Sendable {
     public let results: [Result]
     public let forecasts: [Forecast]
 
-    /// The market a story opens.
     /// The paper's day turns at five in the morning, so reading at one a.m.
     /// still shows the last edition, not a new one with nothing in it.
     public static func day(for now: Date, calendar: Calendar = .current) -> String {
         CallDay.key(now.addingTimeInterval(-5 * 3600), calendar: calendar)
     }
 
+    /// The market a story opens.
     public struct Link: Codable, Hashable, Sendable {
         public let eventId: String
         public init(eventId: String) { self.eventId = eventId }
