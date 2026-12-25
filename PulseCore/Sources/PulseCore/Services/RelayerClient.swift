@@ -29,7 +29,28 @@ public actor RelayerClient {
     public enum RelayerError: Error, Sendable, Equatable {
         case notConfigured
         case failed(state: String)
+        /// Its end wasn't seen. It may well have happened, so never offer
+        /// to do it again as if it hadn't.
         case timedOut
+    }
+
+    /// Sends something that moves money or permissions. When the answer is
+    /// lost on the way back, that is `timedOut`, not a failure.
+    private func write<T: Decodable & Sendable>(_ request: HTTPRequest) async throws -> T {
+        do {
+            return try await http.send(request)
+        } catch let error as APIError where Self.leavesOutcomeOpen(error) {
+            throw RelayerError.timedOut
+        }
+    }
+
+    static func leavesOutcomeOpen(_ error: APIError) -> Bool {
+        switch error {
+        case .timedOut, .transport, .unreachable, .decoding: true
+        // 503 is the relay itself declining before anything was sent.
+        case .http(let status, _): status >= 500 && status != 503
+        default: false
+        }
     }
 
     private let http: HTTPClient
@@ -210,7 +231,7 @@ public actor RelayerClient {
     private func sessionSignerOperation(_ path: String, _ body: [String: Any]) async throws -> String {
         struct Response: Decodable { let status: String?; let transactionId: String }
         let data = try JSONSerialization.data(withJSONObject: body, options: [.sortedKeys])
-        let response: Response = try await http.send(HTTPRequest(
+        let response: Response = try await write(HTTPRequest(
             method: .post,
             path: path,
             body: data,
@@ -263,7 +284,7 @@ public actor RelayerClient {
     private func submit(_ body: [String: Any]) async throws -> String {
         struct Response: Decodable { let transactionID: String }
         let data = try JSONSerialization.data(withJSONObject: body, options: [.sortedKeys])
-        let response: Response = try await http.send(HTTPRequest(
+        let response: Response = try await write(HTTPRequest(
             method: .post,
             path: "/relayer/submit",
             body: data,
