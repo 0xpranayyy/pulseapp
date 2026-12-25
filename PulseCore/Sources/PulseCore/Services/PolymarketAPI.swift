@@ -245,11 +245,16 @@ public actor GammaService {
         )
     }
 
+    /// One market, open or finished. Gamma leaves finished markets out of
+    /// this list unless it's asked for them, so ask again before giving up:
+    /// a market's result is only on its finished listing.
     public func market(id: String) async throws -> Market? {
-        let markets = try await client.get(
+        if let open = try await client.get(
             "/markets", query: ["id": id], as: [Market].self, freshness: .list
-        )
-        return markets.first
+        ).first { return open }
+        return try await client.get(
+            "/markets", query: ["id": id, "closed": "true"], as: [Market].self, freshness: .list
+        ).first
     }
 
     /// The Polymarket account that a signing address controls, if any.

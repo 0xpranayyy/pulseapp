@@ -5,7 +5,10 @@ throughout; the number in brackets is the build. Times are UTC.
 
 ## Next build
 
-Nothing yet.
+**App**
+- Your free daily calls are marked right or wrong once their market ends. Until
+  now they stayed open: Polymarket leaves finished markets out of the lookup
+  Pulse used.
 
 ## Build 50: 25 Dec, 17:55
 
