@@ -129,7 +129,7 @@ struct CategoryFeed: View {
                 if !event.gameSides.isEmpty {
                     Button {
                         onOpen(MarketRoute(event: event, market: event.primaryMarket))
-                    } label: { LiveGameRow(event: event) }
+                    } label: { LiveGameRow(event: environment.scores.latest(event)) }
                         .buttonStyle(PressableStyle())
                         .padding(.horizontal, Layout.gutter)
                 } else {

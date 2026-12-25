@@ -204,6 +204,8 @@ struct MarketDetailView: View {
         }
         let game = LiveGame(event: event)
         self.game = game
+        let scores = environment.scores
+        game.onReport = { [event] in scores.note($0, for: event) }
         let scene = SceneLines.lines(for: event)
         self.scene = scene
         let plays = environment.configuration.relayURL.map { PlaysClient(base: $0) }

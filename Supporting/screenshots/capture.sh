@@ -82,6 +82,41 @@ if [ "${ONLY:-}" = share ]; then
   exit 0
 fi
 
+# ONLY=back: films a market opened and left, by the back button and by a
+# swipe, to see that the tab bar returns together with the page.
+if [ "${ONLY:-}" = back ]; then
+  ruby -rxcodeproj - <<'RUBY' || exit 1
+project = Xcodeproj::Project.open('Pulse.xcodeproj')
+app = project.targets.find { |t| t.name == 'Pulse' }
+tests = project.new_target(:ui_test_bundle, 'BackTests', :ios, '26.0')
+tests.add_dependency(app)
+tests.add_file_references([project.main_group.new_file('Supporting/screenshots/BackTests.swift')])
+tests.build_configurations.each do |config|
+  config.build_settings.merge!('PRODUCT_NAME'=>'BackTests', 'TEST_TARGET_NAME'=>'Pulse', 'PRODUCT_BUNDLE_IDENTIFIER'=>'com.pulse.BackTests', 'GENERATE_INFOPLIST_FILE'=>'YES', 'SWIFT_VERSION'=>'5.0')
+end
+project.save
+scheme = Xcodeproj::XCScheme.new
+scheme.add_build_target(app)
+scheme.add_test_target(tests)
+scheme.set_launch_target(app)
+scheme.save_as(project.path, 'BackTests', true)
+RUBY
+  COMMON=(-project Pulse.xcodeproj -scheme BackTests -destination "id=$UDID" -derivedDataPath build/dd
+          -skipPackagePluginValidation -skipMacroValidation -parallel-testing-enabled NO)
+  xcodebuild build-for-testing "${COMMON[@]}" > build_logs/back-build.log 2>&1
+  grep -E "error:|\*\* " build_logs/back-build.log | sort -u | head -40
+  grep -q "BUILD SUCCEEDED" build_logs/back-build.log || exit 1
+  xcrun simctl ui "$UDID" appearance dark
+  xcrun simctl io "$UDID" recordVideo --codec=h264 "$OUT/back.mp4" &
+  recorder=$!
+  xcodebuild test-without-building "${COMMON[@]}" > build_logs/back.log 2>&1
+  result=$?
+  kill -INT "$recorder"; wait "$recorder"
+  grep -E "error:|Executed|passed|failed" build_logs/back.log | sort -u | tail -20
+  ls -la "$OUT"
+  exit $result
+fi
+
 # ONLY=hunt: looks for crashes, freezes and growing memory. An optimised
 # build of the app is used at random, then for trades, then to save a card,
 # with a record of the main thread's stalls, memory and busiest code.

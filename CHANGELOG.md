@@ -9,6 +9,10 @@ throughout; the number in brackets is the build. Times are UTC.
 - Your free daily calls are marked right or wrong once their market ends. Until
   now they stayed open: Polymarket leaves finished markets out of the lookup
   Pulse used.
+- Going back from a market, the tab bar comes in together with the page. It
+  used to be missing for half a second and then pop in.
+- Going back from a game, the list shows the score you just saw, and catches up
+  at once. It used to show an older one for up to 20 seconds.
 
 ## Build 50: 25 Dec, 17:55
 

@@ -279,9 +279,9 @@ struct RootView: View {
         }
         // D · what you hold rides above the tabs, except over Portfolio,
         // where it would cover the same position it repeats.
-        .heldAccessory(chrome.coveringScreens == 0 && selection != .portfolio ? heldPositions.top : nil,
-                       perp: chrome.coveringScreens == 0 && selection != .portfolio ? environment.perpsAccount.mostAtRisk : nil,
-                       hasCombo: chrome.coveringScreens == 0 && !environment.comboDraft.draft.legs.isEmpty,
+        .heldAccessory(!chrome.isCovered && selection != .portfolio ? heldPositions.top : nil,
+                       perp: !chrome.isCovered && selection != .portfolio ? environment.perpsAccount.mostAtRisk : nil,
+                       hasCombo: !chrome.isCovered && !environment.comboDraft.draft.legs.isEmpty,
                        openCombo: { chrome.combo = environment.comboDraft.draft.isReady ? .review : .pick },
                        openPerp: { chrome.perp = $0 }) {
             if selection != .portfolio { selection = .portfolio }
@@ -419,7 +419,10 @@ final class AppChrome {
     var perp: Int?
 
     /// Screens on top that hide the tab bar, such as a market.
-    var coveringScreens = 0
+    private(set) var covers: Set<UUID> = []
+    var isCovered: Bool { !covers.isEmpty }
+    func cover(_ id: UUID) { if !covers.contains(id) { covers.insert(id) } }
+    func uncover(_ id: UUID) { if covers.contains(id) { covers.remove(id) } }
 
     /// A tab a screen asked to show, such as Search from an empty Portfolio.
     var requestedTab: AppTab?
@@ -470,8 +473,7 @@ extension View {
     /// own floating Buy bar, and two glass bars stacked at the bottom edge
     /// would compete.
     func hidesAppChrome() -> some View {
-        toolbar(.hidden, for: .tabBar)
-            .modifier(CoversAppChrome())
+        modifier(CoversAppChrome())
     }
 
     /// iPad gets the sidebar; iPhone keeps the plain tab bar, the layout
@@ -495,15 +497,78 @@ private extension TabRole {
     }
 }
 
-/// Counts the screens that cover the tab bar, so the held-position strip
-/// steps away with it: hiding the bar doesn't hide its accessory.
+/// Hides the tab bar and the strip above it while this screen is up, and
+/// brings both back as the screen starts to leave, not once it has gone:
+/// left to itself the bar pops in half a second after the page has moved.
 private struct CoversAppChrome: ViewModifier {
     @Environment(AppChrome.self) private var chrome: AppChrome?
+    @State private var id = UUID()
+    /// On its way out, with nothing underneath that hides the bar too.
+    @State private var isLeaving = false
 
     func body(content: Content) -> some View {
         content
-            .onAppear { chrome?.coveringScreens += 1 }
-            .onDisappear { chrome.map { $0.coveringScreens = max(0, $0.coveringScreens - 1) } }
+            .toolbarVisibility(isLeaving ? .visible : .hidden, for: .tabBar)
+            .background(LeavingWatcher(onReturn: returns, onLeave: leaves).accessibilityHidden(true))
+            .onAppear { chrome?.cover(id) }
+            .onDisappear { chrome?.uncover(id) }
+    }
+
+    /// Shown, or a swipe back was let go and the page stays.
+    private func returns() {
+        chrome?.cover(id)
+        if isLeaving { withAnimation(Motion.standard) { isLeaving = false } }
+    }
+
+    private func leaves() {
+        withAnimation(Motion.standard) {
+            chrome?.uncover(id)
+            isLeaving = chrome?.isCovered != true
+        }
+    }
+}
+
+/// Says when the page it sits in starts to be popped. SwiftUI only reports
+/// a page gone once its animation is over.
+private struct LeavingWatcher: UIViewControllerRepresentable {
+    let onReturn: () -> Void
+    let onLeave: () -> Void
+
+    func makeUIViewController(context: Context) -> Watcher { Watcher() }
+
+    func updateUIViewController(_ watcher: Watcher, context: Context) {
+        watcher.onReturn = onReturn
+        watcher.onLeave = onLeave
+    }
+
+    final class Watcher: UIViewController {
+        var onReturn: () -> Void = {}
+        var onLeave: () -> Void = {}
+
+        override func loadView() {
+            view = UIView()
+            view.isUserInteractionEnabled = false
+        }
+
+        override func viewWillAppear(_ animated: Bool) {
+            super.viewWillAppear(animated)
+            // A turn later: this can run inside SwiftUI's own update.
+            Task { onReturn() }
+        }
+
+        override func viewWillDisappear(_ animated: Bool) {
+            super.viewWillDisappear(animated)
+            // Covered by another page or a full-screen sheet is not leaving.
+            guard isBeingPopped else { return }
+            Task { onLeave() }
+        }
+
+        private var isBeingPopped: Bool {
+            var page: UIViewController = self
+            while let parent = page.parent, !(parent is UINavigationController) { page = parent }
+            guard let stack = page.parent as? UINavigationController else { return false }
+            return page.isMovingFromParent || !stack.viewControllers.contains(page)
+        }
     }
 }
 

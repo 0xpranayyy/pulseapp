@@ -43,6 +43,8 @@ final class AppEnvironment {
     /// Prices and trades for combos, and the one being put together.
     let combos: ComboService
     let comboDraft = ComboDraftStore()
+    /// Scores heard on market pages, for the lists behind them.
+    let scores = LiveScores()
     /// Perps prices, and the account's perps money and positions.
     let perps: PerpsStore
     let perpsAccount: PerpsAccountStore

@@ -467,7 +467,7 @@ struct HomeView: View {
                 .background(Brand.canvas)
                 .zIndex(1)
             if let folded {
-                Button { open(folded) } label: { MatchStrip(event: folded, isCompact: true) }
+                Button { open(folded) } label: { MatchStrip(event: environment.scores.latest(folded), isCompact: true) }
                     .buttonStyle(PressableStyle())
                     .padding(.horizontal, Layout.gutter)
                     .frame(height: 56)
@@ -491,6 +491,8 @@ struct HomeView: View {
                     feed(model)
                         // The feed disappears when a card pushes a market. Stop polling then.
                         .task {
+                            // Back from a market: catch up now, not in ten seconds.
+                            if model.state == .loaded { await model.refreshLive() }
                             var tick = 0
                             while !Task.isCancelled {
                                 do { try await Task.sleep(for: .seconds(10)) } catch { return }
@@ -593,7 +595,7 @@ struct HomeView: View {
                     let busiest = model.matches.filter { !$0.isLiveGame }
                         .max { ($0.volume24h ?? 0) < ($1.volume24h ?? 0) }?.id
                     CardRail(items: model.matches, height: MatchCard.height) { event in
-                        rowButton(event) { MatchCard(event: event, isMostTraded: event.id == busiest) }
+                        rowButton(event) { MatchCard(event: environment.scores.latest(event), isMostTraded: event.id == busiest) }
                             .accessibilityIdentifier(event.isLiveGame ? "home.live.card" : "home.match.card")
                     }
                     .padding(.top, Layout.Space.m)

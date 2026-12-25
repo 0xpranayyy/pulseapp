@@ -112,13 +112,14 @@ struct TopicHeading: View {
 
 /// Matches as slim cards, one under the other.
 private struct StripList: View {
+    @Environment(AppEnvironment.self) private var environment
     let games: [Event]
     let open: (Event) -> Void
 
     var body: some View {
         LazyVStack(spacing: Layout.Space.s) {
             ForEach(games) { game in
-                Button { open(game) } label: { MatchStrip(event: game) }
+                Button { open(game) } label: { MatchStrip(event: environment.scores.latest(game)) }
                     .buttonStyle(PressableStyle())
             }
         }
@@ -256,7 +257,7 @@ struct LiveTopic: View {
             .padding(.vertical, -Layout.Space.s)
             VStack(spacing: Layout.Space.s) {
                 if let lead {
-                    Button { open(lead) } label: { MatchCard(event: lead) }
+                    Button { open(lead) } label: { MatchCard(event: environment.scores.latest(lead)) }
                         .buttonStyle(PressableStyle())
                         .frame(maxWidth: 480)
                         .padding(.horizontal, Layout.gutter)

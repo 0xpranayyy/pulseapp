@@ -391,11 +391,11 @@ public struct Event: Codable, Identifiable, Hashable, Sendable {
     // progress has `live: true`, `score` "0-6" (teams in `teams` order),
     // `period` "2H" and `elapsed` "68". Side markets for the same game are
     // separate events that point back with `parentEventId`.
-    public let live: Bool?
-    public let ended: Bool?
-    public let score: String?
-    public let period: String?
-    public let elapsed: String?
+    public private(set) var live: Bool?
+    public private(set) var ended: Bool?
+    public private(set) var score: String?
+    public private(set) var period: String?
+    public private(set) var elapsed: String?
     public let startTime: String?
     public let gameId: LenientInt?
     public let parentEventId: LenientInt?
@@ -688,6 +688,52 @@ public extension Event {
     }
 }
 
+
+/// Where a game stood when its market page last heard from the sports feed.
+///
+/// The feed runs ahead of the event lists, so a list shown again after a
+/// market would step the score back. This carries the newer one over.
+public struct SeenScore: Sendable, Hashable {
+    public let score: String
+    public let period: String?
+    public let elapsed: String?
+    public let live: Bool
+    public let ended: Bool
+    public let at: Date
+
+    public init(score: String, period: String?, elapsed: String?, live: Bool, ended: Bool, at: Date) {
+        self.score = score
+        self.period = period
+        self.elapsed = elapsed
+        self.live = live
+        self.ended = ended
+        self.at = at
+    }
+}
+
+public extension Event {
+    /// The event with a score seen on its market page, when that is the
+    /// later of the two. More points means later, for two minutes, by when
+    /// the list has caught up; otherwise only a score seen in the last 20
+    /// seconds is taken, since the list may have moved on.
+    func withSeenScore(_ seen: SeenScore?, now: Date = Date()) -> Event {
+        guard let seen else { return self }
+        let age = now.timeIntervalSince(seen.at)
+        guard age < 120 else { return self }
+        if let mine = MatchScore(score), let theirs = MatchScore(seen.score), mine != theirs {
+            guard theirs.home + theirs.away > mine.home + mine.away else { return self }
+        } else if age > 20 {
+            return self
+        }
+        var copy = self
+        copy.score = seen.score
+        copy.period = seen.period
+        copy.elapsed = seen.elapsed
+        copy.live = seen.live
+        copy.ended = seen.ended
+        return copy
+    }
+}
 
 public extension Event {
     /// Match the actual order token, never a sibling market or a retired protocol ID.

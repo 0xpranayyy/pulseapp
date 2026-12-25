@@ -350,6 +350,10 @@ struct ExploreView: View {
                 }
             }
         }
+        // Back from a market: catch up now, not at the next tick.
+        .onChange(of: route == nil) { _, isBack in
+            if isBack { Task { await model?.refreshPrices() } }
+        }
         .task(id: model == nil) {
             // Odds every 10 seconds from the order book while Search is on
             // screen and no market is open over it.

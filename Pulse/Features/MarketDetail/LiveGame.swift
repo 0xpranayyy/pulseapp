@@ -56,6 +56,8 @@ final class LiveGame {
     /// When each play was first seen, so the newest is drawn arriving and
     /// the ones already there when the page opened aren't.
     @ObservationIgnored private(set) var playSeen: [String: Date] = [:]
+    /// Told the score after every report from the feed.
+    @ObservationIgnored var onReport: ((SeenScore) -> Void)?
     @ObservationIgnored private var nextSeed: UInt64 = 1
     /// Basketball: the side on a run, and its unanswered points.
     @ObservationIgnored private var run: (side: MatchSide, points: Int)?
@@ -188,6 +190,11 @@ final class LiveGame {
     /// Applies one report. The clock goes first, so scoring in the same
     /// report is placed at its own moment.
     func ingest(_ result: SportResult, at now: Date = Date()) {
+        defer {
+            if let score {
+                onReport?(SeenScore(score: score, period: period, elapsed: elapsed, live: live, ended: ended, at: now))
+            }
+        }
         if let value = result.period, value != period { period = value }
         if let value = result.elapsed, value != elapsed { elapsed = value }
         if let value = result.live, value != live { live = value }

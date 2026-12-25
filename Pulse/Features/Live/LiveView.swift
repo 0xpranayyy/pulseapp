@@ -101,6 +101,10 @@ struct LiveView: View {
             if model == nil { model = LiveViewModel(gamma: environment.gamma, clob: environment.clob) }
             await model?.load()
         }
+        // Back from a game: catch up now, not at the next tick.
+        .onChange(of: route == nil) { _, isBack in
+            if isBack { Task { await model?.load() } }
+        }
         .task(id: model == nil) {
             // Odds every 10 seconds, scores every 20, while Live is showing
             // and no game is open on top of it.
@@ -147,7 +151,7 @@ struct LiveView: View {
                             RowGroup(items: model.shown, minimumColumnWidth: 392) { _, game in
                                 Button {
                                     route = MarketRoute(event: game, market: game.primaryMarket)
-                                } label: { LiveGameRow(event: game) }
+                                } label: { LiveGameRow(event: environment.scores.latest(game)) }
                                     .buttonStyle(PressableStyle())
                             }
                             .padding(.horizontal, Layout.gutter)
