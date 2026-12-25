@@ -279,25 +279,26 @@ struct LiveGameRow: View {
 /// outcome that moved, by how much, and where it stands now.
 struct MoverRow: View {
     let mover: HomeFeed.Mover
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        HStack(spacing: Layout.Space.m) {
+        EventRowLayout {
             MarketArt(url: mover.event.imageURL, category: mover.event.category,
                       fallbackText: mover.event.displayTitle, size: 44, cornerRadius: 12)
-            VStack(alignment: .leading, spacing: Layout.Space.xxs) {
-                Text(mover.label)
-                    .font(Typography.body)
-                    .foregroundStyle(Brand.ink)
-                    .lineLimit(2)
+        } words: {
+            Text(mover.label)
+                .font(Typography.body)
+                .foregroundStyle(Brand.ink)
+                .lineLimit(typeSize.isAccessibilitySize ? 6 : 2)
+                .multilineTextAlignment(.leading)
+            if mover.event.isMultiOutcome {
+                Text(mover.event.displayTitle)
+                    .font(Typography.footnote)
+                    .foregroundStyle(Brand.inkTertiary)
+                    .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
                     .multilineTextAlignment(.leading)
-                if mover.event.isMultiOutcome {
-                    Text(mover.event.displayTitle)
-                        .font(Typography.footnote)
-                        .foregroundStyle(Brand.inkTertiary)
-                        .lineLimit(1)
-                }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+        } trailing: {
             VStack(alignment: .trailing, spacing: Layout.Space.xxs) {
                 PriceTick(probability: mover.probability, font: Typography.probabilitySmall)
                 ChangeChip(change: mover.change)
