@@ -5,6 +5,21 @@ throughout; the number in brackets is the build. Times are UTC.
 
 ## Next build
 
+**Crashes**
+- Saving a share card, receipt or sticker to Photos closed the app: the
+  permission text iOS requires was missing.
+- One odd figure from a server (far too large, or not a number), a combo with
+  an enormous payout, a huge withdrawal amount or a market listed twice could
+  each close the app. None can now.
+- A system callback from the vibration engine could arrive on the wrong
+  thread and close the app.
+- A new crash hunt uses the app at random and records crashes, freezes and
+  memory (`ONLY=hunt`).
+
+**Speed**
+- The odds chart asks for all its lines at once, not one after another.
+
+**Market page**
 - **Market page, lower half (redrawn):** below the chart is no longer grey
   lists. "What your money buys" shows the average price $20, $100, $1,000 or
   $10K really pays. "Latest trades" draws the last 100 as circles sized by

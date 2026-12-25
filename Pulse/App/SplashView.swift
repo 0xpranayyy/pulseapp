@@ -81,7 +81,7 @@ struct SplashView: View {
             .frame(width: side, height: side)
             .offset(x: -(focus - 0.5) * size * (zoom - 1))
 
-            Text("\(Int((split * 100).rounded()))%")
+            Text("\((split * 100).whole)%")
                 .font(Typography.caption.monospacedDigit())
                 .foregroundStyle(Brand.inkSecondary)
                 .contentTransition(.numericText())

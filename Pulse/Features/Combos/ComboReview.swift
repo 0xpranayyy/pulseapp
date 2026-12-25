@@ -389,7 +389,7 @@ private struct ComboAmountSheet: View {
         .background(Brand.canvas.ignoresSafeArea())
         .onAppear {
             let value = environment.comboDraft.dollars
-            text = value == value.rounded() ? String(Int(value)) : String(format: "%.2f", value)
+            text = value == value.rounded() ? String(value.whole) : String(format: "%.2f", value)
         }
     }
 }

@@ -45,6 +45,8 @@
 	<true/>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Pulse uses Face ID to confirm withdrawals, and trades when you turn that on.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Pulse saves the share cards, receipts and stickers you choose to your photos. It never sees the rest of your library.</string>
 	<key>UIAppFonts</key>
 	<array>
 		<string>AlloText-Regular.ttf</string>

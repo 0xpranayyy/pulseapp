@@ -48,7 +48,7 @@ struct PerpChart: View {
     /// The scale follows the price. A level far away is left off rather than
     /// flattening the line into nothing; the page says where it is in words.
     private var domain: ClosedRange<Double> {
-        let prices = points.map(\.price)
+        let prices = points.map(\.price).filter(\.isFinite)
         guard var low = prices.min(), var high = prices.max() else { return 0...1 }
         let span = max(high - low, high * 0.002)
         for level in levels where level.price > low - span * 1.6 && level.price < high + span * 1.6 {

@@ -80,7 +80,7 @@ public enum MatchTones {
             func byte(_ v: Double) -> Int {
                 let clamped = min(max(v, 0), 1)
                 let s = clamped <= 0.0031308 ? 12.92 * clamped : 1.055 * pow(clamped, 1 / 2.4) - 0.055
-                return Int((s * 255).rounded())
+                return (s * 255).whole
             }
             return String(format: "%02X%02X%02X",
                           byte(4.0767416621 * x - 3.3077115913 * y + 0.2309699292 * z),

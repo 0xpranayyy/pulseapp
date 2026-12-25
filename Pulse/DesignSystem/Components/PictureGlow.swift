@@ -219,7 +219,7 @@ final class GlowCache {
     nonisolated static let colourSpan = 440 / (PictureGlow.defaultHeight + PictureGlow.reach)
 
     nonisolated private static func render(_ palette: PicturePalette, dark: Bool) -> CGImage? {
-        let width = 96, height = Int((96 * (PictureGlow.defaultHeight + PictureGlow.reach) / 390).rounded())
+        let width = 96, height = (96 * (PictureGlow.defaultHeight + PictureGlow.reach) / 390).whole
         guard let context = CGContext(
             data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
             space: CGColorSpace(name: CGColorSpace.sRGB)!,

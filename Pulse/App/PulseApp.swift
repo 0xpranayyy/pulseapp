@@ -15,6 +15,7 @@ struct PulseApp: App {
         // front of the network, which has to happen before any service
         // creates its session.
         StressData.install()
+        HangWatch.install()
         _environment = State(initialValue: AppEnvironment())
         // Artwork goes through `ImagePipeline` on `NetworkCache.session`;
         // anything else that reaches for URLSession.shared gets the same

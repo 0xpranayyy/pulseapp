@@ -289,7 +289,7 @@ public struct PerpMarket: Sendable, Hashable, Identifiable {
         var last = first
         for candle in candles.dropFirst() {
             line.append(last.close)
-            let gap = Int((candle.time.timeIntervalSince(last.time) / 3600).rounded()) - 1
+            let gap = (candle.time.timeIntervalSince(last.time) / 3600).whole - 1
             if gap > 0 { line.append(contentsOf: repeatElement(last.close, count: min(gap, 24))) }
             last = candle
         }
@@ -414,7 +414,8 @@ public struct PerpBoard: Sendable, Hashable {
 
     public init(markets: [PerpMarket] = []) {
         self.markets = markets
-        places = Dictionary(uniqueKeysWithValues: markets.enumerated().map { ($1.id, $0) })
+        // A market listed twice keeps its first place; it must not stop the app.
+        places = Dictionary(markets.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
     }
 
     public subscript(id: Int) -> PerpMarket? { places[id].map { markets[$0] } }
