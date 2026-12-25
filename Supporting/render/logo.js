@@ -1,6 +1,6 @@
 // Logo concepts for Pulse: three original characters, each drawn as a
 // mark, an app icon (light and dark), a lockup with the Allo wordmark,
-// four expressions and a small-size check. Writes docs/logo-concepts.png.
+// four expressions and a small-size check. Writes docs/design/logo-concepts.png.
 //
 //   node logo.js            (SCALE=2 for a retina render, OUT=dir to redirect)
 

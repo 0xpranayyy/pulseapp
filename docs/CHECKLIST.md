@@ -1,12 +1,12 @@
 # Development checklist
 
-Status as of 2026-12-18. "Verified" means covered by a test that runs, or
-exercised against the live API during development.
+"Verified" means covered by a test that runs, or exercised against the live
+API during development. Items were last gone through on 2026-12-18; everything
+since then (combos, perps, daily calls, crash reports) is in the
+[changelog](../CHANGELOG.md).
 
-Test counts, from a run on 2026-12-18 with Swift 6.2 on Linux: `PulseCore` builds
-with no warnings, and 201 of its 209 tests pass. The other 8 are the live tests
-below, which skip unless switched on. The relay worker's 11 tests pass
-(`cd server/pulse-relay && npm test`).
+Test counts on 2026-12-25: `PulseCore` has 466 tests, 12 of which only run when
+switched on, and the relay has 52. All pass.
 
 ## Core — verified
 
@@ -255,7 +255,7 @@ passed against production hosts. Read-only: no credentials, no orders.
 - [x] Dynamic Type throughout, VoiceOver labels, 44pt touch targets, Reduce
       Motion respected
 - [x] Browser mockups of the key screens, before and after
-      (`Supporting/render/compare.js` → `docs/quiet.png`, `docs/compare.png`)
+      (`Supporting/render/compare.js` → `docs/design/quiet.png`, `docs/design/compare.png`)
 
 ### Tooling
 

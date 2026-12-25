@@ -8,7 +8,7 @@
 //
 //   cd Supporting/render && SCALE=2 node redesign.js
 //
-// Writes docs/redesign.png (every screen) and docs/redesign/<screen>.png.
+// Writes docs/design/redesign.png (every screen) and docs/design/redesign/<screen>.png.
 // OUT=<dir> writes there instead; SCALE sets the device pixel ratio.
 const fs = require('fs');
 const path = require('path');

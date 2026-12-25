@@ -5,7 +5,7 @@
 // tile, and soft light that makes it feel like an object. Every direction
 // keeps Pulse's own pebble silhouette and its own colours.
 //
-//   node brand-icons.js            -> docs/brand-icons.png
+//   node brand-icons.js            -> docs/design/brand-icons.png
 //   OUT=/tmp/x SCALE=1 node brand-icons.js
 const path = require('path');
 const fs = require('fs');

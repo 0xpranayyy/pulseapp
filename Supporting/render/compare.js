@@ -1,8 +1,8 @@
-// Side-by-side: Pulse before Quiet (docs/redesign/*.png, kept as the
+// Side-by-side: Pulse before Quiet (docs/design/redesign/*.png, kept as the
 // "before" set) against the "Quiet" direction — the founder's nav bar from Figma
 // (icons only, a single glass pill, a pebble mark) carried through every
-// screen with the same live markets. Writes docs/compare.png, plus the
-// Quiet screens alone as docs/quiet.png and docs/quiet/<screen>.png.
+// screen with the same live markets. Writes docs/design/compare.png, plus the
+// Quiet screens alone as docs/design/quiet.png and docs/design/quiet/<screen>.png.
 // Mockups in a browser, not the app (glass is approximated in CSS); the
 // app follows them, but a screen can differ in its details.
 //

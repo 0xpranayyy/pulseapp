@@ -1,5 +1,5 @@
 // Puff — Pulse's character, developed: construction, icons, lockups,
-// expressions, the beat, small sizes and grounds. Writes docs/puff.png.
+// expressions, the beat, small sizes and grounds. Writes docs/design/puff.png.
 //
 //   SCALE=2 node puff.js      (OUT=dir to redirect)
 
