@@ -1001,12 +1001,16 @@ struct MarketDetailView: View {
                         Text(Format.relative(trade.date))
                             .font(Typography.footnote)
                             .foregroundStyle(Brand.inkTertiary)
-                            .frame(width: 58, alignment: .trailing)
+                            .lineLimit(1)
+                            .fixedSize()
+                            .frame(minWidth: 58, alignment: .trailing)
                     }
                     .padding(.vertical, Layout.Space.m)
                     .accessibilityElement(children: .combine)
                 }
             }
+            // Five columns: past this size they'd wrap a letter at a time.
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         }
         .padding(.horizontal, Layout.gutter)
     }
@@ -1709,6 +1713,8 @@ struct OrderBookView: View {
     var ended: Bool = false
     var onRetry: (() -> Void)?
     var maxLevels: Int = 6
+    /// Grows with the text, so the levels never print over each other.
+    @ScaledMetric(relativeTo: .subheadline) private var levelHeight: CGFloat = 26
 
     /// Depth bars are scaled to the largest level in view, so the relative
     /// sizes are readable even when one side dwarfs the other.
@@ -1758,6 +1764,8 @@ struct OrderBookView: View {
             }
         }
         .padding(.top, Layout.Space.xs)
+        // Four columns of figures: past this size they no longer fit a phone.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
 
     private func column(
@@ -1798,7 +1806,8 @@ struct OrderBookView: View {
                     }
                     .padding(.horizontal, Layout.Space.xs)
                 }
-                .frame(height: 26)
+                .lineLimit(1)
+                .frame(height: levelHeight)
                 .animation(Motion.value, value: level.size)
             }
         }

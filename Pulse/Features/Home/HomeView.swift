@@ -567,6 +567,9 @@ struct HomeView: View {
                     .padding(.horizontal, Layout.gutter)
                 }
 
+                // A page that failed says so once, with no placeholders under
+                // it that look like something is still on its way.
+                let hasFailed = if case .failed = model.state { true } else { false }
                 if case .failed(let problem) = model.state, model.trending.isEmpty {
                     StateView.problem(problem, ink: theme.onField) {
                         Task { await reload(force: true) }
@@ -584,7 +587,7 @@ struct HomeView: View {
                     }
                     .padding(.top, Layout.Space.m)
                     .transition(.opacity)
-                } else if !model.hasMatches, model.state == .idle || model.isFilling {
+                } else if !model.hasMatches, !hasFailed, model.state == .idle || model.isFilling {
                     SkeletonBlock(height: MatchCard.height, cornerRadius: MatchCard.radius)
                         .padding(.horizontal, Layout.gutter)
                         .padding(.top, Layout.Space.m)
@@ -606,7 +609,7 @@ struct HomeView: View {
                     .transition(.opacity.combined(with: .scale(scale: 0.97)))
                 }
 
-                if model.trending.isEmpty && (model.isFilling || model.state == .idle) {
+                if model.trending.isEmpty && !hasFailed && (model.isFilling || model.state == .idle) {
                     // The busiest list is the heaviest; its rows hold their
                     // place until it lands, so nothing jumps.
                     VStack(spacing: 0) {

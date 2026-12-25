@@ -371,8 +371,9 @@ struct MatchStrip: View {
 
 // MARK: - A question
 
-/// A Yes/No market as the Pulse mark at card size: lilac as far as the
-/// chance of Yes, and the words change colour where it ends.
+/// A Yes/No market as the Pulse mark at card size: violet as far as the
+/// chance of Yes. White words read on both halves, so a cut through a
+/// number never splits it into two colours.
 struct QuestionCard: View {
     let event: Event
     let caption: String
@@ -385,22 +386,17 @@ struct QuestionCard: View {
 
     private var zoomed: some View {
         let split = min(max(chance, 0.02), 0.98)
-        return words(Color(hex: "F4F4F6"))
+        return words
             // The gap runs behind the words, so it never hides a digit.
             .background {
                 GeometryReader { geo in
-                    Rectangle().fill(CutField.ink)
-                        .frame(width: 6)
-                        .offset(x: geo.size.width * split - 3)
-                }
-            }
-            .background(Color(hex: "26262D"))
-            .overlay {
-                words(CutField.ink)
-                    .background(Color(hex: "A797FF"))
-                    .mask(alignment: .leading) {
-                        GeometryReader { geo in Rectangle().frame(width: max(0, geo.size.width * split - 3)) }
+                    HStack(spacing: 0) {
+                        Rectangle().fill(Color(hex: "5B3FD6"))
+                            .frame(width: max(0, geo.size.width * split - 3))
+                        Rectangle().fill(CutField.ink).frame(width: 6)
+                        Rectangle().fill(Color(hex: "26262D"))
                     }
+                }
             }
             .animation(Motion.value, value: chance)
             .clipShape(RoundedRectangle(cornerRadius: MatchCard.radius, style: .continuous))
@@ -411,7 +407,7 @@ struct QuestionCard: View {
             .accessibilityShowsLargeContentViewer { Text("\(event.displayTitle) \(format.format(chance))") }
     }
 
-    private func words(_ ink: Color) -> some View {
+    private var words: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text(caption)
@@ -441,7 +437,7 @@ struct QuestionCard: View {
                      share: 1 - chance, .trailing)
             }
         }
-        .foregroundStyle(ink)
+        .foregroundStyle(.white)
         .padding(.horizontal, 20)
         .padding(.top, 18)
         .padding(.bottom, Layout.Space.l)

@@ -169,6 +169,7 @@ struct MarketArt: View {
 /// with the whole picture in view.
 struct EventRow: View {
     let event: Event
+    @Environment(\.dynamicTypeSize) private var typeSize
     let onOpen: (Market?) -> Void
     /// Kept for callers that pass a quick-buy handler; rows no longer
     /// show buy buttons.
@@ -205,7 +206,8 @@ struct EventRow: View {
                     Text(event.displayTitle)
                         .font(Typography.body)
                         .foregroundStyle(Brand.ink)
-                        .lineLimit(2)
+                        // Three lines: two cut the date off "…on December 25?".
+                        .lineLimit(typeSize.isAccessibilitySize ? 6 : 3)
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
                     metadata
@@ -271,6 +273,7 @@ struct CompactEventRow: View {
     enum Detail { case volume, closing, added }
 
     let event: Event
+    @Environment(\.dynamicTypeSize) private var typeSize
     var rank: Int?
     var detail: Detail = .volume
 
@@ -294,7 +297,7 @@ struct CompactEventRow: View {
                 Text(event.displayTitle)
                     .font(Typography.body)
                     .foregroundStyle(Brand.ink)
-                    .lineLimit(2)
+                    .lineLimit(typeSize.isAccessibilitySize ? 6 : 3)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
                 Text(metadata)

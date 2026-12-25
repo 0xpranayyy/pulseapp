@@ -408,12 +408,17 @@ struct PictureBackdrop: View {
                         .transition(.opacity)
                 }
                 LinearGradient(stops: [
-                    .init(color: Self.ink.opacity(0.38), location: 0),
-                    .init(color: Self.ink.opacity(0.06), location: 0.14),
-                    .init(color: Self.ink.opacity(0.2), location: 0.3),
-                    .init(color: Self.ink.opacity(0.72), location: 0.46),
-                    .init(color: Self.ink.opacity(0.94), location: 0.6),
-                    .init(color: Self.ink, location: 0.7)
+                    // Dark behind the logo and Skip, clearest just under
+                    // them, dark again behind the story's words, and fully
+                    // ink before the picture ends, so a pale picture never
+                    // shows its bottom edge.
+                    .init(color: Self.ink.opacity(0.56), location: 0),
+                    .init(color: Self.ink.opacity(0.4), location: 0.09),
+                    .init(color: Self.ink.opacity(0.14), location: 0.17),
+                    .init(color: Self.ink.opacity(0.5), location: 0.28),
+                    .init(color: Self.ink.opacity(0.78), location: 0.4),
+                    .init(color: Self.ink.opacity(0.94), location: 0.52),
+                    .init(color: Self.ink, location: 0.61)
                 ], startPoint: .top, endPoint: .bottom)
             }
         }

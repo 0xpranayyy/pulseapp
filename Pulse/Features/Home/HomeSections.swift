@@ -173,12 +173,16 @@ struct LiveGameRow: View {
 
     private let lines: [Line]
     private let leader: Int?
+    /// Two sides and no draw.
+    private let isPair: Bool
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     init(event: Event) {
         self.event = event
         let teams = Array((event.teams ?? []).prefix(2))
         let sides = event.gameSides
         let scores = event.isLiveGame ? event.scores : nil
+        isPair = sides.count == 2 && !sides.contains { $0.kind == .draw }
         if teams.count == 2 {
             lines = teams.enumerated().map { index, team in
                 let side = sides.first { side in
@@ -210,7 +214,8 @@ struct LiveGameRow: View {
             } else {
                 VStack(spacing: Layout.Space.xs + 2) {
                     ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
-                        teamLine(line, leads: index == leader)
+                        teamLine(line, leads: index == leader,
+                                 opposite: isPair && index == 1 ? lines[0].probability : nil)
                     }
                 }
             }
@@ -239,7 +244,7 @@ struct LiveGameRow: View {
         .lineLimit(1)
     }
 
-    private func teamLine(_ line: Line, leads: Bool) -> some View {
+    private func teamLine(_ line: Line, leads: Bool, opposite: Double?) -> some View {
         HStack(spacing: Layout.Space.s + 2) {
             RemoteImage(url: line.logo, size: CGSize(width: 20, height: 20), contentMode: .fit) {
                 Circle().fill(Brand.card)
@@ -250,7 +255,7 @@ struct LiveGameRow: View {
             Text(line.name)
                 .font(Typography.body)
                 .foregroundStyle(leads ? Brand.ink : Brand.inkSecondary)
-                .lineLimit(1)
+                .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
                 .frame(maxWidth: .infinity, alignment: .leading)
 
             if let score = line.score {
@@ -261,7 +266,7 @@ struct LiveGameRow: View {
                     .frame(minWidth: 22, alignment: .trailing)
             }
             if let p = line.probability {
-                OddsText(probability: p)
+                OddsText(probability: p, opposite: opposite)
                     .font(Typography.bodyMedium.monospacedDigit())
                     .foregroundStyle(leads ? Brand.ink : Brand.inkTertiary)
                     .frame(minWidth: 44, alignment: .trailing)

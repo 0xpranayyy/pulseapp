@@ -120,6 +120,8 @@ struct LinkAccountView: View {
             .animation(reduceMotion ? nil : Motion.quick, value: error)
         }
         .scrollDismissesKeyboard(.interactively)
+        // Solid under Cancel, so the words don't slide past behind it.
+        .scrollEdgeEffectStyle(.hard, for: .top)
         // The word being typed stays in view above the completions.
         .onChange(of: focusedWord) { _, i in
             guard let i else { return }
@@ -472,6 +474,10 @@ struct LinkAccountView: View {
         } else if phraseProblem == .checksum {
             text = "These words don’t form a phrase. One may be wrong or out of order."
             symbol = "exclamationmark.circle"
+        } else if phraseProblem != nil {
+            // Every box has letters, but the last word isn't finished.
+            text = "Finish the word you’re typing"
+            symbol = "circle.dotted"
         } else {
             text = "Valid recovery phrase"
             symbol = "checkmark.seal"

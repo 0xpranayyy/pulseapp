@@ -293,7 +293,11 @@ struct ScreenProblem: Equatable {
         case .rateLimited: icon = "hourglass"
         default: icon = "exclamationmark.triangle"
         }
-        self.init(title: api.userTitle, message: api.userMessage, icon: icon, isCalm: api == .offline)
+        // The heading already says "You’re offline"; the line under it says
+        // what to do rather than repeating it.
+        self.init(title: api.userTitle,
+                  message: api == .offline ? "Connect to Wi-Fi or mobile data, then try again." : api.userMessage,
+                  icon: icon, isCalm: api == .offline)
     }
 }
 

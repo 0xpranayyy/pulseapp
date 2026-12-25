@@ -130,7 +130,7 @@ struct GoalsView: View {
                         .foregroundStyle(Brand.ink)
                     Text("Tear it open")
                         .font(Typography.caption)
-                        .foregroundStyle(Brand.markLilac)
+                        .foregroundStyle(Brand.lilacLine)
                 }
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right")

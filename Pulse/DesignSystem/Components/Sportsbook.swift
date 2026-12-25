@@ -94,10 +94,13 @@ struct OddsKeyStyle: ButtonStyle {
 /// A price in the format chosen in Settings, rolling as it changes.
 struct OddsText: View {
     let probability: Double
+    /// The other side's chance, in a line with only two: the pair then
+    /// always adds up to 100%.
+    var opposite: Double? = nil
     @Environment(\.oddsFormat) private var format
 
     var body: some View {
-        Text(format.format(probability))
+        Text(opposite != nil && format == .percent ? Format.complementProbability(opposite) : format.format(probability))
             .contentTransition(.numericText(value: probability))
             .animation(Motion.value, value: probability)
     }
