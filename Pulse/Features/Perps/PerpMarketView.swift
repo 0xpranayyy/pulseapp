@@ -183,7 +183,7 @@ struct PerpMarketView: View {
                 HStack {
                     Text("\(Format.probability(share)) long").foregroundStyle(Brand.ink)
                     Spacer()
-                    Text("\(Format.probability(1 - share)) short").foregroundStyle(Brand.inkSecondary)
+                    Text("\(Format.complementProbability(share)) short").foregroundStyle(Brand.inkSecondary)
                 }
                 .font(Typography.subheadlineMedium)
                 .lineLimit(1)
@@ -198,7 +198,7 @@ struct PerpMarketView: View {
                 Text("Traders holding a position now").font(Typography.caption).foregroundStyle(Brand.inkTertiary)
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(Format.probability(share)) of traders are long, \(Format.probability(1 - share)) short")
+            .accessibilityLabel("\(Format.probability(share)) of traders are long, \(Format.complementProbability(share)) short")
         }
     }
 

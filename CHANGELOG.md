@@ -15,8 +15,9 @@ throughout; the number in brackets is the build. Times are UTC.
   times.
 - **Totals agree:** your account menu now counts Perps, like Portfolio does.
   Deleting an account warns about money in Perps too.
-- **Odds that add up:** a line with two sides always totals 100%, on Home, Live
-  and the game page.
+- **Odds that add up:** a line with two sides always totals 100%, on the welcome,
+  Home, Live
+  and the game page, and so do long and short on Perps.
 - **Reads better:** question cards on Home no longer split a word into two
   colours, market titles keep their date, and open orders show two lines.
 - **Offline:** one clear message, with no placeholders loading under it.
