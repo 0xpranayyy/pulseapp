@@ -31,7 +31,7 @@ final class BackTests: XCTestCase {
         left()
 
         open()
-        app.buttons["Back"].allElementsBoundByIndex.last?.tap()
+        app.buttons.matching(identifier: "Back").allElementsBoundByIndex.last?.tap()
         left()
 
         open()
