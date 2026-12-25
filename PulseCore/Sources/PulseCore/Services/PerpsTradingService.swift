@@ -43,23 +43,23 @@ public enum PerpProblem: Error, Sendable, Equatable {
         case .priceMoved: "The price moved"
         case .notEnoughMoney: "Not enough in Perps"
         case .feeChanged: "The fee was updated"
-        default: "That didn't go through"
+        default: "That didn’t go through"
         }
     }
 
     public var message: String {
         switch self {
-        case .notReady: "Perps isn't set up on this account yet."
+        case .notReady: "Perps isn’t set up on this account yet."
         case .notEnoughMoney: "Add money to Perps, or put in less."
-        case .priceMoved: "It moved further than you'd agreed to, so nothing was bought or sold. Try again at the new price."
-        case .tooMuchLeverage: "This market doesn't allow that much leverage at this size. Lower it and try again."
+        case .priceMoved: "It moved further than you’d agreed to, so nothing was bought or sold. Try again at the new price."
+        case .tooMuchLeverage: "This market doesn’t allow that much leverage at this size. Lower it and try again."
         case .tooSmall: "Positions start at $10 in size. Put in a little more."
-        case .marketClosed: "This market isn't taking new positions right now."
+        case .marketClosed: "This market isn’t taking new positions right now."
         case .marketFull: "This market has reached its limit for new positions. Try a smaller amount or come back later."
         case .alreadyOpen: "You already have a position here. Close it before opening another."
-        case .beingClosed: "Polymarket is closing this position, so it can't be changed."
+        case .beingClosed: "Polymarket is closing this position, so it can’t be changed."
         case .stopTooClose: "The price is already past that. Pick a stop further away."
-        case .restricted: "Polymarket doesn't allow perps on this account."
+        case .restricted: "Polymarket doesn’t allow perps on this account."
         case .signInAgain: "Your perps session ended. Try again to start a new one."
         case .feeChanged: "Check the new figure, then hold again. Nothing was sent."
         case .unknownOutcome: "The connection dropped before Polymarket answered. Check your positions before trying again."

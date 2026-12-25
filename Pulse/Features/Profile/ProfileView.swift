@@ -13,6 +13,7 @@ struct ProfileView: View {
     /// Shown as a sheet from the drawer, with its own close button.
     var isSheet = false
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
     @HotReloadObserver private var hotReload
     @Environment(AppEnvironment.self) private var environment
     @State private var showsConnect = false
@@ -22,7 +23,7 @@ struct ProfileView: View {
     @State private var showsWithdraw = false
     @State private var showsLink = false
     @State private var confirmingDisconnect = false
-    @State private var showsDeleteAccount = false
+    @State private var showsDeleteAccount = ScreenshotRoute.is("delete")
     /// "Copied" shows on the button for a moment after copying.
     @State private var copiedAt: Date?
     @State private var stats: UserStats?
@@ -61,6 +62,8 @@ struct ProfileView: View {
                 .padding(.top, Layout.Space.s)
                 .padding(.bottom, Layout.Size.tabBarClearance)
             }
+            // Screenshot route: the end of the page.
+            .defaultScrollAnchor(ScreenshotRoute.is("profile-lower") ? .bottom : .top, for: .initialOffset)
             .background(Brand.canvas.ignoresSafeArea())
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.large)
@@ -134,7 +137,7 @@ struct ProfileView: View {
             Text(title)
                 .font(Typography.body)
                 .foregroundStyle(ink)
-                .lineLimit(1)
+                .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
                 .minimumScaleFactor(0.85)
             Spacer(minLength: Layout.Space.s)
             trailing()
@@ -150,7 +153,7 @@ struct ProfileView: View {
             // which in Pulse means Yes.
             Toggle(title, isOn: isOn)
                 .labelsHidden()
-                .tint(Brand.markLilac)
+                .tint(Brand.lilacLine)
         }
     }
 
@@ -252,7 +255,9 @@ struct ProfileView: View {
         return HStack(spacing: Layout.Space.m) {
             AccountAvatar(size: 52)
             VStack(alignment: .leading, spacing: Layout.Space.xxs) {
-                Text(environment.session.profile?.displayName ?? short)
+                // No name: say what it is, rather than the address twice.
+                Text(environment.session.profile?.displayName
+                     ?? (environment.session.isLinked ? "Polymarket account" : "Pulse wallet"))
                     .font(Typography.title3)
                     .foregroundStyle(ink)
                     .lineLimit(1)
@@ -360,15 +365,17 @@ struct ProfileView: View {
     private var statsSection: some View {
         if let stats, let pnl = stats.allTimePnl {
             group("Lifetime") {
-                HStack(spacing: 0) {
+                let layout = typeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(spacing: Layout.Space.l)) : AnyLayout(HStackLayout(spacing: 0))
+                layout {
                     stat("Trades", "\(stats.trades ?? 0)")
-                    statDivider
+                    if !typeSize.isAccessibilitySize { statDivider }
                     stat("Volume", Format.compactCurrency(pnl.volume))
-                    statDivider
+                    if !typeSize.isAccessibilitySize { statDivider }
                     stat(
-                        "Realised",
+                        "Closed trades",
                         Format.currency(pnl.realizedPnl ?? 0, showSign: true),
-                        tint: (pnl.realizedPnl ?? 0) >= 0 ? Brand.yesInk : Brand.noInk
+                        tint: abs(pnl.realizedPnl ?? 0) < 0.005 ? nil : (pnl.realizedPnl ?? 0) > 0 ? Brand.yesInk : Brand.noInk
                     )
                 }
                 .padding(.vertical, Layout.Space.l)
@@ -482,7 +489,7 @@ struct ProfileView: View {
             Text("Pulse \(Self.appVersion)")
                 .font(Typography.caption)
                 .foregroundStyle(Brand.inkTertiary)
-            Text("Independent · built on Polymarket's public API")
+            Text("Independent · built on Polymarket’s public API")
                 .font(Typography.caption)
                 .foregroundStyle(Brand.inkTertiary)
         }

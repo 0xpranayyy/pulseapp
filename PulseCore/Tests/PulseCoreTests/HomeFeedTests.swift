@@ -250,4 +250,17 @@ final class HomeFeedTests: XCTestCase {
         XCTAssertTrue(stories.allSatisfy { $0.kind == .trending })
         XCTAssertTrue(HomeFeed.welcomeStories([], now: now).isEmpty)
     }
+
+    /// Polymarket writes an open-ended date as " ... ?", which wrapped onto
+    /// a line of its own. Other titles are left alone.
+    func testDisplayTitleClosesUpAnOpenEndedDate() throws {
+        func title(_ text: String) throws -> String {
+            let data = try JSONSerialization.data(withJSONObject: ["id": "1", "title": text])
+            return try JSONDecoder().decode(Event.self, from: data).displayTitle
+        }
+        XCTAssertEqual(try title("Will Variational launch a token by ... ?"), "Will Variational launch a token by…?")
+        XCTAssertEqual(try title("Ceasefire by...?"), "Ceasefire by…?")
+        XCTAssertEqual(try title("Will Variational launch a token by ___ ?"), "Will Variational launch a token by…?")
+        XCTAssertEqual(try title("Wait... what?"), "Wait... what?")
+    }
 }

@@ -174,7 +174,7 @@ final class PerpsAccountStore {
         } catch {
             // With figures on screen they stay, marked as old.
             guard account == nil, owner == session.perpsOwner, !Task.isCancelled else { return }
-            phase = .failed(ScreenProblem(error, fallback: "Your perps didn't load. Try again."))
+            phase = .failed(ScreenProblem(error, fallback: "Your perps didn’t load. Try again."))
         }
     }
 
@@ -208,7 +208,7 @@ final class PerpsAccountStore {
         #endif
         await session.refreshRegion(force: session.region == nil)
         guard let region = session.region else {
-            return "Pulse couldn't confirm that perps are offered where you are. Check your connection and try again."
+            return "Pulse couldn’t confirm that perps are offered where you are. Check your connection and try again."
         }
         return region.blocksPerps ? region.perpsNotice : nil
     }
@@ -316,7 +316,7 @@ final class PerpsAccountStore {
 
 /// The money left the wallet and hasn't shown up in Perps yet.
 struct PerpMoneyDelay: Error {
-    static let message = "Your money is on its way to Perps. It can take a few minutes, and there's no need to send it again."
+    static let message = "Your money is on its way to Perps. It can take a few minutes, and there’s no need to send it again."
 }
 
 /// What to tell someone when a perps action fails.
@@ -333,7 +333,7 @@ struct PerpFailure: Equatable {
             title = "On its way"
             message = PerpMoneyDelay.message
         case let problem as SessionStore.WithdrawError:
-            title = "That didn't go through"
+            title = "That didn’t go through"
             message = problem.message
         case RelayerClient.RelayerError.timedOut:
             title = "Still going through"

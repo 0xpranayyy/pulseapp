@@ -25,6 +25,7 @@ struct AccountSheet: View {
     let goTo: (AppTab) -> Void
     let deposit: () -> Void
 
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var confirmingSignOut = false
     @State private var confirmingUnlink = false
     @State private var beat = 0
@@ -137,14 +138,16 @@ struct AccountSheet: View {
                         .tracking(Typography.displayTracking)
                         .foregroundStyle(Brand.ink)
                         .contentTransition(.numericText())
-                    HStack(spacing: Layout.Space.s) {
+                    // The same three parts, and the same total, as Portfolio.
+                    FlowLayout(spacing: Layout.Space.s, lineSpacing: Layout.Space.xxs) {
                         legend(Brand.ink, session.availableBalance, "cash")
-                        legend(Brand.markLilac, session.portfolioValue, "in positions")
+                        legend(Brand.markLilac, session.portfolioValue, perps >= 0.01 ? "predictions" : "in positions")
+                        if perps >= 0.01 { legend(Brand.inkTertiary, perps, "perps") }
                     }
                     Text(accountLine(address))
                         .font(Typography.caption)
                         .foregroundStyle(Brand.inkTertiary)
-                        .lineLimit(1)
+                        .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
                         .padding(.top, Layout.Space.xxs)
                 } else {
                     Text("Guest")
@@ -171,7 +174,12 @@ struct AccountSheet: View {
 
     private var total: Double? {
         guard session.availableBalance != nil || session.portfolioValue != nil else { return nil }
-        return (session.availableBalance ?? 0) + (session.portfolioValue ?? 0)
+        return (session.availableBalance ?? 0) + (session.portfolioValue ?? 0) + perps
+    }
+
+    /// Perps money sits apart at Polymarket, but it's still yours.
+    private var perps: Double {
+        environment.perpsAccount.isReady ? environment.perpsAccount.total : 0
     }
 
     private func legend(_ color: Color, _ amount: Double?, _ label: String) -> some View {
@@ -181,7 +189,7 @@ struct AccountSheet: View {
                 .font(Typography.subheadline.monospacedDigit())
                 .foregroundStyle(Brand.inkSecondary)
                 .lineLimit(1)
-                .minimumScaleFactor(0.8)
+                .minimumScaleFactor(0.6)
         }
     }
 
@@ -190,7 +198,9 @@ struct AccountSheet: View {
     @ViewBuilder
     private var actions: some View {
         if signedIn {
-            HStack(spacing: Layout.Space.m) {
+            let layout = typeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(spacing: Layout.Space.s)) : AnyLayout(HStackLayout(spacing: Layout.Space.m))
+            layout {
                 Button(action: deposit) { Label("Deposit", systemImage: "plus") }
                     .buttonStyle(.primary)
                 Button { goTo(.portfolio) } label: { Label("Portfolio", systemImage: "briefcase") }
@@ -344,20 +354,13 @@ struct DepositSheet: View {
     }
 
     /// "0x7f3A 9c21 …": groups of four, so it can be checked by eye.
+    /// Fours counted from after "0x", so the first and last four read the
+    /// way every wallet shows them: "0x9a4B … beef".
     private var grouped: String {
-        let body = Array(checksummed)
-        var lines: [String] = []
-        var line = ""
-        for (index, char) in body.enumerated() {
-            if index > 0, index % 4 == 0 { line += " " }
-            if index > 0, index % 24 == 0 {
-                lines.append(line.trimmingCharacters(in: .whitespaces))
-                line = ""
-            }
-            line.append(char)
-        }
-        lines.append(line.trimmingCharacters(in: .whitespaces))
-        return lines.joined(separator: "\n")
+        let digits = Array(checksummed.dropFirst(2))
+        let fours = stride(from: 0, to: digits.count, by: 4).map { String(digits[$0..<min($0 + 4, digits.count)]) }
+        let half = (fours.count + 1) / 2
+        return "0x" + fours.prefix(half).joined(separator: " ") + "\n" + fours.dropFirst(half).joined(separator: " ")
     }
 }
 

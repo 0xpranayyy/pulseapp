@@ -103,7 +103,7 @@ final class ActivityViewModel {
             return
         } catch {
             problem = ScreenProblem(error, fallback: scope == .openOrders
-                ? "Couldn't load your open orders." : "Couldn't load your history.")
+                ? "Couldn’t load your open orders." : "Couldn’t load your history.")
         }
     }
 
@@ -157,7 +157,7 @@ final class ActivityViewModel {
         } catch let error as APIError {
             cancelError = error.userMessage
         } catch {
-            cancelError = "Couldn't cancel that order."
+            cancelError = "Couldn’t cancel that order."
         }
         return false
     }
@@ -318,7 +318,7 @@ struct ActivityView: View {
         case .failed(let reason):
             StateView(
                 icon: "bolt.horizontal.circle",
-                title: "Trading isn't connected",
+                title: "Trading isn’t connected",
                 message: (reason.map { $0 + " " } ?? "") + "Your history still works; open orders need the connection.",
                 actionTitle: "Reconnect",
                 action: { Task { await environment.session.retrySetup() } }
@@ -570,17 +570,17 @@ struct OpenOrderRow: View {
     var body: some View {
         // The quiet row: picture, the market, what the order is, how much
         // has filled, and Cancel at the end of the line.
-        HStack(alignment: .center, spacing: Layout.Space.m) {
+        EventRowLayout {
             MarketArt(url: (market?.icon ?? market?.image).flatMap(URL.init(string:)), fallbackText: market?.displayTitle ?? "Order",
                       size: 44, cornerRadius: 12)
                 .accessibilityHidden(true)
-
-            VStack(alignment: .leading, spacing: Layout.Space.xxs) {
+        } words: {
                 // A placeholder line holds the height until the name arrives.
-                Text(market?.question ?? market?.displayTitle ?? " ")
+                // Two lines: one cut "…$55,000 in D" just where the date starts.
+                Text(market?.question ?? market?.displayTitle ?? "Loading the name of the market this order is on")
                     .font(Typography.body)
                     .foregroundStyle(Brand.ink)
-                    .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
+                    .lineLimit(typeSize.isAccessibilitySize ? 5 : 2)
                     .redacted(reason: market == nil ? .placeholder : [])
                 // "Buy Yes at 42¢": one sentence, so it wraps as words.
                 Text("\(Text(order.side == .buy ? "Buy" : "Sell")) \(Text(order.outcome ?? "").foregroundStyle(outcomeTint)) \(Text("at \(Format.cents(order.price))"))")
@@ -589,13 +589,11 @@ struct OpenOrderRow: View {
                 HStack(spacing: Layout.Space.xs) {
                     FillRing(fraction: order.fillFraction)
                     Text(progressLine)
-                        .lineLimit(1)
+                        .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
                 }
                 .font(Typography.footnote.monospacedDigit())
                 .foregroundStyle(Brand.inkTertiary)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-
+        } trailing: {
             // Destructive, so it is a word to aim for, with a full target.
             Button { confirmingCancel = true } label: {
                 Text("Cancel")
@@ -618,7 +616,7 @@ struct OpenOrderRow: View {
             Button("Keep order", role: .cancel) {}
         } message: {
             Text(order.fillFraction > 0
-                 ? "The \(Format.shares(order.remainingSize)) unfilled shares are removed from the book. Shares already filled stay in your portfolio."
+                 ? "The \(Format.shares(order.remainingSize)) unfilled shares are cancelled. Shares already filled stay in your portfolio."
                  : "This order is removed from the book. Nothing has filled yet.")
         }
     }
@@ -634,7 +632,7 @@ struct FillRing: View {
             Circle().stroke(Brand.inkTertiary.opacity(0.5), lineWidth: 1.5)
             Circle()
                 .trim(from: 0, to: min(1, max(0, fraction)))
-                .stroke(Brand.markLilac, style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+                .stroke(Brand.lilacLine, style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
                 .rotationEffect(.degrees(-90))
         }
         .frame(width: 10, height: 10)

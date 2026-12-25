@@ -428,7 +428,7 @@ struct PulseSharePage: View {
                             .foregroundStyle(Brand.inkTertiary)
                     }
                 }
-                .tint(Brand.markLilac)
+                .tint(Brand.lilacLine)
             }
         }
     }

@@ -51,7 +51,7 @@ final class LiveViewModel {
         } catch {
             if games.isEmpty {
                 if case .cancelled? = error as? APIError { return }
-                state = .failed(ScreenProblem(error, fallback: "Couldn't load live games. Pull down to try again."))
+                state = .failed(ScreenProblem(error, fallback: "Couldn’t load live games. Pull down to try again."))
             }
         }
     }

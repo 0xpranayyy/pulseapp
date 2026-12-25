@@ -13,9 +13,16 @@ mkdir -p "$OUT" build_logs
 # no Max, Plus, mini, SE, Air or foldable, so screenshots are one display at
 # the usual 6.3-inch size.
 read -r RUNTIME TYPE < <(xcrun simctl list runtimes -j | python3 -c '
-import json, re, sys
+import json, os, re, sys
+small = os.environ.get("SMALL")
 def rank(t):
     name = t["name"]
+    if small:
+        # The narrowest first: the SE, then a mini, then the "e" models.
+        for n, pattern in enumerate([r"SE", r"mini", r"\d+e$"]):
+            if name.startswith("iPhone") and re.search(pattern, name):
+                return (3 - n, int((re.search(r"\d+", name) or [0])[0]))
+        return None
     if not name.startswith("iPhone") or re.search(r"Max|Plus|mini|SE|Air|Duo|Fold|Flip", name):
         return None
     number = re.search(r"\d+", name)
@@ -30,7 +37,11 @@ for r in json.load(sys.stdin)["runtimes"]:
         k = rank(t)
         if k is None:
             continue
-        key = ([int(p) for p in r["version"].split(".")], k)
+        version = [int(p) for p in r["version"].split(".")]
+        # For a small phone the size matters more than the newest iOS.
+        if small and version[0] < 26:
+            continue
+        key = (k, version) if small else (version, k)
         if best is None or key > best[0]:
             best = (key, r["identifier"], t["identifier"], t["name"])
 print("Chose:", best[3], file=sys.stderr)
@@ -538,6 +549,87 @@ if [ "${ONLY:-}" = perps ]; then
   PREFIX=large-
   for screen in home-perps perp-market perp-ticket perp-position; do shoot dark "$screen" 13; done
   xcrun simctl ui "$UDID" content_size large
+  unset DATA PREFIX
+  ls "$OUT"
+  exit 0
+fi
+
+# ONLY=review: every screen of the app, for an end-to-end look: signed in on
+# the demo account, signed out, light, the largest text and offline. With
+# SMALL=1 it runs the main screens on the smallest iPhone instead.
+# Only the screens the review's second pass changed, on either phone.
+if [ "${ONLY:-}" = recheck ]; then
+  # SCREENS names just a few instead, at the largest text on the full-size phone.
+  if [ -n "${SCREENS:-}" ]; then
+    if [ -n "${SMALL:-}" ]; then
+      PREFIX=small-
+      for screen in $SCREENS; do shoot dark "$screen" 17; done
+    else
+      for screen in onboarding-1 trade; do PREFIX=out- shoot dark "$screen" 17; done
+      xcrun simctl ui "$UDID" content_size accessibility-extra-extra-extra-large
+      for screen in $SCREENS; do DATA=demo PREFIX=large- shoot dark "$screen" 17; done
+    fi
+    ls "$OUT"
+    exit 0
+  fi
+  [ -n "${SMALL:-}" ] && PREFIX=small-
+  DATA=demo
+  if [ -n "${SMALL:-}" ]; then
+    for screen in portfolio-buy portfolio-sell game combo drawer portfolio; do shoot dark "$screen" 17; done
+    unset DATA
+    for screen in onboarding-5 onboarding-4 trade link-phrase; do shoot dark "$screen" 17; done
+    ls "$OUT"
+    exit 0
+  fi
+  for screen in portfolio-buy portfolio-sell drawer portfolio search delete; do shoot dark "$screen" 16; done
+  shoot light portfolio-buy 16
+  xcrun simctl ui "$UDID" content_size accessibility-extra-extra-extra-large
+  PREFIX=large-
+  for screen in search watchlist activity profile portfolio-buy drawer home-lower; do shoot dark "$screen" 16; done
+  xcrun simctl ui "$UDID" content_size large
+  unset DATA PREFIX
+  for screen in trade link-phrase onboarding-5; do PREFIX=out- shoot dark "$screen" 17; done
+  ls "$OUT"
+  exit 0
+fi
+
+if [ "${ONLY:-}" = review ]; then
+  DATA=demo
+  if [ -n "${SMALL:-}" ]; then
+    PREFIX=small-
+    for screen in home home-lower home-sports search market market-lower game portfolio portfolio-holding portfolio-buy portfolio-sell \
+                  activity live drawer profile deposit withdraw goals combo combo-review combo-market home-perps perp-market perp-ticket perp-position; do
+      shoot dark "$screen" 13
+    done
+    unset DATA
+    for screen in onboarding-1 onboarding-2 onboarding-3 onboarding-4 onboarding-5 onboarding-6 signin link-key link-phrase result-bought; do shoot dark "$screen" 13; done
+    ls "$OUT"
+    exit 0
+  fi
+  for screen in home home-folded home-lower home-bottom home-new home-live home-sports home-crypto home-politics home-perps \
+                search search-results search-empty filters live watchlist most-traded league \
+                market market-lower market-bottom rules game game-lines \
+                portfolio portfolio-lower portfolio-holding portfolio-redeemable portfolio-lost portfolio-buy portfolio-sell portfolio-money \
+                activity activity-history drawer profile profile-lower goals deposit withdraw delete combo combo-review; do
+    shoot dark "$screen" 12
+  done
+  for screen in home home-lower home-sports search search-results live watchlist market market-lower game portfolio portfolio-holding portfolio-buy \
+                activity drawer profile deposit withdraw goals; do
+    shoot light "$screen" 12
+  done
+  xcrun simctl ui "$UDID" content_size accessibility-extra-extra-extra-large
+  PREFIX=large-
+  for screen in home home-sports search filters live watchlist market market-lower rules portfolio portfolio-holding portfolio-buy activity drawer profile \
+                deposit withdraw delete goals; do
+    shoot dark "$screen" 12
+  done
+  xcrun simctl ui "$UDID" content_size large
+  unset DATA PREFIX
+  for screen in portfolio activity trade signin link-key link-phrase legal onboarding-1 onboarding-2 onboarding-3 onboarding-4 onboarding-5 onboarding-6; do
+    PREFIX=out- shoot dark "$screen" 11
+  done
+  DATA=offline PREFIX=offline-
+  for screen in home search live market portfolio activity; do shoot dark "$screen" 10; done
   unset DATA PREFIX
   ls "$OUT"
   exit 0

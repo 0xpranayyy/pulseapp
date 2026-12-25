@@ -49,7 +49,7 @@ final class WatchlistViewModel {
             delisted = gone
             let shown = ids.contains { cache[$0] != nil }
             problem = shown ? nil : firstError.map {
-                ScreenProblem($0, fallback: "Couldn't load your watchlist. Pull down to try again.")
+                ScreenProblem($0, fallback: "Couldn’t load your watchlist. Pull down to try again.")
             } ?? (gone > 0 ? ScreenProblem(
                 title: "These markets are gone",
                 message: "Polymarket no longer lists the markets you starred.",

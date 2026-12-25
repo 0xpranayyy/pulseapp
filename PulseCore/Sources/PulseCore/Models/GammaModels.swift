@@ -495,7 +495,13 @@ public extension Event {
 
     /// The title to show: a ladder reads with its closest-to-even strike,
     /// the one its row's number belongs to.
-    var displayTitle: String { isLadder ? title(filling: favourite?.label) : (title ?? slug ?? id) }
+    var displayTitle: String {
+        let shown = isLadder ? title(filling: favourite?.label) : (title ?? slug ?? id)
+        // "launch a token by ... ?" would wrap with "... ?" on its own line.
+        // A ladder's empty blank leaves the same gap: "by … ?".
+        guard shown.contains("...") || shown.contains("…") else { return shown }
+        return shown.replacingOccurrences(of: "\\s*(\\.\\.\\.|…)\\s*\\?", with: "…?", options: .regularExpression)
+    }
     var tradableMarkets: [Market] { (markets ?? []).filter(\.isTradable) }
 
     /// True when the event should be shown as a list of competing outcomes

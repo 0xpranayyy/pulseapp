@@ -48,11 +48,14 @@ struct SignInView: View {
             Brand.canvas.ignoresSafeArea()
 
             GeometryReader { proxy in
+                // The smallest iPhones: a smaller pass, so the terms at the
+                // bottom are on screen without scrolling.
+                let isShort = proxy.size.height + proxy.safeAreaInsets.top < 700
                 ScrollView {
-                    VStack(spacing: Layout.Space.l) {
-                        scene
+                    VStack(spacing: isShort ? Layout.Space.s : Layout.Space.l) {
+                        scene(isShort: isShort)
 
-                        Spacer(minLength: Layout.Space.l)
+                        Spacer(minLength: isShort ? 0 : Layout.Space.l)
 
                         Group {
                             if let destination = visibleCodeDestination {
@@ -109,12 +112,13 @@ struct SignInView: View {
     /// The pass, then the promise. On the code step the pass stays, smaller,
     /// and the headline steps aside. Scrolls with the content, so the
     /// keyboard never pushes a field off screen.
-    private var scene: some View {
-        VStack(spacing: Layout.Space.xl) {
+    private func scene(isShort: Bool) -> some View {
+        let scale: CGFloat = isAwaitingCode ? 0.78 : isShort ? 0.8 : 1
+        return VStack(spacing: isShort ? Layout.Space.l : Layout.Space.xl) {
             AccountPass(status: passStatus, isWorking: auth.state == .working)
-                .scaleEffect(isAwaitingCode ? 0.78 : 1, anchor: .top)
-                .frame(height: isAwaitingCode ? AccountPass.height * 0.78 : AccountPass.height, alignment: .top)
-                .padding(.top, isAwaitingCode ? 72 : 104)
+                .scaleEffect(scale, anchor: .top)
+                .frame(height: AccountPass.height * scale, alignment: .top)
+                .padding(.top, isAwaitingCode || isShort ? 72 : 104)
 
             if !isAwaitingCode {
                 VStack(spacing: Layout.Space.s) {
@@ -142,7 +146,7 @@ struct SignInView: View {
     /// The pass's last line: where sign-in is, in two words or so.
     private var passStatus: String {
         switch auth.state {
-        case .signedIn: return "You're in"
+        case .signedIn: return "You’re in"
         case .working: return codeDestination == nil ? "Signing in" : "Checking the code"
         case .awaitingCode(let destination): return "Code sent to \(destination)"
         default: return "Ready in under a minute"
@@ -264,7 +268,7 @@ struct SignInView: View {
     /// The legal sentence with its two links underlined, so they read as
     /// tappable.
     private static let legalText: AttributedString = {
-        var text = (try? AttributedString(markdown: "Trading carries risk. You accept the [terms](pulse-sheet://legal) · [How you're protected](pulse-sheet://protection)"))
+        var text = (try? AttributedString(markdown: "Trading carries risk. You accept the [terms](pulse-sheet://legal) · [How you’re protected](pulse-sheet://protection)"))
             ?? AttributedString("Prediction markets carry risk. By continuing you accept the risks and terms.")
         for run in text.runs where run.link != nil {
             text[run.range].swiftUI.underlineStyle = Text.LineStyle(pattern: .solid)
@@ -442,7 +446,7 @@ struct SignInView: View {
     }
 
     private var notConfiguredNote: some View {
-        Text("Sign-in isn't configured in this build. Set PRIVY_CLIENT_ID in Config.xcconfig.")
+        Text("Sign-in isn’t configured in this build. Set PRIVY_CLIENT_ID in Config.xcconfig.")
             .font(Typography.caption)
             .foregroundStyle(ink.opacity(0.7))
             .multilineTextAlignment(.center)

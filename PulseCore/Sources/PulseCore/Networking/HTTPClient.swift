@@ -37,23 +37,23 @@ public enum APIError: Error, Sendable, Equatable {
     public var userMessage: String {
         switch self {
         case .invalidURL:
-            "Pulse couldn't build that request. Try again."
+            "Pulse couldn’t build that request. Try again."
         case .transport:
             "The connection dropped. Check your connection and try again."
         case .offline:
-            "You're offline. Connect to Wi-Fi or mobile data and try again."
+            "You’re offline. Connect to Wi-Fi or mobile data and try again."
         case .timedOut:
             "Polymarket is taking too long to answer. Your money is safe; try again in a moment."
         case .unreachable:
-            "Pulse can't reach Polymarket right now. Your money is safe; check your connection and try again."
+            "Pulse can’t reach Polymarket right now. Your money is safe; check your connection and try again."
         case .http(let status, _) where status == 404:
-            "That isn't available anymore."
+            "That isn’t available anymore."
         case .http(let status, _) where status >= 500:
             "Your money is safe. Polymarket is having trouble right now; try again in a minute."
         case .http(let status, let body):
-            Self.serverReason(body) ?? "Polymarket couldn't process that request (error \(status))."
+            Self.serverReason(body) ?? "Polymarket couldn’t process that request (error \(status))."
         case .decoding:
-            "Polymarket answered in a format Pulse couldn't read. Try again, and update Pulse if it keeps happening."
+            "Polymarket answered in a format Pulse couldn’t read. Try again, and update Pulse if it keeps happening."
         case .unauthorized:
             "Your connection to Polymarket expired. Pull down to reconnect."
         case .rateLimited:
@@ -68,14 +68,14 @@ public enum APIError: Error, Sendable, Equatable {
     /// A short heading for a full-screen error.
     public var userTitle: String {
         switch self {
-        case .offline: "You're offline"
+        case .offline: "You’re offline"
         case .timedOut: "Taking too long"
-        case .unreachable, .transport: "Can't reach Polymarket"
-        case .http(let status, _) where status >= 500: "Polymarket isn't responding"
+        case .unreachable, .transport: "Can’t reach Polymarket"
+        case .http(let status, _) where status >= 500: "Polymarket isn’t responding"
         case .http(let status, _) where status == 404: "Not available"
         case .rateLimited: "One moment"
         case .unauthorized: "Connection expired"
-        case .decoding: "Couldn't read the reply"
+        case .decoding: "Couldn’t read the reply"
         default: "Something went wrong"
         }
     }

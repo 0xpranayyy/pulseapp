@@ -380,7 +380,7 @@ struct TradeReceiptScreen: View {
                 OrderPulse(seed: result.orderId ?? market)
                     .frame(height: 30)
                 HStack {
-                    Text(isPlaced ? "Resting on Polymarket's order book" : "Matched on Polymarket · Polygon")
+                    Text(isPlaced ? "Resting on Polymarket’s order book" : "Matched on Polymarket · Polygon")
                     Spacer()
                     if let id = result.orderId { Text(EthereumAddress.short(id)).monospacedDigit() }
                 }

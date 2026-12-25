@@ -186,7 +186,7 @@ final class NewFeedModel: HomeTopicModel {
         } catch {
             guard !Task.isCancelled, events.isEmpty else { return }
             if case .cancelled? = error as? APIError { return }
-            state = .failed(ScreenProblem(error, fallback: "Couldn't load new markets. Pull down to try again."))
+            state = .failed(ScreenProblem(error, fallback: "Couldn’t load new markets. Pull down to try again."))
         }
     }
 
@@ -323,7 +323,7 @@ final class SportsFeedModel: HomeTopicModel {
 
         if case .failure(let error) = next, isEmpty {
             if case .cancelled? = error as? APIError { return }
-            state = .failed(ScreenProblem(error, fallback: "Couldn't load games. Pull down to try again."))
+            state = .failed(ScreenProblem(error, fallback: "Couldn’t load games. Pull down to try again."))
         } else {
             state = .loaded
         }
@@ -428,7 +428,7 @@ final class CryptoFeedModel: HomeTopicModel {
         guard !Task.isCancelled else { return }
         if case .failure(let error) = fetched, isEmpty {
             if case .cancelled? = error as? APIError { return }
-            state = .failed(ScreenProblem(error, fallback: "Couldn't load crypto markets. Pull down to try again."))
+            state = .failed(ScreenProblem(error, fallback: "Couldn’t load crypto markets. Pull down to try again."))
         } else {
             state = .loaded
         }

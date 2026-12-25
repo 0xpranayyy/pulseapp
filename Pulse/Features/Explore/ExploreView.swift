@@ -255,10 +255,10 @@ final class ExploreViewModel {
             if events.isEmpty && isSearching { problem = nil }
         } catch let error as APIError {
             guard revision == generation, !Task.isCancelled, error != .cancelled else { return }
-            if events.isEmpty { problem = ScreenProblem(error, fallback: "Couldn't load markets.") }
+            if events.isEmpty { problem = ScreenProblem(error, fallback: "Couldn’t load markets.") }
         } catch {
             guard revision == generation, !Task.isCancelled else { return }
-            if events.isEmpty { problem = ScreenProblem(error, fallback: "Couldn't load markets. Try again.") }
+            if events.isEmpty { problem = ScreenProblem(error, fallback: "Couldn’t load markets. Try again.") }
         }
     }
 }
@@ -283,7 +283,7 @@ struct ExploreView: View {
     @Environment(AppChrome.self) private var chrome: AppChrome?
     @State private var model: ExploreViewModel?
     @State private var route: MarketRoute?
-    @State private var showsFilters = false
+    @State private var showsFilters = ScreenshotRoute.is("filters")
 
     private static let topID = "explore.top"
 
@@ -322,8 +322,10 @@ struct ExploreView: View {
                         model.sort = sort
                         Task { await model.reload() }
                     }
-                    .presentationDetents([.medium, .large])
+                    // Tall enough for all six; it scrolls at larger text.
+                    .presentationDetents([.height(470), .large])
                     .presentationDragIndicator(.visible)
+                    .presentationBackground(Brand.canvas)
                 }
             }
         }
@@ -335,6 +337,8 @@ struct ExploreView: View {
                 await model?.reload()
                 await chips
             }
+            if ScreenshotRoute.is("search-results") { model?.query = "bitcoin" }
+            if ScreenshotRoute.is("search-empty") { model?.query = "zzqqxx" }
             // The audit run switches categories the way a thumb would, so
             // its frames show whether anything above the list moves.
             if ScreenshotRoute.is("search-switch"), let model {
@@ -477,7 +481,9 @@ struct ExploreView: View {
             .padding(.top, Layout.Space.xxxl)
             .frame(maxWidth: .infinity)
         } else {
-            if !model.isSearching {
+            // Only when the order was changed: the tab above already says
+            // "Trending" or "Sports".
+            if !model.isSearching, model.category.sort == nil, model.sort != .volume24hr {
                 Text(model.listTitle)
                     .font(Typography.caption)
                     .foregroundStyle(Brand.inkTertiary)
@@ -565,12 +571,10 @@ private struct SubtopicChips: View {
 
 // MARK: - Sort sheet
 
-/// Every sort, each saying what it does, with one button to apply.
-///
-/// The choice is held in the sheet until "Show markets", so trying options
-/// does not reload the list behind it on every tap.
+/// Every sort, each saying what it does. One tap picks it and closes the
+/// sheet: six choices, no second button to find.
 private struct SortSheet: View {
-    @State var selection: GammaService.Sort
+    let selection: GammaService.Sort
     let onApply: (GammaService.Sort) -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -581,7 +585,8 @@ private struct SortSheet: View {
                 VStack(alignment: .leading, spacing: Layout.Space.l) {
                     RowGroup(items: GammaService.Sort.allCases.map(SortOption.init), separatorInset: 40, maximumColumns: 1) { _, option in
                         Button {
-                            withAnimation(Motion.quick) { selection = option.sort }
+                            onApply(option.sort)
+                            dismiss()
                         } label: {
                             row(option)
                         }
@@ -594,21 +599,10 @@ private struct SortSheet: View {
             .navigationTitle("Sort by")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("Reset") {
-                        withAnimation(Motion.quick) { selection = .volume24hr }
-                    }
-                    .disabled(selection == .volume24hr)
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { dismiss() } label: { Image(systemName: "xmark") }
+                        .accessibilityLabel("Close")
                 }
-            }
-            .safeAreaInset(edge: .bottom) {
-                Button("Show markets") {
-                    onApply(selection)
-                    dismiss()
-                }
-                .buttonStyle(.primary)
-                .padding(.horizontal, Layout.gutter)
-                .padding(.bottom, Layout.Space.s)
             }
         }
     }
@@ -660,7 +654,7 @@ private struct SortOption: Identifiable {
         switch sort {
         case .volume24hr: "Most traded in the last 24 hours"
         case .volume: "Most traded since they opened"
-        case .liquidity: "Deepest order books, smallest price impact"
+        case .liquidity: "Easiest to trade without moving the price"
         case .startDate: "Recently opened"
         case .endDate: "Resolving soonest"
         case .competitive: "Odds closest to 50/50"

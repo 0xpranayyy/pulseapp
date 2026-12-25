@@ -153,12 +153,12 @@ final class HomeViewModel {
             if busiest != nil || featured != nil { lastUpdated = Date() }
             if trending.isEmpty && topStories.isEmpty && matches.isEmpty {
                 if case .failure(let error) = busiestResult {
-                    state = .failed(ScreenProblem(error, fallback: "Couldn't load markets. Pull down to try again."))
+                    state = .failed(ScreenProblem(error, fallback: "Couldn’t load markets. Pull down to try again."))
                 } else {
                     // Both feeds answered, with nothing open to show.
                     state = .failed(ScreenProblem(
                         title: "No open markets right now",
-                        message: "Polymarket isn't listing anything we can show. Pull down to check again.",
+                        message: "Polymarket isn’t listing anything we can show. Pull down to check again.",
                         icon: "tray", isCalm: true))
                 }
             } else {
@@ -275,11 +275,11 @@ struct HomeView: View {
     @State private var homeTab = "home"
     @State private var visibleTab = "home"
     @State private var loadingTab: String?
-    @State private var showsMostTraded = false
+    @State private var showsMostTraded = ScreenshotRoute.is("most-traded")
     /// Scrolled past the match cards: the top bar gives way to the live one.
     @State private var isFolded = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var league: LeagueStore.Shortcut?
+    @State private var league: LeagueStore.Shortcut? = ScreenshotRoute.is("league") ? LeagueStore.shortcuts.first : nil
     @State private var perp: PerpRoute?
     private var theme: Palette.Theme { Palette.Tabs.fallback }
 
@@ -345,7 +345,7 @@ struct HomeView: View {
             #endif
             let opensTrade = ScreenshotRoute.is("trade") || ScreenshotRoute.result != nil
             let opensMarket = ScreenshotRoute.is("market") || ScreenshotRoute.is("market-lower")
-                || ScreenshotRoute.is("market-bottom")
+                || ScreenshotRoute.is("market-bottom") || ScreenshotRoute.is("rules")
             if opensMarket || opensTrade,
                let event = model?.topStories.first ?? model?.trending.first {
                 route = MarketRoute(
@@ -558,8 +558,8 @@ struct HomeView: View {
                 if model.refreshFailed {
                     InlineNotice(
                         message: model.lastUpdated.map {
-                            "Couldn't refresh · updated \(Format.relative($0).lowercased())"
-                        } ?? "Couldn't refresh markets.",
+                            "Couldn’t refresh · updated \(Format.relative($0).lowercased())"
+                        } ?? "Couldn’t refresh markets.",
                         actionTitle: "Retry"
                     ) {
                         Task { await reload(force: true) }
@@ -567,6 +567,9 @@ struct HomeView: View {
                     .padding(.horizontal, Layout.gutter)
                 }
 
+                // A page that failed says so once, with no placeholders under
+                // it that look like something is still on its way.
+                let hasFailed = if case .failed = model.state { true } else { false }
                 if case .failed(let problem) = model.state, model.trending.isEmpty {
                     StateView.problem(problem, ink: theme.onField) {
                         Task { await reload(force: true) }
@@ -584,7 +587,7 @@ struct HomeView: View {
                     }
                     .padding(.top, Layout.Space.m)
                     .transition(.opacity)
-                } else if !model.hasMatches, model.state == .idle || model.isFilling {
+                } else if !model.hasMatches, !hasFailed, model.state == .idle || model.isFilling {
                     SkeletonBlock(height: MatchCard.height, cornerRadius: MatchCard.radius)
                         .padding(.horizontal, Layout.gutter)
                         .padding(.top, Layout.Space.m)
@@ -606,7 +609,7 @@ struct HomeView: View {
                     .transition(.opacity.combined(with: .scale(scale: 0.97)))
                 }
 
-                if model.trending.isEmpty && (model.isFilling || model.state == .idle) {
+                if model.trending.isEmpty && !hasFailed && (model.isFilling || model.state == .idle) {
                     // The busiest list is the heaviest; its rows hold their
                     // place until it lands, so nothing jumps.
                     VStack(spacing: 0) {
