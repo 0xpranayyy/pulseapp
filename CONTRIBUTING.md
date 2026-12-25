@@ -4,7 +4,7 @@ How changes get into Pulse, and how to keep the history easy to read.
 
 ## Branches
 
-Name a branch after what it changes, in lowercase words joined by hyphens, with one of these in front:
+`main` is what's released. `develop` is where the next build comes together. For anything else, start from `develop` and name the branch after what it changes, in lowercase words joined by hyphens, with one of these in front:
 
 | Prefix | For | Example |
 |---|---|---|

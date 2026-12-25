@@ -14,7 +14,7 @@ How a change gets from a branch to someone's phone.
 | `ios-testflight-status` | Says whether Apple has finished with a build |
 | `ios-crash-reports` | Collects crash reports from TestFlight |
 
-`ios-testflight` creates the certificate and profiles itself and picks the next build number. It runs on every push to the main branch, or from **Start new build** in Codemagic.
+`ios-testflight` creates the certificate and profiles itself and picks the next build number. Start it with **Start new build** in Codemagic. Once Codemagic is connected to GitHub, every push to `main` starts it too.
 
 **The order that works**
 

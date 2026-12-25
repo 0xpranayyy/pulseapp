@@ -47,11 +47,6 @@ workflows:
   # Launches the Debug build in the Simulator on every screen, light and
   # dark, and saves screenshots as artifacts. Needs no Apple credentials.
   ios-screenshots:
-    triggering:
-      events: [push]
-      branch_patterns:
-        - pattern: codex/pulse-trade-review
-          include: true
     name: Pulse · screenshots
     instance_type: mac_mini_m2
     max_build_duration: 60
@@ -254,8 +249,6 @@ workflows:
         - push
       branch_patterns:
         - pattern: main
-          include: true
-        - pattern: claude/practical-cannon-2s7m77
           include: true
       cancel_previous_builds: true
 

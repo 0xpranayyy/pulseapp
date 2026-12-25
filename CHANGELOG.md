@@ -13,6 +13,8 @@ throughout; the number in brackets is the build. Times are UTC.
 **Repo**
 - A shorter README with real screens, and separate guides for developing, design and
   releasing. Contribution rules, branch names and a pull request form.
+- The main branch is `main` and day-to-day work goes to `develop`. The history was
+  rewritten so every commit has one author; files and dates are unchanged.
 - 23 unused views and types removed (about 1,300 lines). Design boards moved to
   `docs/design/`.
 
