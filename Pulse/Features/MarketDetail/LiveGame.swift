@@ -240,7 +240,7 @@ final class LiveGame {
         let leading = new.home == new.away ? nil : (new.home > new.away ? MatchSide.home : .away)
         for change in ScoreChange.scored(from: old, to: new) {
             let units = family == .soccer || family == .hockey ? change.points : 1
-            for _ in 0..<units {
+            for _ in 0..<max(units, 0) {
                 marks.append(ScoreMark(side: change.side, points: units == 1 ? change.points : 1,
                                        progress: at, minute: minute, margin: new.home - new.away))
             }

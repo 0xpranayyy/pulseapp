@@ -93,7 +93,7 @@ struct GoalsView: View {
         return LazyVGrid(columns: columns, spacing: Layout.Space.s) {
             stat("\(journal.entries.count)", "Calls")
             stat("\(journal.rightCount)", "Right")
-            stat(journal.accuracy.map { "\(Int(($0 * 100).rounded()))%" } ?? "–", "Accuracy")
+            stat(journal.accuracy.map { "\(($0 * 100).whole)%" } ?? "–", "Accuracy")
             stat("\(journal.bestStreak())", "Best streak")
         }
     }

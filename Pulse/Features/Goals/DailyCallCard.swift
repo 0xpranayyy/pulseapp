@@ -157,7 +157,7 @@ struct DailyCallCard: View {
                     }
                 }
                 .frame(height: 6)
-                Text("\(Int((agree * 100).rounded()))% of the market agrees with you")
+                Text("\((agree * 100).whole)% of the market agrees with you")
                     .font(Typography.caption)
                     .foregroundStyle(Brand.inkSecondary)
                     .contentTransition(.numericText())
@@ -241,7 +241,7 @@ struct CallResolvedCard: View {
                     .foregroundStyle(Brand.inkSecondary)
                     .lineLimit(2)
                 if let accuracy = environment.calls.journal.accuracy {
-                    Text("\(environment.calls.journal.rightCount) of \(environment.calls.journal.resolved.count) right · \(Int((accuracy * 100).rounded()))%")
+                    Text("\(environment.calls.journal.rightCount) of \(environment.calls.journal.resolved.count) right · \((accuracy * 100).whole)%")
                         .font(Typography.caption)
                         .foregroundStyle(right ? Brand.markLilac : Brand.inkTertiary)
                 }

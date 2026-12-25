@@ -179,6 +179,9 @@ final class GlowCache {
     private let backdrops: NSCache<NSString, UIImage> = {
         let cache = NSCache<NSString, UIImage>()
         cache.countLimit = 8
+        // A full-screen picture takes up to 10 MB. iOS closes an app that
+        // holds too much, so these get a ceiling of their own.
+        cache.totalCostLimit = 32 * 1024 * 1024
         return cache
     }()
     private var palettes: [URL: PicturePalette] = [:]
@@ -219,7 +222,7 @@ final class GlowCache {
     nonisolated static let colourSpan = 440 / (PictureGlow.defaultHeight + PictureGlow.reach)
 
     nonisolated private static func render(_ palette: PicturePalette, dark: Bool) -> CGImage? {
-        let width = 96, height = Int((96 * (PictureGlow.defaultHeight + PictureGlow.reach) / 390).rounded())
+        let width = 96, height = (96 * (PictureGlow.defaultHeight + PictureGlow.reach) / 390).whole
         guard let context = CGContext(
             data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
             space: CGColorSpace(name: CGColorSpace.sRGB)!,
@@ -277,7 +280,8 @@ final class GlowCache {
             GlowCache.upscale(box.image, to: target).map(ImageBox.init) ?? box
         }.value
         let image = UIImage(cgImage: finished.image)
-        backdrops.setObject(image, forKey: url.absoluteString as NSString)
+        backdrops.setObject(image, forKey: url.absoluteString as NSString,
+                            cost: finished.image.bytesPerRow * finished.image.height)
         return image
     }
 

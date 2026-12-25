@@ -35,7 +35,7 @@ public enum Format {
         case 1_000...:
             return "\(sign)$\(trim(magnitude / 1_000))K"
         default:
-            return "\(sign)$\(Int(magnitude.rounded()))"
+            return "\(sign)$\(magnitude.whole)"
         }
     }
 
@@ -69,7 +69,7 @@ public enum Format {
     /// One decimal unless it would be `.0`.
     private static func trim(_ value: Double) -> String {
         value >= 100 || value == value.rounded()
-            ? String(Int(value.rounded()))
+            ? String(value.whole)
             : String(format: "%.1f", value)
     }
 
@@ -83,7 +83,7 @@ public enum Format {
         // resolution values, and showing them on an open market is wrong.
         if percent > 0, percent < 1 { return "<1%" }
         if percent < 100, percent > 99 { return ">99%" }
-        return "\(Int(percent.rounded()))%"
+        return "\(percent.whole)%"
     }
 
     /// The other side of a two-sided line (Nuggets to Lakers, Under to
@@ -94,7 +94,7 @@ public enum Format {
         let percent = value * 100
         if percent > 99, percent < 100 { return "<1%" }
         if percent > 0, percent < 1 { return ">99%" }
-        return "\(100 - Int(percent.rounded()))%"
+        return "\(100 - percent.whole)%"
     }
 
     /// `67.3%` where a single point matters, as on the trade sheet.
@@ -118,7 +118,7 @@ public enum Format {
     /// The ticket must distinguish every supported tick, down to 0.01¢.
     public static func tradePrice(_ value: Double?) -> String {
         guard let value, value.isFinite, (0...1).contains(value) else { return "—" }
-        let units = Int((value * 10_000).rounded())
+        let units = (value * 10_000).whole
         if units % 100 == 0 { return "\(units / 100)¢" }
         if units % 10 == 0 { return "\(units / 100).\(units % 100 / 10)¢" }
         return String(format: "%.2f¢", Double(units) / 100)
@@ -128,13 +128,16 @@ public enum Format {
     public static func cents(_ value: Double?) -> String {
         guard let value, value.isFinite else { return "—" }
         let raw = (value * 100).rounded()
-        // 0¢ and 100¢ are resolution values. Showing them next to ">99%" on
-        // an open market is a contradiction, and "buy at 100¢" implies a
-        // trade that cannot win anything.
-        if value > 0, value < 1 {
-            return "\(Int(min(99, max(1, raw))))¢"
+        // 0¢ and 100¢ are resolution values: on an open market they would
+        // contradict "<1%" and offer a trade that cannot win anything. The
+        // first and last cent show their tenths instead, because 0.3¢
+        // rounded to 1¢ is three times the real price.
+        if value > 0, value < 1, value < 0.00995 || value > 0.99005 {
+            if value < 0.00095 { return "<0.1¢" }
+            if value > 0.99905 { return ">99.9¢" }
+            return preciseCents(value)
         }
-        return "\(Int(raw))¢"
+        return "\(raw.whole)¢"
     }
 
     /// A price on a book that ticks in tenths of a cent: `99.1¢`, `0.5¢`,
@@ -155,7 +158,7 @@ public enum Format {
         let sign = points > 0 ? "+" : "−"
         return abs(points) < 1
             ? "\(sign)\(String(format: "%.1f", abs(points)))"
-            : "\(sign)\(Int(abs(points).rounded()))"
+            : "\(sign)\(abs(points).whole)"
     }
 
     /// `+12.4%` for returns on money.
@@ -195,7 +198,7 @@ public enum Format {
     /// One decimal, dropped when it is zero: `5.3`, `240.7`, `12`.
     private static func trimOne(_ value: Double) -> String {
         let rounded = (value * 10).rounded() / 10
-        return rounded == rounded.rounded() ? String(Int(rounded)) : String(format: "%.1f", rounded)
+        return rounded == rounded.rounded() ? String(rounded.whole) : String(format: "%.1f", rounded)
     }
 
     // MARK: Time

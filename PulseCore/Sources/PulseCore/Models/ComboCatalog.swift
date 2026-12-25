@@ -271,7 +271,7 @@ public enum ComboCatalog {
     }
 
     static func signed(_ line: Double) -> String {
-        let size = abs(line) == abs(line).rounded() ? String(Int(abs(line))) : String(abs(line))
+        let size = abs(line) == abs(line).rounded() ? String(abs(line).whole) : String(abs(line))
         return (line < 0 ? "−" : "+") + size
     }
 }

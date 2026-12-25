@@ -198,7 +198,7 @@ struct TugBar: View {
     var twoSided: Bool = false
 
     private var p: Double { min(1, max(0, probability)) }
-    private var cents: Int { Int((p * 100).rounded()) }
+    private var cents: Int { (p * 100).whole }
     private var gap: CGFloat { size == .row ? 2 : 3 }
 
     var body: some View {
@@ -301,7 +301,7 @@ struct ChangeChip: View {
     /// A small capsule behind it, for chips sitting on artwork or colour.
     var filled: Bool = false
 
-    private var points: Int { Int((change * 100).rounded()) }
+    private var points: Int { (change * 100).whole }
     private var rising: Bool { points >= 0 }
 
     var body: some View {

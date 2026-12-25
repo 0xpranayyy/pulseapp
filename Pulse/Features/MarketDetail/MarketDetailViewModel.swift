@@ -67,7 +67,8 @@ final class MarketDetailViewModel {
 
     /// The single line, for a plain Yes/No market.
     var history: [PricePoint] { lines.first?.points ?? [] }
-    private(set) var holders: [Holder] = []
+    /// The biggest holders of each side, first outcome then second.
+    private(set) var holderSides: [[Holder]] = []
     private(set) var recentTrades: [MarketTrade] = []
     /// Other live events sharing a tag with this one.
     private(set) var relatedEvents: [Event] = []
@@ -325,7 +326,7 @@ final class MarketDetailViewModel {
         livePrice = nil
         errorMessage = nil
         lastUpdate = nil
-        holders = []
+        holderSides = []
         recentTrades = []
         // The same lines stay up while they reload; a different chart
         // starts from its skeleton rather than showing the old one.
@@ -406,12 +407,18 @@ final class MarketDetailViewModel {
         // One request per distinct token: a two-sided line's sides share one.
         var fetched: [String: [PricePoint]] = [:]
         var failure: Error?
-        for token in Set(tokens) {
-            guard generation == chartGeneration, !Task.isCancelled else { return }
-            do {
-                fetched[token] = try await data.priceHistory(tokenId: token, interval: interval)
-            } catch {
-                failure = failure ?? error
+        // Side by side: four lines one after another took four round trips.
+        // Each task returns its answer alone, never a (token, answer) pair:
+        // see `concurrentMap`.
+        let distinct = Array(Set(tokens))
+        let answers: [Result<[PricePoint], Error>] = await concurrentMap(distinct) { [data, interval] token in
+            do { return .success(try await data.priceHistory(tokenId: token, interval: interval)) }
+            catch { return .failure(error) }
+        }
+        for (token, answer) in zip(distinct, answers) {
+            switch answer {
+            case .success(let points): fetched[token] = points
+            case .failure(let error): failure = failure ?? error
             }
         }
         guard generation == chartGeneration, !Task.isCancelled else { return }
@@ -444,21 +451,18 @@ final class MarketDetailViewModel {
         guard let conditionId = selectedMarket.conditionId else { return }
         let groups = (try? await data.holders(conditionId: conditionId, limit: 10)) ?? []
         guard conditionId == selectedMarket.conditionId else { return }
-        // Holders for the outcome currently in view.
-        let index = isViewingYes ? 0 : 1
-        holders = groups
-            .flatMap(\.holders)
-            .filter { ($0.outcomeIndex ?? 0) == index }
-            .sorted { $0.amount > $1.amount }
-            .prefix(8)
-            .map { $0 }
+        let all = groups.flatMap(\.holders)
+        holderSides = [0, 1].map { index in
+            Array(all.filter { ($0.outcomeIndex ?? 0) == index }.sorted { $0.amount > $1.amount }.prefix(5))
+        }
     }
 
     private func loadTrades() async {
         guard let conditionId = selectedMarket.conditionId else { return }
-        let page = try? await data.trades(conditionId: conditionId, limit: 15)
+        let page = try? await data.trades(conditionId: conditionId, limit: 100)
         guard conditionId == selectedMarket.conditionId else { return }
-        recentTrades = page?.items ?? []
+        // A failed refresh keeps the trades already on screen.
+        if let items = page?.items, items != recentTrades { recentTrades = items }
     }
 
     /// Related markets: other open events under this event's primary tag.

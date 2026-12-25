@@ -392,7 +392,7 @@ private struct ProgressRail: View {
         .animation(Motion.expressive, value: progress)
         .accessibilityElement()
         .accessibilityLabel("Progress")
-        .accessibilityValue("\(Int((progress * 100).rounded())) percent")
+        .accessibilityValue("\((progress * 100).whole) percent")
     }
 }
 
@@ -922,7 +922,7 @@ private struct LessonPage: View {
                     Text(ex.side)
                         .font(Typography.body)
                         .foregroundStyle(Ground.ink)
-                    Text("\(Int((ex.price * 100).rounded()))% chance, priced by traders")
+                    Text("\((ex.price * 100).whole)% chance, priced by traders")
                         .font(Typography.caption)
                         .foregroundStyle(Ground.inkSecondary)
                 }

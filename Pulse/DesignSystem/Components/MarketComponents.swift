@@ -439,6 +439,9 @@ struct FeaturedEventCard: View {
     var width: CGFloat? = 300
 
     private var category: MarketCategory { event.category }
+    /// The market the number belongs to. A question with a blank is titled
+    /// with one of its answers, so the number has to be that answer's.
+    private var lead: Market? { event.isLadder ? event.favourite?.market ?? event.primaryMarket : event.primaryMarket }
 
     var body: some View { zoomed.marketZoomSource("FeaturedEventCard/\(event.id)") }
 
@@ -484,7 +487,7 @@ struct FeaturedEventCard: View {
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                if let market = event.primaryMarket {
+                if let market = lead {
                     Text(Format.probability(market.yesProbability))
                         .font(Typography.title3.monospacedDigit())
                         .foregroundStyle(Brand.ink)
@@ -493,8 +496,8 @@ struct FeaturedEventCard: View {
                 }
             }
             HStack(spacing: Layout.Space.s) {
-                if let market = event.primaryMarket {
-                    Text(event.isMultiOutcome ? market.displayTitle : "Yes")
+                if let market = lead {
+                    Text(event.isMultiOutcome && !event.isLadder ? market.displayTitle : "Yes")
                         .lineLimit(1)
                     if !event.isMultiOutcome, let change = market.dayChange, abs(change) >= 0.005 {
                         ChangeChip(change: change)

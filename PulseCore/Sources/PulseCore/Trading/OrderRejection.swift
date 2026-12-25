@@ -152,6 +152,6 @@ public enum OrderRejection: Equatable, Sendable {
         let digits = tail.prefix { $0.isNumber || $0 == "." }
         guard !digits.isEmpty else { return nil }
         let value = Double(digits) ?? 0
-        return value == value.rounded() ? String(Int(value)) : String(digits)
+        return value == value.rounded() ? String(value.whole) : String(digits)
     }
 }

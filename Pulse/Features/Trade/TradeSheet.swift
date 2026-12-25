@@ -160,7 +160,7 @@ final class TradeViewModel {
     var maxSpend: String? {
         guard let balance = availableBalance, balance >= 1 else { return nil }
         let cents = (balance * 100).rounded(.down) / 100
-        return cents == cents.rounded() ? String(Int(cents)) : String(format: "%.2f", cents)
+        return cents == cents.rounded() ? String(cents.whole) : String(format: "%.2f", cents)
     }
 
     // MARK: Loading

@@ -20,8 +20,9 @@ public struct LenientDouble: Codable, Hashable, Sendable {
     public init(from decoder: Decoder) throws {
         let c = try decoder.singleValueContainer()
         if c.decodeNil() { value = nil; return }
-        if let d = try? c.decode(Double.self) { value = d; return }
-        if let s = try? c.decode(String.self) { value = Double(s); return }
+        if let d = try? c.decode(Double.self) { value = d.isFinite ? d : nil; return }
+        // "NaN" and "inf" parse as doubles, and no price is either.
+        if let s = try? c.decode(String.self) { value = Double(s).flatMap { $0.isFinite ? $0 : nil }; return }
         if let i = try? c.decode(Int.self) { value = Double(i); return }
         value = nil
     }
@@ -42,8 +43,12 @@ public struct LenientInt: Codable, Hashable, Sendable {
         let c = try decoder.singleValueContainer()
         if c.decodeNil() { value = nil; return }
         if let i = try? c.decode(Int.self) { value = i; return }
-        if let d = try? c.decode(Double.self) { value = Int(d); return }
-        if let s = try? c.decode(String.self) { value = Int(s) ?? Double(s).map(Int.init); return }
+        // `Int(d)` stops the app when `d` is too large or not a number.
+        if let d = try? c.decode(Double.self) { value = Int(exactly: d.rounded(.towardZero)); return }
+        if let s = try? c.decode(String.self) {
+            value = Int(s) ?? Double(s).flatMap { Int(exactly: $0.rounded(.towardZero)) }
+            return
+        }
         value = nil
     }
 
@@ -165,12 +170,46 @@ public enum PolyDate {
     /// Postgres timestamp (e.g. `tag.publishedAt`). Tries each in turn.
     public static func parse(_ string: String?) -> Date? {
         guard let string, !string.isEmpty else { return nil }
-
+        // Nearly every date is "2026-12-25T12:00:00Z". Sorting and filtering
+        // a feed reads hundreds, and a formatter takes far longer than this.
+        if let d = plainUTC(string) { return d }
         if let d = isoFractional.withLock({ $0.date(from: string) }) { return d }
         if let d = isoPlain.withLock({ $0.date(from: string) }) { return d }
         if let d = dayOnly.withLock({ $0.date(from: string) }) { return d }
         if let d = postgres.withLock({ $0.date(from: string) }) { return d }
         return nil
+    }
+
+    /// Reads "yyyy-MM-ddTHH:mm:ssZ", with or without fractions of a second.
+    /// Anything else is nil, and left to the formatters.
+    static func plainUTC(_ string: String) -> Date? {
+        let b = Array(string.utf8)
+        guard b.count >= 20, b.count <= 30, b[4] == 45, b[7] == 45, b[10] == 84,
+              b[13] == 58, b[16] == 58, b[b.count - 1] == 90 else { return nil }
+        func number(_ from: Int, _ length: Int) -> Int? {
+            var value = 0
+            for i in from..<(from + length) {
+                guard b[i] >= 48, b[i] <= 57 else { return nil }
+                value = value * 10 + Int(b[i] - 48)
+            }
+            return value
+        }
+        guard let year = number(0, 4), let month = number(5, 2), let day = number(8, 2),
+              let hour = number(11, 2), let minute = number(14, 2), let second = number(17, 2),
+              year >= 1970, (1...12).contains(month), hour < 24, minute < 60, second < 60 else { return nil }
+        let leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0
+        let lengths = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+        guard day >= 1, day <= lengths[month - 1] else { return nil }
+
+        var fraction = 0.0
+        if b.count > 20 {
+            guard b[19] == 46, b.count > 21, let digits = number(20, b.count - 21) else { return nil }
+            fraction = Double(digits) / pow(10, Double(b.count - 21))
+        }
+        let past = year - 1
+        let days = past * 365 + past / 4 - past / 100 + past / 400 - 719_162
+            + lengths.prefix(month - 1).reduce(0, +) + day - 1
+        return Date(timeIntervalSince1970: Double(days * 86_400 + hour * 3600 + minute * 60 + second) + fraction)
     }
 
     private static let isoFractional = Locked<ISO8601DateFormatter>({

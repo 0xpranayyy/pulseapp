@@ -137,7 +137,7 @@ struct RecapView: View {
             }
             VStack(spacing: Layout.Space.s) {
                 if let accuracy = recap.accuracy {
-                    Text("\(Int((accuracy * 100).rounded()))%")
+                    Text("\((accuracy * 100).whole)%")
                         .font(BrandFont.display(.semibold, size: 88, relativeTo: .largeTitle).monospacedDigit())
                         .foregroundStyle(Color(hex: "A797FF"))
                     Text("of your calls were right")
@@ -165,7 +165,7 @@ struct RecapView: View {
                         .font(Typography.bodyMedium)
                         .foregroundStyle(Color(hex: "F4F4F6"))
                         .lineLimit(3)
-                    Text("You said \(best.side == .yes ? "Yes" : "No") when only \(Int((best.sidePrice * 100).rounded()))% agreed")
+                    Text("You said \(best.side == .yes ? "Yes" : "No") when only \((best.sidePrice * 100).whole)% agreed")
                         .font(Typography.caption)
                         .foregroundStyle(Color(hex: "A3A3AD"))
                 }
@@ -256,7 +256,7 @@ struct RecapShareCard: View {
                 .minimumScaleFactor(0.8)
             HStack(spacing: Layout.Space.xl) {
                 figure("\(recap.calls)", "calls")
-                figure(recap.accuracy.map { "\(Int(($0 * 100).rounded()))%" } ?? "–", "right")
+                figure(recap.accuracy.map { "\(($0 * 100).whole)%" } ?? "–", "right")
                 figure("\(recap.bestStreak)", "best streak")
             }
             .padding(.top, Layout.Space.m)

@@ -277,7 +277,9 @@ public actor HTTPClient {
 
                 var delay = pow(2.0, Double(attempt - 1)) * 0.4
                 if case .rateLimited(let retryAfter) = error, let retryAfter {
-                    delay = retryAfter
+                    // The server's wait, within reason: never negative, and
+                    // never so long that a screen seems stuck.
+                    delay = retryAfter.isFinite ? min(max(retryAfter, 0), 10) : 1
                 }
                 // Jitter avoids a thundering herd when many cells refresh at once.
                 delay += Double.random(in: 0...0.2)

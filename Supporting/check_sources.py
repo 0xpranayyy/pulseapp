@@ -335,6 +335,39 @@ def check_hot_reload_scope():
     return out
 
 
+def check_async_tuples():
+    """An async closure must not return a tuple from inside do/catch.
+
+    Swift 6.4.2, optimising, hands back freed memory for it: every market
+    page crashed as its chart arrived. A named struct, or the value alone,
+    is safe. Tuples are refused in any such closure, do/catch or not, so
+    adding error handling later can't bring the crash back.
+    """
+    opener = re.compile(r"(concurrentMap\(|\bTask(\.detached)?\b(\([^)]*\))? *\{|addTask)")
+    literal = re.compile(r"(\breturn|\bin) \((.*)\)\s*\}?\s*$")
+    for path in app_files + core_files:
+        lines = strip_comments(path.read_text()).split("\n")
+        for start, line in enumerate(lines):
+            if not opener.search(line) or "func " in line:
+                continue
+            indent = len(line) - len(line.lstrip())
+            for i in range(start, min(start + 80, len(lines))):
+                text = lines[i]
+                if i > start and text.strip() and len(text) - len(text.lstrip()) <= indent:
+                    break
+                found = literal.search(re.sub(r'"(\\.|[^"\\])*"', '""', text))
+                if found is None:
+                    continue
+                depth, commas = 0, 0
+                for char in found.group(2):
+                    depth += (char in "([{") - (char in ")]}")
+                    if depth < 0:
+                        break
+                    commas += char == "," and depth == 0
+                if commas and depth == 0:
+                    yield f"{path.name}:{i + 1}: a tuple returned from an async closure"
+
+
 def main() -> int:
     checks = [
         ("undeclared properties", check_undeclared_properties),
@@ -348,6 +381,7 @@ def main() -> int:
         ("secrets in logs", check_secret_logging),
         ("privacy declarations", check_privacy_declarations),
         ("hot reload scope", check_hot_reload_scope),
+        ("tuples from async closures", check_async_tuples),
     ]
     total = 0
     for label, fn in checks:

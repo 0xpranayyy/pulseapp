@@ -112,7 +112,7 @@ public enum ActivityFormat {
     public static func change(_ points: Double) -> String? {
         let scaled = points * 100
         guard abs(scaled) >= 0.5 else { return nil }
-        return (scaled > 0 ? "+" : "−") + String(Int(abs(scaled).rounded()))
+        return (scaled > 0 ? "+" : "−") + String(abs(scaled).whole)
     }
 
     /// A short title that survives truncation in a Lock Screen banner.

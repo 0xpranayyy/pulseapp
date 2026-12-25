@@ -47,12 +47,14 @@ struct Ripple: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var start = Date()
+    /// The rings are over, so nothing needs redrawing.
+    @State private var isDone = false
 
     var body: some View {
         if reduceMotion {
             Color.clear.frame(width: size, height: size)
         } else {
-            TimelineView(.animation) { timeline in
+            TimelineView(.animation(paused: isDone)) { timeline in
                 let t = timeline.date.timeIntervalSince(start)
                 Canvas { context, canvas in
                     let center = CGPoint(x: canvas.width / 2, y: canvas.height / 2)
@@ -68,6 +70,12 @@ struct Ripple: View {
             .frame(width: size * 2.4, height: size * 2.4)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
+            .task(id: style == .once) {
+                isDone = false
+                guard style == .once else { return }
+                do { try await Task.sleep(for: .seconds(1.6)) } catch { return }
+                isDone = true
+            }
         }
     }
 
@@ -104,11 +112,12 @@ struct ConfettiBurst: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var start = Date()
+    @State private var isDone = false
     private let lifetime: TimeInterval = 1.5
 
     var body: some View {
         if !reduceMotion {
-            TimelineView(.animation) { timeline in
+            TimelineView(.animation(paused: isDone)) { timeline in
                 let t = timeline.date.timeIntervalSince(start) - 0.22
                 Canvas { context, size in
                     guard t > 0, t < lifetime else { return }
@@ -132,6 +141,10 @@ struct ConfettiBurst: View {
             }
             .allowsHitTesting(false)
             .accessibilityHidden(true)
+            .task {
+                do { try await Task.sleep(for: .seconds(lifetime + 0.5)) } catch { return }
+                isDone = true
+            }
         }
     }
 

@@ -5,6 +5,65 @@ throughout; the number in brackets is the build. Times are UTC.
 
 ## Next build
 
+Nothing yet.
+
+## Build 48: 25 Dec, 13:36
+
+The crash test ran clean: 8.5 minutes of random browsing, 6.5 minutes of trading
+and saving a card, on a simulator. The crash testers reported on earlier builds is
+still not identified.
+
+**Crashes**
+- Every market page crashed as its chart arrived, in this build only: it came
+  in with the faster charts and never reached TestFlight. Apple's Swift 6.4.2
+  compiler breaks an async closure that returns a pair from a `do`/`catch`.
+  The three places written that way are changed, and
+  `Supporting/check_sources.py` now refuses it.
+- Saving a share card, receipt or sticker to Photos: the permission text iOS
+  requires was missing, so it never asked. It does now.
+- One odd figure from a server (far too large, or not a number), a combo with
+  an enormous payout, a huge withdrawal amount or a market listed twice could
+  each close the app. None can now.
+- A system callback from the vibration engine could arrive on the wrong
+  thread and close the app.
+- A new crash hunt uses the app at random and records crashes, freezes and
+  memory (`ONLY=hunt`).
+
+**Speed**
+- The odds chart asks for all its lines at once, not one after another.
+- Home downloads about half as much: games already have lists of their own.
+- Dates are read without a formatter, which sorting a feed did hundreds of times.
+- Rings and confetti stop redrawing once they finish.
+- Large pictures and downloads keep less in memory.
+
+**Crash reports**
+- If Pulse stops unexpectedly, it asks on the next open whether to send a
+  report. It holds the place in the code, the versions and the phone model:
+  no name, account or wallet. Settings has a switch to always send them.
+
+**Relay: reports and alerts** (live since 25 Dec, 12:48)
+- Takes those reports, groups the same fault together, and sends an alert for
+  a new one. Checks Polymarket and the website every five minutes, and alerts
+  when one goes down or comes back.
+
+**Relay** (live since 25 Dec, 12:30)
+- Live matches have a request limit of their own, so people watching a match
+  on one mobile network can't use up what a withdrawal needs.
+
+**Market page**
+- **Market page, lower half (redrawn):** below the chart is no longer grey
+  lists. "What your money buys" shows the average price $20, $100, $1,000 or
+  $10K really pays. "Latest trades" draws the last 100 as circles sized by
+  money. "Who's holding" puts both sides back to back. The full order book and
+  every trade are one tap away.
+- **Dates:** a "by when" market shows its dates in order on a line, with the
+  ones that have passed folded away.
+- **Tiny prices:** a price under 1¢ or over 99¢ shows its tenth, so 0.3¢ no
+  longer reads as 1¢.
+- **Related markets:** a card's number now belongs to the date in its title.
+
+## Build 47: 25 Dec, 11:56 ([#18](https://github.com/0xpranayyy/pulseapp/pull/18))
+
 - **Wording:** plainer words where trades used jargon ("Now, at the best price"
   instead of "fill and kill"), and the same apostrophes everywhere.
 - **Light mode:** small grey and green text is a shade darker, so it reads

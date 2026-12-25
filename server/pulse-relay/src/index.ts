@@ -13,6 +13,7 @@
  * the device.
  */
 import { createRemoteJWKSet, jwtVerify } from 'jose';
+import { alertDaily, fileReport, MAX_REPORT_BYTES, parseReport, watchServices } from './alerts';
 import { builderHeaders } from './hmac';
 import { findPlays, parseQuery } from './plays';
 
@@ -28,16 +29,22 @@ export interface Env {
   READS?: RateLimiter;
   /** Requests per IP before the token is checked, so floods stay cheap. */
   CALLERS?: RateLimiter;
+  /** Live plays per IP that aren't already cached. */
+  PLAYS?: RateLimiter;
+  /** Crash reports per IP. */
+  REPORTS?: RateLimiter;
+  /** Where alerts go: a Discord, Slack or Telegram webhook. A Cloudflare secret. */
+  ALERT_WEBHOOK?: string;
   /** Wallets each user has used (`[[kv_namespaces]]`). Optional in tests. */
   WALLETS?: WalletStore;
   /** Privy app secret, for deleting a user's account. A Cloudflare secret. */
   PRIVY_APP_SECRET?: string;
 }
 
-/** The two KV calls the relay uses. */
+/** The KV calls the relay uses. */
 export type WalletStore = {
   get(key: string): Promise<string | null>;
-  put(key: string, value: string): Promise<void>;
+  put(key: string, value: string, options?: { expirationTtl?: number }): Promise<void>;
   delete?(key: string): Promise<void>;
 };
 
@@ -163,7 +170,7 @@ export async function upstreamFetch(url: string, init: RequestInit, ms: number, 
 
 /** The route's name for logs: never an id, an address or a stranger's path. */
 export function routeName(path: string): string {
-  if (path === '/account/delete' || path === '/sports/plays') return path;
+  if (path === '/account/delete' || path === '/sports/plays' || path === '/reports') return path;
   if (!path.startsWith('/relayer/')) return 'unknown';
   const relayerPath = path.slice('/relayer'.length);
   if (ROUTES[relayerPath]) return path;
@@ -175,7 +182,7 @@ export function routeName(path: string): string {
  * took. No account, wallet, address, token or body is ever in it.
  */
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, context?: Context): Promise<Response> {
     const path = new URL(request.url).pathname;
     if (path === '/health') return json({ ok: true });
     const started = Date.now();
@@ -192,15 +199,31 @@ export default {
     });
     if (response.status >= 500) console.error(line);
     else console.log(line);
+    // Polymarket's daily limit on wallet actions, or a fault of our own:
+    // people can't set up or withdraw, so someone should hear today.
+    const urgent = trace.upstream === 429
+      ? alertDaily('relayer-limit', 'Polymarket is refusing wallet actions: the daily limit may be used up. New accounts and withdrawals are stopping.', env)
+      : trace.reason === 'exception'
+        ? alertDaily('exception', `The relay hit an error of its own on ${routeName(path)}.`, env)
+        : undefined;
+    if (urgent) context ? context.waitUntil(urgent) : await urgent;
     return response;
   },
+
+  /** Every five minutes: is everything Pulse relies on answering? */
+  async scheduled(_event: unknown, env: Env): Promise<void> {
+    await watchServices(env);
+  },
 };
+
+type Context = { waitUntil(work: Promise<unknown>): void };
 
 async function handle(request: Request, env: Env, trace: Trace): Promise<Response> {
   const url = new URL(request.url);
 
   if (url.pathname === '/account/delete') return deleteAccount(request, env, trace);
   if (url.pathname === '/sports/plays') return sportsPlays(request, env);
+  if (url.pathname === '/reports') return report(request, env);
   if (!url.pathname.startsWith('/relayer/')) return json({ error: 'not found' }, 404);
 
   const relayerPath = url.pathname.slice('/relayer'.length);
@@ -450,6 +473,20 @@ export async function deleteAccount(request: Request, env: Env, trace: Trace = {
   return json({ deleted: true });
 }
 
+/** A crash report someone chose to send. Anonymous: it needs no sign-in and is tied to no one. */
+export async function report(request: Request, env: Env): Promise<Response> {
+  if (request.method !== 'POST') return json({ error: 'method not allowed' }, 405);
+  const ip = request.headers.get('CF-Connecting-IP') ?? 'unknown';
+  if (!(await limited(env.REPORTS, `ip:${ip}`))) return json({ error: 'too many requests' }, 429);
+  if (Number(request.headers.get('Content-Length') ?? '0') > MAX_REPORT_BYTES) return json({ error: 'body too large' }, 413);
+  const body = await request.text();
+  if (body.length > MAX_REPORT_BYTES) return json({ error: 'body too large' }, 413);
+  const parsed = parseReport(body);
+  if (typeof parsed === 'string') return json({ error: parsed }, 400);
+  await fileReport(parsed, env);
+  return json({ ok: true }, 202);
+}
+
 // MARK: Wallet binding
 
 /** The wallet a write acts for: the owner for submits, the wallet for session-key changes. */
@@ -526,8 +563,6 @@ async function limited(limiter: RateLimiter | undefined, key: string): Promise<b
  */
 export async function sportsPlays(request: Request, env: Env, cache: Cache | undefined = globalCache()): Promise<Response> {
   if (request.method !== 'GET') return json({ error: 'method not allowed' }, 405);
-  const ip = request.headers.get('CF-Connecting-IP') ?? 'unknown';
-  if (!(await limited(env.CALLERS, `ip:${ip}`))) return json({ error: 'too many requests' }, 429);
   const url = new URL(request.url);
   const query = parseQuery(url);
   if (typeof query === 'string') return json({ error: query }, 400);
@@ -539,6 +574,12 @@ export async function sportsPlays(request: Request, env: Env, cache: Cache | und
   );
   const hit = await cache?.match(key);
   if (hit) return hit;
+
+  // Only an answer that has to be fetched counts, and on a limit of its
+  // own. A mobile network puts many phones behind one address, and people
+  // watching a match must never use up what a withdrawal needs.
+  const ip = request.headers.get('CF-Connecting-IP') ?? 'unknown';
+  if (!(await limited(env.PLAYS, `ip:${ip}`))) return json({ error: 'too many requests' }, 429);
 
   const get = async (source: string) => {
     // Scoreboards change slowly; a game's plays every few seconds.

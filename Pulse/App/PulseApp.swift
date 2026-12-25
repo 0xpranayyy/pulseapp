@@ -15,6 +15,7 @@ struct PulseApp: App {
         // front of the network, which has to happen before any service
         // creates its session.
         StressData.install()
+        HangWatch.install()
         _environment = State(initialValue: AppEnvironment())
         // Artwork goes through `ImagePipeline` on `NetworkCache.session`;
         // anything else that reaches for URLSession.shared gets the same
@@ -309,6 +310,15 @@ struct RootView: View {
             }
         }
         .animation(Motion.standard, value: environment.perpsAccount.alarm?.id)
+        .overlay(alignment: .top) {
+            let reports = environment.crashReports
+            if reports.shouldAsk, environment.settings.hasOnboarded, environment.perpsAccount.alarm == nil {
+                CrashNote(send: { reports.send() }, dismiss: { reports.discard() })
+                    .padding(.top, Layout.Space.xs)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
+        .animation(Motion.standard, value: environment.crashReports.shouldAsk)
         .adaptiveTabStyle()
         // Line icons in both states: the glass pill marks the selection, so
         // a filled variant would say it twice.

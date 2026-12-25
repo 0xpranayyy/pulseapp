@@ -18,7 +18,7 @@ enum ComboWords {
     /// "$10", "$24.69", "$1.2K".
     static func money(_ dollars: Double) -> String {
         if dollars >= 100_000 { return Format.compactCurrency(dollars) }
-        return dollars == dollars.rounded() ? "$\(Int(dollars).formatted(.number.locale(Locale(identifier: "en_US"))))" : Format.currency(dollars)
+        return dollars == dollars.rounded() ? "$\(dollars.whole.formatted(.number.locale(Locale(identifier: "en_US"))))" : Format.currency(dollars)
     }
 
     static func when(_ leg: ComboLeg, now: Date = .now) -> String? {
