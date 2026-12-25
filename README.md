@@ -11,7 +11,7 @@
   <a href="https://www.pulseswipe.online">Website</a> · <a href="docs/SCREENS.md">Every screen</a> · <a href="CHANGELOG.md">Changelog</a> · <a href="docs/README.md">Guides</a> · <a href="SECURITY.md">Security</a>
 </p>
 
-<a href="docs/SCREENS.md"><picture><source media="(prefers-color-scheme: light)" srcset="docs/screens/hero-light.webp"><img src="docs/screens/hero-dark.webp" width="100%" alt="Five Pulse screens: a market's odds, Home, a live game, a combo and a perps position"></picture></a>
+<a href="docs/SCREENS.md"><picture><source media="(prefers-color-scheme: light)" srcset="docs/screens/hero-light.webp"><img src="docs/screens/hero-dark.webp" width="100%" alt="Five Pulse screens: a market's odds, Home, a game, a combo and a perps position"></picture></a>
 
 ## What it does
 

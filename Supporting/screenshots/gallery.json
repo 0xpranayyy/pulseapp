@@ -16,7 +16,7 @@
       {"id": "market-dates", "name": "By when", "data": "demo"},
       {"id": "market-lower", "name": "What your money buys", "data": "demo"},
       {"id": "market-trades", "name": "Latest trades", "data": "demo", "blur": [[0.15, 0.821, 0.48, 0.843], [0.52, 0.821, 0.695, 0.843]]},
-      {"id": "game", "name": "A live game", "data": "demo"},
+      {"id": "game", "name": "A game", "data": "demo"},
       {"id": "search", "name": "Search", "data": "demo"}
     ]},
     {"title": "Trading", "line": "One number to choose, and a receipt at the end.", "screens": [
@@ -51,7 +51,7 @@
       {"id": "recap-2", "name": "Your week", "calls": true},
       {"id": "unlock", "name": "A new sticker", "calls": true}
     ]},
-    {"title": "Getting started", "line": "Three taps to your first market.", "screens": [
+    {"title": "Getting started", "line": "From the first screen to your account.", "screens": [
       {"id": "onboarding-1", "name": "Welcome"},
       {"id": "onboarding-3", "name": "How it works"},
       {"id": "signin", "name": "Sign in"},

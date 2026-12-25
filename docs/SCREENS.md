@@ -8,14 +8,14 @@ What's live, what's moving and what's new.
 
 <table>
 <tr>
-<td align="center" width="25%"><picture><source media="(prefers-color-scheme: light)" srcset="screens/home-light.webp"><img src="screens/home-dark.webp" width="200" alt="Home: Popular"></picture><br><sub>Popular</sub></td>
-<td align="center" width="25%"><picture><source media="(prefers-color-scheme: light)" srcset="screens/home-live-light.webp"><img src="screens/home-live-dark.webp" width="200" alt="Home: Live"></picture><br><sub>Live</sub></td>
-<td align="center" width="25%"><picture><source media="(prefers-color-scheme: light)" srcset="screens/home-new-light.webp"><img src="screens/home-new-dark.webp" width="200" alt="Home: New"></picture><br><sub>New</sub></td>
-<td align="center" width="25%"><picture><source media="(prefers-color-scheme: light)" srcset="screens/home-sports-light.webp"><img src="screens/home-sports-dark.webp" width="200" alt="Home: Sports"></picture><br><sub>Sports</sub></td>
+<td align="center" width="33%"><picture><source media="(prefers-color-scheme: light)" srcset="screens/home-light.webp"><img src="screens/home-dark.webp" width="260" alt="Home: Popular"></picture><br><sub>Popular</sub></td>
+<td align="center" width="33%"><picture><source media="(prefers-color-scheme: light)" srcset="screens/home-live-light.webp"><img src="screens/home-live-dark.webp" width="260" alt="Home: Live"></picture><br><sub>Live</sub></td>
+<td align="center" width="33%"><picture><source media="(prefers-color-scheme: light)" srcset="screens/home-new-light.webp"><img src="screens/home-new-dark.webp" width="260" alt="Home: New"></picture><br><sub>New</sub></td>
 </tr>
 <tr>
-<td align="center" width="25%"><picture><source media="(prefers-color-scheme: light)" srcset="screens/home-crypto-light.webp"><img src="screens/home-crypto-dark.webp" width="200" alt="Home: Crypto"></picture><br><sub>Crypto</sub></td>
-<td align="center" width="25%"><picture><source media="(prefers-color-scheme: light)" srcset="screens/home-perps-light.webp"><img src="screens/home-perps-dark.webp" width="200" alt="Home: Perps"></picture><br><sub>Perps</sub></td>
+<td align="center" width="33%"><picture><source media="(prefers-color-scheme: light)" srcset="screens/home-sports-light.webp"><img src="screens/home-sports-dark.webp" width="260" alt="Home: Sports"></picture><br><sub>Sports</sub></td>
+<td align="center" width="33%"><picture><source media="(prefers-color-scheme: light)" srcset="screens/home-crypto-light.webp"><img src="screens/home-crypto-dark.webp" width="260" alt="Home: Crypto"></picture><br><sub>Crypto</sub></td>
+<td align="center" width="33%"><picture><source media="(prefers-color-scheme: light)" srcset="screens/home-perps-light.webp"><img src="screens/home-perps-dark.webp" width="260" alt="Home: Perps"></picture><br><sub>Perps</sub></td>
 </tr>
 </table>
 
@@ -25,14 +25,14 @@ The odds, then everything behind them.
 
 <table>
 <tr>
-<td align="center" width="25%"><picture><source media="(prefers-color-scheme: light)" srcset="screens/market-light.webp"><img src="screens/market-dark.webp" width="200" alt="Markets: Odds"></picture><br><sub>Odds</sub></td>
-<td align="center" width="25%"><picture><source media="(prefers-color-scheme: light)" srcset="screens/market-dates-light.webp"><img src="screens/market-dates-dark.webp" width="200" alt="Markets: By when"></picture><br><sub>By when</sub></td>
-<td align="center" width="25%"><picture><source media="(prefers-color-scheme: light)" srcset="screens/market-lower-light.webp"><img src="screens/market-lower-dark.webp" width="200" alt="Markets: What your money buys"></picture><br><sub>What your money buys</sub></td>
-<td align="center" width="25%"><picture><source media="(prefers-color-scheme: light)" srcset="screens/market-trades-light.webp"><img src="screens/market-trades-dark.webp" width="200" alt="Markets: Latest trades"></picture><br><sub>Latest trades</sub></td>
+<td align="center" width="33%"><picture><source media="(prefers-color-scheme: light)" srcset="screens/market-light.webp"><img src="screens/market-dark.webp" width="260" alt="Markets: Odds"></picture><br><sub>Odds</sub></td>
+<td align="center" width="33%"><picture><source media="(prefers-color-scheme: light)" srcset="screens/market-dates-light.webp"><img src="screens/market-dates-dark.webp" width="260" alt="Markets: By when"></picture><br><sub>By when</sub></td>
+<td align="center" width="33%"><picture><source media="(prefers-color-scheme: light)" srcset="screens/market-lower-light.webp"><img src="screens/market-lower-dark.webp" width="260" alt="Markets: What your money buys"></picture><br><sub>What your money buys</sub></td>
 </tr>
 <tr>
-<td align="center" width="25%"><picture><source media="(prefers-color-scheme: light)" srcset="screens/game-light.webp"><img src="screens/game-dark.webp" width="200" alt="Markets: A live game"></picture><br><sub>A live game</sub></td>
-<td align="center" width="25%"><picture><source media="(prefers-color-scheme: light)" srcset="screens/search-light.webp"><img src="screens/search-dark.webp" width="200" alt="Markets: Search"></picture><br><sub>Search</sub></td>
+<td align="center" width="33%"><picture><source media="(prefers-color-scheme: light)" srcset="screens/market-trades-light.webp"><img src="screens/market-trades-dark.webp" width="260" alt="Markets: Latest trades"></picture><br><sub>Latest trades</sub></td>
+<td align="center" width="33%"><picture><source media="(prefers-color-scheme: light)" srcset="screens/game-light.webp"><img src="screens/game-dark.webp" width="260" alt="Markets: A game"></picture><br><sub>A game</sub></td>
+<td align="center" width="33%"><picture><source media="(prefers-color-scheme: light)" srcset="screens/search-light.webp"><img src="screens/search-dark.webp" width="260" alt="Markets: Search"></picture><br><sub>Search</sub></td>
 </tr>
 </table>
 
@@ -42,14 +42,14 @@ One number to choose, and a receipt at the end.
 
 <table>
 <tr>
-<td align="center" width="25%"><picture><source media="(prefers-color-scheme: light)" srcset="screens/portfolio-buy-light.webp"><img src="screens/portfolio-buy-dark.webp" width="200" alt="Trading: Buy"></picture><br><sub>Buy</sub></td>
-<td align="center" width="25%"><picture><source media="(prefers-color-scheme: light)" srcset="screens/portfolio-sell-light.webp"><img src="screens/portfolio-sell-dark.webp" width="200" alt="Trading: Sell"></picture><br><sub>Sell</sub></td>
-<td align="center" width="25%"><picture><source media="(prefers-color-scheme: light)" srcset="screens/result-bought-light.webp"><img src="screens/result-bought-dark.webp" width="200" alt="Trading: Bought"></picture><br><sub>Bought</sub></td>
-<td align="center" width="25%"><picture><source media="(prefers-color-scheme: light)" srcset="screens/result-sold-light.webp"><img src="screens/result-sold-dark.webp" width="200" alt="Trading: Sold"></picture><br><sub>Sold</sub></td>
+<td align="center" width="33%"><picture><source media="(prefers-color-scheme: light)" srcset="screens/portfolio-buy-light.webp"><img src="screens/portfolio-buy-dark.webp" width="260" alt="Trading: Buy"></picture><br><sub>Buy</sub></td>
+<td align="center" width="33%"><picture><source media="(prefers-color-scheme: light)" srcset="screens/portfolio-sell-light.webp"><img src="screens/portfolio-sell-dark.webp" width="260" alt="Trading: Sell"></picture><br><sub>Sell</sub></td>
+<td align="center" width="33%"><picture><source media="(prefers-color-scheme: light)" srcset="screens/result-bought-light.webp"><img src="screens/result-bought-dark.webp" width="260" alt="Trading: Bought"></picture><br><sub>Bought</sub></td>
 </tr>
 <tr>
-<td align="center" width="25%"><picture><source media="(prefers-color-scheme: light)" srcset="screens/result-failed-light.webp"><img src="screens/result-failed-dark.webp" width="200" alt="Trading: Didn't go through"></picture><br><sub>Didn't go through</sub></td>
-<td align="center" width="25%"><picture><source media="(prefers-color-scheme: light)" srcset="screens/share-preview-light.webp"><img src="screens/share-preview-dark.webp" width="200" alt="Trading: Share card"></picture><br><sub>Share card</sub></td>
+<td align="center" width="33%"><picture><source media="(prefers-color-scheme: light)" srcset="screens/result-sold-light.webp"><img src="screens/result-sold-dark.webp" width="260" alt="Trading: Sold"></picture><br><sub>Sold</sub></td>
+<td align="center" width="33%"><picture><source media="(prefers-color-scheme: light)" srcset="screens/result-failed-light.webp"><img src="screens/result-failed-dark.webp" width="260" alt="Trading: Didn't go through"></picture><br><sub>Didn't go through</sub></td>
+<td align="center" width="33%"><picture><source media="(prefers-color-scheme: light)" srcset="screens/share-preview-light.webp"><img src="screens/share-preview-dark.webp" width="260" alt="Trading: Share card"></picture><br><sub>Share card</sub></td>
 </tr>
 </table>
 
@@ -107,7 +107,7 @@ One free prediction a day. No money involved.
 
 ## Getting started
 
-Three taps to your first market.
+From the first screen to your account.
 
 <table>
 <tr>

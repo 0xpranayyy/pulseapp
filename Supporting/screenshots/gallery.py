@@ -17,11 +17,19 @@ ROOT = HERE.parent.parent
 SHOTS = ROOT / "docs" / "screens"
 PAGE = ROOT / "docs" / "SCREENS.md"
 WIDTH = 480          # a screen in the gallery
-PER_ROW = 4
 LOOKS = ("dark", "light")
 
 plan = json.loads((HERE / "gallery.json").read_text())
 screens = [s for section in plan["sections"] for s in section["screens"]]
+
+
+def corners(image, radius):
+    from PIL import Image, ImageDraw
+
+    mask = Image.new("L", (image.width * 4, image.height * 4), 0)
+    ImageDraw.Draw(mask).rounded_rectangle((0, 0, mask.width - 1, mask.height - 1), radius * 4, fill=255)
+    image.putalpha(mask.resize(image.size, Image.LANCZOS))
+    return image
 
 
 def rounded(image, radius, outline):
@@ -30,14 +38,11 @@ def rounded(image, radius, outline):
 
     scale = 4
     big = (image.width * scale, image.height * scale)
-    mask = Image.new("L", big, 0)
-    ImageDraw.Draw(mask).rounded_rectangle((0, 0, big[0] - 1, big[1] - 1), radius * scale, fill=255)
     edge = Image.new("L", big, 0)
     ImageDraw.Draw(edge).rounded_rectangle((0, 0, big[0] - 1, big[1] - 1), radius * scale, outline=255, width=scale * 3 // 2)
     out = image.convert("RGB")
     out.paste(Image.new("RGB", out.size, outline), mask=edge.resize(out.size, Image.LANCZOS))
-    out.putalpha(mask.resize(out.size, Image.LANCZOS))
-    return out
+    return corners(out, radius)
 
 
 def load(folder, look, screen):
@@ -77,7 +82,7 @@ def hero(folder, look):
         shot = rounded(shot, round(w * 0.137), "#0B0B0D")
         ground.paste(shot, (x, (height - shot.height) // 2), shot)
         x += w + gap
-    ground.save(SHOTS / f"hero-{look}.webp", quality=88, method=4)
+    corners(ground, 44).save(SHOTS / f"hero-{look}.webp", quality=88, method=4)
 
 
 def website(folder, name, shown):
@@ -103,9 +108,11 @@ def page():
            "GitHub shows them dark or light to match your own setting.", ""]
     for section in plan["sections"]:
         out += [f"## {section['title']}", "", section["line"], "", "<table>"]
-        rows = [section["screens"][i:i + PER_ROW] for i in range(0, len(section["screens"]), PER_ROW)]
+        # Full rows: threes when the section divides by three, otherwise fours.
+        across = 3 if len(section["screens"]) % 3 == 0 else 4
+        rows = [section["screens"][i:i + across] for i in range(0, len(section["screens"]), across)]
         for row in rows:
-            cells = "".join(f'<td align="center" width="25%">{picture(s["id"], section["title"] + ": " + s["name"], 200)}<br><sub>{s["name"]}</sub></td>\n' for s in row)
+            cells = "".join(f'<td align="center" width="{100 // across}%">{picture(s["id"], section["title"] + ": " + s["name"], 260 if across == 3 else 200)}<br><sub>{s["name"]}</sub></td>\n' for s in row)
             out += [f"<tr>\n{cells}</tr>"]
         out += ["</table>", ""]
     out += ["---", "",
