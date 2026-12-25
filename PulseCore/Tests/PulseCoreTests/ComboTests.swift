@@ -295,6 +295,16 @@ final class ComboTests: XCTestCase {
         XCTAssertEqual(final.state, .done)
     }
 
+    func testTroubleCheckingIsNeverCalledAFailedTrade() async throws {
+        GatewayStub.script([(200, reply()), (200, #"{"rfq_id":"r1","status":"EXECUTING"}"#),
+                            (403, #"{"error":"x","code":"SOMETHING_NEW"}"#), (400, "not json"),
+                            (200, #"{"rfq_id":"r1","status":"CONFIRMED","tx_hash":"0xabc"}"#)])
+        let service = try await service()
+        let quote = try await service.priceToBuy(legs: ["11", "22"], dollars: 10)
+        let final = try await service.settle(quote, from: try await accept(service, quote), every: 0.01)
+        XCTAssertEqual(final.state, .done)
+    }
+
     func testSellsOnlyWhatIsHeld() async throws {
         let url = try XCTUnwrap(Bundle.module.url(forResource: "Fixtures/combo_positions", withExtension: "json"))
         let held = try XCTUnwrap(JSONDecoder().decode(DataEnvelope<[ComboPosition]>.self, from: Data(contentsOf: url)).data?.first)
