@@ -19,6 +19,9 @@ import PulseCore
 /// (the busiest game), `game-lines` (the same, scrolled to its markets),
 /// `trade`, `result-bought`, `result-sold`, `result-placed`, `result-failed`
 /// (the trade sheet showing that result, from a made-up order),
+/// `deposit`, `withdraw`, `delete`, `portfolio-money` (into Perps), `rules`,
+/// `filters`, `search-results`, `search-empty`, `most-traded`, `league`,
+/// `profile-lower`,
 /// `withdrawn` (a withdrawal receipt, from a made-up withdrawal),
 /// `logos` (team logos that need redrawing in dark mode, and ones that don't),
 /// `scene-soccer`, `scene-basketball`, `scene-tennis`, `scene-football`,
@@ -129,7 +132,7 @@ enum ScreenshotRoute {
              "home-lower", "home-bottom", "home-folded", "home-new", "home-live", "home-sports", "home-crypto",
              "home-politics", "market-lower", "market-bottom": .home
         case let screen? where screen.hasPrefix("result-"): .home
-        case "search", "search-switch": .explore
+        case "search", "search-switch", "search-results", "search-empty", "filters": .explore
         case "tabmotion": .home
         case "combo-held": .portfolio
         case let screen? where screen.hasPrefix("combo") || screen.hasPrefix("perp-") || screen == "home-perps": .home

@@ -18,7 +18,7 @@ struct MarketDetailView: View {
     @State private var model: MarketDetailViewModel?
     @State private var liveActivity = LiveActivityController()
     @State private var tradeRequest: TradeRequest?
-    @State private var showsRules = false
+    @State private var showsRules = ScreenshotRoute.is("rules")
     /// The page's prices are picks for a combo instead of trades.
     @State private var isCombining = ScreenshotRoute.is("combo-market")
     @Environment(AppChrome.self) private var chrome: AppChrome?

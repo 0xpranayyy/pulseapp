@@ -275,11 +275,11 @@ struct HomeView: View {
     @State private var homeTab = "home"
     @State private var visibleTab = "home"
     @State private var loadingTab: String?
-    @State private var showsMostTraded = false
+    @State private var showsMostTraded = ScreenshotRoute.is("most-traded")
     /// Scrolled past the match cards: the top bar gives way to the live one.
     @State private var isFolded = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var league: LeagueStore.Shortcut?
+    @State private var league: LeagueStore.Shortcut? = ScreenshotRoute.is("league") ? LeagueStore.shortcuts.first : nil
     @State private var perp: PerpRoute?
     private var theme: Palette.Theme { Palette.Tabs.fallback }
 
@@ -345,7 +345,7 @@ struct HomeView: View {
             #endif
             let opensTrade = ScreenshotRoute.is("trade") || ScreenshotRoute.result != nil
             let opensMarket = ScreenshotRoute.is("market") || ScreenshotRoute.is("market-lower")
-                || ScreenshotRoute.is("market-bottom")
+                || ScreenshotRoute.is("market-bottom") || ScreenshotRoute.is("rules")
             if opensMarket || opensTrade,
                let event = model?.topStories.first ?? model?.trending.first {
                 route = MarketRoute(
