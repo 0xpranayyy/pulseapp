@@ -631,7 +631,10 @@ private struct StoryCard: View {
                                     .font(Typography.probabilityHero)
                                     .contentTransition(.numericText())
                             } else {
-                                Text(Format.probability(side.probability))
+                                // Two sides and no draw add up to 100%.
+                                Text(i == 1 && event.gameSides.count == 2
+                                     ? Format.complementProbability(sides[0].probability)
+                                     : Format.probability(side.probability))
                                     .font(Typography.title2)
                             }
                         }
