@@ -34,6 +34,9 @@ final class PerpsAccountStore {
     /// Pulse's fee on perps now, read from Polymarket.
     private(set) var pulseFee: PerpBuilderFee?
     private var hasReadFee = false
+    /// The fee this account has signed for, which is what closing costs. A
+    /// position opened elsewhere closes without one.
+    private var agreedFee: PerpBuilderFee?
     /// The position that just became dangerous, for the banner.
     var alarm: PerpPosition?
 
@@ -87,6 +90,8 @@ final class PerpsAccountStore {
     /// Polymarket's charge and Pulse's together, as a share of the size.
     var feeRate: Double { PerpPlan.standardFeeRate + (pulseFee?.rate ?? 0) }
 
+    var closingFeeRate: Double { PerpPlan.standardFeeRate + (agreedFee?.rate ?? 0) }
+
     /// Reads Pulse's fee once an account. An order can't be priced without it.
     func readFee() async throws {
         guard !hasReadFee else { return }
@@ -113,6 +118,7 @@ final class PerpsAccountStore {
         let mine = generation
         account = nil
         pulseFee = nil
+        agreedFee = nil
         hasReadFee = false
         lastHealth = [:]
         readAt = nil
@@ -153,6 +159,7 @@ final class PerpsAccountStore {
             guard owner == session.perpsOwner else { return }
             if prices.isEmpty { await prices.load() }
             readAt = Date()
+            agreedFee = session.perpsKey?.pulseFee
             if next != account { withAnimation(Motion.value) { account = next } }
             if phase != .ready { phase = .ready }
             prices.watch("held", Set(positions.map(\.instrumentId)))
@@ -353,6 +360,8 @@ extension PerpsAccountStore {
             return (Self.position(plan, mark: market.price),
                     plan.stopPrice.map { PerpExit(id: market.id, instrument: market.id, kind: .stop, price: $0) })
         }
+        try? await readFee()
+        agreedFee = pulseFee
         let risky = ScreenshotRoute.is("perp-danger")
         var all = [held("BTC", .long, 50, risky ? 20 : 3, bought: risky ? 1.036 : 0.985, stop: risky ? nil : 0.5)]
         if !risky { all.append(held("NVDA", .short, 40, 2, bought: 0.982, stop: 0.5)) }
