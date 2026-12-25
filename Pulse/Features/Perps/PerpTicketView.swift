@@ -11,6 +11,7 @@ struct PerpTicketView: View {
 
     @Environment(AppEnvironment.self) private var environment
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     @State private var amount = "50"
     @State private var leverage = PerpPlan.startingLeverage
@@ -92,7 +93,7 @@ struct PerpTicketView: View {
                     PerpRiskPicture(plan: plan, market: market)
                     results(plan)
                     exits(plan, market)
-                    Text("A stop loss closes at the best price available once it's reached. In a fast market that can be worse than the price shown.")
+                    Text("Your position opens within 0.5% of the price shown, or not at all. A stop loss closes at the best price available once it's reached. In a fast market that can be worse than the price shown.")
                         .font(Typography.caption).foregroundStyle(Brand.inkTertiary).lineSpacing(2)
                 }
             }
@@ -100,6 +101,8 @@ struct PerpTicketView: View {
             .padding(.bottom, Layout.Space.xl)
         }
         .scrollBounceBehavior(.basedOnSize)
+        // Screenshot route: the figures and exits further down.
+        .defaultScrollAnchor(ScreenshotRoute.is("perp-fee") ? .bottom : .top, for: .initialOffset)
         .safeAreaBar(edge: .bottom) { footer(plan, market) }
         .animation(Motion.standard, value: isTyping)
         .animation(Motion.standard, value: failure)
@@ -110,10 +113,11 @@ struct PerpTicketView: View {
             PerpTile(base: market.instrument.base, category: market.category, size: 40)
             VStack(alignment: .leading, spacing: 0) {
                 Text(market.name).font(Typography.bodyMedium).foregroundStyle(Brand.ink)
-                HStack(spacing: Layout.Space.s) {
-                    Text(market.priceText).font(Typography.tabularMedium).foregroundStyle(Brand.inkSecondary)
-                        .contentTransition(.numericText(value: market.price))
-                    PerpChange(change: market.change)
+                let price = Text(market.priceText).font(Typography.tabularMedium).foregroundStyle(Brand.inkSecondary)
+                    .contentTransition(.numericText(value: market.price))
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: Layout.Space.s) { price; PerpChange(change: market.change) }
+                    VStack(alignment: .leading, spacing: 0) { price; PerpChange(change: market.change) }
                 }
             }
         }
@@ -140,7 +144,9 @@ struct PerpTicketView: View {
             VStack(spacing: 0) {
                 Text(title).font(Typography.button)
                     .foregroundStyle(isOn ? (value == .long ? Brand.yesInk : Brand.noInk) : Brand.inkSecondary)
-                Text(note).font(Typography.caption).foregroundStyle(isOn ? Brand.ink : Brand.inkTertiary)
+                if !typeSize.isAccessibilitySize {
+                    Text(note).font(Typography.caption).foregroundStyle(isOn ? Brand.ink : Brand.inkTertiary)
+                }
             }
             .lineLimit(1)
             .minimumScaleFactor(0.7)
@@ -149,6 +155,7 @@ struct PerpTicketView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(PressableStyle())
+        .accessibilityLabel("\(title). \(note)")
         .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 
@@ -231,11 +238,6 @@ struct PerpTicketView: View {
             PerpFact("Fee to open", Format.currency(plan.openingFee), note: account.pulseFee.map {
                 "\(Format.currency(plan.controls * PerpPlan.standardFeeRate)) to Polymarket, \(Format.currency(plan.controls * $0.rate)) to Pulse"
             })
-            if let fee = account.pulseFee {
-                Text("Holding the button agrees to Pulse's fee: \(Self.rate(fee.rate)) of the position's size each time you open or close.")
-                    .font(Typography.caption).foregroundStyle(Brand.inkTertiary).lineSpacing(2)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
         }
     }
 
@@ -308,6 +310,7 @@ struct PerpTicketView: View {
                 action(plan, market)
             }
         }
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .padding(.horizontal, Layout.gutter)
         .padding(.vertical, Layout.Space.s)
     }
@@ -346,11 +349,17 @@ struct PerpTicketView: View {
                            frozenPrice = down ? market.price : frozenPrice
                            isHeld = down
                        }) { open(plan) }
-            Text(store.isLive ? "Up to \(Format.currency(plan.money)) at risk. Opens within 0.5% of this price or not at all."
-                 : "Waiting for live prices")
+            Text(store.isLive ? terms(plan) : "Waiting for live prices")
                 .font(Typography.caption).foregroundStyle(Brand.inkSecondary)
                 .multilineTextAlignment(.center)
         }
+    }
+
+    /// What holding the button agrees to, right under it.
+    private func terms(_ plan: PerpPlan) -> String {
+        let risk = "Up to \(Format.currency(plan.money)) at risk, plus \(Format.currency(plan.openingFee)) in fees."
+        guard let fee = account.pulseFee else { return risk }
+        return risk + "\nYou agree to Pulse's \(Self.rate(fee.rate)) fee to open and to close."
     }
 
     private func problemText(_ plan: PerpPlan) -> String? {
@@ -411,7 +420,8 @@ struct PerpRiskPicture: View {
                     }
                     Circle().fill(Brand.ink).frame(width: 18, height: 18).offset(x: width - 18)
                 }
-                .frame(height: 22)
+                // The full width, so a short's mirror image stays on the card.
+                .frame(width: width, height: 22, alignment: .leading)
                 .scaleEffect(x: plan.side == .long ? 1 : -1)
             }
             .frame(height: 22)

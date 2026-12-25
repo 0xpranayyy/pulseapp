@@ -251,6 +251,19 @@ final class PerpTests: XCTestCase {
         XCTAssertEqual(position(close: nil).health(at: 20_000), .fine)
     }
 
+    func testNearestToAForcedCloseComesFirst() {
+        func held(_ id: Int, entry: Double, close: Double?) -> PerpPosition {
+            PerpPosition(instrumentId: id, symbol: "", size: 1, entry: entry, leverage: 3, margin: 30, liquidationPrice: close,
+                         reportedProfit: 0, value: 100)
+        }
+        let near = held(1, entry: 98, close: 66), far = held(2, entry: 102, close: 60), backed = held(3, entry: 100, close: nil)
+        let portfolio = PerpPortfolio(positions: [backed, far, near], total: 0, available: 0, withdrawable: 0)
+        XCTAssertEqual(portfolio.mostAtRisk { _ in 100 }?.instrumentId, 1)
+        // Trouble outranks a smaller move.
+        let sinking = held(4, entry: 200, close: 70)
+        XCTAssertEqual(PerpPortfolio(positions: [near, sinking], total: 0, available: 0, withdrawable: 0).mostAtRisk { _ in 100 }?.instrumentId, 4)
+    }
+
     func testHighLeverageStartsAsAWarning() {
         // 50×: 1% of room from the first second.
         let tight = position(close: 49_500)

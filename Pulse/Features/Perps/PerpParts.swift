@@ -80,6 +80,7 @@ struct PerpChange: View {
             Text(text).contentTransition(.numericText(value: change ?? 0))
         }
         .font(font)
+        .lineLimit(1)
         .foregroundStyle(isFlat ? Brand.inkSecondary : (change ?? 0) > 0 ? Brand.yesInk : Brand.noInk)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(isFlat ? "Unchanged today" : "\((change ?? 0) > 0 ? "Up" : "Down") \(text.dropFirst()) today")

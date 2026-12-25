@@ -533,7 +533,7 @@ if [ "${ONLY:-}" = perps ]; then
   for mode in dark light; do
     for screen in home-perps perp-market perp-ticket perp-position perp-danger portfolio; do shoot "$mode" "$screen" 13; done
   done
-  for screen in perp-company perp-keypad perp-risky perp-held perp-stop perp-add perp-close perp-basics home; do shoot dark "$screen" 13; done
+  for screen in perp-company perp-fee perp-short perp-keypad perp-risky perp-held perp-stop perp-add perp-close perp-basics home; do shoot dark "$screen" 13; done
   xcrun simctl ui "$UDID" content_size accessibility-extra-extra-extra-large
   PREFIX=large-
   for screen in home-perps perp-market perp-ticket perp-position; do shoot dark "$screen" 13; done

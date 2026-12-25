@@ -78,7 +78,7 @@ enum ScreenshotRoute {
     }
 
     /// `perp-market`, `perp-company`, `perp-ticket`, `perp-keypad`,
-    /// `perp-short`, `perp-risky` (20× and no stop), `perp-held`,
+    /// `perp-fee` (the ticket scrolled down), `perp-short`, `perp-risky` (20× and no stop), `perp-held`,
     /// `perp-position`, `perp-danger`, `perp-stop`, `perp-add`, `perp-close`
     /// and `perp-basics`: perps on the demo account, with `-PulseData demo`.
     /// `home-perps` is the list.

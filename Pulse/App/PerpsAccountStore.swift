@@ -355,8 +355,8 @@ extension PerpsAccountStore {
         }
         let risky = ScreenshotRoute.is("perp-danger")
         var all = [held("BTC", .long, 50, risky ? 20 : 3, bought: risky ? 1.036 : 0.985, stop: risky ? nil : 0.5)]
-        if !ScreenshotRoute.is("perp-ticket"), !ScreenshotRoute.is("perp-market") { all.append(held("NVDA", .short, 40, 2, bought: 0.982, stop: 0.5)) }
-        if ScreenshotRoute.is("perp-ticket") || ScreenshotRoute.is("perp-market") { all = [] }
+        if !risky { all.append(held("NVDA", .short, 40, 2, bought: 0.982, stop: 0.5)) }
+        if ["perp-ticket", "perp-fee", "perp-market"].contains(ScreenshotRoute.current) { all = [] }
         let found = all.compactMap(\.self)
         setDemo(PerpAccount(portfolio: Self.portfolio(found.map(\.0), cash: 120), exits: found.compactMap(\.1)))
     }
