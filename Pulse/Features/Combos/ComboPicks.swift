@@ -217,7 +217,7 @@ struct ComboLadderRow: View {
             showsLines.toggle()
         } label: {
             HStack(spacing: Layout.Space.xs) {
-                Text(Self.plain(line)).contentTransition(.numericText())
+                Text(text(line)).contentTransition(.numericText())
                 if !isOpen {
                     Image(systemName: "chevron.down")
                         .font(.system(size: 11, weight: .semibold))
@@ -230,14 +230,14 @@ struct ComboLadderRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Line \(Self.plain(line))")
+        .accessibilityLabel("Line \(text(line))")
         .accessibilityHint(isOpen ? "" : "Shows the other lines")
     }
 
     private func slider(_ offer: ComboOffer) -> some View {
         let last = ladder.offers.count - 1
         return HStack(spacing: Layout.Space.m) {
-            Text(ladder.offers[0].line.map(Self.plain) ?? "")
+            Text(ladder.offers[0].line.map(text) ?? "")
             Slider(value: Binding(get: { Double(current) }, set: { value in
                 let next = min(max(Int(value.rounded()), 0), last)
                 guard next != current else { return }
@@ -246,12 +246,18 @@ struct ComboLadderRow: View {
             }), in: 0...Double(last), step: 1)
             .tint(Brand.lilacLine)
             .accessibilityLabel("\(ladder.title) line")
-            .accessibilityValue(offer.line.map(Self.plain) ?? "")
-            Text(ladder.offers[last].line.map(Self.plain) ?? "")
+            .accessibilityValue(offer.line.map(text) ?? "")
+            Text(ladder.offers[last].line.map(text) ?? "")
         }
         .font(Typography.caption.monospacedDigit())
         .foregroundStyle(Brand.inkTertiary)
         .transition(.opacity)
+    }
+
+    /// A spread runs through zero, so its lines carry their sign: "+26.5".
+    private func text(_ line: Double) -> String {
+        let runsThroughZero = ladder.offers.contains { ($0.line ?? 0) < 0 }
+        return (runsThroughZero && line > 0 ? "+" : "") + Self.plain(line)
     }
 
     static func plain(_ line: Double) -> String {

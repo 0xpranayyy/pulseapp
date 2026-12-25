@@ -64,7 +64,7 @@ enum ScreenshotRoute {
     static var homeTopic: String? {
         guard let current, current.hasPrefix("home-") else { return nil }
         let id = String(current.dropFirst("home-".count))
-        return ["new", "live", "sports", "crypto", "politics"].contains(id) ? id : nil
+        return ["new", "live", "perps", "sports", "crypto", "politics"].contains(id) ? id : nil
     }
 
     /// `combo` (picking), `combo-world`, `combo-game`, `combo-props`,
@@ -76,6 +76,12 @@ enum ScreenshotRoute {
         guard let current else { return false }
         return current == "combo" || (current.hasPrefix("combo-") && !["combo-held", "combo-market"].contains(current))
     }
+
+    /// `perp-market`, `perp-company`, `perp-ticket`, `perp-keypad`,
+    /// `perp-short`, `perp-risky` (20× and no stop), `perp-held`,
+    /// `perp-position`, `perp-danger`, `perp-stop`, `perp-add`, `perp-close`
+    /// and `perp-basics`: perps on the demo account, with `-PulseData demo`.
+    /// `home-perps` is the list.
 
     /// The trade result to show, for `result-…`.
     static var result: String? {
@@ -126,7 +132,7 @@ enum ScreenshotRoute {
         case "search", "search-switch": .explore
         case "tabmotion": .home
         case "combo-held": .portfolio
-        case let screen? where screen.hasPrefix("combo"): .home
+        case let screen? where screen.hasPrefix("combo") || screen.hasPrefix("perp-") || screen == "home-perps": .home
         case let screen? where screen.hasPrefix("portfolio"): .portfolio
         case let screen? where screen.hasPrefix("activity"): .activity
         case "live": .live

@@ -152,12 +152,15 @@ extension View {
     /// The strip shows only while there's something in it. Hiding it needs
     /// iOS 26.1; on 26.0 the bar goes without it rather than show an empty pill.
     @ViewBuilder
-    func heldAccessory(_ position: Position?, hasCombo: Bool, openCombo: @escaping () -> Void,
-                       open: @escaping () -> Void) -> some View {
+    func heldAccessory(_ position: Position?, perp: PerpPosition?, hasCombo: Bool, openCombo: @escaping () -> Void,
+                       openPerp: @escaping (Int) -> Void, open: @escaping () -> Void) -> some View {
         if #available(iOS 26.1, *) {
-            tabViewBottomAccessory(isEnabled: position != nil || hasCombo) {
+            tabViewBottomAccessory(isEnabled: position != nil || perp != nil || hasCombo) {
                 if hasCombo {
                     ComboAccessory(open: openCombo)
+                } else if let perp {
+                    // Ahead of a prediction: this one can be closed by force.
+                    PerpAccessory(position: perp) { openPerp(perp.id) }
                 } else if let position {
                     PositionAccessory(position: position, open: open)
                 }
