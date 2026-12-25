@@ -3,6 +3,13 @@
 What changed in Pulse, newest first, by TestFlight build. The version is 1.0
 throughout; the number in brackets is the build. Times are UTC.
 
+## Next build
+
+- **Wording:** plainer words where trades used jargon ("Now, at the best price"
+  instead of "fill and kill"), and the same apostrophes everywhere.
+- **Light mode:** small grey and green text is a shade darker, so it reads
+  clearly on tinted cards.
+
 ## Build 46: 25 Dec, 06:34 ([#17](https://github.com/0xpranayyy/pulseapp/pull/17))
 
 - **Combos:** pick two or more results and get one bigger payout if every pick

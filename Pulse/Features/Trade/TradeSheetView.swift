@@ -158,7 +158,7 @@ struct TradeSheet: View {
                     }
                     quotePanel(model)
                     Text(model.mode == .market
-                         ? "Fills now at the best prices. Anything that can't fill is cancelled."
+                         ? "Fills now at the best prices. Anything that can’t fill is cancelled."
                          : "Fills at your price or better. Stays open until it fills or you cancel.")
                         .font(Typography.caption)
                         .foregroundStyle(Brand.inkSecondary)
@@ -830,9 +830,9 @@ struct TradeSheet: View {
     /// Signed out, or signed in with a wallet that isn't trading-ready yet.
     private var promptTitle: String {
         let session = environment.session
-        if session.regionBlocked { return "Trading isn't available here" }
+        if session.regionBlocked { return "Trading isn’t available here" }
         if session.isSettingUp { return "Setting up your wallet" }
-        return session.account == nil ? "Sign in to trade" : "Your wallet isn't ready yet"
+        return session.account == nil ? "Sign in to trade" : "Your wallet isn’t ready yet"
     }
 
     private var promptMessage: String {
@@ -1096,7 +1096,7 @@ struct OrderSummaryCard: View {
                         )
                     }
                     if quote.isPartial {
-                        row("Fill", "Partial — book is thin", tint: Palette.caution)
+                        row("Fill", "Only part of it", tint: Palette.caution)
                     }
                 }
 
@@ -1116,10 +1116,10 @@ struct OrderSummaryCard: View {
 
     private var orderTypeDescription: String {
         switch order.orderType {
-        case .fak: "Market · fill and kill"
-        case .fok: "Market · fill or kill"
-        case .gtc: "Limit · good 'til cancelled"
-        case .gtd: "Limit · good 'til date"
+        case .fak: "Now, at the best price"
+        case .fok: "Now, all of it or nothing"
+        case .gtc: "Until you cancel it"
+        case .gtd: "Until its end date"
         }
     }
 

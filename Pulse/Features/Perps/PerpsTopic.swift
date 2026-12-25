@@ -164,7 +164,7 @@ struct PerpsTopic: View {
     /// What the prices are prices of, where it isn't plain.
     private var categoryNote: String? {
         switch category {
-        case .preIPO: "Prices are what the whole company is worth. You don't own shares."
+        case .preIPO: "Prices are what the whole company is worth. You don’t own shares."
         case .compute: "Prices are what it costs to rent one chip for an hour."
         default: nil
         }

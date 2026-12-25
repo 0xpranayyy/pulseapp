@@ -423,7 +423,7 @@ final class SessionStore {
             ?? WalletSetup(wallet: nil, approved: false)
 
         guard let derived = record.wallet ?? WalletDerivation.depositWallet(signer: signer) else {
-            fail("Couldn't work out this account's trading wallet.", address: nil)
+            fail("Couldn’t work out this account’s trading wallet.", address: nil)
             return
         }
         var owner = TradingAccount(signer: signer, wallet: derived, type: .depositWallet)
@@ -433,7 +433,7 @@ final class SessionStore {
         // 1–2. Deploy the wallet and approve the exchange, once.
         if !record.approved {
             guard let relayer else {
-                fail("Trading isn't set up in this build yet: the Pulse relay server isn't configured.",
+                fail("Trading isn’t set up in this build yet: the Pulse relay server isn’t configured.",
                      address: owner.wallet)
                 return
             }
@@ -602,7 +602,7 @@ final class SessionStore {
         do {
             try OwnerKeyVault.store(privateKeyHex: hex, sealer: sealer)
         } catch {
-            lastError = "Couldn't store your key securely. Make sure this iPhone has a passcode and Face ID set up."
+            lastError = "Couldn’t store your key securely. Make sure this iPhone has a passcode and Face ID set up."
             return
         }
         let record = LinkedAccountRecord(
@@ -719,17 +719,17 @@ final class SessionStore {
 
         var message: String {
             switch self {
-            case .recoveryPhrase: "That's a recovery phrase. Choose Recovery phrase above to use it."
-            case .lookupFailed: "Couldn't look up your accounts. Check your connection and try again."
+            case .recoveryPhrase: "That’s a recovery phrase. Choose Recovery phrase above to use it."
+            case .lookupFailed: "Couldn’t look up your accounts. Check your connection and try again."
             case .noPhraseAccount: "None of the first \(SessionStore.phraseAccountsSearched) accounts of this phrase has a Polymarket account. If you set a passphrase in your wallet app, add it under Advanced."
             case .phrase(.wordCount(let n)): "A recovery phrase is 12, 15, 18, 21 or 24 words. This has \(n)."
             case .phrase(.unknownWords(let at)): at.count == 1
-                ? "Word \(at[0] + 1) isn't a recovery phrase word. Check its spelling."
-                : "Words \(at.map { String($0 + 1) }.joined(separator: ", ")) aren't recovery phrase words. Check their spelling."
-            case .phrase(.checksum): "Every word is real, but they don't form a phrase. One may be wrong or out of order."
-            case .invalidKey: "That isn't a valid private key. It's 64 characters, optionally starting with 0x."
+                ? "Word \(at[0] + 1) isn’t a recovery phrase word. Check its spelling."
+                : "Words \(at.map { String($0 + 1) }.joined(separator: ", ")) aren’t recovery phrase words. Check their spelling."
+            case .phrase(.checksum): "Every word is real, but they don’t form a phrase. One may be wrong or out of order."
+            case .invalidKey: "That isn’t a valid private key. It’s 64 characters, optionally starting with 0x."
             case .noAccount: "No Polymarket account uses this key."
-            case .notOwner: "This key doesn't directly own a Polymarket account wallet, so Pulse can't trade it."
+            case .notOwner: "This key doesn’t directly own a Polymarket account wallet, so Pulse can’t trade it."
             }
         }
     }
@@ -846,7 +846,7 @@ final class SessionStore {
             healApprovalsInBackground()
         } catch {
             Self.log.error("Exchange connection failed: \(String(describing: type(of: error)), privacy: .private)")
-            fail((error as? APIError)?.userMessage ?? "Couldn't connect this account to Polymarket.",
+            fail((error as? APIError)?.userMessage ?? "Couldn’t connect this account to Polymarket.",
                  address: account.wallet)
             // Trading isn't connected, but the money is still there: show it.
             await refreshBalances()
@@ -865,7 +865,7 @@ final class SessionStore {
         case RelayerClient.RelayerError.timedOut:
             "Polymarket is taking a while. Try again in a minute."
         case RelayerClient.RelayerError.failed:
-            "Polymarket couldn't complete that step. Try again."
+            "Polymarket couldn’t complete that step. Try again."
         case let api as APIError:
             api.userMessage
         case let signer as SignerError:
@@ -920,7 +920,7 @@ final class SessionStore {
                 amount: amount
               ) else { throw WithdrawError.invalid("Enter an amount above zero.") }
         if let available = availableBalance, dollars > available + 0.000_001 {
-            throw WithdrawError.invalid("That's more than the \(Format.currency(available)) available.")
+            throw WithdrawError.invalid("That’s more than the \(Format.currency(available)) available.")
         }
 
         // A linked account's key is read with Face ID anyway; don't ask twice.
@@ -958,7 +958,7 @@ final class SessionStore {
         guard position.redeemable, position.currentSize > 0, position.currentValue > 0,
               let route = RedemptionRoute(conditionId: position.conditionId, tokenId: position.tokenId,
                                           outcomeIndex: position.outcomeIndex)
-        else { throw WithdrawError.invalid("This position isn't ready to redeem.") }
+        else { throw WithdrawError.invalid("This position isn’t ready to redeem.") }
         let call: ContractCall
         switch route {
         case .ctf:
@@ -990,7 +990,7 @@ final class SessionStore {
         guard combo.redeemable, combo.shares > 0,
               let route = RedemptionRoute(conditionId: combo.conditionId, tokenId: combo.positionId,
                                           outcomeIndex: combo.outcomeIndex), case .router = route
-        else { throw WithdrawError.invalid("This combo isn't ready to redeem.") }
+        else { throw WithdrawError.invalid("This combo isn’t ready to redeem.") }
         let balance = try await chain.positionBalance(holder: wallet, tokenId: combo.positionId)
         guard let call = route.routerCall(balance: balance) else {
             throw WithdrawError.invalid("No shares left to redeem. Refresh your portfolio to check the balance.")
@@ -1051,7 +1051,7 @@ final class SessionStore {
         guard canWithdraw, let relayer, let owner = perpsOwner,
               let calls = PerpsTradingService.depositCalls(dollars: dollars, owner: owner) else { throw WithdrawError.unavailable }
         if let available = availableBalance, dollars > available + 0.000_001 {
-            throw WithdrawError.invalid("That's more than the \(Format.currency(available)) in your wallet.")
+            throw WithdrawError.invalid("That’s more than the \(Format.currency(available)) in your wallet.")
         }
         try await runOwnerBatch(calls, metadata: "Move money to Perps on Pulse", relayer: relayer)
     }
@@ -1104,7 +1104,7 @@ final class SessionStore {
         }
         guard !missing.isEmpty else { return .refreshed }
         guard let relayer else {
-            return .failed("This wallet needs its trading approvals, and the Pulse relay isn't reachable. Try again shortly.")
+            return .failed("This wallet needs its trading approvals, and the Pulse relay isn’t reachable. Try again shortly.")
         }
         do {
             try await runOwnerBatch(missing, metadata: "Turn on trading on Pulse", relayer: relayer)
@@ -1152,7 +1152,7 @@ final class SessionStore {
 
         var message: String {
             switch self {
-            case .unavailable: "Withdrawals need the Pulse relay server, which isn't reachable right now."
+            case .unavailable: "Withdrawals need the Pulse relay server, which isn’t reachable right now."
             case .invalid(let reason): reason
             }
         }
@@ -1195,9 +1195,9 @@ final class SessionStore {
         var message: String {
             switch self {
             case .unavailable:
-                "Account deletion isn't available right now. Email support@pulseswipe.online and we'll delete it for you."
+                "Account deletion isn’t available right now. Email support@pulseswipe.online and we’ll delete it for you."
             case .failed:
-                "Your account couldn't be deleted. Check your connection and try again, or email support@pulseswipe.online."
+                "Your account couldn’t be deleted. Check your connection and try again, or email support@pulseswipe.online."
             }
         }
     }

@@ -107,7 +107,7 @@ private struct ReceiptFace: View {
                 if let amounts = ticket.amounts {
                     details(amounts)
                 } else {
-                    Text("Matched · Amounts pending").font(Typography.bodyMedium)
+                    Text("Filled · amounts on the way").font(Typography.bodyMedium)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -178,7 +178,7 @@ private struct ReceiptFace: View {
         let holding = ticket.kind == .holding
         if !hidden {
             VStack(alignment: .leading, spacing: 3) {
-                Text(sale ? "Sale proceeds · est." : holding ? "Position value" : a.value == nil ? "Matched amount" : "Fill value at order midpoint")
+                Text(sale ? "Sale proceeds · est." : holding ? "Position value" : a.value == nil ? "Matched amount" : "Value at the price then")
                     .font(Typography.callout)
                 Text(money(sale ? a.proceeds : a.value ?? a.matched))
                     .font(Typography.display.monospacedDigit()).minimumScaleFactor(0.7)
@@ -209,7 +209,7 @@ private struct ReceiptFace: View {
                 rule
                 if sale {
                     row {
-                        metric("Est. cost basis", money(a.cost))
+                        metric("You paid (est.)", money(a.cost))
                         metric("Est. sale P&L", money(a.gain, signed: true))
                         if let percent = a.returnPercent {
                             metric("Est. return", String(format: "%+.2f%%", percent))

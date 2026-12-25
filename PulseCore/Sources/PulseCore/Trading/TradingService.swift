@@ -34,13 +34,13 @@ public actor TradingService {
         public var userMessage: String {
             switch self {
             case .validation(let issues):
-                issues.first?.message ?? "This order isn't valid."
+                issues.first?.message ?? "This order isn’t valid."
             case .notAuthenticated:
                 "Connect a wallet to trade."
             case .missingTokenId:
                 "This market has no tradable outcome."
             case .missingBuilderCode:
-                "Pulse couldn't attach its builder code, so the order wasn't sent. Nothing was traded."
+                "Pulse couldn’t attach its builder code, so the order wasn’t sent. Nothing was traded."
             }
         }
     }

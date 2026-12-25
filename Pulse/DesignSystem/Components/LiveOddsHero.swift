@@ -70,7 +70,7 @@ struct LiveOddsHero: View {
                         .id(index)
                         .transition(.opacity.combined(with: .offset(y: 6)))
                 }
-                Text(current?.displayTitle ?? "Loading today's markets")
+                Text(current?.displayTitle ?? "Loading today’s markets")
                     .font(Typography.subheadline)
                     .foregroundStyle(Brand.inkSecondary)
                     .multilineTextAlignment(textAlignment)

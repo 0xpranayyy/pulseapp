@@ -67,7 +67,7 @@ struct MarketDetailView: View {
                 StateView(
                     icon: "questionmark.circle",
                     title: "Market unavailable",
-                    message: "Polymarket isn't listing any outcomes for this market right now.",
+                    message: "Polymarket isn’t listing any outcomes for this market right now.",
                     actionTitle: "Go back",
                     action: { dismiss() },
                     mood: .oops
@@ -958,7 +958,7 @@ struct MarketDetailView: View {
         VStack(alignment: .leading, spacing: Layout.Space.m) {
             SectionHeader(
                 title: "Order book",
-                subtitle: "\(model.outcomeLabel) · top of book"
+                subtitle: "\(model.outcomeLabel) · best prices"
             )
             .padding(.horizontal, Layout.gutter)
 
@@ -1111,7 +1111,7 @@ struct MarketDetailView: View {
                             ? "This market has closed."
                             : model.isAwaitingResult
                                 ? (model.event.ended == true ? "Game over · awaiting the result" : "Trading ended · awaiting the result")
-                                : "This market isn't accepting orders."
+                                : "This market isn’t accepting orders."
                     )
                     .font(Typography.subheadlineMedium)
                     .foregroundStyle(Brand.inkSecondary)
@@ -1226,7 +1226,7 @@ struct MarketDetailView: View {
             toast = liveActivity.isTracking
                 ? ResultToast(kind: .collected, title: "Tracking on your Lock Screen",
                               detail: "Until you leave this market")
-                : ResultToast(kind: .failed, title: "Couldn't start tracking",
+                : ResultToast(kind: .failed, title: "Couldn’t start tracking",
                               detail: liveActivity.isAvailable
                                 ? "Try again in a moment"
                                 : "Turn on Live Activities in Settings › Pulse")
@@ -1723,7 +1723,7 @@ struct OrderBookView: View {
                 ForEach(0..<4, id: \.self) { _ in SkeletonBlock(height: 18) }
             } else if failed {
                 VStack(spacing: Layout.Space.s) {
-                    Text(failureMessage ?? "Couldn't load the order book.")
+                    Text(failureMessage ?? "Couldn’t load the order book.")
                         .multilineTextAlignment(.center)
                         .font(Typography.subheadline)
                         .foregroundStyle(theme.onField.opacity(0.68))
@@ -1735,7 +1735,7 @@ struct OrderBookView: View {
                 .frame(maxWidth: .infinity, alignment: .center)
                 .padding(.vertical, Layout.Space.s)
             } else if book.bids.isEmpty && book.asks.isEmpty {
-                Text(ended ? "Trading has ended." : "No resting orders.")
+                Text(ended ? "Trading has ended." : "No open orders right now.")
                     .font(Typography.subheadline)
                     .foregroundStyle(theme.onField.opacity(0.68))
                     .frame(maxWidth: .infinity, alignment: .center)

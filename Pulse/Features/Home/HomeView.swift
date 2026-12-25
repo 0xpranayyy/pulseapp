@@ -153,12 +153,12 @@ final class HomeViewModel {
             if busiest != nil || featured != nil { lastUpdated = Date() }
             if trending.isEmpty && topStories.isEmpty && matches.isEmpty {
                 if case .failure(let error) = busiestResult {
-                    state = .failed(ScreenProblem(error, fallback: "Couldn't load markets. Pull down to try again."))
+                    state = .failed(ScreenProblem(error, fallback: "Couldn’t load markets. Pull down to try again."))
                 } else {
                     // Both feeds answered, with nothing open to show.
                     state = .failed(ScreenProblem(
                         title: "No open markets right now",
-                        message: "Polymarket isn't listing anything we can show. Pull down to check again.",
+                        message: "Polymarket isn’t listing anything we can show. Pull down to check again.",
                         icon: "tray", isCalm: true))
                 }
             } else {
@@ -558,8 +558,8 @@ struct HomeView: View {
                 if model.refreshFailed {
                     InlineNotice(
                         message: model.lastUpdated.map {
-                            "Couldn't refresh · updated \(Format.relative($0).lowercased())"
-                        } ?? "Couldn't refresh markets.",
+                            "Couldn’t refresh · updated \(Format.relative($0).lowercased())"
+                        } ?? "Couldn’t refresh markets.",
                         actionTitle: "Retry"
                     ) {
                         Task { await reload(force: true) }

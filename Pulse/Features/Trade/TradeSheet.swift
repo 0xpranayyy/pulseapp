@@ -423,7 +423,7 @@ final class TradeViewModel {
             if prepared.side == .buy, let balance = session.availableBalance {
                 phase = .failed("This order needs \(Format.currency(prepared.notional)) and the account has \(Format.currency(balance)). Add funds or lower the amount.")
             } else if prepared.side == .sell {
-                phase = .failed("You don't hold enough shares for this sell. Lower the amount and try again.")
+                phase = .failed("You don’t hold enough shares for this sell. Lower the amount and try again.")
             } else {
                 phase = .failed(rejection.message)
             }
@@ -457,7 +457,7 @@ final class TradeViewModel {
         if name == "processing" || name == "selling" { phase = .submitting; return }
         if name == "uncertain" { phase = .uncertain; return }
         if name == "failed" {
-            phase = .failed("Not enough pUSD for this order. Add funds and try again.")
+            phase = .failed("Not enough cash for this order. Add money and try again.")
         } else {
             phase = .succeeded(TradeResult(orderId: "0xscreenshot", fill: fill, side: side,
                                            price: price, shares: name == "partial" ? 12 : 10 / price,

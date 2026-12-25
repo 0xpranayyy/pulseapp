@@ -36,11 +36,11 @@ public struct RegionStatus: Codable, Sendable, Equatable {
     }
 
     public var perpsNotice: String {
-        "Polymarket doesn't offer perps in \(placeName). You can still watch prices and close positions."
+        "Polymarket doesn’t offer perps in \(placeName). You can still watch prices and close positions."
     }
 
     public var notice: String {
-        "Polymarket doesn't accept orders from \(placeName). You can still browse markets, withdraw and redeem."
+        "Polymarket doesn’t accept orders from \(placeName). You can still browse markets, withdraw and redeem."
     }
 }
 

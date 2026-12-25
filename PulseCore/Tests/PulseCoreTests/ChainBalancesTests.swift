@@ -40,7 +40,7 @@ final class ChainBalancesTests: XCTestCase {
     func testServerReasonIsReadable() {
         XCTAssertEqual(APIError.serverReason(#"{"error":"not enough balance / allowance"}"#), "Not enough balance / allowance.")
         XCTAssertNil(APIError.serverReason("<html>bad gateway</html>"))
-        XCTAssertEqual(APIError.http(status: 400, body: nil).userMessage, "Polymarket couldn't process that request (error 400).")
+        XCTAssertEqual(APIError.http(status: 400, body: nil).userMessage, "Polymarket couldn’t process that request (error 400).")
     }
 
     /// Live: reads a real Polymarket wallet's pUSD. Skipped unless enabled.

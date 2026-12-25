@@ -33,7 +33,7 @@ struct DeleteAccountView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: Layout.Space.l) {
-                    Text("Deleting your account can't be undone.")
+                    Text("Deleting your account can’t be undone.")
                         .font(Typography.title2)
                         .foregroundStyle(Brand.ink)
                         .fixedSize(horizontal: false, vertical: true)
@@ -43,8 +43,8 @@ struct DeleteAccountView: View {
                              "Your Pulse login and the wallet created for it are deleted.")
                         fact("key", "Every key and setting Pulse keeps on this iPhone is removed.")
                         fact("link", session.isLinked
-                             ? "Your Polymarket account isn't deleted. Pulse only removes its key from this iPhone."
-                             : "Money left in the wallet can't be recovered afterwards.")
+                             ? "Your Polymarket account isn’t deleted. Pulse only removes its key from this iPhone."
+                             : "Money left in the wallet can’t be recovered afterwards.")
                     }
 
                     if leftInWallet > 0.01 {

@@ -443,7 +443,7 @@ struct OfflineBanner: View {
         HStack(spacing: Layout.Space.s) {
             Image(systemName: "wifi.slash")
                 .font(.system(size: 12, weight: .medium))
-            Text("You're offline · prices from \(since.formatted(date: .omitted, time: .shortened))")
+            Text("You’re offline · prices from \(since.formatted(date: .omitted, time: .shortened))")
                 .font(Typography.footnote.monospacedDigit())
         }
         .foregroundStyle(Brand.ink)

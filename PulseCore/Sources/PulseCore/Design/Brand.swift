@@ -38,7 +38,7 @@ public enum Brand {
     public static let ink = Color.adaptive(light: "111113", dark: "F4F4F6")
     public static let inkSecondary = Color.adaptive(light: "5C5C64", dark: "A3A3AD")
     /// The quietest text allowed: ≥ 4.5:1 on canvas and panel, both modes.
-    public static let inkTertiary = Color.adaptive(light: "6B6B74", dark: "8A8A94")
+    public static let inkTertiary = Color.adaptive(light: "65656E", dark: "8A8A94")
 
     // MARK: Go
 
@@ -90,7 +90,7 @@ public enum Brand {
     /// so a setting reads the same in light and dark.
     public static let switchOn = Color.adaptive(light: "16A34A", dark: "16A34A")
     /// Yes as text and lines on the canvas.
-    public static let yesInk = Color.adaptive(light: "15803D", dark: "4ADE80")
+    public static let yesInk = Color.adaptive(light: "137A39", dark: "4ADE80")
     public static let yesTint = Color.adaptive(light: "E3F3E8", dark: "10291A")
     /// No as a fill, under white text.
     public static let no = Color.adaptive(light: "D1343A", dark: "E5484D")

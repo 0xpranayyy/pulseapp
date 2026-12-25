@@ -158,7 +158,7 @@ final class PrivyAuth {
             // always one that isn't switched on yet: say which, and offer
             // the way in that works.
             lastError = message == Self.genericFailure
-                ? "Couldn't sign in with \(Self.name(of: provider)). Use email for now."
+                ? "Couldn’t sign in with \(Self.name(of: provider)). Use email for now."
                 : message
             state = .signedOut
         }
@@ -227,7 +227,7 @@ final class PrivyAuth {
     private static func message(for error: Error) -> String {
         let text = String(describing: error).lowercased()
         if text.contains("code") && (text.contains("invalid") || text.contains("expired")) {
-            return "That code didn't work. Check it, or send a new one."
+            return "That code didn’t work. Check it, or send a new one."
         }
         if text.contains("network") || text.contains("connection") {
             return "Network problem. Check your connection and try again."
@@ -240,12 +240,12 @@ final class PrivyAuth {
         // — retrying cannot succeed.
         if text.contains("not enabled") || text.contains("unsupported")
             || text.contains("not allowed") || text.contains("disabled") {
-            return "That sign-in method isn't enabled for this app yet. Use email instead."
+            return "That sign-in method isn’t enabled for this app yet. Use email instead."
         }
         return genericFailure
     }
 
-    private static let genericFailure = "Couldn't sign in. Try again."
+    private static let genericFailure = "Couldn’t sign in. Try again."
 
     private static func name(of provider: OAuthProvider) -> String {
         switch provider {

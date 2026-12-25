@@ -103,7 +103,7 @@ final class ActivityViewModel {
             return
         } catch {
             problem = ScreenProblem(error, fallback: scope == .openOrders
-                ? "Couldn't load your open orders." : "Couldn't load your history.")
+                ? "Couldn’t load your open orders." : "Couldn’t load your history.")
         }
     }
 
@@ -157,7 +157,7 @@ final class ActivityViewModel {
         } catch let error as APIError {
             cancelError = error.userMessage
         } catch {
-            cancelError = "Couldn't cancel that order."
+            cancelError = "Couldn’t cancel that order."
         }
         return false
     }
@@ -318,7 +318,7 @@ struct ActivityView: View {
         case .failed(let reason):
             StateView(
                 icon: "bolt.horizontal.circle",
-                title: "Trading isn't connected",
+                title: "Trading isn’t connected",
                 message: (reason.map { $0 + " " } ?? "") + "Your history still works; open orders need the connection.",
                 actionTitle: "Reconnect",
                 action: { Task { await environment.session.retrySetup() } }
@@ -618,7 +618,7 @@ struct OpenOrderRow: View {
             Button("Keep order", role: .cancel) {}
         } message: {
             Text(order.fillFraction > 0
-                 ? "The \(Format.shares(order.remainingSize)) unfilled shares are removed from the book. Shares already filled stay in your portfolio."
+                 ? "The \(Format.shares(order.remainingSize)) unfilled shares are cancelled. Shares already filled stay in your portfolio."
                  : "This order is removed from the book. Nothing has filled yet.")
         }
     }

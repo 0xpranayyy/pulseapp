@@ -142,7 +142,7 @@ struct SignInView: View {
     /// The pass's last line: where sign-in is, in two words or so.
     private var passStatus: String {
         switch auth.state {
-        case .signedIn: return "You're in"
+        case .signedIn: return "You’re in"
         case .working: return codeDestination == nil ? "Signing in" : "Checking the code"
         case .awaitingCode(let destination): return "Code sent to \(destination)"
         default: return "Ready in under a minute"
@@ -264,7 +264,7 @@ struct SignInView: View {
     /// The legal sentence with its two links underlined, so they read as
     /// tappable.
     private static let legalText: AttributedString = {
-        var text = (try? AttributedString(markdown: "Trading carries risk. You accept the [terms](pulse-sheet://legal) · [How you're protected](pulse-sheet://protection)"))
+        var text = (try? AttributedString(markdown: "Trading carries risk. You accept the [terms](pulse-sheet://legal) · [How you’re protected](pulse-sheet://protection)"))
             ?? AttributedString("Prediction markets carry risk. By continuing you accept the risks and terms.")
         for run in text.runs where run.link != nil {
             text[run.range].swiftUI.underlineStyle = Text.LineStyle(pattern: .solid)
@@ -442,7 +442,7 @@ struct SignInView: View {
     }
 
     private var notConfiguredNote: some View {
-        Text("Sign-in isn't configured in this build. Set PRIVY_CLIENT_ID in Config.xcconfig.")
+        Text("Sign-in isn’t configured in this build. Set PRIVY_CLIENT_ID in Config.xcconfig.")
             .font(Typography.caption)
             .foregroundStyle(ink.opacity(0.7))
             .multilineTextAlignment(.center)
