@@ -12,7 +12,7 @@ public enum PaperHeadline {
     ///
     /// - Parameter dated: keep "by December 31, 2026" at the end. Leave it
     ///   out only where the page itself carries the date.
-    public static func statement(_ question: String, dated: Bool = true) -> String? {
+    public static func statement(_ question: String, dated: Bool = true, year: Int = thisYear) -> String? {
         var text = question.trimmingCharacters(in: .whitespacesAndNewlines)
         guard text.hasPrefix("Will "), text.hasSuffix("?") else { return nil }
         text = String(text.dropFirst(5).dropLast()).trimmingCharacters(in: .whitespaces)
@@ -34,7 +34,7 @@ public enum PaperHeadline {
             line = String(line.dropFirst(lead.count))
             break
         }
-        line = dated ? shortDates(line) : undated(line)
+        line = dated ? shortDates(line, year: year) : undated(line)
         guard let first = line.first else { return nil }
         return first.uppercased() + line.dropFirst()
     }
@@ -63,14 +63,16 @@ public enum PaperHeadline {
 
     // MARK: Dates
 
+    public static var thisYear: Int { Calendar.current.component(.year, from: Date()) }
+
     private static let month = "(January|February|March|April|May|June|July|August|September|October|November|December)"
 
-    /// "by December 31, 2026" becomes "by 31 December".
-    static func shortDates(_ line: String) -> String {
+    /// "by December 31, 2026" becomes "by December 31".
+    /// Only for this year: "by December 31, 2027" has to say so.
+    static func shortDates(_ line: String, year: Int) -> String {
         // "from December 18 to December 25" reads best left alone.
         guard line.range(of: " from \(month) ", options: .regularExpression) == nil else { return line }
-        return line.replacingOccurrences(of: "\\b\(month) (\\d{1,2}), \\d{4}$", with: "$2 $1", options: .regularExpression)
-            .replacingOccurrences(of: "\\b\(month) (\\d{1,2})$", with: "$2 $1", options: .regularExpression)
+        return line.replacingOccurrences(of: "\\b\(month) (\\d{1,2}), \(year)$", with: "$1 $2", options: .regularExpression)
     }
 
     static func undated(_ line: String) -> String {

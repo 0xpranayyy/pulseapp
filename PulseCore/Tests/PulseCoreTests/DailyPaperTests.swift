@@ -17,14 +17,20 @@ final class DailyPaperTests: XCTestCase {
     func testQuestionsBecomeHeadlinesInTheirOwnWords() {
         let cases = [
             "Will Trump veto the chip export bill?": "Trump to veto the chip export bill",
-            "Will the price of Bitcoin be above $50,000 on December 25?": "Bitcoin to be above $50,000 on 25 December",
-            "Will Variational launch a token by December 31, 2026?": "Variational to launch a token by 31 December",
+            "Will the price of Bitcoin be above $50,000 on December 25?": "Bitcoin to be above $50,000 on December 25",
+            "Will Variational launch a token by December 31, 2026?": "Variational to launch a token by December 31",
             "Will the Arizona Cardinals win the 2027 NFL league championship?": "Arizona Cardinals to win the 2027 NFL league championship",
             "Will the U.S. invade Iran before 2027?": "U.S. to invade Iran before 2027",
             "Will Elon Musk post 0-19 tweets from December 18 to December 25, 2026?":
                 "Elon Musk to post 0-19 tweets from December 18 to December 25, 2026",
         ]
-        for (question, headline) in cases { XCTAssertEqual(PaperHeadline.statement(question), headline) }
+        for (question, headline) in cases { XCTAssertEqual(PaperHeadline.statement(question, year: 2026), headline) }
+    }
+
+    func testOnlyThisYearIsLeftUnsaid() {
+        let question = "Will Variational launch a token by December 31, 2027?"
+        XCTAssertEqual(PaperHeadline.statement(question, year: 2026), "Variational to launch a token by December 31, 2027")
+        XCTAssertEqual(PaperHeadline.statement(question, year: 2027), "Variational to launch a token by December 31")
     }
 
     func testAnythingUnclearStaysAQuestion() {

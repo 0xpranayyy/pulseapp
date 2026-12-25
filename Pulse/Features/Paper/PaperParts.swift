@@ -170,6 +170,7 @@ struct PaperCard: View {
                         .foregroundStyle(Brand.inkSecondary)
                 }
                 .lineLimit(1)
+                .dynamicTypeSize(...DynamicTypeSize.xxLarge)
                 PaperRule(heavy: true)
                 Text(paper.lead?.headline ?? "Today’s paper")
                     .font(Typography.title2)
