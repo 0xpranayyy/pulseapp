@@ -19,6 +19,9 @@ struct MarketDetailView: View {
     @State private var liveActivity = LiveActivityController()
     @State private var tradeRequest: TradeRequest?
     @State private var showsRules = ScreenshotRoute.is("rules")
+    @State private var figures: MarketFiguresSheet.Kind?
+    /// The dates that have passed, folded away until asked for.
+    @State private var showsPassedDates = false
     /// The page's prices are picks for a combo instead of trades.
     @State private var isCombining = ScreenshotRoute.is("combo-market")
     @Environment(AppChrome.self) private var chrome: AppChrome?
@@ -95,6 +98,9 @@ struct MarketDetailView: View {
                            outcome: model?.outcomeLabel ?? "Yes",
                            price: model?.displayedProbability,
                            imageURL: event.imageURL, url: shareURL)
+        }
+        .sheet(item: $figures) { kind in
+            if let model { Observing { MarketFiguresSheet(kind: kind, model: model) } }
         }
         .sheet(isPresented: $showsRules) {
             MarketRulesSheet(event: event, market: model?.selectedMarket)
@@ -311,19 +317,27 @@ struct MarketDetailView: View {
                         .id("markets")
                 }
 
-                Observing { statsSection(model) }
-                Observing { orderBookSection(model) }
+                Observing { activitySection(model) }
+
+                // Ink, then lilac: the two bands sit edge to edge.
+                VStack(spacing: 0) {
+                    Observing {
+                        MoneyBuysBand(model: model, hapticsEnabled: environment.settings.hapticsEnabled) { figures = .prices }
+                    }
                     .id("book")
+                    if !model.recentTrades.isEmpty {
+                        TradesBand(trades: model.recentTrades, labels: model.selectedMarket.outcomeLabels) { figures = .trades }
+                            .id("trades")
+                    }
+                }
+                .clipShape(RoundedRectangle(cornerRadius: Layout.Radius.xlarge, style: .continuous))
 
-                if !model.recentTrades.isEmpty {
-                    recentTradesSection(model)
+                if model.holderSides.contains(where: { !$0.isEmpty }) {
+                    HoldersSection(sides: model.holderSides, labels: model.selectedMarket.outcomeLabels)
+                        .id("holders")
                 }
 
-                if !model.holders.isEmpty {
-                    holdersSection(model)
-                }
-
-                descriptionSection
+                Observing { descriptionSection(model) }
 
                 if !model.relatedEvents.isEmpty {
                     relatedSection(model)
@@ -354,8 +368,10 @@ struct MarketDetailView: View {
             // Screenshot runs only: open scrolled to the markets, the
             // order book, or the bottom of the page.
             let target: (id: String, anchor: UnitPoint)? = switch ScreenshotRoute.current {
-            case "game-lines", "combo-market": ("markets", .top)
+            case "game-lines", "combo-market", "market-dates": ("markets", .top)
             case "market-lower": ("book", .top)
+            case "market-trades": ("trades", .top)
+            case "market-holders": ("holders", .top)
             case "market-bottom": ("bottom", .bottom)
             default: nil
             }
@@ -733,11 +749,16 @@ struct MarketDetailView: View {
     /// first few show, and the rest wait behind "Show all".
     private func marketsSection(_ model: MarketDetailViewModel) -> some View {
         let group = groups.first { $0.id == groupID } ?? groups[0]
+        let dated = groups.count == 1 ? DatedOutcomes(model.event) : nil
+        // Dates read in order, with the ones already gone folded away.
+        let markets = dated.map { (showsPassedDates ? $0.entries : $0.open).map(\.market) } ?? group.markets
         let expanded = expandedGroups.contains(group.id)
-        let rows = expanded ? group.markets : Array(group.markets.prefix(Self.collapsedRows))
+        let rows = expanded ? markets : Array(markets.prefix(Self.collapsedRows))
 
         return VStack(alignment: .leading, spacing: Layout.Space.m) {
-            if groups.count > 1 {
+            if let dated {
+                datesHeader(dated)
+            } else if groups.count > 1 {
                 ScrollView(.horizontal) {
                     HStack(spacing: Layout.Space.s) {
                         ForEach(groups) { candidate in
@@ -770,7 +791,9 @@ struct MarketDetailView: View {
             // with the book, not every 10 seconds.
             .task(id: rows.map(\.id)) { await model.watch(rows) }
 
-            if group.markets.count > Self.collapsedRows {
+            if let dated, !dated.passed.isEmpty { passedDates(dated) }
+
+            if markets.count > Self.collapsedRows {
                 Button {
                     withAnimation(Motion.quick) {
                         if expanded {
@@ -782,7 +805,7 @@ struct MarketDetailView: View {
                     Haptics.selection(enabled: environment.settings.hapticsEnabled)
                 } label: {
                     HStack(spacing: Layout.Space.xs) {
-                        Text(expanded ? "Show fewer" : "Show all \(group.markets.count)")
+                        Text(expanded ? "Show fewer" : "Show all \(markets.count)")
                         Image(systemName: "chevron.down")
                             .font(.system(size: 12, weight: .medium))
                             .rotationEffect(.degrees(expanded ? 180 : 0))
@@ -797,6 +820,41 @@ struct MarketDetailView: View {
                 .padding(.horizontal, Layout.gutter)
             }
         }
+    }
+
+    private func datesHeader(_ dated: DatedOutcomes) -> some View {
+        VStack(alignment: .leading, spacing: Layout.Space.l) {
+            Text(dated.passed.isEmpty ? "By when" : dated.open.count == 1 ? "One date left" : "\(dated.open.count) dates left")
+                .font(Typography.title2)
+                .tracking(Typography.displayTracking)
+                .foregroundStyle(Brand.ink)
+                .accessibilityAddTraits(.isHeader)
+                .padding(.horizontal, Layout.gutter)
+            DateTimeline(dated: dated)
+                .padding(.horizontal, Layout.Space.s)
+        }
+    }
+
+    private func passedDates(_ dated: DatedOutcomes) -> some View {
+        let count = dated.passed.count
+        let ended = dated.passedAnswer.map { " · ended \($0)" } ?? ""
+        return Button {
+            withAnimation(Motion.quick) { showsPassedDates.toggle() }
+            Haptics.selection(enabled: environment.settings.hapticsEnabled)
+        } label: {
+            HStack(spacing: Layout.Space.xs) {
+                Text(showsPassedDates ? "Hide earlier dates" : "\(count) earlier \(count == 1 ? "date" : "dates")\(ended)")
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 12, weight: .medium))
+                    .rotationEffect(.degrees(showsPassedDates ? 180 : 0))
+            }
+            .font(Typography.subheadlineMedium)
+            .foregroundStyle(Brand.inkSecondary)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressableStyle())
+        .padding(.horizontal, Layout.gutter)
     }
 
     /// Tapping a row makes it the market on screen: the number, the chart
@@ -911,107 +969,28 @@ struct MarketDetailView: View {
 
     // MARK: Stats
 
-    /// The market's properties as plain rows, label left, figure right,
-    /// a dotted rule between each: read down, not across a grid.
-    private func statsSection(_ model: MarketDetailViewModel) -> some View {
+    /// How much is trading, said once and large, and how long is left.
+    private func activitySection(_ model: MarketDetailViewModel) -> some View {
         let market = model.selectedMarket
-        let rows: [(String, String)] = [
-            ("Volume", Format.compactCurrency(market.volumeTotal)),
-            ("24h volume", Format.compactCurrency(market.volume24hr?.value)),
-            ("Liquidity", Format.compactCurrency(market.liquidityTotal)),
-            ("Spread", model.book.spread.map { Format.cents($0) } ?? "—"),
-            ("Closes", "\(Format.timeRemaining(until: market.resolvedEndDate)) · \(Format.date(market.resolvedEndDate))"),
-            ("Limit order minimum", (model.book.minimumOrderSize ?? market.minimumOrderSize).map { "\(Format.shares($0)) shares" } ?? "—")
-        ]
-        return VStack(alignment: .leading, spacing: Layout.Space.xs) {
-            SectionHeader(title: "Market")
-            VStack(spacing: 0) {
-                ForEach(rows, id: \.0) { label, value in
-                    if label != rows.first?.0 { DottedRule() }
-                    propertyRow(label, value)
-                }
+        let day = market.volume24hr?.value ?? 0, all = market.volumeTotal ?? 0
+        let ink: (String) -> Text = { Text($0).foregroundStyle(Brand.ink) }
+        let line = day >= 1 && all > day
+            ? Text("\(ink(Format.compactCurrency(day))) of its \(ink(Format.compactCurrency(all))) traded in the last day.")
+            : Text("\(ink(Format.compactCurrency(max(day, all)))) traded so far.")
+        return VStack(alignment: .leading, spacing: Layout.Space.s) {
+            line
+                .font(BrandFont.display(.semibold, size: 28, relativeTo: .title))
+                .tracking(-0.8)
+                .foregroundStyle(Brand.inkTertiary)
+                .fixedSize(horizontal: false, vertical: true)
+            if model.canTrade, let ends = market.resolvedEndDate, ends > Date() {
+                let days = Int(ends.timeIntervalSinceNow / 86_400)
+                Text((2...60).contains(days) ? "\(days) days left" : Format.timeRemaining(until: ends))
+                    .font(Typography.callout.monospacedDigit())
+                    .foregroundStyle(Brand.inkSecondary)
             }
         }
-        .padding(.horizontal, Layout.gutter)
-    }
-
-    private func propertyRow(_ label: String, _ value: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: Layout.Space.m) {
-            Text(label)
-                .font(Typography.callout)
-                .foregroundStyle(Brand.inkSecondary)
-            Spacer(minLength: Layout.Space.m)
-            Text(value)
-                .font(Typography.callout.monospacedDigit())
-                .foregroundStyle(Brand.ink)
-                .numericValue(value)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-        }
-        .padding(.vertical, Layout.Space.m)
         .accessibilityElement(children: .combine)
-    }
-
-    // MARK: Order book
-
-    private func orderBookSection(_ model: MarketDetailViewModel) -> some View {
-        VStack(alignment: .leading, spacing: Layout.Space.m) {
-            SectionHeader(
-                title: "Order book",
-                subtitle: "\(model.outcomeLabel) · best prices"
-            )
-            .padding(.horizontal, Layout.gutter)
-
-            OrderBookView(book: model.book, theme: theme, isLoading: model.isLoadingBook,
-                          outcomeLabel: model.outcomeLabel,
-                          failed: model.bookFailed && !model.isAwaitingResult,
-                          failureMessage: model.errorMessage,
-                          ended: model.isAwaitingResult,
-                          onRetry: { Task { await model.refresh() } })
-                .padding(.horizontal, Layout.gutter)
-        }
-    }
-
-    private func recentTradesSection(_ model: MarketDetailViewModel) -> some View {
-        let trades = Array(model.recentTrades.prefix(8))
-        return VStack(alignment: .leading, spacing: Layout.Space.xs) {
-            SectionHeader(title: "Recent trades", subtitle: "Across all outcomes")
-            VStack(spacing: 0) {
-                ForEach(trades) { trade in
-                    if trade.id != trades.first?.id { DottedRule() }
-                    HStack(spacing: Layout.Space.s) {
-                        Text(trade.side == .buy ? "Buy" : "Sell")
-                            .font(Typography.subheadlineMedium)
-                            .foregroundStyle(trade.side == .buy ? Palette.up : Palette.down)
-                            .frame(width: 36, alignment: .leading)
-
-                        if let outcome = trade.outcome, !outcome.isEmpty {
-                            Text(outcome)
-                                .font(Typography.subheadline)
-                                .foregroundStyle(Brand.ink)
-                                .lineLimit(1)
-                        }
-
-                        Spacer(minLength: Layout.Space.xs)
-
-                        Text("\(Format.shares(trade.size)) at \(Format.cents(trade.price))")
-                            .font(Typography.subheadline.monospacedDigit())
-                            .foregroundStyle(Brand.ink)
-
-                        Text(Format.relative(trade.date))
-                            .font(Typography.footnote)
-                            .foregroundStyle(Brand.inkTertiary)
-                            .lineLimit(1)
-                            .fixedSize()
-                            .frame(minWidth: 58, alignment: .trailing)
-                    }
-                    .padding(.vertical, Layout.Space.m)
-                    .accessibilityElement(children: .combine)
-                }
-            }
-            // Five columns: past this size they'd wrap a letter at a time.
-            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-        }
         .padding(.horizontal, Layout.gutter)
     }
 
@@ -1041,46 +1020,23 @@ struct MarketDetailView: View {
         }
     }
 
-    private func holdersSection(_ model: MarketDetailViewModel) -> some View {
-        VStack(alignment: .leading, spacing: Layout.Space.xs) {
-            SectionHeader(title: "Top holders", subtitle: model.outcomeLabel)
-            VStack(spacing: 0) {
-                ForEach(Array(model.holders.enumerated()), id: \.element.id) { index, holder in
-                    if index > 0 { DottedRule() }
-                    HStack(spacing: Layout.Space.m) {
-                        Text("\(index + 1)")
-                            .font(Typography.subheadline.monospacedDigit())
-                            .foregroundStyle(Brand.inkTertiary)
-                            .frame(minWidth: 18, alignment: .leading)
-                        Text(holder.displayName)
-                            .font(Typography.callout)
-                            .foregroundStyle(Brand.ink)
-                            .lineLimit(1)
-                        Spacer()
-                        Text("\(Format.shares(holder.amount)) shares")
-                            .font(Typography.callout.monospacedDigit())
-                            .foregroundStyle(Brand.inkSecondary)
-                    }
-                    .padding(.vertical, Layout.Space.m)
-                    .accessibilityElement(children: .combine)
-                }
-            }
-        }
-        .padding(.horizontal, Layout.gutter)
-    }
-
     @ViewBuilder
-    private var descriptionSection: some View {
-        if let description = event.description ?? initialMarket?.description,
+    private func descriptionSection(_ model: MarketDetailViewModel) -> some View {
+        if let description = model.selectedMarket.description ?? event.description,
            !description.isEmpty {
             VStack(alignment: .leading, spacing: Layout.Space.s) {
-                SectionHeader(title: "About")
+                Text("How it’s decided")
+                    .font(Typography.title2)
+                    .tracking(Typography.displayTracking)
+                    .foregroundStyle(Brand.ink)
+                    .accessibilityAddTraits(.isHeader)
                 Text(description)
-                    .font(Typography.callout)
+                    .font(Typography.body)
                     .lineSpacing(3)
+                    .lineLimit(6)
                     .foregroundStyle(Brand.inkSecondary)
                     .fixedSize(horizontal: false, vertical: true)
-                Button("Rules & resolution") { showsRules = true }
+                Button("Read the full rules") { showsRules = true }
                     .buttonStyle(.pill(.quiet, tint: theme.onField))
                     .padding(.top, Layout.Space.xs)
             }

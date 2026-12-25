@@ -5,6 +5,19 @@ throughout; the number in brackets is the build. Times are UTC.
 
 ## Next build
 
+- **Market page, lower half (redrawn):** below the chart is no longer grey
+  lists. "What your money buys" shows the average price $20, $100, $1,000 or
+  $10K really pays. "Latest trades" draws the last 100 as circles sized by
+  money. "Who's holding" puts both sides back to back. The full order book and
+  every trade are one tap away.
+- **Dates:** a "by when" market shows its dates in order on a line, with the
+  ones that have passed folded away.
+- **Tiny prices:** a price under 1¢ or over 99¢ shows its tenth, so 0.3¢ no
+  longer reads as 1¢.
+- **Related markets:** a card's number now belongs to the date in its title.
+
+## Build 47: 25 Dec, 11:56 ([#18](https://github.com/0xpranayyy/pulseapp/pull/18))
+
 - **Wording:** plainer words where trades used jargon ("Now, at the best price"
   instead of "fill and kill"), and the same apostrophes everywhere.
 - **Light mode:** small grey and green text is a shade darker, so it reads

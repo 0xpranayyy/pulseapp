@@ -108,13 +108,24 @@ extension FormatTests {
     func testCentsAgreesWithProbabilityAtTheExtremes() {
         // A market reading ">99%" must not also read "100¢".
         XCTAssertEqual(Format.probability(0.999), ">99%")
-        XCTAssertEqual(Format.cents(0.999), "99¢")
+        XCTAssertEqual(Format.cents(0.999), "99.9¢")
 
         XCTAssertEqual(Format.probability(0.001), "<1%")
-        XCTAssertEqual(Format.cents(0.001), "1¢")
+        XCTAssertEqual(Format.cents(0.001), "0.1¢")
 
         // The complement of a near-certain outcome is still worth something.
-        XCTAssertEqual(Format.cents(1 - 0.999), "1¢")
+        XCTAssertEqual(Format.cents(1 - 0.999), "0.1¢")
+    }
+
+    func testTheFirstAndLastCentShowTheirTenths() {
+        XCTAssertEqual(Format.cents(0.003), "0.3¢")
+        XCTAssertEqual(Format.cents(0.997), "99.7¢")
+        XCTAssertEqual(Format.cents(0.0099), "1¢")
+        XCTAssertEqual(Format.cents(0.01), "1¢")
+        XCTAssertEqual(Format.cents(0.99), "99¢")
+        XCTAssertEqual(Format.cents(0.0004), "<0.1¢")
+        XCTAssertEqual(Format.cents(0.9996), ">99.9¢")
+        XCTAssertEqual(Format.cents(0.014), "1¢")
     }
 
     func testCentsStillShowsResolvedValues() {
