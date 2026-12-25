@@ -3,7 +3,7 @@
 What changed in Pulse, newest first, by TestFlight build. The version is 1.0
 throughout; the number in brackets is the build. Times are UTC.
 
-## Next build
+## Build 46: 25 Dec, 06:34 ([#17](https://github.com/0xpranayyy/pulseapp/pull/17))
 
 - **Combos:** pick two or more results and get one bigger payout if every pick
   is right. Everything Polymarket takes in combos is there: winners, spreads,
@@ -35,12 +35,17 @@ throughout; the number in brackets is the build. Times are UTC.
 - An order fills in full within 0.5% of the price you saw, or not at all. If the
   connection drops, Pulse checks what happened and never sends it twice.
 - Every perps order carries Pulse's builder account, so Pulse earns its fee:
-  0.1% of the position's size, shown beside Polymarket's before you open. You
-  agree to it once. If the fee ever causes a refusal, closing goes ahead without it.
+  0.1% of the position's size, shown beside Polymarket's before you open and
+  counted in the fee to close. You agree to it once. If the fee ever causes a refusal, closing goes ahead without it.
 - Portfolio's total counts the money in Perps, shown as its own part of the bar.
 - Perps keeps its own balance. Money moves in from your wallet and back to it.
 - **Withdrawals:** if the connection drops before the answer arrives, Pulse now
   says to check your balance first, instead of saying the money hasn't moved.
+
+## Website: 25 Dec, with [#17](https://github.com/0xpranayyy/pulseapp/pull/17)
+
+- The Privacy page explains the relay's request logs, and the Fees page covers
+  perps. The homepage still shows no fees.
 
 ## Relay: 25 Dec, 05:30
 
