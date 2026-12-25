@@ -812,10 +812,8 @@ struct MarketDetailView: View {
 
     /// A market as two picks, at the page's own live price.
     private func comboLadder(_ model: MarketDetailViewModel, _ market: Market) -> ComboLadder? {
-        ComboCatalog.offer(market, in: event).map { offer in
-            ComboLadder(id: market.id, title: MarketBoard.rowTitle(market, in: event), offers: [offer])
-                .repriced(chances: model.chance(of: market).flatMap { chance in market.yesTokenId.map { [$0: chance] } } ?? [:], asks: [:])
-        }
+        ComboCatalog.row(market, in: event)?
+            .repriced(chances: model.chance(of: market).flatMap { chance in market.yesTokenId.map { [$0: chance] } } ?? [:], asks: [:])
     }
 
     private func plainRow(_ model: MarketDetailViewModel, _ market: Market) -> some View {
@@ -1194,6 +1192,8 @@ struct MarketDetailView: View {
             ComboSides(offer: offer, ladder: ladder, place: .market, look: .small)
                 .clipShape(Capsule())
                 .padding(5)
+                // Two sides in one bar: past this size they'd leave it.
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 .glassEffect(.regular, in: .capsule)
         } else {
             Text("This one doesn’t go in combos. Pick from the markets above.")

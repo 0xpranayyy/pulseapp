@@ -83,6 +83,13 @@ final class ComboTests: XCTestCase {
         XCTAssertEqual(Format.returnRate(122.45), "+12,245%")
     }
 
+    /// One order at 98¢ in an empty market is not what a 51% pick costs.
+    func testALonelyAskIsNotAPrice() {
+        XCTAssertEqual(ComboLeg.buyPrice(ask: 0.98, chance: 0.51), 0.51)
+        XCTAssertEqual(ComboLeg.buyPrice(ask: 0.53, chance: 0.51), 0.53)
+        XCTAssertEqual(ComboLeg.buyPrice(ask: 0.49, chance: 0.51), 0.49)
+    }
+
     /// The multiplier is what buying costs, not the middle of the book.
     func testPicksCostTheAskOnBothSides() throws {
         let nba = try event("nba"), market = try XCTUnwrap(nba.markets?.first)
@@ -143,6 +150,12 @@ final class ComboTests: XCTestCase {
         let spread = try XCTUnwrap(sections.first?.ladders.filter { $0.title == "Spread" })
         XCTAssertEqual(spread.count, 1, "both teams' lines share a ladder")
         XCTAssertEqual(spread[0].title, "Spread")
+        let handicaps = spread[0].offers.compactMap(\.line)
+        XCTAssertEqual(handicaps.count, spread[0].offers.count)
+        XCTAssertEqual(handicaps, handicaps.sorted(), "the line is the first team's, whoever is favoured")
+        for offer in spread[0].offers {
+            XCTAssertTrue(offer.sides[0].label.hasSuffix(ComboCatalog.signed(offer.line ?? 0)), offer.sides[0].label)
+        }
         // Every rung reads from the same team.
         XCTAssertEqual(Set(spread[0].offers.map { $0.sides[0].label.split(separator: " ")[0] }).count, 1)
         let points = try XCTUnwrap(sections.first { $0.id == "points" }?.ladders)

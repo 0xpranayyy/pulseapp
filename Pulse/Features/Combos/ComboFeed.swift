@@ -70,7 +70,9 @@ final class ComboFeedModel: HomeTopicModel {
             let questions = home == nil && away == nil ? nil
                 : ((home ?? []) + (away ?? [])).filter { !$0.isGame && !$0.isSettled() && seen.insert($0.id).inserted }
             return (live: games(now.map { HomeFeed.live($0, limit: 30).filter { !$0.gameSides.isEmpty } }),
-                    soon: games((try? next.get()).map { HomeFeed.upcoming($0) }), world: games(questions))
+                    soon: games((try? next.get()).map { HomeFeed.upcoming($0) }), world: games(questions).map { all in
+                        all.filter(\.isOpen) + all.filter { !$0.isOpen }
+                    })
         }.value
         guard !Task.isCancelled else { return }
 

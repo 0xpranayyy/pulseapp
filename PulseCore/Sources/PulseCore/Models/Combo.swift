@@ -102,7 +102,7 @@ public struct ComboLeg: Identifiable, Hashable, Sendable {
             start: event.gameStart ?? market.resolvedEndDate,
             imageURL: event.imageURL, chance: chance,
             // An empty side of the book reads 0, or 1 from the other side.
-            price: asked.flatMap { $0 > 0 && $0 < 1 && $0 >= chance - 0.005 ? $0 : nil }
+            price: asked.flatMap { $0 > 0 && $0 < 1 && $0 >= chance - 0.005 ? Self.buyPrice(ask: $0, chance: chance) : nil }
         )
     }
 
@@ -122,8 +122,15 @@ public struct ComboLeg: Identifiable, Hashable, Sendable {
     public func withBuyPrices(_ asks: [String: Double]) -> ComboLeg {
         guard let token, let ask = asks[token], ask > 0, ask < 1 else { return self }
         var copy = self
-        copy.price = ask
+        copy.price = Self.buyPrice(ask: ask, chance: chance)
         return copy
+    }
+
+    /// What buying costs, for an estimate. A quiet market may have nobody
+    /// selling but one order at 98¢; that isn't a price, and a trader quoting
+    /// the combo won't use it. There the pick's own chance is the better guess.
+    static func buyPrice(ask: Double, chance: Double) -> Double {
+        ask - chance > 0.05 ? chance : ask
     }
 
     /// "2.47x" on its own.

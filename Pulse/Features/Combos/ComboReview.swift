@@ -9,6 +9,7 @@ struct ComboReviewView: View {
 
     @Environment(AppEnvironment.self) private var environment
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var ticket: ComboTicket?
     @State private var isEditing = false
     @State private var sheet: Sheet?
@@ -108,9 +109,11 @@ struct ComboReviewView: View {
         let shown = exact ?? environment.comboDraft.estimate
         return VStack(alignment: .leading, spacing: Layout.Space.xs) {
             HStack(spacing: Layout.Space.s) {
-                Circle()
-                    .fill(ticket.phase == .priced && exact != nil ? Brand.lilacLine : Brand.inkTertiary)
-                    .frame(width: 7, height: 7)
+                if !typeSize.isAccessibilitySize {
+                    Circle()
+                        .fill(ticket.phase == .priced && exact != nil ? Brand.lilacLine : Brand.inkTertiary)
+                        .frame(width: 7, height: 7)
+                }
                 Text(status(ticket, isExact: exact != nil))
                     .contentTransition(.opacity)
             }
