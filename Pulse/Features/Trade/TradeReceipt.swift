@@ -607,13 +607,26 @@ struct TradeReceiptScreen: View {
         #endif
         let haptics = environment.settings.hapticsEnabled
         let sounds = environment.settings.soundsEnabled
-        // Touching it loads it, off the main thread, while the colour is read.
-        let printerSound = sounds ? SoundEffect.receiptPrinter : nil
+        await ReceiptPrinting.run(haptics: haptics, sounds: sounds, reduceMotion: reduceMotion) { fed = $0 }
+        guard !Task.isCancelled else { return }
         if reduceMotion {
-            fed = 1
             Haptics.success(enabled: haptics)
             return
         }
+        if result.fill == .filled { Haptics.celebrate(enabled: haptics) } else { Haptics.success(enabled: haptics) }
+    }
+}
+
+// MARK: - Printing
+
+/// How paper comes out of the slot: short pushes with a tick on each,
+/// slowing over the last lines, then a small drop at the tear.
+@MainActor
+enum ReceiptPrinting {
+    static func run(haptics: Bool, sounds: Bool, reduceMotion: Bool, feed: (CGFloat) -> Void) async {
+        // Touching it loads it, off the main thread, before it is needed.
+        let printerSound = sounds ? SoundEffect.receiptPrinter : nil
+        if reduceMotion { return feed(1) }
         try? await Task.sleep(for: .milliseconds(180))
         // The sound is cut to this exact schedule: 12 quick feeds, 4 slow
         // ones, then the tear.
@@ -621,24 +634,18 @@ struct TradeReceiptScreen: View {
         let steps = 16
         for step in 1...steps {
             guard !Task.isCancelled else { return }
-            // Each feed is a short push and a pause, slowing at the end
-            // as the paper's last lines come through.
             let push = step < steps - 3 ? 0.055 : 0.09
-            withAnimation(.timingCurve(0.3, 0.0, 0.25, 1, duration: push)) {
-                fed = CGFloat(step) / CGFloat(steps)
-            }
+            withAnimation(.timingCurve(0.3, 0.0, 0.25, 1, duration: push)) { feed(CGFloat(step) / CGFloat(steps)) }
             Haptics.detent(step == steps ? .major : .minor, enabled: haptics)
             try? await Task.sleep(for: .seconds(push + 0.022))
         }
-        // The tear: a small drop and settle.
-        withAnimation(.spring(duration: 0.45, bounce: 0.35)) { fed = 1 }
-        if result.fill == .filled { Haptics.celebrate(enabled: haptics) } else { Haptics.success(enabled: haptics) }
+        withAnimation(.spring(duration: 0.45, bounce: 0.35)) { feed(1) }
     }
 }
 
 // MARK: - Paper
 
-private enum PrinterSlot {
+enum PrinterSlot {
     static let height: CGFloat = 22
     /// How far below the slot's top edge the slit sits: the paper starts
     /// there.
@@ -647,7 +654,7 @@ private enum PrinterSlot {
     static let control: CGFloat = 56
 }
 
-private enum Paper {
+enum Paper {
     /// Warm off-white, the colour of till roll.
     static let fill = Color(red: 0.992, green: 0.984, blue: 0.964)
     static let ink = Color(red: 0.07, green: 0.07, blue: 0.08)
@@ -657,7 +664,7 @@ private enum Paper {
 
 /// The paper's outline: square at the top where it leaves the printer,
 /// a torn zigzag at the bottom.
-private struct TornEdge: Shape {
+struct TornEdge: Shape {
     var tooth: CGFloat = 12
 
     func path(in rect: CGRect) -> Path {
@@ -679,7 +686,7 @@ private struct TornEdge: Shape {
 }
 
 /// A dashed line across the paper, edge to edge, like a till's cut marks.
-private struct PerforatedRule: View {
+struct PerforatedRule: View {
     var body: some View {
         Line()
             .stroke(Paper.rule, style: StrokeStyle(lineWidth: 1, lineCap: .round, dash: [5, 5]))
@@ -697,7 +704,7 @@ private struct PerforatedRule: View {
 
 /// The order's signature: a row of bars from its id, peaking like a
 /// heartbeat in the middle. The same order always draws the same pulse.
-private struct OrderPulse: View {
+struct OrderPulse: View {
     let seed: String
 
     var body: some View {

@@ -36,6 +36,9 @@ final class AppEnvironment {
     /// so the status bar turns light with it.
     var onboardingIsDark = false
     let trading: TradingService
+    /// Prices and trades for combos, and the one being put together.
+    let combos: ComboService
+    let comboDraft = ComboDraftStore()
 
     init(
         configuration: PulseConfiguration = .fromEnvironment(),
@@ -84,6 +87,14 @@ final class AppEnvironment {
             configuration: configuration
         ) {
             try await session.signingContext()
+        }
+        self.combos = ComboService(authenticator: authenticator) {
+            try await MainActor.run {
+                guard session.canTrade, let account = session.account else {
+                    throw TradingService.TradingError.notAuthenticated
+                }
+                return account
+            }
         }
     }
 
@@ -959,6 +970,25 @@ final class SessionStore {
         try await runOwnerBatch(
             [call], metadata: "Redeem \(position.title ?? "position") on Pulse", relayer: relayer
         )
+    }
+
+    /// Collects a combo that has settled. Combos pay out through the same
+    /// contract as Polymarket's newer markets.
+    func redeem(_ combo: ComboPosition) async throws {
+        guard canWithdraw, let relayer, let wallet = account?.wallet,
+              wallet.lowercased() == combo.wallet.lowercased() else {
+            throw WithdrawError.invalid("Check that the account holding this combo is connected.")
+        }
+        guard combo.redeemable, combo.shares > 0,
+              let route = RedemptionRoute(conditionId: combo.conditionId, tokenId: combo.positionId,
+                                          outcomeIndex: combo.outcomeIndex), case .router = route
+        else { throw WithdrawError.invalid("This combo isn't ready to redeem.") }
+        let balance = try await chain.positionBalance(holder: wallet, tokenId: combo.positionId)
+        guard let call = route.routerCall(balance: balance) else {
+            throw WithdrawError.invalid("No shares left to redeem. Refresh your portfolio to check the balance.")
+        }
+        guard account?.wallet == wallet else { throw WithdrawError.invalid("Account changed. Refresh your portfolio.") }
+        try await runOwnerBatch([call], metadata: "Redeem a combo on Pulse", relayer: relayer)
     }
 
     // MARK: Trading repair

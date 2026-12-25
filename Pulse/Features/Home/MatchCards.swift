@@ -125,7 +125,7 @@ struct MatchFace {
     }
 }
 
-private extension LeagueStore {
+extension LeagueStore {
     /// "NFL" where people say NFL; otherwise the league's name, or the sport.
     func short(_ face: MatchFace) -> String? {
         if let code = face.leagueCode,

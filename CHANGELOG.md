@@ -3,6 +3,17 @@
 What changed in Pulse, newest first, by TestFlight build. The version is 1.0
 throughout; the number in brackets is the build. Times are UTC.
 
+## Next build
+
+- **Combos:** pick two or more results and get one price that pays only if every
+  pick is right. Start from Home, the Sports tab or "Add to combo" on a market.
+- Each pick's bar shows how much of the chance is left after it.
+- The live price comes from Polymarket's traders and holds for about five
+  seconds. Hold the button to buy; a printed receipt follows.
+- Held combos sit in Portfolio, with each pick marked as it settles, a way to
+  sell early, and redeeming when it wins.
+- The portfolio total now stays right for accounts that hold combos.
+
 ## Build 45: 24 Dec, 17:40 ([#16](https://github.com/0xpranayyy/pulseapp/pull/16))
 
 - **Home starts with the matches.** One big card at a time, split between the two

@@ -70,6 +70,8 @@ public struct ComboLeg: Identifiable, Hashable, Sendable {
         )
     }
 
+    public var isGame: Bool { decidesWinner || gameKey.hasPrefix("game-") }
+
     /// The same pick at the order book's current price.
     public func withLivePrices(_ prices: [String: Double]) -> ComboLeg {
         guard let priceToken, let yes = prices[priceToken], yes > 0, yes < 1 else { return self }
@@ -181,6 +183,10 @@ public struct ComboDraft: Hashable, Sendable {
     public mutating func reprice(_ prices: [String: Double]) { legs = legs.map { $0.withLivePrices(prices) } }
 
     public func contains(_ id: String) -> Bool { legs.contains { $0.id == id } }
+
+    /// Two picks from one game move together, so multiplying their chances
+    /// is further from the real price.
+    public var sharesAGame: Bool { Set(legs.map(\.gameKey)).count < legs.count }
 
     private static func excludes(_ a: ComboLeg, _ b: ComboLeg) -> Bool {
         a.marketId == b.marketId || (a.gameKey == b.gameKey && a.decidesWinner && b.decidesWinner)

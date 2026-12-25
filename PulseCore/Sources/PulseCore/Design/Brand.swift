@@ -62,6 +62,9 @@ public enum Brand {
     /// disappears, so the light page takes a deeper violet.
     public static let lilacLine = Color.adaptive(light: "6D4AFF", dark: "A797FF")
     /// Text on `lilacLine`.
+    /// The part of a combo that is still possible. White type sits on it in
+    /// both appearances.
+    public static let comboBar = Color.adaptive(light: "6D4AFF", dark: "5B3FD6")
     public static let onLilacLine = Color.adaptive(light: "FFFFFF", dark: "16131F")
 
     // MARK: Odds chart

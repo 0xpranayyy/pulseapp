@@ -581,6 +581,12 @@ struct HomeView: View {
                         .accessibilityHidden(true)
                 }
 
+                if !model.matches.isEmpty {
+                    ComboEntryRow()
+                        .padding(.horizontal, Layout.gutter)
+                        .padding(.top, -Layout.Space.m)
+                }
+
                 if let resolved = environment.calls.freshlyResolved.first {
                     CallResolvedCard(entry: resolved) {
                         withAnimation(Motion.standard) { environment.calls.clearFreshlyResolved() }
