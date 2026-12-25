@@ -60,7 +60,8 @@ and act on it. Browsing needs no account.
   created for each account.
 - **Pulse relay**, a Cloudflare Worker we operate: submits wallet setup and
   withdrawals to Polymarket's relayer, which pays network fees, and handles
-  account deletion.
+  account deletion. It also receives crash reports, only when a person
+  chooses to send one; they hold no name, account or wallet.
 - **Polygon network nodes** (publicnode.com, drpc.org): read the wallet's
   balance.
 - **Polygonscan**: links to transaction receipts.

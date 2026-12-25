@@ -142,6 +142,16 @@ RUBY
   exit 0
 fi
 
+# ONLY=reports: the question after a crash, and its switch in Settings.
+if [ "${ONLY:-}" = reports ]; then
+  shoot dark crash-note 14
+  shoot light crash-note 14
+  xcrun simctl ui "$UDID" content_size accessibility-extra-extra-extra-large
+  PREFIX=large- shoot dark crash-note 14
+  ls "$OUT"
+  exit 0
+fi
+
 if [ "${ONLY:-}" = taps ]; then
   # Add a simulator-only UI test target in the disposable CI checkout.
   ruby -rxcodeproj - <<'RUBY' || exit 1

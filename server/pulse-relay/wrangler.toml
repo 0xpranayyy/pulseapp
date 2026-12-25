@@ -4,6 +4,11 @@ compatibility_date = "2024-11-27"
 
 # Keeps the relay's own log lines (see `fetch` in index.ts) for a few days.
 # Cloudflare's per-request records stay off: they hold addresses and headers.
+# Checks that Polymarket and the website answer, and alerts when that changes.
+# Alerts need: npx wrangler secret put ALERT_WEBHOOK
+[triggers]
+crons = ["*/5 * * * *"]
+
 [observability]
 enabled = true
 
@@ -48,6 +53,13 @@ name = "PLAYS"
 type = "ratelimit"
 namespace_id = "1004"
 simple = { limit = 300, period = 60 }
+
+# Crash reports, per IP. A phone sends a few after a bad day, never dozens.
+[[unsafe.bindings]]
+name = "REPORTS"
+type = "ratelimit"
+namespace_id = "1005"
+simple = { limit = 20, period = 60 }
 
 
 # Which wallets each signed-in user has used, so one account can't have the

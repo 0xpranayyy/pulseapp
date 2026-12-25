@@ -30,6 +30,8 @@ final class AppEnvironment {
     /// Your free daily calls, goals and stickers.
     private(set) var calls: CallJournalStore
     private(set) var settings: SettingsStore
+    /// Crashes iOS told us about, waiting for a yes before they're sent.
+    let crashReports: CrashReports
     /// League names and icons, from Polymarket's `/sports`.
     let leagues: LeagueStore
     /// The onboarding page on screen is drawn dark (the welcome's stories),
@@ -61,6 +63,7 @@ final class AppEnvironment {
         self.calls = CallJournalStore(gamma: self.gamma)
         let settings = SettingsStore()
         self.settings = settings
+        self.crashReports = CrashReports(relay: configuration.relayURL)
 
         let auth = PrivyAuth(configuration: configuration)
         self.auth = auth
