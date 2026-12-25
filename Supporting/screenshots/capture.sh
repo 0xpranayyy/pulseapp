@@ -512,12 +512,12 @@ fi
 if [ "${ONLY:-}" = combos ]; then
   DATA=demo
   for mode in dark light; do
-    for screen in combo combo-review combo-price combo-done combo-held portfolio-lower; do shoot "$mode" "$screen" 13; done
+    for screen in combo combo-game combo-conflict combo-review combo-market combo-held; do shoot "$mode" "$screen" 14; done
   done
-  for screen in combo-failed home home-sports game portfolio-redeemable; do shoot dark "$screen" 14; done
+  for screen in combo-world combo-props combo-moved combo-failed combo-done home game portfolio-lower; do shoot dark "$screen" 14; done
   xcrun simctl ui "$UDID" content_size accessibility-extra-extra-extra-large
   PREFIX=large-
-  for screen in combo combo-review combo-price combo-done combo-held; do shoot dark "$screen" 13; done
+  for screen in combo combo-game combo-conflict combo-review combo-market; do shoot dark "$screen" 14; done
   xcrun simctl ui "$UDID" content_size large
   DATA=stress PREFIX=stress-
   for screen in combo combo-review; do shoot dark "$screen" 11; done

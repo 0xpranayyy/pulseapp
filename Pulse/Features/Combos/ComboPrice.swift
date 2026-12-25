@@ -2,8 +2,8 @@ import SwiftUI
 import Observation
 import PulseCore
 
-/// One attempt to buy or sell a combo: gets a price, keeps it fresh while
-/// the person looks at it, and follows the trade to its end.
+/// Buying or selling one combo: keeps a live price for whatever is on
+/// screen, and follows the trade to its end.
 @MainActor
 @Observable
 final class ComboTicket {
@@ -18,12 +18,21 @@ final class ComboTicket {
             case .sell(let combo): combo.legs.count
             }
         }
+        /// What a price is for: the picks and the amount, not their odds.
+        var key: String {
+            switch self {
+            case .buy(let legs, let dollars): "buy \(dollars) " + legs.map(\.id).sorted().joined(separator: ",")
+            case .sell(let combo): "sell \(combo.shares) \(combo.positionId)"
+            }
+        }
     }
 
     enum Phase: Equatable {
+        /// Nothing to ask for: too few picks, or this account can't trade.
+        case idle
         case asking
         case priced
-        /// The screen was left alone long enough that it stopped asking.
+        /// Left alone long enough that it stopped asking.
         case lapsed
         case sending
         case done
@@ -32,98 +41,149 @@ final class ComboTicket {
         case failed(ScreenProblem, canRetry: Bool)
     }
 
-    let request: Request
-    private(set) var phase: Phase = .asking
-    /// The latest price. Stays through the next one's wait, dimmed.
+    private(set) var request: Request?
+    private(set) var phase: Phase = .idle
+    /// The latest price, and what it was for.
     private(set) var quote: ComboQuote?
+    private(set) var pricedKey: String?
     private(set) var transaction: String?
+    /// The price got worse between agreeing and trading, so nothing was done.
+    private(set) var hasMoved = false
+    /// Picks Polymarket said can't go together.
+    private(set) var flagged: Set<String> = []
     /// Bumped to start asking again.
     private(set) var round = 0
+    /// A finger is on the button: the price it is agreeing to stays put.
+    var isHeld = false
 
-    /// Prices asked for before it waits to be told to go on: about half a
-    /// minute. Polymarket allows fifteen a minute.
-    private static let limit = 6
+    /// The price for exactly what is on screen now, if there is one.
+    var current: ComboQuote? { pricedKey != nil && pricedKey == request?.key ? quote : nil }
+    var isTrading: Bool { [.sending, .done, .unsure].contains(phase) }
 
+    /// Left untouched this long, it stops asking.
+    private static let patience: TimeInterval = 30
+    /// Lets a run of taps settle before asking.
+    private static let settle: TimeInterval = 0.6
+
+    @ObservationIgnored private var touched = Date()
     @ObservationIgnored private let combos: ComboService
     @ObservationIgnored private let session: SessionStore
     @ObservationIgnored private let draft: ComboDraftStore
-    @ObservationIgnored private var key: (signer: EthereumSigner, account: TradingAccount)?
 
-    init(request: Request, environment: AppEnvironment) {
-        self.request = request
+    init(environment: AppEnvironment) {
         combos = environment.combos
         session = environment.session
         draft = environment.comboDraft
     }
 
+    /// What to price from now on, or nil to stop.
+    func update(_ next: Request?) {
+        guard !isTrading else { return }
+        let changed = next?.key != request?.key
+        request = next
+        guard changed else { return }
+        hasMoved = false
+        flagged = []
+        restart()
+    }
+
     func restart() {
-        phase = .asking
+        guard !isTrading else { return }
+        touched = Date()
+        phase = request == nil ? .idle : .asking
         round += 1
     }
 
-    /// Leaving the app ends the wait and puts the key away.
+    /// Leaving the app ends the wait.
     func pause() {
-        guard phase == .asking || phase == .priced else { return }
-        key = nil
-        phase = .lapsed
+        if phase == .asking || phase == .priced { phase = .lapsed }
+        round += 1
     }
 
+    /// One task at a time, started over by `round`: an answer for picks that
+    /// have changed since is thrown away with its task.
     func run() async {
-        guard phase == .asking else { return }
+        guard phase == .asking, let request else { return }
         do {
-            // Any Face ID prompt comes now: a price lasts five seconds.
-            if key == nil { key = try await unlock() }
-            for _ in 0..<Self.limit {
+            if quote != nil { try await Task.sleep(for: .seconds(Self.settle)) }
+            while true {
                 phase = .asking
-                let next = try await ask()
-                guard !Task.isCancelled, phase == .asking else { return }
+                let next = try await askInTurn()
+                try Task.checkCancellation()
+                guard phase == .asking, request.key == self.request?.key else { return }
                 quote = next
+                pricedKey = request.key
                 phase = .priced
                 try await Task.sleep(for: .seconds(max(0, next.expires.timeIntervalSinceNow)))
+                while isHeld { try await Task.sleep(for: .seconds(0.1)) }
                 guard phase == .priced else { return }
+                if Date().timeIntervalSince(touched) > Self.patience { return phase = .lapsed }
             }
-            phase = .lapsed
         } catch is CancellationError {
             // Left mid-price: coming back must not show it as still standing.
             if phase == .priced { phase = .lapsed }
-        } catch SignerError.signingFailed {
-            // Face ID was turned down. Nothing went wrong.
-            phase = .lapsed
         } catch {
             guard !Task.isCancelled, error as? APIError != .cancelled else { return }
             fail(error)
         }
     }
 
-    private func unlock() async throws -> (signer: EthereumSigner, account: TradingAccount)? {
-        #if DEBUG
-        if DemoAccount.isOn { return nil }
-        #endif
-        return try await session.signingContext()
+    /// Waits its turn under the wallet's limit, then asks. Being told to
+    /// slow down is a wait, not a failure.
+    private func askInTurn() async throws -> ComboQuote {
+        for _ in 0..<3 {
+            let wait = draft.pace.wait()
+            if wait > 0 { try await Task.sleep(for: .seconds(wait)) }
+            draft.pace.record()
+            do { return try await ask() } catch ComboProblem.tooManyRequests {
+                try await Task.sleep(for: .seconds(8))
+            }
+        }
+        throw ComboProblem.tooManyRequests
     }
 
     private func ask() async throws -> ComboQuote {
         #if DEBUG
         if DemoAccount.isOn { return try await demoQuote() }
         #endif
+        guard let request else { throw ComboProblem.tooFewPicks }
         return switch request {
         case .buy(let legs, let dollars): try await combos.priceToBuy(legs: legs.map(\.id), dollars: dollars)
         case .sell(let combo): try await combos.priceToSell(combo, shares: combo.shares)
         }
     }
 
+    /// Trades at the price on screen, or a better one, never a worse one.
     /// Not a child of the screen's task: once accepted, the trade goes on
     /// whatever happens to the screen.
-    func accept(_ quote: ComboQuote) {
-        guard phase == .priced, quote == self.quote, !quote.hasExpired(at: Date().addingTimeInterval(0.2)),
-              let key else { return }
+    func trade() {
+        guard phase == .priced, let agreed = current else { return }
+        #if DEBUG
+        if DemoAccount.isOn { return }
+        #endif
         phase = .sending
+        hasMoved = false
         Task {
             do {
-                let accepted = try await combos.accept(quote, signer: key.signer, account: key.account)
-                await follow(quote, accepted)
+                // Any Face ID prompt comes here, and can outlast the price.
+                let key = try await session.signingContext()
+                var price = agreed
+                if price.hasExpired(at: Date().addingTimeInterval(0.4)) {
+                    price = try await askInTurn()
+                    guard price.isNoWorse(than: agreed) else {
+                        quote = price
+                        hasMoved = true
+                        phase = .asking
+                        touched = Date()
+                        round += 1
+                        return
+                    }
+                    quote = price
+                }
+                let accepted = try await combos.accept(price, signer: key.signer, account: key.account)
+                await follow(price, accepted)
             } catch SignerError.signingFailed {
-                // Face ID turned down at the last step. Nothing was sent.
+                // Face ID was turned down. Nothing was sent.
                 phase = .lapsed
             } catch {
                 fail(error)
@@ -146,7 +206,7 @@ final class ComboTicket {
 
     private func finish(_ end: Phase) {
         phase = end
-        if request.isBuy { draft.bought() } else { draft.sold() }
+        if request?.isBuy == true { draft.bought() } else { draft.sold() }
         Task { await session.refreshBalances() }
     }
 
@@ -157,7 +217,8 @@ final class ComboTicket {
             case .cannotCombine, .unsupportedWallet, .tooFewPicks, .amountTooSmall, .notEnoughMoney: true
             default: false
             }
-            phase = .failed(ScreenProblem(title: problem.title, message: message(problem),
+            if case .cannotCombine(let ids) = problem { flagged = Set(ids) }
+            phase = .failed(ScreenProblem(title: problem.title, message: problem.message,
                                           icon: calm ? "hourglass" : "exclamationmark.triangle", isCalm: calm),
                             canRetry: !isFinal)
         } else {
@@ -165,24 +226,17 @@ final class ComboTicket {
         }
     }
 
-    /// Names the picks that clash when Polymarket says which they are.
-    private func message(_ problem: ComboProblem) -> String {
-        guard case .cannotCombine(let ids) = problem, case .buy(let legs, _) = request else { return problem.message }
-        let names = legs.filter { ids.contains($0.id) }.map(\.name)
-        guard names.count >= 2 else { return problem.message }
-        return "“\(names[0])” and “\(names[1])” rule each other out. Remove one to carry on."
-    }
-
     #if DEBUG
     /// Screenshots only: a price near the picks' own, since the demo
     /// account has no key to ask Polymarket with.
     private func demoQuote() async throws -> ComboQuote {
         try await Task.sleep(for: .seconds(0.5))
+        guard let request else { throw ComboProblem.tooFewPicks }
         let units = { (value: Double) in UInt64((value * 1_000_000).rounded()) }
         let made: ComboQuote
         switch request {
         case .buy(let legs, let dollars):
-            let shares = dollars * 0.97 / max(ComboDraft(legs: legs).chance * 1.02, 0.001)
+            let shares = dollars * 0.97 / max(1 / ComboEstimate(legs: legs, dollars: 1).multiplier, 0.0001)
             made = ComboQuote(requestId: "demo", quoteId: UUID().uuidString, side: .buy, wallet: DemoAccount.wallet,
                               positionId: "1", legs: legs.map(\.id), makerAmount: units(dollars * 0.97),
                               takerAmount: units(shares), required: units(dollars), received: units(shares),
@@ -195,8 +249,10 @@ final class ComboTicket {
                               receivedAt: Date(), deadline: nil)
         }
         if ScreenshotRoute.is("combo-failed") { throw ComboProblem.noPrice }
+        if ScreenshotRoute.is("combo-moved") { hasMoved = true }
         if ScreenshotRoute.is("combo-done") {
             quote = made
+            pricedKey = request.key
             transaction = "0x" + String(repeating: "d3", count: 32)
             phase = .done
         }
@@ -205,34 +261,53 @@ final class ComboTicket {
     #endif
 }
 
-// MARK: - The screen
+// MARK: - Around a trade
 
-struct ComboPriceView: View {
-    let request: ComboTicket.Request
-    /// Closes the whole flow, after a trade.
+/// Wraps a screen that trades: keeps its price going while it is open, and
+/// shows how it ended.
+struct ComboTrading<Content: View>: View {
+    let ticket: ComboTicket
     let close: () -> Void
+    @ViewBuilder let content: () -> Content
 
     @Environment(AppEnvironment.self) private var environment
     @Environment(AppChrome.self) private var chrome: AppChrome?
-    @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
-    @State private var ticket: ComboTicket?
 
     var body: some View {
         Group {
-            if let ticket { Observing { content(ticket) } } else { Color.clear }
+            switch ticket.phase {
+            case .done:
+                if let quote = ticket.quote, let request = ticket.request {
+                    ComboReceipt(request: request, quote: quote, transaction: ticket.transaction) {
+                        chrome?.go(to: .portfolio)
+                        close()
+                    } done: { close() }
+                        .transition(.opacity)
+                }
+            case .unsure:
+                StateView(icon: "clock", title: "Still going through",
+                          message: "Polymarket has your order but hasn’t confirmed it yet. It shows in Portfolio when it’s final, so check there before trying again.",
+                          actionTitle: "See Portfolio", action: { chrome?.go(to: .portfolio); close() }, mood: .hmm)
+            default:
+                content()
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Brand.canvas.ignoresSafeArea())
-        .navigationTitle("Live price")
         .navigationBarTitleDisplayMode(.inline)
-        .navigationBarBackButtonHidden(ticket.map { isBusy($0.phase) } ?? false)
-        .toolbar(ticket?.phase == .done ? .hidden : .automatic, for: .navigationBar)
-        .interactiveDismissDisabled(ticket?.phase == .sending)
-        .onAppear { if ticket == nil { ticket = ComboTicket(request: request, environment: environment) } }
-        .task(id: "\(ticket != nil)\(ticket?.round ?? 0)") { await ticket?.run() }
-        .onChange(of: scenePhase) { _, phase in if phase == .background { ticket?.pause() } }
-        .onChange(of: ticket?.phase) { _, phase in
+        .navigationBarBackButtonHidden(ticket.isTrading)
+        .toolbar(ticket.phase == .done ? .hidden : .automatic, for: .navigationBar)
+        .interactiveDismissDisabled(ticket.phase == .sending)
+        .task(id: ticket.round) { await ticket.run() }
+        .onChange(of: scenePhase) { _, phase in
+            switch phase {
+            case .background: ticket.pause()
+            case .active: if ticket.phase == .lapsed { ticket.restart() }
+            default: break
+            }
+        }
+        .onChange(of: ticket.phase) { _, phase in
             let on = environment.settings.hapticsEnabled
             switch phase {
             case .failed: Haptics.error(enabled: on)
@@ -240,175 +315,135 @@ struct ComboPriceView: View {
             default: break
             }
         }
+        .onChange(of: ticket.hasMoved) { _, moved in
+            if moved { Haptics.warning(enabled: environment.settings.hapticsEnabled) }
+        }
     }
+}
 
-    private func isBusy(_ phase: ComboTicket.Phase) -> Bool {
-        phase == .sending || phase == .done || phase == .unsure
-    }
+/// The button at the bottom, whatever the price is doing. Always the same
+/// height, so nothing above it moves.
+struct ComboTradeButton: View {
+    let ticket: ComboTicket
+    let isBuy: Bool
 
-    @ViewBuilder private func content(_ ticket: ComboTicket) -> some View {
+    @Environment(AppEnvironment.self) private var environment
+
+    var body: some View {
         switch ticket.phase {
-        case .done:
-            if let quote = ticket.quote {
-                ComboReceipt(request: request, quote: quote, transaction: ticket.transaction) {
-                    chrome?.go(to: .portfolio)
-                    close()
-                } done: { close() }
-                    .transition(.opacity)
+        case .lapsed, .failed(_, canRetry: true):
+            Button("Get a new price") { ticket.restart() }
+                .buttonStyle(.prominent(Brand.lilacLine, ink: Brand.onLilacLine, height: 56))
+        case .sending:
+            Button {} label: {
+                HStack(spacing: Layout.Space.s) {
+                    ProgressView().tint(Brand.onLilacLine)
+                    Text(isBuy ? "Buying" : "Selling")
+                }
             }
-        case .unsure:
-            StateView(icon: "clock", title: "Still going through",
-                      message: "Polymarket has your order but hasn’t confirmed it yet. It shows in Portfolio when it’s final, so check there before trying again.",
-                      actionTitle: "See Portfolio", action: { chrome?.go(to: .portfolio); close() }, mood: .hmm)
-        case let .failed(problem, canRetry):
-            StateView.problem(problem, actionTitle: canRetry ? "Get a new price" : "Go back") {
-                if canRetry { ticket.restart() } else { dismiss() }
+            .buttonStyle(.prominent(Brand.lilacLine, ink: Brand.onLilacLine, height: 56))
+            .disabled(true)
+            .buttonLoading(true)
+        default:
+            let quote = ticket.phase == .priced ? ticket.current : nil
+            // While the next price is on its way the button keeps its look
+            // for a held finger, and waits for the rest.
+            HoldButton(title: quote == nil && ticket.phase == .asking ? "Getting a price"
+                       : isBuy ? "Hold to buy" : "Hold to sell",
+                       token: quote?.id,
+                       stands: quote.map { $0.receivedAt...max($0.receivedAt, $0.expires) },
+                       hapticsEnabled: environment.settings.hapticsEnabled,
+                       pressing: { ticket.isHeld = $0 }) {
+                ticket.isHeld = false
+                ticket.trade()
             }
-        case .asking, .priced, .lapsed, .sending:
-            pricing(ticket)
+        }
+    }
+}
+
+// MARK: - Cashing out
+
+/// Selling a held combo: what it brings in, against what it cost.
+struct ComboSellView: View {
+    let combo: ComboPosition
+    let close: () -> Void
+
+    @Environment(AppEnvironment.self) private var environment
+    @State private var ticket: ComboTicket?
+
+    var body: some View {
+        Group {
+            if let ticket {
+                Observing { ComboTrading(ticket: ticket, close: close) { Observing { offer(ticket) } } }
+            } else { Color.clear }
+        }
+        .navigationTitle("Cash out")
+        .onAppear {
+            guard ticket == nil else { return }
+            let made = ComboTicket(environment: environment)
+            made.update(.sell(combo))
+            ticket = made
         }
     }
 
-    private func pricing(_ ticket: ComboTicket) -> some View {
-        let isFresh = ticket.phase == .priced || ticket.phase == .sending
+    private func offer(_ ticket: ComboTicket) -> some View {
+        let quote = ticket.current
+        let profit = quote.map { $0.dollars - combo.paid }
         return ScrollView {
             VStack(spacing: Layout.Space.xxl) {
-                headline(ticket.quote)
-                    .opacity(isFresh || ticket.quote == nil ? 1 : 0.35)
-                    .animation(Motion.quick, value: isFresh)
+                VStack(spacing: Layout.Space.s) {
+                    Text(quote == nil ? "Asking traders for an offer" : "You get")
+                        .font(Typography.callout)
+                        .foregroundStyle(Brand.inkSecondary)
+                    Text(quote.map { Format.currency($0.dollars) } ?? "$00.00")
+                        .font(Typography.amountHero)
+                        .tracking(Typography.heroTracking)
+                        .foregroundStyle(Brand.ink)
+                        .contentTransition(.numericText())
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.4)
+                        .opacity(quote == nil ? 0 : 1)
+                        .overlay {
+                            if quote == nil { SkeletonBlock(width: 200, height: 52, cornerRadius: Layout.Radius.medium) }
+                        }
+                    Text(profit.map { "\(Format.currency($0, showSign: true)) · \(Format.returnRate($0 / max(combo.paid, 0.01)))" } ?? " ")
+                        .font(Typography.bodyMedium.monospacedDigit())
+                        .foregroundStyle((profit ?? 0) >= 0 ? Brand.yesInk : Brand.noInk)
+                        .contentTransition(.numericText())
+                }
+                .animation(Motion.value, value: quote?.id)
+                .opacity(ticket.phase == .asking && quote != nil ? 0.55 : 1)
+                .animation(Motion.quick, value: ticket.phase)
+                .frame(maxWidth: .infinity)
+                .accessibilityElement(children: .combine)
+
                 VStack(spacing: 0) {
-                    ForEach(Array(lines(ticket.quote).enumerated()), id: \.offset) { index, line in
-                        if index > 0 { DottedRule() }
-                        ComboLine(name: line.name, value: line.value)
-                            .frame(minHeight: 40)
-                    }
+                    ComboLine(name: "You paid", value: Format.currency(combo.paid)).frame(minHeight: 44)
+                    DottedRule()
+                    ComboLine(name: "If you keep it, it could pay", value: Format.currency(combo.fullPayout)).frame(minHeight: 44)
+                    DottedRule()
+                    ComboLine(name: "Shares", value: Format.shares(combo.shares)).frame(minHeight: 44)
+                    DottedRule()
+                    ComboLine(name: "Polymarket fee, included", value: quote.map { Format.currency($0.fees) } ?? "—").frame(minHeight: 44)
+                }
+                if ticket.hasMoved { InlineNotice(message: "The offer dropped, so nothing was sold. Hold again if you still want it.", kind: .info) }
+                if case .failed(let problem, _) = ticket.phase {
+                    InlineNotice(message: "\(problem.title). \(problem.message)", kind: problem.isCalm ? .info : .error)
                 }
             }
             .padding(.horizontal, Layout.gutter)
-            .padding(.top, Layout.Space.xxl)
-            .padding(.bottom, Layout.Space.l)
+            .padding(.vertical, Layout.Space.xxl)
             .frame(maxWidth: 560)
             .frame(maxWidth: .infinity)
         }
         .scrollBounceBehavior(.basedOnSize)
-        .safeAreaBar(edge: .bottom) { controls(ticket) }
-    }
-
-    private func headline(_ quote: ComboQuote?) -> some View {
-        VStack(spacing: Layout.Space.s) {
-            Text(quote.map { request.isBuy ? "\(Format.currency($0.dollars)) pays" : "You get" }
-                 ?? (request.isBuy ? "Asking traders" : "Asking traders for an offer"))
-            Text(quote.map { Format.currency(request.isBuy ? $0.shares : $0.dollars) } ?? "$00.00")
-                .font(Typography.amountHero)
-                .tracking(Typography.heroTracking)
-                .foregroundStyle(Brand.ink)
-                .contentTransition(.numericText())
-                .animation(Motion.value, value: quote?.id)
-                .lineLimit(1)
-                .minimumScaleFactor(0.4)
-                .opacity(quote == nil ? 0 : 1)
-                .overlay {
-                    if quote == nil { SkeletonBlock(width: 200, height: 52, cornerRadius: Layout.Radius.medium) }
-                }
-            Text(request.isBuy ? ComboWords.ifAllRight(request.count) : "for all your shares, after fees")
-        }
-        .font(Typography.callout)
-        .foregroundStyle(Brand.inkSecondary)
-        .frame(maxWidth: .infinity)
-        .accessibilityElement(children: .combine)
-    }
-
-    private struct Line { let name: String; let value: String }
-
-    private func lines(_ quote: ComboQuote?) -> [Line] {
-        let dash = "—"
-        switch request {
-        case .buy(let legs, _):
-            return legs.map { Line(name: $0.name, value: Format.probability($0.chance)) } + [
-                Line(name: "Price per share", value: quote.map { Format.tradePrice($0.pricePerShare) } ?? dash),
-                Line(name: "Polymarket fee, included", value: quote.map { Format.currency($0.fees) } ?? dash)
-            ]
-        case .sell(let combo):
-            return [
-                Line(name: "Shares", value: Format.shares(combo.shares)),
-                Line(name: "You paid", value: Format.currency(combo.paid)),
-                Line(name: "Result", value: quote.map { Format.currency($0.dollars - combo.paid, showSign: true) } ?? dash),
-                Line(name: "Polymarket fee, included", value: quote.map { Format.currency($0.fees) } ?? dash)
-            ]
-        }
-    }
-
-    // MARK: Controls
-
-    private func controls(_ ticket: ComboTicket) -> some View {
-        VStack(spacing: Layout.Space.m) {
-            countdown(ticket)
-            if ticket.phase == .lapsed {
-                Button("Get a new price") { ticket.restart() }
-                    .buttonStyle(.prominent(Brand.lilacLine, ink: Brand.onLilacLine, height: 56))
-            } else if ticket.phase == .sending {
-                Button {} label: {
-                    HStack(spacing: Layout.Space.s) {
-                        ProgressView().tint(Brand.onLilacLine)
-                        Text(request.isBuy ? "Buying" : "Selling")
-                    }
-                }
-                .buttonStyle(.prominent(Brand.lilacLine, ink: Brand.onLilacLine, height: 56))
-                .disabled(true)
-                .buttonLoading(true)
-            } else {
-                HoldButton(title: request.isBuy ? "Hold to buy" : "Hold to sell",
-                           token: ticket.phase == .priced ? ticket.quote?.id : nil,
-                           hapticsEnabled: environment.settings.hapticsEnabled) {
-                    if let quote = ticket.quote { ticket.accept(quote) }
-                }
-            }
-        }
-        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
-        .padding(.horizontal, Layout.gutter)
-        .padding(.top, Layout.Space.s)
-        .padding(.bottom, Layout.Space.m)
-        .frame(maxWidth: 560)
-    }
-
-    /// How long the price still stands, always in the same space.
-    private func countdown(_ ticket: ComboTicket) -> some View {
-        TimelineView(.animation(minimumInterval: 1 / 30, paused: ticket.phase != .priced)) { context in
-            let quote = ticket.phase == .priced ? ticket.quote : nil
-            let left = quote.map { max(0, $0.expires.timeIntervalSince(context.date)) } ?? 0
-            let whole = quote.map { max(0.1, $0.expires.timeIntervalSince($0.receivedAt)) } ?? 1
-            VStack(spacing: Layout.Space.s) {
-                HStack {
-                    Text(caption(ticket.phase))
-                    Spacer(minLength: Layout.Space.s)
-                    if quote != nil {
-                        let seconds = Int(left.rounded(.up))
-                        Text(seconds == 1 ? "1 second" : "\(seconds) seconds")
-                            .foregroundStyle(Brand.ink)
-                            .monospacedDigit()
-                    }
-                }
-                .font(Typography.footnote)
-                .foregroundStyle(Brand.inkSecondary)
-                GeometryReader { geo in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(Brand.cardSunken)
-                        Capsule().fill(Brand.lilacLine).frame(width: geo.size.width * left / whole)
-                    }
-                }
-                .frame(height: 5)
-            }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(caption(ticket.phase))
-    }
-
-    private func caption(_ phase: ComboTicket.Phase) -> String {
-        switch phase {
-        case .asking: "Getting the best price"
-        case .priced: "Price held for"
-        case .sending: "Waiting for Polymarket to confirm"
-        default: "This price has run out"
+        .safeAreaBar(edge: .bottom) {
+            ComboTradeButton(ticket: ticket, isBuy: false)
+                .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+                .padding(.horizontal, Layout.gutter)
+                .padding(.top, Layout.Space.s)
+                .padding(.bottom, Layout.Space.m)
+                .frame(maxWidth: 560)
         }
     }
 }
@@ -593,13 +628,15 @@ struct ComboReceipt: View {
         switch request {
         case .buy:
             [("You paid", Format.currency(quote.dollars)),
+             ("Multiplier", Format.multiplier(ComboEstimate(quote: quote).multiplier)),
+             ("Return", Format.returnRate(ComboEstimate(quote: quote).returnRate)),
              ("Fee, included", Format.currency(quote.fees)),
              ("Price per share", Format.tradePrice(quote.pricePerShare)),
              ("If any one is wrong", "$0.00")]
         case .sell(let combo):
             [("Shares sold", Format.shares(quote.shares)),
              ("You had paid", Format.currency(combo.paid)),
-             ("Result", Format.currency(quote.dollars - combo.paid, showSign: true)),
+             ("Result", "\(Format.currency(quote.dollars - combo.paid, showSign: true)) · \(Format.returnRate((quote.dollars - combo.paid) / max(combo.paid, 0.01)))"),
              ("Fee, included", Format.currency(quote.fees))]
         }
     }

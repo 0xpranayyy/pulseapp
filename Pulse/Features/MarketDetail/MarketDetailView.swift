@@ -19,6 +19,9 @@ struct MarketDetailView: View {
     @State private var liveActivity = LiveActivityController()
     @State private var tradeRequest: TradeRequest?
     @State private var showsRules = false
+    /// The page's prices are picks for a combo instead of trades.
+    @State private var isCombining = ScreenshotRoute.is("combo-market")
+    @Environment(AppChrome.self) private var chrome: AppChrome?
     @State private var showsShare = false
     @State private var toast: ResultToast?
     /// The event has no market to show (Gamma returned it without outcomes).
@@ -303,10 +306,6 @@ struct MarketDetailView: View {
                         .frame(maxWidth: .infinity)
                 }
 
-                Observing { ComboAddRow(event: event, market: model.selectedMarket, outcomeIndex: model.isViewingYes ? 0 : 1,
-                                        price: model.displayedProbability) }
-                    .padding(.horizontal, Layout.gutter)
-
                 if !groups.isEmpty {
                     Observing { marketsSection(model) }
                         .id("markets")
@@ -349,11 +348,13 @@ struct MarketDetailView: View {
         // A bar the content scrolls beneath, so the glass has something to
         // refract and the scroll-edge effect fades rows out under it.
         .safeAreaBar(edge: .bottom) { Observing { tradeBar(model) }.frame(maxWidth: 720) }
+        .overlay { ComboFlightLayer(place: .market) }
+        .comboConflicts(.market)
         .task {
             // Screenshot runs only: open scrolled to the markets, the
             // order book, or the bottom of the page.
             let target: (id: String, anchor: UnitPoint)? = switch ScreenshotRoute.current {
-            case "game-lines": ("markets", .top)
+            case "game-lines", "combo-market": ("markets", .top)
             case "market-lower": ("book", .top)
             case "market-bottom": ("bottom", .bottom)
             default: nil
@@ -800,7 +801,24 @@ struct MarketDetailView: View {
 
     /// Tapping a row makes it the market on screen: the number, the chart
     /// and the Buy buttons below all follow.
+    @ViewBuilder
     private func marketRow(_ model: MarketDetailViewModel, _ market: Market) -> some View {
+        if isCombining, let row = comboLadder(model, market) {
+            ComboLadderRow(ladder: row, place: .market).padding(.vertical, Layout.Space.m)
+        } else {
+            plainRow(model, market)
+        }
+    }
+
+    /// A market as two picks, at the page's own live price.
+    private func comboLadder(_ model: MarketDetailViewModel, _ market: Market) -> ComboLadder? {
+        ComboCatalog.offer(market, in: event).map { offer in
+            ComboLadder(id: market.id, title: MarketBoard.rowTitle(market, in: event), offers: [offer])
+                .repriced(chances: model.chance(of: market).flatMap { chance in market.yesTokenId.map { [$0: chance] } } ?? [:], asks: [:])
+        }
+    }
+
+    private func plainRow(_ model: MarketDetailViewModel, _ market: Market) -> some View {
         let isSelected = market.id == model.selectedMarket.id
         return Button {
             guard !isSelected else { return }
@@ -1074,12 +1092,13 @@ struct MarketDetailView: View {
         // E · the tab bar has folded away: its glass comes back as a back
         // orb under the thumb and the Buy dock beside it.
         GlassEffectContainer(spacing: Layout.Space.s) {
+         VStack(spacing: Layout.Space.s) {
           HStack(spacing: Layout.Space.s) {
             Button { dismiss() } label: {
                 Image(systemName: "chevron.left")
                     .font(.system(size: 19, weight: .semibold))
                     .foregroundStyle(Brand.ink)
-                    .frame(width: 66, height: 66)
+                    .frame(width: takesCombos(model) ? 56 : 66, height: takesCombos(model) ? 56 : 66)
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
@@ -1102,6 +1121,9 @@ struct MarketDetailView: View {
                 .padding(.horizontal, Layout.Space.l)
                 .frame(maxWidth: .infinity, minHeight: 66)
                 .glassEffect(.regular, in: .capsule)
+            } else if isCombining {
+                comboSides(model)
+                comboOrb
             } else {
                 HStack(spacing: Layout.Space.s) {
                     tradeButton(
@@ -1121,12 +1143,66 @@ struct MarketDetailView: View {
                 .padding(6)
                 .glassEffect(.regular, in: .capsule)
                 .animation(Motion.quick, value: model.selectedMarket.id)
+                if takesCombos(model) { comboOrb }
             }
           }
+          if isCombining, !environment.comboDraft.draft.legs.isEmpty {
+              ComboBar(place: .market) {
+                  chrome?.combo = .review
+              }
+              .transition(.move(edge: .bottom).combined(with: .opacity))
+          }
+         }
         }
+        .animation(Motion.standard, value: isCombining)
+        .animation(Motion.standard, value: environment.comboDraft.draft.legs.isEmpty)
         .padding(.horizontal, Layout.gutter)
         .padding(.top, Layout.Space.s)
         .padding(.bottom, Layout.Space.xs)
+    }
+
+    /// Polymarket takes something here in combos.
+    private func takesCombos(_ model: MarketDetailViewModel) -> Bool {
+        model.canTrade && (event.markets ?? [initialMarket].compactMap(\.self)).contains(where: \.isComboReady)
+    }
+
+    /// Turns the page's prices into picks, and back.
+    private var comboOrb: some View {
+        Button {
+            Haptics.selection(enabled: environment.settings.hapticsEnabled)
+            isCombining.toggle()
+        } label: {
+            Group {
+                if isCombining {
+                    Image(systemName: "xmark").font(.system(size: 17, weight: .semibold)).foregroundStyle(Brand.ink)
+                } else {
+                    ComboGlyph(chances: [0.78, 0.7, 0.6], isBare: true)
+                }
+            }
+            .frame(width: 56, height: 56)
+            .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .glassEffect(.regular.interactive(), in: .circle)
+        .accessibilityLabel(isCombining ? "Stop building a combo" : "Build a combo")
+        .accessibilityIdentifier("combo.mode")
+    }
+
+    /// The market on screen as two picks, where the Buy buttons were.
+    @ViewBuilder private func comboSides(_ model: MarketDetailViewModel) -> some View {
+        if let ladder = comboLadder(model, model.selectedMarket), let offer = ladder.offers.first {
+            ComboSides(offer: offer, ladder: ladder, place: .market, look: .small)
+                .clipShape(Capsule())
+                .padding(5)
+                .glassEffect(.regular, in: .capsule)
+        } else {
+            Text("This one doesn’t go in combos. Pick from the markets above.")
+                .font(Typography.footnote)
+                .foregroundStyle(Brand.inkSecondary)
+                .padding(.horizontal, Layout.Space.l)
+                .frame(maxWidth: .infinity, minHeight: 56)
+                .glassEffect(.regular, in: .capsule)
+        }
     }
 
     private func toggleLiveActivity() {
@@ -1212,6 +1288,11 @@ struct MarketDetailView: View {
                         Text(label)
                         priceText(price)
                     }
+                }
+                // A long name keeps its price, one above the other.
+                VStack(spacing: 0) {
+                    Text(label).font(Typography.caption)
+                    priceText(price)
                 }
                 Text(label)
             }

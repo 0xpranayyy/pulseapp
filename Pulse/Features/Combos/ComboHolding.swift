@@ -11,7 +11,7 @@ struct ComboRow: View {
         HStack(spacing: Layout.Space.m) {
             ComboGlyph(chances: combo.legs.prefix(4).map(\.chance), isLost: combo.hasLost)
             VStack(alignment: .leading, spacing: Layout.Space.xxs) {
-                Text(ComboWords.name(combo.legs.count))
+                Text("\(ComboWords.name(combo.legs.count)) · \(Format.multiplier(combo.multiplier))")
                     .font(Typography.body)
                     .foregroundStyle(Brand.ink)
                 Text(line)
@@ -30,7 +30,7 @@ struct ComboRow: View {
                         .font(Typography.footnote)
                         .foregroundStyle(combo.hasLost ? Brand.inkTertiary : Brand.yesInk)
                 } else {
-                    Text(Format.currency(result, showSign: true))
+                    Text("\(Format.currency(result, showSign: true)) · \(Format.returnRate(combo.returnRate))")
                         .font(Typography.footnote.monospacedDigit())
                         .foregroundStyle(result >= 0 ? Brand.yesInk : Brand.noInk)
                 }
@@ -92,7 +92,7 @@ struct ComboDetailView: View {
                         .minimumScaleFactor(0.5)
                     HStack(spacing: Layout.Space.xs) {
                         Image(systemName: result >= 0 ? "arrow.up.right" : "arrow.down.right").font(Typography.caption)
-                        Text("\(Format.currency(result, showSign: true)) since you bought")
+                        Text("\(Format.currency(result, showSign: true)) · \(Format.returnRate(combo.returnRate)) since you bought")
                     }
                     .font(Typography.subheadlineMedium.monospacedDigit())
                     .foregroundStyle(result >= 0 ? Brand.yesInk : Brand.noInk)
@@ -110,7 +110,7 @@ struct ComboDetailView: View {
                     ComboLine(name: "You paid", value: Format.currency(combo.paid)).frame(minHeight: 44)
                     DottedRule()
                     ComboLine(name: combo.isYes ? "Pays \(ComboWords.ifAllRight(combo.legs.count))" : "Pays if any is wrong",
-                              value: Format.currency(combo.fullPayout)).frame(minHeight: 44)
+                              value: "\(Format.currency(combo.fullPayout)) · \(Format.multiplier(combo.multiplier))").frame(minHeight: 44)
                     DottedRule()
                     ComboLine(name: "Shares", value: Format.shares(combo.shares)).frame(minHeight: 44)
                 }
@@ -144,7 +144,7 @@ struct ComboDetailView: View {
         }
         .fullScreenCover(isPresented: $isSelling, onDismiss: changed) {
             NavigationStack {
-                ComboPriceView(request: .sell(combo)) {
+                ComboSellView(combo: combo) {
                     isSelling = false
                     dismiss()
                 }
@@ -179,7 +179,7 @@ struct ComboDetailView: View {
                         .buttonStyle(.prominent(Brand.cardSunken, ink: Brand.ink, height: 56))
                 }
             } else if combo.canSell {
-                Button("Get a price to sell") { isSelling = true }
+                Button("Cash out · about \(ComboWords.money(combo.roughValue))") { isSelling = true }
                     .buttonStyle(.prominent(Brand.cardSunken, ink: Brand.ink, height: 56))
                     .disabled(!session.canTrade)
             }

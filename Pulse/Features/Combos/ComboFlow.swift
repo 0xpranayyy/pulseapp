@@ -1,27 +1,31 @@
 import SwiftUI
 import PulseCore
 
-/// Building and buying a combo: pick, look at what's left of your chance,
-/// get a live price.
+/// Building a combo: pick from every market Polymarket takes, see what it
+/// pays as you go, then buy it at a live price.
 struct ComboFlow: View {
-    enum Step: Hashable { case review, price(ComboTicket.Request) }
+    /// Where to open.
+    enum Start: String, Identifiable { case pick, review; var id: String { rawValue } }
+    enum Step: Hashable { case game(Event), review }
+
+    let start: Start
 
     @Environment(AppEnvironment.self) private var environment
     @Environment(\.dismiss) private var dismiss
     @State private var path: [Step] = []
-    @State private var games: SportsFeedModel?
+    @State private var feed: ComboFeedModel?
 
     var body: some View {
         NavigationStack(path: $path) {
             Group {
-                if let games {
-                    ComboPickView(model: games) { path.append(.review) }
+                if let feed {
+                    ComboPickView(model: feed) { path.append(.game($0)) } next: { path.append(.review) }
                 } else {
                     Color.clear
                 }
             }
             .background(Brand.canvas.ignoresSafeArea())
-            .navigationTitle("New combo")
+            .navigationTitle("Build a combo")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
@@ -31,443 +35,338 @@ struct ComboFlow: View {
             }
             .navigationDestination(for: Step.self) { step in
                 switch step {
-                case .review: ComboReviewView { path.append(.price(.buy(legs: $0, dollars: $1))) }
-                case .price(let request): ComboPriceView(request: request) { dismiss() }
+                case .game(let event): ComboGameView(event: event) { path.append(.review) }
+                case .review: ComboReviewView { dismiss() }
                 }
             }
         }
-        .task {
-            if games == nil { games = SportsFeedModel(gamma: environment.gamma, clob: environment.clob) }
-            await environment.session.refreshRegion()
+        .overlay { ComboFlightLayer(place: .builder) }
+        .comboConflicts(.builder)
+        .onAppear {
+            guard feed == nil else { return }
+            feed = ComboFeedModel(gamma: environment.gamma, clob: environment.clob)
+            if start == .review { path = [.review] }
         }
+        .task { await environment.session.refreshRegion() }
         .task {
             // The picks follow the order book while the flow is open.
             while !Task.isCancelled {
                 await environment.comboDraft.refreshPrices(clob: environment.clob)
-                try? await Task.sleep(for: .seconds(10))
+                try? await Task.sleep(for: .seconds(8))
             }
         }
         #if DEBUG
-        .onChange(of: games?.state == .loaded) { _, ready in
-            guard ready, ScreenshotRoute.opensCombo, environment.comboDraft.draft.legs.isEmpty, let games else { return }
-            for event in (games.live + games.upcoming).prefix(6) {
-                guard environment.comboDraft.draft.legs.count < 3,
-                      let best = event.comboSides.compactMap(\.leg).max(by: { $0.chance < $1.chance }) else { continue }
-                environment.comboDraft.toggle(best)
-            }
-            let legs = environment.comboDraft.draft.legs
-            switch ScreenshotRoute.current {
-            case "combo-review": path = [.review]
-            case "combo-price", "combo-done", "combo-failed": path = [.review, .price(.buy(legs: legs, dollars: 10))]
-            default: break
-            }
-        }
+        .onChange(of: feed?.state == .loaded) { _, ready in if ready { stage() } }
         #endif
     }
+
+    #if DEBUG
+    /// Screenshots only: real picks from the games on now.
+    private func stage() {
+        let store = environment.comboDraft
+        guard ScreenshotRoute.opensCombo, store.draft.legs.isEmpty, let feed else { return }
+        let games = feed.live + feed.upcoming
+        for (index, game) in games.prefix(8).enumerated() where store.draft.legs.count < 3 {
+            let offer = index == 1 ? game.total ?? game.winner : game.winner
+            guard let offer, let best = offer.legs.max(by: { $0.chance < $1.chance }), best.chance < 0.95 else { continue }
+            store.tap(best, in: ComboLadder(id: offer.id, title: "Winner", offers: [offer]), at: .builder, haptics: false)
+        }
+        let widest = games.max { $0.count < $1.count }
+        switch ScreenshotRoute.current {
+        case "combo-review", "combo-done", "combo-failed", "combo-moved": path = [.review]
+        case "combo-game", "combo-props": if let widest { path = [.game(widest.event)] }
+        case "combo-world": feed.topic = .world
+        case "combo-conflict":
+            // The other side of the first pick.
+            if let first = store.draft.legs.first, let other = store.ladders[first.id]?.offers.first?.legs.first(where: { $0.id != first.id }) {
+                store.tap(other, in: nil, at: .builder, haptics: false)
+            }
+        default: break
+        }
+    }
+    #endif
 }
 
 // MARK: - Picking
 
-extension Event {
-    struct ComboSide {
-        let side: GameSide
-        let leg: ComboLeg?
-    }
-
-    /// Each side of a game with the pick it makes, nil when closed to combos.
-    var comboSides: [ComboSide] {
-        gameSides.map { ComboSide(side: $0, leg: ComboLeg(event: self, market: $0.market,
-                                                          outcomeIndex: $0.buysFirstOutcome ? 0 : 1)) }
-    }
-}
-
 struct ComboPickView: View {
-    let model: SportsFeedModel
-    let review: () -> Void
+    let model: ComboFeedModel
+    let open: (Event) -> Void
+    let next: () -> Void
 
     @Environment(AppEnvironment.self) private var environment
+    @State private var text = ""
 
     var body: some View {
-        TopicPage(model: model, reloadTicks: 3, emptyTitle: "No games to pick from",
-                  emptyMessage: "Games show here two days before they start. You can also add picks from any market’s page.") {
-            if model.sports.count > 1 {
-                ChipRow(items: [.init(family: nil, title: "All sports")]
-                            + model.sports.map { .init(family: $0, title: $0.title) },
-                        selection: model.family) { family in
-                    Haptics.selection(enabled: environment.settings.hapticsEnabled)
-                    withAnimation(Motion.quick) { model.family = family }
-                }
-                .padding(.vertical, -Layout.Space.s)
-            }
-            let playing = open(model.live), days = HomeFeed.fixtures(open(model.upcoming))
-            if playing.isEmpty && days.isEmpty {
-                StateView(icon: "tray", title: "No games to pick from",
-                          message: "None of these games take combos right now. Try another sport.", mood: .zzz)
-                    .frame(maxWidth: .infinity)
-            }
-            if !playing.isEmpty { section("Live now", playing) }
-            ForEach(days) { day in
-                section(day.games.first?.gameStart.map(MatchFace.day) ?? "Soon", day.games)
+        Group {
+            if text.isEmpty { list } else { found }
+        }
+        .safeAreaBar(edge: .top) { if text.isEmpty { Observing { tabs } } }
+        .safeAreaBar(edge: .bottom) { Observing { bar } }
+        .scrollEdgeEffectStyle(.soft, for: [.top, .bottom])
+        .searchable(text: $text, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Team, player or question")
+        .task(id: text) { await model.search(text) }
+    }
+
+    private var list: some View {
+        TopicPage(model: model, reloadTicks: 6, emptyTitle: "Nothing to combine right now",
+                  emptyMessage: "Games show here two days before they start.") {
+            let live = model.shown(model.live), soon = model.shown(model.upcoming)
+            if !live.isEmpty { section("Live now", live) }
+            ForEach(days(soon), id: \.title) { section($0.title, $0.games) }
+            if model.topic == .world || model.topic == .all, !model.world.isEmpty {
+                section("World", model.topic == .all ? Array(model.world.prefix(4)) : model.world)
             }
         }
-        .safeAreaBar(edge: .bottom) { tray }
-        .scrollEdgeEffectStyle(.soft, for: [.top, .bottom])
     }
 
-    private func open(_ games: [Event]) -> [Event] {
-        model.games(games).filter { $0.comboSides.contains { $0.leg != nil } }
+    @ViewBuilder private var tabs: some View {
+        let topics = model.topics
+        if topics.count > 2 {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: Layout.Space.xs) {
+                    ForEach(topics, id: \.self) { topic in
+                        FilterChip(title: topic.title, isSelected: model.topic == topic) {
+                            Haptics.selection(enabled: environment.settings.hapticsEnabled)
+                            withAnimation(Motion.quick) { model.topic = topic }
+                        }
+                    }
+                }
+            }
+            .contentMargins(.horizontal, Layout.gutter, for: .scrollContent)
+            .padding(.vertical, Layout.Space.s)
+        }
     }
 
-    private func section(_ title: String, _ games: [Event]) -> some View {
+    @ViewBuilder private var found: some View {
+        let term = text.trimmingCharacters(in: .whitespaces)
+        ScrollView {
+            if !model.results.isEmpty {
+                section(nil, model.results).padding(.vertical, Layout.Space.l)
+            } else if term.count > 1, model.searched == term {
+                StateView(icon: "magnifyingglass", title: "Nothing for “\(term)”",
+                          message: "No market on this goes in combos right now.", mood: .hmm)
+                    .padding(.top, Layout.Space.xxl)
+                    .frame(maxWidth: .infinity)
+            } else if term.count > 1 {
+                TopicSkeleton().padding(.top, Layout.Space.l)
+            }
+        }
+        .scrollDismissesKeyboard(.immediately)
+    }
+
+    @ViewBuilder private var bar: some View {
+        let count = environment.comboDraft.draft.legs.count
+        Group {
+            if count > 0 {
+                ComboBar(place: .builder, next: next)
+                    .padding(.horizontal, Layout.Space.l)
+                    .padding(.bottom, Layout.Space.s)
+                    .frame(maxWidth: 560)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(Motion.standard, value: count == 0)
+    }
+
+    private func days(_ games: [ComboGame]) -> [(title: String, games: [ComboGame])] {
+        var order: [String] = [], found: [String: [ComboGame]] = [:]
+        for game in games.sorted(by: { ($0.event.gameStart ?? .distantFuture) < ($1.event.gameStart ?? .distantFuture) }) {
+            let day = game.event.gameStart.map(MatchFace.day) ?? "Soon"
+            if found[day] == nil { order.append(day) }
+            found[day, default: []].append(game)
+        }
+        return order.map { ($0, found[$0] ?? []) }
+    }
+
+    private func section(_ title: String?, _ games: [ComboGame]) -> some View {
         VStack(alignment: .leading, spacing: Layout.Space.l) {
-            TopicHeading(title: title)
-            LazyVStack(spacing: Layout.Space.l) {
-                ForEach(games) { ComboGameRow(event: $0) }
+            if let title { TopicHeading(title: title) }
+            LazyVStack(spacing: Layout.Space.xl) {
+                ForEach(games) { game in ComboGameRow(game: game) { open(game.event) } }
             }
             .padding(.horizontal, Layout.gutter)
             .frame(maxWidth: 640)
             .frame(maxWidth: .infinity)
         }
     }
-
-    @ViewBuilder private var tray: some View {
-        let draft = environment.comboDraft.draft
-        if !draft.legs.isEmpty {
-            HStack(spacing: Layout.Space.m) {
-                VStack(alignment: .leading, spacing: Layout.Space.xxs) {
-                    Text(ComboWords.picks(draft.legs.count))
-                        .font(Typography.bodyMedium)
-                        .foregroundStyle(Brand.ink)
-                    Text(draft.isReady ? "\(ComboWords.allRight(draft.legs.count)): \(ComboWords.about(draft.chance))"
-                         : "Add one more")
-                        .font(Typography.footnote.monospacedDigit())
-                        .foregroundStyle(Brand.inkSecondary)
-                        .contentTransition(.numericText())
-                }
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-                .accessibilityElement(children: .combine)
-                Spacer(minLength: 0)
-                Button("See combo", action: review)
-                    .buttonStyle(.prominent(Brand.lilacLine, ink: Brand.onLilacLine, height: 48, fullWidth: false,
-                                            font: Typography.buttonSmall))
-                    .disabled(!draft.isReady)
-            }
-            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-            .padding(.leading, Layout.Space.xl)
-            .padding(.trailing, Layout.Space.s)
-            .padding(.vertical, Layout.Space.s)
-            .glassEffect(.regular, in: .capsule)
-            .padding(.horizontal, Layout.Space.l)
-            .padding(.bottom, Layout.Space.s)
-            .frame(maxWidth: 560)
-            .animation(Motion.quick, value: draft.legs.count)
-            .transition(.move(edge: .bottom).combined(with: .opacity))
-        }
-    }
 }
 
-/// One game: its sides as wide as their chances. The picked one is lilac.
+/// One game or question: who wins as wide as their chances, the main
+/// spread and total under it, and the way to everything else.
 struct ComboGameRow: View {
-    let event: Event
+    let game: ComboGame
+    let open: () -> Void
 
     @Environment(AppEnvironment.self) private var environment
-    @Environment(\.oddsFormat) private var format
     @Environment(\.dynamicTypeSize) private var typeSize
-    @ScaledMetric(relativeTo: .body) private var height: CGFloat = 58
+
+    private var shown: Int {
+        (game.winner == nil ? 0 : 1) + (game.spread == nil ? 0 : 1) + (game.total == nil ? 0 : 1) + game.answers.count
+    }
 
     var body: some View {
-        let sides = event.comboSides
-        VStack(alignment: .leading, spacing: Layout.Space.s) {
-            Text(caption)
-                .font(Typography.footnote.monospacedDigit())
-                .foregroundStyle(Brand.inkTertiary)
-                .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
-            if typeSize.isAccessibilitySize {
-                VStack(spacing: 4) {
-                    ForEach(sides, id: \.side.label) { side($0, .leading).frame(minHeight: height) }
-                }
-                .clipShape(RoundedRectangle(cornerRadius: Layout.Radius.medium, style: .continuous))
-            } else {
-                GeometryReader { geo in
-                    let shares = Self.shares(sides.map(\.side.probability))
-                    let room = geo.size.width - 4 * CGFloat(sides.count - 1)
-                    HStack(spacing: 4) {
-                        ForEach(Array(sides.enumerated()), id: \.offset) { index, item in
-                            side(item, index == 0 ? .leading : index == sides.count - 1 ? .trailing : .center)
-                                .frame(width: max(0, room * shares[index]))
+        VStack(alignment: .leading, spacing: Layout.Space.xs) {
+            HStack(spacing: Layout.Space.m) {
+                Text(caption)
+                    .font(game.winner == nil ? Typography.bodyMedium : Typography.footnote.monospacedDigit())
+                    .foregroundStyle(game.winner == nil ? Brand.ink : Brand.inkSecondary)
+                    .lineLimit(game.winner == nil || typeSize.isAccessibilitySize ? 2 : 1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if game.count > shown {
+                    Button(action: open) {
+                        HStack(spacing: Layout.Space.xxs) {
+                            Text("\(game.count - shown) more")
+                            Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold))
                         }
+                        .font(Typography.footnote.monospacedDigit())
+                        .foregroundStyle(Brand.inkSecondary)
+                        .frame(minHeight: Layout.Size.minimumTapTarget)
+                        .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("\(game.count - shown) more for \(game.event.displayTitle)")
                 }
-                .frame(height: height)
-                .clipShape(RoundedRectangle(cornerRadius: Layout.Radius.medium, style: .continuous))
+            }
+            .frame(minHeight: 32)
+            if let winner = game.winner {
+                ComboSides(offer: winner, ladder: ComboLadder(id: winner.id, title: "Winner", offers: [winner]),
+                           place: .builder, byChance: true)
+            }
+            if game.spread != nil || game.total != nil {
+                let row = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: Layout.Space.s))
+                    : AnyLayout(HStackLayout(spacing: Layout.Space.s))
+                row {
+                    if let spread = game.spread { small(ordered(spread), "Spread") }
+                    if let total = game.total { small(total, "Total") }
+                }
+            }
+            ForEach(game.answers) { answer in
+                // A question on its own already says it above.
+                VStack(alignment: .leading, spacing: Layout.Space.xs) {
+                    if game.answers.count > 1 || answer.title != game.event.displayTitle {
+                        Text(answer.title)
+                            .font(Typography.subheadlineMedium)
+                            .foregroundStyle(Brand.inkSecondary)
+                            .lineLimit(2)
+                    }
+                    ForEach(answer.offers.prefix(1)) { ComboSides(offer: $0, ladder: answer, place: .builder) }
+                }
             }
         }
     }
 
-    /// Chances as widths, none too narrow to read or to tap.
-    static func shares(_ chances: [Double]) -> [CGFloat] {
-        let least = chances.count > 2 ? 0.27 : 0.3
-        let floored = chances.map { max($0, least) }
-        // What the floor added comes off the sides that can spare it.
-        let extra = floored.reduce(0, +) - 1
-        let spare = floored.map { $0 - least }.reduce(0, +)
-        guard spare > 0 else { return chances.map { _ in 1 / CGFloat(chances.count) } }
-        return floored.map { CGFloat($0 - ($0 - least) / spare * extra) }
+    private func small(_ offer: ComboOffer, _ title: String) -> some View {
+        ComboSides(offer: offer, ladder: ComboLadder(id: offer.id, title: title, offers: [offer]), place: .builder, look: .small,
+                   label: { side in
+                       guard let line = offer.line, title == "Total" else {
+                           // Under its own team, so the number is enough for a long name.
+                           return side.label.count <= 12 ? side.label : String(side.label.split(separator: " ").last ?? "")
+                       }
+                       return "\(side.label) \(ComboLadderRow.plain(line))"
+                   })
+    }
+
+    /// The same way round as the teams above.
+    private func ordered(_ spread: ComboOffer) -> ComboOffer {
+        guard let first = game.winner?.sides.first?.label, spread.sides.count == 2,
+              spread.sides[1].label.hasPrefix(first) else { return spread }
+        var copy = spread
+        copy.sides.reverse()
+        return copy
     }
 
     private var caption: String {
-        guard let face = MatchFace(event: event) else { return event.displayTitle }
+        guard game.winner != nil, let face = MatchFace(event: game.event) else { return game.event.displayTitle }
         let league = environment.leagues.short(face)
         return [league, face.isLive ? "Live" : nil, face.headline, face.isLive ? face.caption : nil]
             .compactMap(\.self).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
             .joined(separator: " · ")
     }
-
-    private func side(_ item: Event.ComboSide, _ alignment: HorizontalAlignment) -> some View {
-        let store = environment.comboDraft
-        let isPicked = item.leg.map { store.draft.contains($0.id) } ?? false
-        let odds = format.format(item.side.probability)
-        return Button {
-            guard let leg = item.leg else { return }
-            let change = store.toggle(leg)
-            if change == .full { Haptics.reject(enabled: environment.settings.hapticsEnabled) }
-            else { Haptics.toggle(change != .removed, enabled: environment.settings.hapticsEnabled) }
-        } label: {
-            VStack(alignment: alignment, spacing: 0) {
-                HStack(spacing: Layout.Space.xs) {
-                    if isPicked { Image(systemName: "checkmark").font(Typography.captionMedium) }
-                    Text(item.side.label).font(Typography.subheadlineMedium).minimumScaleFactor(0.75)
-                }
-                Text(odds).font(Typography.button.monospacedDigit())
-                    .contentTransition(.numericText())
-            }
-            .lineLimit(1)
-            .foregroundStyle(isPicked ? Brand.onLilacLine : item.leg == nil ? Brand.inkTertiary : Brand.ink)
-            .padding(.horizontal, Layout.Space.m)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: Alignment(horizontal: alignment, vertical: .center))
-            .background(isPicked ? Brand.lilacLine : Brand.card)
-            .contentShape(Rectangle())
-            .animation(Motion.quick, value: isPicked)
-        }
-        .buttonStyle(PressableStyle())
-        .disabled(item.leg == nil)
-        .accessibilityLabel("\(item.leg?.name ?? item.side.label), \(odds)")
-        .accessibilityAddTraits(isPicked ? [.isSelected] : [])
-    }
 }
 
-// MARK: - Your combo
+// MARK: - One game, everything in it
 
-/// The picks and what is left of the chance after each, then what it costs
-/// and pays, near enough. The exact price comes next.
-struct ComboReviewView: View {
-    let price: ([ComboLeg], Double) -> Void
+struct ComboGameView: View {
+    let event: Event
+    let next: () -> Void
 
     @Environment(AppEnvironment.self) private var environment
-    @Environment(\.dismiss) private var dismiss
-    @State private var isEditing = false
-    @State private var sheet: Sheet?
-
-    private enum Sheet: String, Identifiable { case amount, signIn, deposit; var id: String { rawValue } }
+    @State private var model: ComboGameModel?
 
     var body: some View {
-        let store = environment.comboDraft
-        let draft = store.draft
         ScrollView {
-            VStack(alignment: .leading, spacing: Layout.Space.xl) {
-                ComboCascade(legs: draft.legs, remove: isEditing ? { id in
-                    Haptics.toggle(false, enabled: environment.settings.hapticsEnabled)
-                    withAnimation(Motion.standard) { store.remove(id) }
-                } : nil)
+            if let model { Observing { content(model) } }
+        }
+        .background(Brand.canvas.ignoresSafeArea())
+        .navigationTitle(event.displayTitle)
+        .navigationBarTitleDisplayMode(.inline)
+        .safeAreaBar(edge: .top) { if let model { Observing { tabs(model) } } }
+        .safeAreaBar(edge: .bottom) {
+            Observing {
+                if !environment.comboDraft.draft.legs.isEmpty {
+                    ComboBar(place: .builder, next: next)
+                        .padding(.horizontal, Layout.Space.l)
+                        .padding(.bottom, Layout.Space.s)
+                        .frame(maxWidth: 560)
+                }
+            }
+        }
+        .scrollEdgeEffectStyle(.soft, for: [.top, .bottom])
+        .task {
+            let made = model ?? ComboGameModel(event: event, gamma: environment.gamma, clob: environment.clob)
+            model = made
+            #if DEBUG
+            if ScreenshotRoute.is("combo-props") { made.section = "points" }
+            #endif
+            await made.run()
+        }
+    }
 
-                if draft.isReady { figures(draft, dollars: store.dollars) }
-                else {
-                    InlineNotice(message: "A combo needs at least two picks.", kind: .info,
-                                 actionTitle: "Add a pick") { dismiss() }
+    @ViewBuilder private func tabs(_ model: ComboGameModel) -> some View {
+        if model.sections.count > 1 {
+            ScrollViewReader { reader in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: Layout.Space.xs) {
+                        ForEach(model.sections) { section in
+                            FilterChip(title: section.title, isSelected: section.id == model.current?.id) {
+                                Haptics.selection(enabled: environment.settings.hapticsEnabled)
+                                withAnimation(Motion.quick) {
+                                    model.section = section.id
+                                    reader.scrollTo(section.id, anchor: .center)
+                                }
+                                Task { await model.refreshPrices() }
+                            }
+                            .id(section.id)
+                        }
+                    }
+                }
+                .contentMargins(.horizontal, Layout.gutter, for: .scrollContent)
+                .padding(.vertical, Layout.Space.s)
+            }
+        }
+    }
+
+    @ViewBuilder private func content(_ model: ComboGameModel) -> some View {
+        if let section = model.current {
+            LazyVStack(alignment: .leading, spacing: Layout.Space.l) {
+                ForEach(section.ladders) { ladder in
+                    if ladder.id != section.ladders.first?.id { DottedRule() }
+                    ComboLadderRow(ladder: ladder, place: .builder, isOpen: section.id == "game")
                 }
             }
             .padding(.horizontal, Layout.gutter)
             .padding(.vertical, Layout.Space.l)
-            .frame(maxWidth: 560)
+            .frame(maxWidth: 640)
             .frame(maxWidth: .infinity)
-        }
-        .background(Brand.canvas.ignoresSafeArea())
-        .safeAreaBar(edge: .bottom) { action(draft, dollars: store.dollars) }
-        .navigationTitle("Your combo")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button(isEditing ? "Done" : "Edit") { withAnimation(Motion.quick) { isEditing.toggle() } }
-                    .disabled(draft.legs.isEmpty)
-            }
-        }
-        .sheet(item: $sheet) { sheet in
-            switch sheet {
-            case .amount:
-                ComboAmountSheet().presentationDetents([.height(520), .large]).presentationDragIndicator(.visible)
-            case .signIn: SignInView()
-            case .deposit:
-                if let address = environment.session.address { DepositSheet(address: address) }
-            }
-        }
-    }
-
-    @ViewBuilder private func figures(_ draft: ComboDraft, dollars: Double) -> some View {
-        VStack(alignment: .leading, spacing: Layout.Space.xs) {
-            GeometryReader { geo in
-                Capsule().fill(Brand.lilacLine).frame(width: max(5, geo.size.width * draft.chance))
-                    .animation(Motion.value, value: draft.chance)
-            }
-            .frame(height: 5)
-            .accessibilityHidden(true)
-            Text(ComboWords.allRight(draft.legs.count))
-                .font(Typography.callout)
-                .foregroundStyle(Brand.inkSecondary)
-                .padding(.top, Layout.Space.s)
-            Text(ComboWords.about(draft.chance))
-                .font(Typography.probabilityHero)
-                .tracking(Typography.heroTracking)
-                .foregroundStyle(Brand.ink)
-                .contentTransition(.numericText())
-                .animation(Motion.value, value: draft.chance)
-                .lineLimit(1)
-                .minimumScaleFactor(0.5)
-        }
-        .accessibilityElement(children: .combine)
-
-        VStack(spacing: 0) {
-            Button { sheet = .amount } label: {
-                HStack(spacing: Layout.Space.s) {
-                    ComboLine(name: "You pay", value: Format.currency(dollars))
-                    Image(systemName: "chevron.up.chevron.down")
-                        .font(Typography.caption)
-                        .foregroundStyle(Brand.inkTertiary)
-                }
-                .frame(minHeight: Layout.Size.minimumTapTarget)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(PressableStyle())
-            .accessibilityHint("Changes the amount")
-            DottedRule()
-            if let payout = draft.roughPayout(dollars) {
-                ComboLine(name: "Pays \(ComboWords.ifAllRight(draft.legs.count))",
-                          value: ComboWords.about(dollars: payout), tint: Brand.yesInk)
-                    .frame(minHeight: Layout.Size.minimumTapTarget)
-                DottedRule()
-            }
-            ComboLine(name: "If any one is wrong", value: "−" + Format.currency(dollars), tint: Brand.noInk)
-                .frame(minHeight: Layout.Size.minimumTapTarget)
-        }
-
-        Text(draft.sharesAGame
-             ? "One wrong pick loses the whole \(Format.currency(dollars)). Picks from the same game affect each other, so the live price can be quite different."
-             : "One wrong pick loses the whole \(Format.currency(dollars)). The exact price comes from traders, live.")
-            .font(Typography.footnote)
-            .foregroundStyle(Brand.inkSecondary)
-            .fixedSize(horizontal: false, vertical: true)
-    }
-
-    // MARK: What stands in the way
-
-    @ViewBuilder private func action(_ draft: ComboDraft, dollars: Double) -> some View {
-        let session = environment.session
-        VStack(spacing: Layout.Space.s) {
-            if session.regionBlocked {
-                note(session.region?.notice ?? "Trading isn’t available here.")
-                button("Trading isn’t available here", enabled: false) {}
-            } else if session.isSettingUp {
-                note("One-time setup in progress. This takes under a minute.")
-                button("Setting up your wallet", enabled: false) {}
-            } else if session.account == nil {
-                button("Sign in to trade") { sheet = .signIn }
-            } else if !session.canTrade {
-                note(session.lastError ?? "Finish setup from Account, then come back.")
-                button("Your wallet isn’t ready yet", enabled: false) {}
-            } else if session.account?.type == .eoa {
-                note(ComboProblem.unsupportedWallet.message)
-                button("Get a live price", enabled: false) {}
-            } else if let cash = session.availableBalance, cash < dollars {
-                note("You have \(Format.currency(cash)). Lower the amount or add money.")
-                button("Add money") { sheet = .deposit }
-            } else {
-                button("Get a live price", enabled: draft.isReady && !isEditing) { price(draft.legs, dollars) }
-            }
-        }
-        .padding(.horizontal, Layout.gutter)
-        .padding(.top, Layout.Space.s)
-        .padding(.bottom, Layout.Space.m)
-        .frame(maxWidth: 560)
-    }
-
-    private func button(_ title: String, enabled: Bool = true, action: @escaping () -> Void) -> some View {
-        Button(title) {
-            Haptics.selection(enabled: environment.settings.hapticsEnabled)
-            action()
-        }
-        .buttonStyle(.prominent(Brand.lilacLine, ink: Brand.onLilacLine, height: 56))
-        .disabled(!enabled)
-    }
-
-    private func note(_ text: String) -> some View {
-        Text(text)
-            .font(Typography.footnote)
-            .foregroundStyle(Brand.inkSecondary)
-            .multilineTextAlignment(.center)
-            .fixedSize(horizontal: false, vertical: true)
-    }
-}
-
-// MARK: - Amount
-
-private struct ComboAmountSheet: View {
-    @Environment(AppEnvironment.self) private var environment
-    @Environment(\.dismiss) private var dismiss
-    @State private var text = ""
-
-    private var amount: Double { Double(text) ?? 0 }
-
-    var body: some View {
-        ScrollView {
-            VStack(spacing: Layout.Space.l) {
-                VStack(spacing: Layout.Space.xs) {
-                    Text("You pay").font(Typography.footnote).foregroundStyle(Brand.inkTertiary)
-                    Text("$\(text.isEmpty ? "0" : text)")
-                        .font(TradeSheet.amountFont(characters: text.count + 1))
-                        .tracking(Typography.heroTracking)
-                        .foregroundStyle(text.isEmpty ? Brand.inkTertiary : Brand.ink)
-                        .contentTransition(.numericText())
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.5)
-                    if let cash = environment.session.availableBalance {
-                        Text("\(Format.currency(cash)) available")
-                            .font(Typography.footnote.monospacedDigit())
-                            .foregroundStyle(amount > cash ? Brand.noInk : Brand.inkTertiary)
-                    }
-                }
-                .accessibilityElement(children: .combine)
-                HStack(spacing: Layout.Space.s) {
-                    ForEach([5, 10, 25, 50], id: \.self) { value in
-                        FilterChip(title: "$\(value)", isSelected: amount == Double(value)) { text = String(value) }
-                    }
-                }
-                AmountKeypad(text: $text, haptics: environment.settings.hapticsEnabled)
-                Button("Done") {
-                    environment.comboDraft.dollars = amount
-                    dismiss()
-                }
-                .buttonStyle(.primary)
-                .disabled(amount < 1)
-            }
-            .padding(.horizontal, Layout.gutter)
-            .padding(.top, Layout.Space.xl)
-            .padding(.bottom, Layout.Space.l)
-        }
-        .scrollBounceBehavior(.basedOnSize)
-        .background(Brand.canvas.ignoresSafeArea())
-        .onAppear {
-            let value = environment.comboDraft.dollars
-            text = value == value.rounded() ? String(Int(value)) : String(format: "%.2f", value)
+            .id(section.id)
+            .transition(.opacity)
+        } else if model.isLoading {
+            TopicSkeleton().padding(.top, Layout.Space.l)
+        } else {
+            StateView(icon: "tray", title: "Nothing to combine here", message: "These markets have closed.", mood: .zzz)
+                .padding(.top, Layout.Space.xxl)
+                .frame(maxWidth: .infinity)
         }
     }
 }
