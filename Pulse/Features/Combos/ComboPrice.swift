@@ -84,8 +84,9 @@ final class ComboTicket {
             }
             phase = .lapsed
         } catch is CancellationError {
-            return
-        } catch is SignerError {
+            // Left mid-price: coming back must not show it as still standing.
+            if phase == .priced { phase = .lapsed }
+        } catch SignerError.signingFailed {
             // Face ID was turned down. Nothing went wrong.
             phase = .lapsed
         } catch {
@@ -121,6 +122,9 @@ final class ComboTicket {
             do {
                 let accepted = try await combos.accept(quote, signer: key.signer, account: key.account)
                 await follow(quote, accepted)
+            } catch SignerError.signingFailed {
+                // Face ID turned down at the last step. Nothing was sent.
+                phase = .lapsed
             } catch {
                 fail(error)
             }

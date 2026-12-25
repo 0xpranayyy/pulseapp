@@ -125,7 +125,11 @@ public actor ComboService {
                 // 409: no acceptance on record. Past the deadline, with a
                 // little room for one still on its way, none can come.
                 if quote.hasExpired(at: Date().addingTimeInterval(-3)) { throw ComboProblem.priceExpired }
-            } catch let error as APIError where error.leavesOutcomeOpen {
+            } catch is ComboProblem {
+                // Being asked too often, or any refusal to answer, is about
+                // the question. The trade itself may be going through.
+                continue
+            } catch is APIError {
                 continue
             }
         }
