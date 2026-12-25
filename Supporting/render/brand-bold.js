@@ -5,7 +5,7 @@
 //   Live odds — a solid circle split at a market's odds, the same split as
 //               the app's Yes/No bar. The logo is a price, so it can move.
 //
-//   node brand-bold.js            -> docs/brand-bold.png
+//   node brand-bold.js            -> docs/design/brand-bold.png
 //   OUT=/tmp/x SCALE=1 node brand-bold.js
 const path = require('path');
 const fs = require('fs');

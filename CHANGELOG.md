@@ -5,7 +5,16 @@ throughout; the number in brackets is the build. Times are UTC.
 
 ## Next build
 
-Nothing yet.
+**App**
+- A crash report agreed to while another is being sent now goes out straight away.
+  Before, it waited until Pulse was next opened.
+- The crash question lines up at the largest text size.
+
+**Repo**
+- A shorter README with real screens, and separate guides for developing, design and
+  releasing. Contribution rules, branch names and a pull request form.
+- 23 unused views and types removed (about 1,300 lines). Design boards moved to
+  `docs/design/`.
 
 ## Build 48: 25 Dec, 13:36
 

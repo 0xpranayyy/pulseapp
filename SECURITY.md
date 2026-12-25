@@ -177,8 +177,8 @@ recovery phrase.
 - Rotate the Privy app secret that was shared during development. It is a
   server credential and was never used by the app.
 - Keep Builder API credentials only in the relay's secrets.
-- Report security issues privately to the maintainers rather than in a
-  public issue.
+- Report security issues privately, to support@pulseswipe.online, rather
+  than in a public issue.
 
 ## Balance reads
 

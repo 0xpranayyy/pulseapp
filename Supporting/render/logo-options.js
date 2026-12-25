@@ -1,6 +1,6 @@
 // A wide first pass at a Pulse character: twelve original directions, each
 // on its pastel with a name, the idea, an app icon and a small-size check.
-// Writes docs/logo-options.png.
+// Writes docs/design/logo-options.png.
 //
 //   SCALE=2 node logo-options.js     (OUT=dir to redirect)
 

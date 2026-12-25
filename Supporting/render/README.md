@@ -1,7 +1,7 @@
 # Design render
 
-> **Current:** `compare.js` (the Quiet screens in `docs/quiet.png` and
-> `docs/quiet/`, and the before-and-after board in `docs/compare.png`) and
+> **Current:** `compare.js` (the Quiet screens in `docs/design/quiet.png` and
+> `docs/design/quiet/`, and the before-and-after board in `docs/design/compare.png`) and
 > `make_icon.js` (the app icon and the Home tab's mark, both drawn from
 > `pebble.js`). The other scripts reproduce earlier designs and are kept
 > for reference only; `redesign.js` drew the design before Quiet and no

@@ -5,7 +5,7 @@
 // so it stays crisp from a billboard down to 16 px — and the face is
 // deliberately small and low, which is what makes it read as a character.
 //
-//   node puff-mark.js            -> docs/puff-mark.png
+//   node puff-mark.js            -> docs/design/puff-mark.png
 //   OUT=/tmp/x SCALE=1 node puff-mark.js
 const path = require('path');
 const fs = require('fs');

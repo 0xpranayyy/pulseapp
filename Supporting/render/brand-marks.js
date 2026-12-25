@@ -4,7 +4,7 @@
 // has. Here the idea is in the silhouette, so each mark still reads as
 // Pulse in one flat colour, as a stamp, and at 29 px. Faces are secondary.
 //
-//   node brand-marks.js            -> docs/brand-marks.png
+//   node brand-marks.js            -> docs/design/brand-marks.png
 //   OUT=/tmp/x SCALE=1 node brand-marks.js
 const path = require('path');
 const fs = require('fs');
