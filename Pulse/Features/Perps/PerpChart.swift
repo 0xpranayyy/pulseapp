@@ -60,7 +60,7 @@ struct PerpChart: View {
     }
 
     var body: some View {
-        let points = points, domain = domain
+        let points = self.points, domain = self.domain
         let anchor = selected.flatMap { date in
             candles.min { abs($0.time.timeIntervalSince(date)) < abs($1.time.timeIntervalSince(date)) }
         }

@@ -48,7 +48,7 @@ private enum PerpTone {
     ]
 
     static func tone(_ base: String, _ category: PerpCategory) -> (colour: Color, isLight: Bool) {
-        let hex = known[base] ?? switch category {
+        let fallback: UInt32 = switch category {
         case .crypto: 0x4B4F7A
         case .stocks: 0x3E5C76
         case .preIPO: 0x6A4FB3
@@ -56,6 +56,7 @@ private enum PerpTone {
         case .commodities: 0x7A6440
         case .compute: 0x4F7F1F
         }
+        let hex = known[base] ?? fallback
         let red = Double(hex >> 16 & 255) / 255, green = Double(hex >> 8 & 255) / 255, blue = Double(hex & 255) / 255
         return (Color(red: red, green: green, blue: blue), 0.299 * red + 0.587 * green + 0.114 * blue > 0.6)
     }

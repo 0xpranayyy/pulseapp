@@ -101,10 +101,10 @@ final class PerpsStore: HomeTopicModel {
         guard watched[owner, default: []] != ids else { return }
         watched[owner] = ids.isEmpty ? nil : ids
         let all = watched.values.reduce(into: Set<Int>()) { $0.formUnion($1) }
-        let socket = socket
+        let socket = self.socket
         Task { [weak self] in
-            await socket.start { event in
-                Task { @MainActor in self?.receive(event) }
+            await socket.start { [weak self] event in
+                Task { @MainActor [weak self] in self?.receive(event) }
             }
             await socket.watch(all)
         }
