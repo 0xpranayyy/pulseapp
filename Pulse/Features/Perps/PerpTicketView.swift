@@ -52,6 +52,7 @@ struct PerpTicketView: View {
         .presentationDetents([.large])
         .interactiveDismissDisabled(account.isWorking)
         .sheet(isPresented: $showsMoney) { PerpMoneyView(direction: .into, suggested: shortfall) }
+        .task { try? await account.readFee() }
         .task { regionProblem = await account.regionProblem() }
         .onAppear {
             // Never more than is there to spend, when that's known.
@@ -66,7 +67,8 @@ struct PerpTicketView: View {
     private func makePlan(_ market: PerpMarket) -> PerpPlan {
         PerpPlan(instrument: market.instrument, side: side, money: Double(amount) ?? 0, leverage: leverage,
                  // Held still while the button is, so nothing changes under it.
-                 price: isHeld ? frozenPrice ?? market.price : market.price, stopAtLoss: stop, takeAtGain: take)
+                 price: isHeld ? frozenPrice ?? market.price : market.price, stopAtLoss: stop, takeAtGain: take,
+                 feeRate: account.feeRate)
     }
 
     /// Dollars missing in Perps for this position and its fee.
@@ -226,7 +228,14 @@ struct PerpTicketView: View {
             PerpFact(stopLoss == nil ? "Most you can lose" : "Lost if your stop is hit", Format.currency(stopLoss ?? plan.money),
                      note: stopLoss == nil ? "Everything you put in" : "At most \(Format.currency(plan.money))")
             DottedRule()
-            PerpFact("Fee to open", Format.currency(plan.openingFee))
+            PerpFact("Fee to open", Format.currency(plan.openingFee), note: account.pulseFee.map {
+                "\(Format.currency(plan.controls * PerpPlan.standardFeeRate)) to Polymarket, \(Format.currency(plan.controls * $0.rate)) to Pulse"
+            })
+            if let fee = account.pulseFee {
+                Text("Holding the button agrees to Pulse's fee: \(Self.rate(fee.rate)) of the position's size each time you open or close.")
+                    .font(Typography.caption).foregroundStyle(Brand.inkTertiary).lineSpacing(2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
         }
     }
 
@@ -271,6 +280,11 @@ struct PerpTicketView: View {
         }
         .contentMargins(.horizontal, Layout.gutter, for: .scrollContent)
         .padding(.horizontal, -Layout.gutter)
+    }
+
+    /// "0.1%", "0.05%".
+    static func rate(_ share: Double) -> String {
+        "\((share * 100).formatted(.number.precision(.fractionLength(0...3))))%"
     }
 
     static func percent(_ share: Double) -> String {

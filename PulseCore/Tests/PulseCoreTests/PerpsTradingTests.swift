@@ -31,6 +31,27 @@ final class PerpsSigningTests: XCTestCase {
         XCTAssertEqual(signed, "0xbe26c3ab6f08d3bb332ab2bb2059e5b496032f5f7eb9aeb523daf4b16a1c54ff2c4633f7072d211f3676e7269fc3bbb03f48a19c7c6263f91259ccb893a4505e1c")
     }
 
+    private static let fee = PerpBuilderFee(address: PulseConfiguration.pulsePerpsBuilder, feeRate: "0.001")
+
+    func testFeeApproval() async throws {
+        let command = PackedValue.array([.string("approveBuilder"), .array([.string(Self.fee.address), .string("0.001"), .uint(1)])])
+        XCTAssertEqual(command.packed.hexString(prefixed: true), "0x92ae617070726f76654275696c64657293d92a307833623732443031383937423230323632346439306230353934653734323534414665336539364564a5302e30303101")
+        let signed = try await signature(command)
+        XCTAssertEqual(signed, "0xec8cf04766f64da6242e4e74f94d0e517e5686ecd298850f5feedd3a6940b084226e40f125e0aebb22d4c2b8044d6ed51cc44bb3789b37687e41735efb7393b91c")
+    }
+
+    func testOrderAndStopWithFee() async throws {
+        var entry = PerpOrder(instrument: 6, buys: true, price: "50250", quantity: "0.003", timeInForce: "fok", clientId: coid)
+        var stop = PerpOrder(instrument: 6, buys: false, quantity: "0.003", reducesOnly: true, trigger: .stop("41666.7"))
+        entry.builder = Self.fee
+        stop.builder = Self.fee
+        let command = PackedValue.array([.string("createOrders"), .array([entry.signed, stop.signed]), .string("order")])
+        XCTAssertEqual(command.packed.hexString(prefixed: true), "0x93ac6372656174654f7264657273929806c3a53530323530a5302e303033a3666f6bc2d920376639653461326236633864306531663132333435363738393061626364656692d92a307833623732443031383937423230323632346439306230353934653734323534414665336539364564a5302e3030319706c2a5302e303033c2c393c3a734313636362e37a2736c92d92a307833623732443031383937423230323632346439306230353934653734323534414665336539364564a5302e303031a56f72646572")
+        let signed = try await signature(command)
+        XCTAssertEqual(signed, "0xe29959424a4d0d666c59c95fd79a9147f769b541708112402221ece3ee19f070717b45ce6220d0716d5be7e75b59d95bdf64f7297714a03c68ac504c145c1c931b")
+        XCTAssertEqual(entry.body["builder"] as? [String: String], ["address": Self.fee.address, "fee_rate": "0.001"])
+    }
+
     func testPositionExit() {
         let take = PerpOrder(instrument: 6, buys: true, quantity: "0", reducesOnly: true, trigger: .take("70000"))
         XCTAssertEqual(PackedValue.array([.string("createOrders"), .array([take.signed]), .string("position")]).packed.hexString(prefixed: true),
@@ -80,6 +101,11 @@ final class PerpsSigningTests: XCTestCase {
         XCTAssertEqual(PerpDecimal.text(0.000012, decimals: 6), "0.000012")
     }
 
+    func testPerpsStayShutWhereTheyAreNotOffered() {
+        for country in ["US", "CA", "KP"] { XCTAssertTrue(RegionStatus(blocked: false, country: country, region: nil).blocksPerps, country) }
+        XCTAssertFalse(RegionStatus(blocked: false, country: "AE", region: nil).blocksPerps)
+    }
+
     func testMoneyMovesAreNeverRetried() {
         for (method, path) in [(HTTPRequest.Method.post, "/v1/trade/orders"), (.patch, "/v1/trade/margin"),
                                (.delete, "/v1/trade/orders"), (.post, "/v1/account/withdraw")] {
@@ -96,14 +122,74 @@ final class PerpsTradingTests: XCTestCase {
         return try XCTUnwrap(try JSONDecoder().decode(Saved.self, from: Data(contentsOf: url)).instruments.first { $0.base == "BTC" })
     }
 
-    private func service() -> PerpsTradingService {
+    private var client: HTTPClient {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [Exchange.self]
-        let client = HTTPClient(baseURL: PolymarketHost.perps, session: URLSession(configuration: configuration))
-        return PerpsTradingService(client: client) {
-            PerpCredentials(privateKeyHex: "0x0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
-                            address: "0xFCAd0B19bB29D4674531d6f115237E16AfCE377c", secret: "s", owner: "0x1", expires: .distantFuture)
+        return HTTPClient(baseURL: PolymarketHost.perps, session: URLSession(configuration: configuration))
+    }
+
+    private static let key = "0x0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    private static let fee = PerpBuilderFee(address: PulseConfiguration.pulsePerpsBuilder, feeRate: "0.001")
+
+    private static func credentials(_ fee: PerpBuilderFee? = nil) -> PerpCredentials {
+        PerpCredentials(privateKeyHex: key, address: "0xFCAd0B19bB29D4674531d6f115237E16AfCE377c", secret: "s", owner: "0x1",
+                        expires: .distantFuture, pulseFee: fee)
+    }
+
+    private func service(fee: PerpBuilderFee? = nil) -> PerpsTradingService {
+        PerpsTradingService(client: client) { Self.credentials(fee) }
+    }
+
+    // MARK: Pulse's fee
+
+    func testEveryOrderCarriesTheFee() async throws {
+        let service = service(fee: Self.fee), bitcoin = try bitcoin()
+        let opened = try await service.open(try plan())
+        try await service.setExit(.take, at: 60_000, on: opened.position, instrument: bitcoin, replacing: [])
+        try await service.close(opened.position, instrument: bitcoin, price: 50_000)
+        let orders = Exchange.sent.flatMap(\.orders)
+        XCTAssertEqual(orders.count, 4)
+        for order in orders {
+            XCTAssertEqual(order["builder"] as? [String: String], ["address": Self.fee.address, "fee_rate": "0.001"])
         }
+    }
+
+    func testAFeeRefusalNeverTrapsAPosition() async throws {
+        let service = service(fee: Self.fee)
+        let opened = try await service.open(try plan())
+        Exchange.change { $0.refusesFee = true }
+        try await service.close(opened.position, instrument: try bitcoin(), price: 50_000)
+        let after = try await service.account()
+        XCTAssertTrue(after.portfolio.positions.isEmpty)
+        XCTAssertNil(Exchange.sent.last?.orders.first?["builder"])
+    }
+
+    func testFeeIsSignedForOnce() async throws {
+        let signer = try PrivateKeySigner(privateKeyHex: Self.key), client = client
+        try await PerpsTradingService.approve(Self.fee, credentials: Self.credentials(), signer: signer, client: client)
+        try await PerpsTradingService.approve(Self.fee, credentials: Self.credentials(), signer: signer, client: client)
+        let sent = Exchange.sent.filter { $0.type == "approveBuilder" }
+        XCTAssertEqual(sent.count, 1)
+        XCTAssertEqual(sent.first?.args["approval_version"] as? Int, 1)
+    }
+
+    func testARevokedFeeIsAskedForAgainAtTheNextVersion() async throws {
+        Exchange.change { $0.approval = ("0", 4) }
+        try await PerpsTradingService.approve(Self.fee, credentials: Self.credentials(), signer: try PrivateKeySigner(privateKeyHex: Self.key), client: client)
+        XCTAssertEqual(Exchange.sent.last?.args["approval_version"] as? Int, 5)
+    }
+
+    func testNoFeeWhenSwitchedOffTooHighOrPulseItself() async throws {
+        let on = try await PerpsTradingService.pulseFee(for: "0x1", client: client)
+        XCTAssertEqual(on, Self.fee)
+        let own = try await PerpsTradingService.pulseFee(for: Self.fee.address.lowercased(), client: client)
+        XCTAssertNil(own)
+        Exchange.change { $0.feeRate = "0.01" }
+        let high = try await PerpsTradingService.pulseFee(for: "0x1", client: client)
+        XCTAssertNil(high)
+        Exchange.change { $0.feeRate = "0.001"; $0.feeIsOn = false }
+        let off = try await PerpsTradingService.pulseFee(for: "0x1", client: client)
+        XCTAssertNil(off)
     }
 
     private func plan() throws -> PerpPlan { PerpPlan(instrument: try bitcoin(), side: .long, money: 50, leverage: 3, price: 50_000) }
@@ -233,6 +319,10 @@ private final class Exchange: URLProtocol, @unchecked Sendable {
         var refusesExitAt: String?
         var losesOrderReply = false
         var losesMarginReply = false
+        var refusesFee = false
+        var feeRate = "0.001"
+        var feeIsOn = true
+        var approval: (rate: String, version: Int)?
         var sent: [Sent] = []
     }
 
@@ -275,6 +365,16 @@ private final class Exchange: URLProtocol, @unchecked Sendable {
         }
         let ok = #"{"status":"ok"}"#
         switch path {
+        case "/v1/info/builder":
+            return #"{"registered":true,"enabled":\#(s.feeIsOn),"admission_enabled":true,"max_fee_rate":"\#(s.feeRate)"}"#
+        case "/v1/account/builder-approvals":
+            if let args = op?["args"] as? [String: Any] {
+                s.approval = (args["max_fee_rate"] as? String ?? "", args["approval_version"] as? Int ?? 0)
+            }
+            let saved = s.approval.map {
+                #"{"builder":"\#(PulseConfiguration.pulsePerpsBuilder)","max_fee_rate":"\#($0.rate)","approval_version":\#($0.version)}"#
+            }
+            return op == nil ? #"{"data":[\#(saved ?? "")]}"# : saved
         case "/v1/account/portfolio":
             let position = #"{"instrument_id":6,"symbol":"BTC-USD","size":"\#(s.size)","entry_price":"50000","leverage":3,"cross":false,"initial_margin":"50","position_value":"150","liquidation_price":"33670","unrealized_pnl":"0","cumulative_funding":"0"}"#
             return #"{"positions":[\#(s.size == 0 ? "" : position)],"margin":{"total_account_value":"1000","available_order_margin":"\#(s.available)"},"withdrawable":"900","in_liquidation":false}"#
@@ -293,6 +393,9 @@ private final class Exchange: URLProtocol, @unchecked Sendable {
                 return "[" + ids.map { _ in ok }.joined(separator: ",") + "]"
             }
             let orders = op?["args"] as? [[String: Any]] ?? [], group = op?["grp"] as? String
+            if s.refusesFee, orders.contains(where: { $0["builder"] != nil }) {
+                return "[" + orders.map { _ in #"{"status":"err","error":"builder_not_enabled"}"# }.joined(separator: ",") + "]"
+            }
             var acks: [String] = []
             for order in orders {
                 if let trigger = order["tr"] as? [String: Any], let price = trigger["trp"] as? String {

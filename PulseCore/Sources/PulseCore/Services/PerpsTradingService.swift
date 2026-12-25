@@ -16,6 +16,7 @@ public enum PerpProblem: Error, Sendable, Equatable {
     case stopTooClose
     case restricted
     case signInAgain
+    case feeChanged
     /// The answer never came. The order may or may not have gone in.
     case unknownOutcome
     case refused(String)
@@ -41,6 +42,7 @@ public enum PerpProblem: Error, Sendable, Equatable {
         case .unknownOutcome: "Checking what happened"
         case .priceMoved: "The price moved"
         case .notEnoughMoney: "Not enough in Perps"
+        case .feeChanged: "The fee was updated"
         default: "That didn't go through"
         }
     }
@@ -59,6 +61,7 @@ public enum PerpProblem: Error, Sendable, Equatable {
         case .stopTooClose: "The price is already past that. Pick a stop further away."
         case .restricted: "Polymarket doesn't allow perps on this account."
         case .signInAgain: "Your perps session ended. Try again to start a new one."
+        case .feeChanged: "Check the new figure, then hold again. Nothing was sent."
         case .unknownOutcome: "The connection dropped before Polymarket answered. Check your positions before trying again."
         case .refused: "Polymarket refused it. Nothing changed. Try again in a moment."
         }
@@ -380,7 +383,30 @@ public actor PerpsTradingService {
         let error: String?
     }
 
+    /// Refusals about Pulse's fee, not about the order.
+    private static let feeRefusals: Set = ["builder_approval_required", "builder_not_enabled", "builder_codes_disabled",
+                                           "invalid_builder_fee", "builder_to_self"]
+
+    /// Sends orders with Pulse's fee, if this account has signed for one. If
+    /// Polymarket refuses because of the fee, the order goes in without it:
+    /// nobody is held in a position over Pulse's cut.
     private func place(_ orders: [PerpOrder], group: String?) async throws -> [Ack] {
+        guard let fee = try await credentials().pulseFee else { return try await submit(orders, group: group) }
+        let marked = orders.map { order in
+            var order = order
+            order.builder = fee
+            return order
+        }
+        do {
+            let acks = try await submit(marked, group: group)
+            // Only when every order was turned away, so none goes in twice.
+            guard !acks.isEmpty, acks.allSatisfy({ $0.error != nil }),
+                  acks.contains(where: { Self.feeRefusals.contains($0.error ?? "") }) else { return acks }
+        } catch PerpProblem.refused(let code) where Self.feeRefusals.contains(code) {}
+        return try await submit(orders, group: group)
+    }
+
+    private func submit(_ orders: [PerpOrder], group: String?) async throws -> [Ack] {
         var signed: [PackedValue] = [.string("createOrders"), .array(orders.map(\.signed))]
         var body: [String: Any] = ["type": "createOrders", "args": orders.map(\.body)]
         if let group {
@@ -445,6 +471,67 @@ public actor PerpsTradingService {
 
     static func json(_ body: [String: Any]) throws -> Data {
         try JSONSerialization.data(withJSONObject: body, options: [.sortedKeys, .withoutEscapingSlashes])
+    }
+}
+
+// MARK: - Pulse's fee
+
+extension PerpsTradingService {
+    private struct Builder: Decodable, Sendable {
+        let registered: Bool
+        let enabled: Bool
+        let admission_enabled: Bool
+        let max_fee_rate: String
+    }
+
+    private struct Approval: Decodable, Sendable {
+        let builder: String
+        let max_fee_rate: String
+        let approval_version: Int
+    }
+
+    private struct Approvals: Decodable, Sendable { let data: [Approval] }
+
+    /// Pulse's fee as set at Polymarket now. `nil` when there's none to
+    /// charge: it's switched off, or this is Pulse's own account.
+    public static func pulseFee(for owner: String, builder: String = PulseConfiguration.pulsePerpsBuilder,
+                                client: HTTPClient = HTTPClient(baseURL: PolymarketHost.perps)) async throws -> PerpBuilderFee? {
+        guard owner.lowercased() != builder.lowercased() else { return nil }
+        let status: Builder = try await client.get("/v1/info/builder", query: ["address": builder])
+        let fee = PerpBuilderFee(address: builder, feeRate: status.max_fee_rate)
+        guard status.registered, status.enabled, status.admission_enabled,
+              fee.rate > 0, fee.rate <= PerpBuilderFee.highest else { return nil }
+        return fee
+    }
+
+    /// Has the account's owner sign for the fee, once. An account that has
+    /// already agreed to this much isn't asked again.
+    public static func approve(_ fee: PerpBuilderFee, credentials: PerpCredentials, signer: EthereumSigner,
+                               client: HTTPClient = HTTPClient(baseURL: PolymarketHost.perps), now: Date = Date()) async throws {
+        let before = try await approval(of: fee, credentials, client)
+        if let before, (Double(before.max_fee_rate) ?? 0) >= fee.rate { return }
+        let version = (before?.approval_version ?? 0) + 1
+        let salt = UInt64(UInt32.random(in: 1...UInt32.max)), timestamp = milliseconds(now)
+        let signature = try await signer.signTypedData(PerpsTypedData.operation(
+            .array([.string("approveBuilder"), .array([.string(fee.address), .string(fee.feeRate), .uint(UInt64(version))])]),
+            salt: salt, timestamp: timestamp))
+        let args: [String: Any] = ["builder": fee.address, "max_fee_rate": fee.feeRate, "approval_version": version]
+        let body: [String: Any] = ["op": ["type": "approveBuilder", "args": args] as [String: Any],
+                                   "sig": signature, "salt": salt, "ts": timestamp]
+        do {
+            let _: Approval = try await client.send(HTTPRequest(method: .post, path: "/v1/account/builder-approvals", body: try json(body),
+                                                                headers: ["Content-Type": "application/json"]))
+        } catch {
+            // The answer may be all that was lost.
+            guard let after = try? await approval(of: fee, credentials, client),
+                  (Double(after.max_fee_rate) ?? 0) >= fee.rate else { throw error }
+        }
+    }
+
+    private static func approval(of fee: PerpBuilderFee, _ credentials: PerpCredentials, _ client: HTTPClient) async throws -> Approval? {
+        let saved: Approvals = try await client.send(HTTPRequest(path: "/v1/account/builder-approvals", query: ["builder": fee.address],
+                                                                 headers: credentials.headers))
+        return saved.data.filter { $0.builder.lowercased() == fee.address.lowercased() }.max { $0.approval_version < $1.approval_version }
     }
 }
 

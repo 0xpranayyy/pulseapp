@@ -32,6 +32,10 @@ public struct PulseConfiguration: Sendable {
     /// public identifier, not a secret.
     public static let pulseBuilderCode = "0xbf6c25151535c7ab13e362497953bb4dbd848abe07222e53bb075c936c179377"
 
+    /// Pulse's builder account for perps, which goes by address instead
+    /// of a code. Public too.
+    public static let pulsePerpsBuilder = "0x3b72D01897B202624d90b0594e74254AFe3e96Ed"
+
     /// The builder code signed into orders. `nil` (tests only) means none,
     /// and `TradingService` then refuses to submit.
     public let builderCode: String?

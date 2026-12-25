@@ -1023,12 +1023,23 @@ final class SessionStore {
         guard let owner = perpsOwner else { throw PerpProblem.notReady }
         let old = perpsKey
         let signer = try ownerSigner()
-        let key = try await PerpsTradingService.authorize(owner: owner, signer: signer)
+        var key = try await PerpsTradingService.authorize(owner: owner, signer: signer)
         guard perpsOwner == owner else { throw PerpProblem.notReady }
+        key.pulseFee = old?.pulseFee
         try secretStore.setSealed(key, for: PerpsKeyStore.key(owner), sealer: sealer)
         // A Pulse wallet signs without asking, so the old one can go too.
         if let old, !isLinked { try? await PerpsTradingService.revoke(old, signer: signer) }
         return key
+    }
+
+    /// Has the account sign for Pulse's fee as it was shown, if it hasn't.
+    func approvePerpsFee(_ fee: PerpBuilderFee?) async throws {
+        guard let owner = perpsOwner, var key = perpsKey else { throw PerpProblem.notReady }
+        guard key.pulseFee != fee else { return }
+        if let fee { try await PerpsTradingService.approve(fee, credentials: key, signer: try ownerSigner()) }
+        guard perpsOwner == owner else { throw PerpProblem.notReady }
+        key.pulseFee = fee
+        try secretStore.setSealed(key, for: PerpsKeyStore.key(owner), sealer: sealer)
     }
 
     func forgetPerpsKey() {

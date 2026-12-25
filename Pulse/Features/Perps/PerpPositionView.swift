@@ -304,7 +304,7 @@ struct PerpCloseView: View {
         let account = environment.perpsAccount
         if let position = closing ?? account.position(in: id), let market = environment.perps[id]?.market {
             let profit = position.profit(at: market.price) * share
-            let fee = position.quantity * share * market.price * PerpPlan.standardFeeRate
+            let fee = position.quantity * share * market.price * account.feeRate
             PerpActionSheet(title: "Close position", button: share == 1 ? "Hold to close" : "Hold to close \(PerpTicketView.percent(share))",
                             isHeld: true, run: {
                                 closing = position

@@ -34,6 +34,9 @@ throughout; the number in brackets is the build. Times are UTC.
   bar, and a banner drops down on any screen when one gets close to closing.
 - An order fills in full within 0.5% of the price you saw, or not at all. If the
   connection drops, Pulse checks what happened and never sends it twice.
+- Every perps order carries Pulse's builder account, so Pulse earns its fee:
+  0.1% of the position's size, shown beside Polymarket's before you open. You
+  agree to it once. If the fee ever causes a refusal, closing goes ahead without it.
 - Perps keeps its own balance. Money moves in from your wallet and back to it.
 - **Withdrawals:** if the connection drops before the answer arrives, Pulse now
   says to check your balance first, instead of saying the money hasn't moved.
