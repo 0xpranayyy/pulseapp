@@ -86,6 +86,12 @@ enum ScreenshotRoute {
     /// and `perp-basics`: perps on the demo account, with `-PulseData demo`.
     /// `home-perps` is the list.
 
+    /// The page of the daily paper to open on, for `paper-1` … `paper-6`.
+    static var paperPage: Int? {
+        guard let current, current.hasPrefix("paper-") else { return nil }
+        return Int(current.dropFirst("paper-".count))
+    }
+
     /// The trade result to show, for `result-…`.
     static var result: String? {
         guard let current, current.hasPrefix("result-") else { return nil }
@@ -131,7 +137,7 @@ enum ScreenshotRoute {
              "plays-hockey", "plays-basketball", "plays-football",
              "home-lower", "home-bottom", "home-folded", "home-new", "home-live", "home-sports", "home-crypto",
              "home-politics", "market-lower", "market-trades", "market-holders", "market-dates", "market-bottom": .home
-        case let screen? where screen.hasPrefix("result-"): .home
+        case let screen? where screen.hasPrefix("result-") || screen.hasPrefix("paper-"): .home
         case "search", "search-switch", "search-results", "search-empty", "filters": .explore
         case "tabmotion": .home
         case "combo-held": .portfolio

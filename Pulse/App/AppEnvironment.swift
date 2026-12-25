@@ -29,6 +29,8 @@ final class AppEnvironment {
     private(set) var watchlist: WatchlistStore
     /// Your free daily calls, goals and stickers.
     private(set) var calls: CallJournalStore
+    /// The Pulse, printed once a day.
+    let paper: PaperStore
     private(set) var settings: SettingsStore
     /// Crashes iOS told us about, waiting for a yes before they're sent.
     let crashReports: CrashReports
@@ -61,6 +63,7 @@ final class AppEnvironment {
 
         self.watchlist = WatchlistStore()
         self.calls = CallJournalStore(gamma: self.gamma)
+        self.paper = PaperStore(gamma: self.gamma, data: self.data)
         let settings = SettingsStore()
         self.settings = settings
         self.crashReports = CrashReports(relay: configuration.relayURL)

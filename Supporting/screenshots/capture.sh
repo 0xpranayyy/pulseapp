@@ -497,6 +497,21 @@ if [ "${ONLY:-}" = market ]; then
   exit 0
 fi
 
+# ONLY=paper: the daily paper's card on Home and each of its six pages,
+# dark, light and at the largest text.
+if [ "${ONLY:-}" = paper ]; then
+  for look in dark light; do
+    for screen in home paper-1 paper-2 paper-3 paper-4 paper-5 paper-6; do shoot "$look" "$screen" 16; done
+  done
+  PREFIX=large-
+  xcrun simctl ui "$UDID" content_size accessibility-extra-extra-extra-large
+  for screen in paper-1 paper-2 paper-3 paper-4 paper-5 paper-6; do shoot dark "$screen" 16; done
+  xcrun simctl ui "$UDID" content_size large
+  unset PREFIX
+  ls "$OUT"
+  exit 0
+fi
+
 # ONLY=tour: one dark shot of every main screen, signed out and on the
 # demo account, to compare the app against the design boards.
 if [ "${ONLY:-}" = tour ]; then

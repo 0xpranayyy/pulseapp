@@ -6,7 +6,11 @@ throughout; the number in brackets is the build. Times are UTC.
 ## Next build
 
 **App**
-- Nothing yet.
+- **The Pulse, a daily paper (new):** one short edition each morning on Home, up
+  to six pages: the front page, markets, new questions, sport, what the market
+  got wrong, and a front page from a future date you pick. It prints on the
+  phone from Polymarket's data, stays the same all day and reads offline. Every
+  story opens its market.
 
 **Repo**
 - Every screen now has a picture, dark and light, in `docs/SCREENS.md`. They're

@@ -273,6 +273,7 @@ struct HomeView: View {
     @State private var route: MarketRoute?
     @State private var removal: WatchlistStore.Removal?
     @State private var showsWatchlist = false
+    @State private var showsPaper = false
     /// "home", or a category id from `ExploreViewModel.Category`.
     @State private var homeTab = "home"
     @State private var visibleTab = "home"
@@ -306,6 +307,9 @@ struct HomeView: View {
             .watchlistUndo($removal)
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(isPresented: $showsWatchlist) { WatchlistView() }
+            .navigationDestination(isPresented: $showsPaper) {
+                if let paper = environment.paper.paper { PaperView(paper: paper) }
+            }
             .navigationDestination(isPresented: $showsMostTraded) { CategoryPage(title: "Most traded", slug: nil) }
             .navigationDestination(item: $perp) { PerpMarketView(id: $0.id) }
             .navigationDestination(item: $league) { league in
@@ -330,6 +334,9 @@ struct HomeView: View {
             #endif
             if model == nil { model = HomeViewModel(gamma: environment.gamma, clob: environment.clob) }
             await reload(force: false)
+            // After Home itself: the paper is for later, the odds are for now.
+            await environment.paper.printIfNeeded()
+            if ScreenshotRoute.paperPage != nil, environment.paper.today != nil { showsPaper = true }
             // Screenshot runs open the lead market, or its trade sheet, or
             // the busiest game with all its lines.
             if ScreenshotRoute.is("game") || ScreenshotRoute.is("game-lines") || ScreenshotRoute.is("combo-market") {
@@ -603,6 +610,19 @@ struct HomeView: View {
                     ComboEntryRow()
                         .padding(.horizontal, Layout.gutter)
                         .padding(.top, -Layout.Space.m)
+                }
+
+                if let paper = environment.paper.today {
+                    PaperCard(paper: paper) {
+                        Haptics.selection(enabled: environment.settings.hapticsEnabled)
+                        showsPaper = true
+                    }
+                    .padding(.horizontal, Layout.gutter)
+                    .transition(.opacity)
+                } else if environment.paper.isExpected, !hasFailed {
+                    PaperCardSkeleton()
+                        .padding(.horizontal, Layout.gutter)
+                        .transition(.opacity)
                 }
 
                 if let resolved = environment.calls.freshlyResolved.first {

@@ -284,6 +284,11 @@ public actor GammaService {
         return batches.flatMap { $0 }
     }
 
+    /// Settled markets, for the daily paper.
+    func settled(_ query: [String: String?]) async throws -> [SettledMarket] {
+        try await client.get("/markets", query: query, as: [SettledMarket].self, freshness: .list)
+    }
+
     /// Full-text search across events.
     public func search(_ term: String, limit: Int = 20) async throws -> [Event] {
         let trimmed = term.trimmingCharacters(in: .whitespacesAndNewlines)

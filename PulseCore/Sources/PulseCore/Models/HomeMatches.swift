@@ -194,6 +194,15 @@ public extension Event {
         (tags ?? []).contains { ["recurring", "hide-from-new"].contains($0.slug?.lowercased() ?? "") }
     }
 
+    /// Polymarket keeps these off its own "New" page: hourly and daily
+    /// prices, today's temperature, this week's post count. A Fed decision
+    /// also recurs, but it is news.
+    var isRoutine: Bool {
+        (tags ?? []).contains {
+            ["hide-from-new", "tweets-markets", "daily-temperature"].contains($0.slug?.lowercased() ?? "")
+        }
+    }
+
     /// "What price will Bitcoin hit in December?" as a heading: "Bitcoin in
     /// December". Any other title is left as it is.
     var ladderTitle: String {
