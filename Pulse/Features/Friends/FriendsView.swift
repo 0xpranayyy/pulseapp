@@ -3,6 +3,7 @@ import PulseCore
 
 /// You and your friends: the score with each, and every pick between you.
 struct FriendsView: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(AppEnvironment.self) private var environment
     @State private var result: SidePick?
 
@@ -95,7 +96,7 @@ struct FriendsView: View {
                     Text(pick.title)
                         .font(Typography.bodyMedium)
                         .foregroundStyle(Brand.ink)
-                        .lineLimit(2)
+                        .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                         .multilineTextAlignment(.leading)
                     Text("You say \(pick.mine)")
                         .font(Typography.subheadline)
@@ -139,7 +140,7 @@ struct FriendsView: View {
                             Text(pick.title)
                                 .font(Typography.bodyMedium)
                                 .foregroundStyle(Brand.ink)
-                                .lineLimit(2)
+                                .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                             Text("You say \(pick.mine)")
                                 .font(Typography.subheadline)
                                 .foregroundStyle(Brand.inkSecondary)

@@ -44,7 +44,13 @@ struct SendSideView: View {
                     .clipShape(RoundedRectangle(cornerRadius: MatchCard.radius, style: .continuous))
                     .environment(\.colorScheme, .dark)
                     .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                    FriendNameField(name: $store.name)
+                    VStack(alignment: .leading, spacing: Layout.Space.m) {
+                        FriendNameField(name: $store.name)
+                        Text("They see your first name, this market and your side. Never an amount or your wallet.")
+                            .font(Typography.footnote)
+                            .foregroundStyle(Brand.inkTertiary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
                 .padding(.horizontal, Layout.gutter)
                 .padding(.top, Layout.Space.s)
@@ -85,7 +91,7 @@ struct SendSideView: View {
     }
 
     private var footer: some View {
-        VStack(spacing: Layout.Space.m) {
+        Group {
             if let link {
                 ShareLink(item: link.url,
                           message: Text(SideWords.invite(mine: match.label(chosen), title: match.title))) {
@@ -99,15 +105,11 @@ struct SendSideView: View {
                     .buttonStyle(.prominent(Brand.accent, ink: Brand.onAccent))
                     .disabled(true)
             }
-            Text("They see your first name, this market and your side. Never an amount or your wallet.")
-                .font(Typography.footnote)
-                .foregroundStyle(Brand.inkTertiary)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.horizontal, Layout.gutter)
         .padding(.vertical, Layout.Space.m)
         .frame(maxWidth: .infinity)
         .background(Brand.canvas.ignoresSafeArea())
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
 }
