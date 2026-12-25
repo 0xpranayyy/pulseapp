@@ -211,4 +211,20 @@ describe('route', () => {
     const res = await sportsPlays(new Request('https://r/sports/plays?league=nhl', { method: 'POST' }), {} as never, undefined);
     expect(res.status).toBe(405);
   });
+
+  it('serves a cached game without counting it, and never counts against wallets', async () => {
+    const url = 'https://r/sports/plays?league=nhl&home=NYR&homeName=Rangers&away=NJD&awayName=Devils&start=2026-12-23T00:30:00Z';
+    const asked: string[] = [];
+    const env = {
+      PLAYS: { limit: async () => { asked.push('plays'); return { success: false }; } },
+      CALLERS: { limit: async () => { asked.push('callers'); return { success: false }; } },
+    } as never;
+    const cached = { match: async () => new Response('{"plays":[]}'), put: async () => undefined } as never;
+    expect((await sportsPlays(new Request(url), env, cached)).status).toBe(200);
+    expect(asked).toEqual([]);
+
+    const empty = { match: async () => undefined, put: async () => undefined } as never;
+    expect((await sportsPlays(new Request(url), env, empty)).status).toBe(429);
+    expect(asked).toEqual(['plays']);
+  });
 });

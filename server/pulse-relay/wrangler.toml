@@ -41,6 +41,14 @@ type = "ratelimit"
 namespace_id = "1003"
 simple = { limit = 240, period = 60 }
 
+# Live plays that aren't already cached, per IP. Apart from CALLERS, so
+# match viewers on one mobile network can't block each other's wallets.
+[[unsafe.bindings]]
+name = "PLAYS"
+type = "ratelimit"
+namespace_id = "1004"
+simple = { limit = 300, period = 60 }
+
 
 # Which wallets each signed-in user has used, so one account can't have the
 # builder account pay gas for an open-ended number of wallets.

@@ -28,6 +28,8 @@ export interface Env {
   READS?: RateLimiter;
   /** Requests per IP before the token is checked, so floods stay cheap. */
   CALLERS?: RateLimiter;
+  /** Live plays per IP that aren't already cached. */
+  PLAYS?: RateLimiter;
   /** Wallets each user has used (`[[kv_namespaces]]`). Optional in tests. */
   WALLETS?: WalletStore;
   /** Privy app secret, for deleting a user's account. A Cloudflare secret. */
@@ -526,8 +528,6 @@ async function limited(limiter: RateLimiter | undefined, key: string): Promise<b
  */
 export async function sportsPlays(request: Request, env: Env, cache: Cache | undefined = globalCache()): Promise<Response> {
   if (request.method !== 'GET') return json({ error: 'method not allowed' }, 405);
-  const ip = request.headers.get('CF-Connecting-IP') ?? 'unknown';
-  if (!(await limited(env.CALLERS, `ip:${ip}`))) return json({ error: 'too many requests' }, 429);
   const url = new URL(request.url);
   const query = parseQuery(url);
   if (typeof query === 'string') return json({ error: query }, 400);
@@ -539,6 +539,12 @@ export async function sportsPlays(request: Request, env: Env, cache: Cache | und
   );
   const hit = await cache?.match(key);
   if (hit) return hit;
+
+  // Only an answer that has to be fetched counts, and on a limit of its
+  // own. A mobile network puts many phones behind one address, and people
+  // watching a match must never use up what a withdrawal needs.
+  const ip = request.headers.get('CF-Connecting-IP') ?? 'unknown';
+  if (!(await limited(env.PLAYS, `ip:${ip}`))) return json({ error: 'too many requests' }, 429);
 
   const get = async (source: string) => {
     // Scoreboards change slowly; a game's plays every few seconds.
