@@ -23,7 +23,7 @@ throughout; the number in brackets is the build. Times are UTC.
 - Rings and confetti stop redrawing once they finish.
 - Large pictures and downloads keep less in memory.
 
-**Relay** (live once deployed)
+**Relay** (live since 25 Dec, 12:30)
 - Live matches have a request limit of their own, so people watching a match
   on one mobile network can't use up what a withdrawal needs.
 
