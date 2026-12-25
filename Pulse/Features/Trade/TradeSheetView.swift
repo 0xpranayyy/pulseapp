@@ -25,6 +25,12 @@ struct TradeSheet: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Namespace private var segments
     @Environment(\.dynamicTypeSize) private var typeSize
+    /// The sheet's height: on the smallest iPhones the same parts sit closer.
+    @State private var sheetHeight: CGFloat = 0
+    private var isShort: Bool { sheetHeight > 0 && sheetHeight < 700 }
+    /// Short of room for everything at once: the risk line scrolls with the
+    /// rest instead of standing in the bar.
+    private var isTight: Bool { isShort || typeSize.isAccessibilitySize }
 
     private enum Field: Hashable { case amount, limitPrice, limitShares }
 
@@ -146,11 +152,12 @@ struct TradeSheet: View {
         return VStack(spacing: 0) {
             handle
 
+            ScrollViewReader { proxy in
             ScrollView {
-                VStack(spacing: Layout.Space.l) {
+                VStack(spacing: isShort ? Layout.Space.s : Layout.Space.l) {
                     marketCard(model)
                     sideSelector(model)
-                    amountField(model)
+                    amountField(model).id("amount")
                     if model.sharePrecisionInvalid {
                         Text("Enter shares with up to two decimal places.")
                             .font(Typography.footnote)
@@ -177,16 +184,39 @@ struct TradeSheet: View {
                     // Signed out, the action bar itself offers sign-in; this
                     // panel is for a wallet that exists but isn't ready.
                     if !model.canTrade, !isSignedOut { connectPrompt }
+                    if isTight { riskLine }
                 }
                 .padding(.horizontal, Layout.gutter)
                 .padding(.bottom, Layout.Space.xl)
+            }
+            // At the largest text sizes the question fills the page: the
+            // first key brings the amount being typed into view.
+            .onChange(of: model.amountText) { _, _ in
+                guard typeSize.isAccessibilitySize else { return }
+                withAnimation(reduceMotion ? nil : Motion.standard) { proxy.scrollTo("amount", anchor: .top) }
+            }
             }
             .scrollDismissesKeyboard(.interactively)
             // At accessibility sizes the sheet's text fills the space
             // under the action bar; a hard edge keeps the two from reading
             // through each other.
             .scrollEdgeEffectStyle(typeSize.isAccessibilitySize ? .hard : .soft, for: .bottom)
-            .safeAreaBar(edge: .bottom) { actionBar(model) }
+            // The keys stand in the bar with the button, so all twelve are
+            // always on screen, whatever the phone or the text size.
+            .safeAreaBar(edge: .bottom) {
+                VStack(spacing: 0) {
+                    if model.mode == .market {
+                        AmountKeypad(text: $model.amountText, haptics: environment.settings.hapticsEnabled)
+                            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+                            .padding(.horizontal, Layout.gutter)
+                    }
+                    actionBar(model)
+                }
+            }
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: {
+            // The tallest it has been: a keyboard rising doesn't make the phone small.
+            sheetHeight = max(sheetHeight, $0)
         }
     }
 
@@ -284,8 +314,9 @@ struct TradeSheet: View {
     }
 
     private var identity: some View {
-        // At the accessibility text sizes the price moves under the question,
-        // which then gets the full width instead of a word per line.
+        // At the accessibility text sizes the question goes under its picture
+        // and gets the full width instead of a word per line. The price is on
+        // the next line, once: "Buy at 17.8¢".
         let layout = typeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: Layout.Space.s))
             : AnyLayout(HStackLayout(spacing: Layout.Space.m))
@@ -312,16 +343,6 @@ struct TradeSheet: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            if let p = model?.prepared?.quote?.averagePrice {
-                Text(Format.tradePrice(p))
-                    .font(Typography.subheadlineMedium.monospacedDigit())
-                    .foregroundStyle(isYes ? Brand.yesInk : Brand.noInk)
-                    .contentTransition(.numericText(value: p))
-            } else if let p = request.market.yesProbability {
-                Text(Format.tradePrice(isYes ? p : 1 - p))
-                    .font(Typography.subheadlineMedium.monospacedDigit())
-                    .foregroundStyle(isYes ? Brand.yesInk : Brand.noInk)
-            }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(identityLine), \(request.outcomeLabel)")
@@ -467,9 +488,11 @@ struct TradeSheet: View {
 
         return VStack(spacing: Layout.Space.s) {
             if model.mode == .market {
-                Text(isBuy ? "You spend" : "You sell")
-                    .font(Typography.footnote)
-                    .foregroundStyle(Brand.inkTertiary)
+                if !isShort {
+                    Text(isBuy ? "You spend" : "You sell")
+                        .font(Typography.footnote)
+                        .foregroundStyle(Brand.inkTertiary)
+                }
 
                 // The "$" and the digits share one size, stepped down only
                 // as the number grows. The field sits over a hidden copy of
@@ -477,7 +500,7 @@ struct TradeSheet: View {
                 // never shrinks its digits to fit (a scale factor on a text
                 // field does, which left "$" large and "5" small).
                 let amountFont = Self.amountFont(characters: model.amountText.count + (isBuy ? 1 : 0))
-                HStack(alignment: .firstTextBaseline, spacing: Layout.Space.xxs) {
+                HStack(alignment: .firstTextBaseline, spacing: isBuy ? Layout.Space.xxs : Layout.Space.s) {
                     if isBuy {
                         Text("$")
                             .font(amountFont)
@@ -561,11 +584,8 @@ struct TradeSheet: View {
                 }
                 .padding(.top, Layout.Space.s)
             }
-            if model.mode == .market {
-                AmountKeypad(text: $model.amountText, haptics: environment.settings.hapticsEnabled)
-            }
         }
-        .padding(.vertical, Layout.Space.m)
+        .padding(.vertical, isShort ? Layout.Space.xs : Layout.Space.m)
     }
 
     /// Stands for the Max chip in the row of amounts.
@@ -877,7 +897,9 @@ struct TradeSheet: View {
                     .font(Typography.caption)
                     .foregroundStyle(Brand.inkSecondary)
                     .multilineTextAlignment(.center)
-                riskLine
+                    .lineLimit(typeSize.isAccessibilitySize ? 2 : nil)
+                    .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+                if !isTight { riskLine }
             }
             .padding(.horizontal, Layout.gutter)
             .padding(.top, Layout.Space.s)
@@ -920,7 +942,7 @@ struct TradeSheet: View {
             .buttonStyle(primaryStyle(model))
             .disabled(!model.isReady || model.phase == .submitting)
             .buttonLoading(model.phase == .submitting)
-            riskLine
+            if !isTight { riskLine }
         }
         .padding(.horizontal, Layout.gutter)
         .padding(.top, Layout.Space.s)

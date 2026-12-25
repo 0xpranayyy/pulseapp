@@ -48,11 +48,14 @@ struct SignInView: View {
             Brand.canvas.ignoresSafeArea()
 
             GeometryReader { proxy in
+                // The smallest iPhones: a smaller pass, so the terms at the
+                // bottom are on screen without scrolling.
+                let isShort = proxy.size.height + proxy.safeAreaInsets.top < 700
                 ScrollView {
-                    VStack(spacing: Layout.Space.l) {
-                        scene
+                    VStack(spacing: isShort ? Layout.Space.s : Layout.Space.l) {
+                        scene(isShort: isShort)
 
-                        Spacer(minLength: Layout.Space.l)
+                        Spacer(minLength: isShort ? 0 : Layout.Space.l)
 
                         Group {
                             if let destination = visibleCodeDestination {
@@ -109,12 +112,13 @@ struct SignInView: View {
     /// The pass, then the promise. On the code step the pass stays, smaller,
     /// and the headline steps aside. Scrolls with the content, so the
     /// keyboard never pushes a field off screen.
-    private var scene: some View {
-        VStack(spacing: Layout.Space.xl) {
+    private func scene(isShort: Bool) -> some View {
+        let scale: CGFloat = isAwaitingCode ? 0.78 : isShort ? 0.8 : 1
+        return VStack(spacing: isShort ? Layout.Space.l : Layout.Space.xl) {
             AccountPass(status: passStatus, isWorking: auth.state == .working)
-                .scaleEffect(isAwaitingCode ? 0.78 : 1, anchor: .top)
-                .frame(height: isAwaitingCode ? AccountPass.height * 0.78 : AccountPass.height, alignment: .top)
-                .padding(.top, isAwaitingCode ? 72 : 104)
+                .scaleEffect(scale, anchor: .top)
+                .frame(height: AccountPass.height * scale, alignment: .top)
+                .padding(.top, isAwaitingCode || isShort ? 72 : 104)
 
             if !isAwaitingCode {
                 VStack(spacing: Layout.Space.s) {

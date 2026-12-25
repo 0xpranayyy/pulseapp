@@ -162,7 +162,8 @@ struct OnboardingView: View {
 
             // Skip goes to the risks, not past them.
             Button("Skip") { move(to: .honest) }
-                .buttonStyle(.text(Ground.inkSecondary, font: Typography.subheadlineMedium))
+                // White over the welcome's picture, where grey disappears.
+                .buttonStyle(.text(step == .welcome ? .white : Ground.inkSecondary, font: Typography.subheadlineMedium))
                 .opacity(step.rawValue >= Step.honest.rawValue ? 0 : 1)
                 .disabled(step.rawValue >= Step.honest.rawValue)
                 .accessibilityHidden(step.rawValue >= Step.honest.rawValue)
@@ -446,6 +447,15 @@ private struct PageScroll<Content: View>: View {
         }
         .scrollIndicators(.hidden)
         .scrollBounceBehavior(.basedOnSize)
+        // Where a page is taller than the phone, its last line fades out
+        // above the button instead of being cut in half.
+        .mask {
+            VStack(spacing: 0) {
+                Color.black
+                LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
+                    .frame(height: Layout.Space.l)
+            }
+        }
     }
 }
 
@@ -639,7 +649,7 @@ private struct StoryCard: View {
                     HStack(alignment: .firstTextBaseline) {
                         Text(lead.label ?? "Chance")
                             .font(Typography.subheadline)
-                            .foregroundStyle(.white.opacity(0.7))
+                            .foregroundStyle(.white.opacity(0.85))
                             .lineLimit(1)
                         Spacer()
                         Text(Format.probability(lead.probability))

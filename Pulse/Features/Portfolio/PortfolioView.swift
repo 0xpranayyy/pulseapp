@@ -676,6 +676,11 @@ struct PortfolioView: View {
 
     private var cash: Double? { environment.session.availableBalance }
 
+    /// Green for up, red for down, and plain ink for nothing yet.
+    private static func resultTint(_ value: Double) -> Color? {
+        abs(value) < 0.005 ? nil : value > 0 ? Brand.yesInk : Brand.noInk
+    }
+
     /// The account in one figure, then where it sits, then what it's done.
     private func summaryCard(_ model: PortfolioViewModel) -> some View {
         let portfolio = model.summary
@@ -720,13 +725,13 @@ struct PortfolioView: View {
                     label: "Unrealised",
                     value: Format.currency(portfolio.unrealizedPnl, showSign: true),
                     ink: ink,
-                    tint: portfolio.unrealizedPnl >= 0 ? Brand.yesInk : Brand.noInk
+                    tint: Self.resultTint(portfolio.unrealizedPnl)
                 )
                 StatTile(
                     label: "Realised",
                     value: Format.currency(portfolio.realizedPnl, showSign: true),
                     ink: ink,
-                    tint: portfolio.realizedPnl >= 0 ? Brand.yesInk : Brand.noInk
+                    tint: Self.resultTint(portfolio.realizedPnl)
                 )
                 // The payout only if every open position wins: a ceiling,
                 // and named as one, never presented as a forecast.

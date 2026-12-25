@@ -508,7 +508,7 @@ struct PerpMoneyView: View {
         let dollars = Double(text) ?? 0
         let problem = amountProblem(dollars, limit)
         PerpActionSheet(title: direction == .into ? "Move to Perps" : "Move to wallet",
-                        button: "Move \(Format.currency(dollars))", isReady: dollars > 0 && problem == nil, run: {
+                        button: dollars > 0 ? "Move \(Format.currency(dollars))" : "Enter an amount", isReady: dollars > 0 && problem == nil, run: {
             if direction == .into { try await account.deposit(dollars) } else { try await account.withdraw(dollars) }
         }) {
             Picker("Direction", selection: $direction) {

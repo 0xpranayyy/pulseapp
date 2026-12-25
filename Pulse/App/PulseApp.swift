@@ -276,9 +276,10 @@ struct RootView: View {
                 ExploreView()
             }
         }
-        // D · what you hold rides above the tabs.
-        .heldAccessory(chrome.coveringScreens == 0 ? heldPositions.top : nil,
-                       perp: chrome.coveringScreens == 0 ? environment.perpsAccount.mostAtRisk : nil,
+        // D · what you hold rides above the tabs, except over Portfolio,
+        // where it would cover the same position it repeats.
+        .heldAccessory(chrome.coveringScreens == 0 && selection != .portfolio ? heldPositions.top : nil,
+                       perp: chrome.coveringScreens == 0 && selection != .portfolio ? environment.perpsAccount.mostAtRisk : nil,
                        hasCombo: chrome.coveringScreens == 0 && !environment.comboDraft.draft.legs.isEmpty,
                        openCombo: { chrome.combo = environment.comboDraft.draft.isReady ? .review : .pick },
                        openPerp: { chrome.perp = $0 }) {

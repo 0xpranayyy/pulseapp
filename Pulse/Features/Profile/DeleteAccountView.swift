@@ -26,7 +26,12 @@ struct DeleteAccountView: View {
     /// Polymarket, so they don't count here.
     private var leftInWallet: Double {
         guard !session.isLinked else { return 0 }
-        return (session.availableBalance ?? 0) + (session.portfolioValue ?? 0)
+        return (session.availableBalance ?? 0) + (session.portfolioValue ?? 0) + leftInPerps
+    }
+
+    /// Perps keeps its own balance, and it goes with the wallet too.
+    private var leftInPerps: Double {
+        environment.perpsAccount.isReady ? environment.perpsAccount.total : 0
     }
 
     var body: some View {
@@ -49,7 +54,9 @@ struct DeleteAccountView: View {
 
                     if leftInWallet > 0.01 {
                         InlineNotice(
-                            message: "You still have \(Format.currency(leftInWallet)) in this account. Withdraw it before deleting.",
+                            message: leftInPerps > 0.01
+                                ? "You still have \(Format.currency(leftInWallet)) in this account, \(Format.currency(leftInPerps)) of it in Perps. Move that back to your wallet, then withdraw it all before deleting."
+                                : "You still have \(Format.currency(leftInWallet)) in this account. Withdraw it before deleting.",
                             kind: .caution,
                             actionTitle: session.canWithdraw ? "Withdraw" : nil
                         ) { showsWithdraw = true }
@@ -89,8 +96,12 @@ struct DeleteAccountView: View {
                 .disabled(!confirmed || deleting)
                 .opacity(confirmed ? 1 : 0.45)
                 .padding(.horizontal, Layout.gutter)
+                .padding(.top, Layout.Space.s)
                 .padding(.bottom, Layout.Space.m)
+                .background(Brand.canvas)
             }
+            // The figure above is what would be lost: read it fresh.
+            .task { await session.refreshBalances() }
             .background(Brand.canvas)
             .navigationTitle("Delete account")
             .navigationBarTitleDisplayMode(.inline)

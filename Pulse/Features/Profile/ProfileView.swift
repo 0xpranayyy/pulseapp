@@ -152,7 +152,7 @@ struct ProfileView: View {
             // which in Pulse means Yes.
             Toggle(title, isOn: isOn)
                 .labelsHidden()
-                .tint(Brand.markLilac)
+                .tint(Brand.lilacLine)
         }
     }
 
@@ -254,7 +254,9 @@ struct ProfileView: View {
         return HStack(spacing: Layout.Space.m) {
             AccountAvatar(size: 52)
             VStack(alignment: .leading, spacing: Layout.Space.xxs) {
-                Text(environment.session.profile?.displayName ?? short)
+                // No name: say what it is, rather than the address twice.
+                Text(environment.session.profile?.displayName
+                     ?? (environment.session.isLinked ? "Polymarket account" : "Pulse wallet"))
                     .font(Typography.title3)
                     .foregroundStyle(ink)
                     .lineLimit(1)
@@ -362,15 +364,17 @@ struct ProfileView: View {
     private var statsSection: some View {
         if let stats, let pnl = stats.allTimePnl {
             group("Lifetime") {
-                HStack(spacing: 0) {
+                let layout = typeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(spacing: Layout.Space.l)) : AnyLayout(HStackLayout(spacing: 0))
+                layout {
                     stat("Trades", "\(stats.trades ?? 0)")
-                    statDivider
+                    if !typeSize.isAccessibilitySize { statDivider }
                     stat("Volume", Format.compactCurrency(pnl.volume))
-                    statDivider
+                    if !typeSize.isAccessibilitySize { statDivider }
                     stat(
-                        "Realised",
+                        "All-time result",
                         Format.currency(pnl.realizedPnl ?? 0, showSign: true),
-                        tint: (pnl.realizedPnl ?? 0) >= 0 ? Brand.yesInk : Brand.noInk
+                        tint: abs(pnl.realizedPnl ?? 0) < 0.005 ? nil : (pnl.realizedPnl ?? 0) > 0 ? Brand.yesInk : Brand.noInk
                     )
                 }
                 .padding(.vertical, Layout.Space.l)

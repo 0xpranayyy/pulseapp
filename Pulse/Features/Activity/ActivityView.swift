@@ -577,10 +577,11 @@ struct OpenOrderRow: View {
 
             VStack(alignment: .leading, spacing: Layout.Space.xxs) {
                 // A placeholder line holds the height until the name arrives.
-                Text(market?.question ?? market?.displayTitle ?? " ")
+                // Two lines: one cut "…$55,000 in D" just where the date starts.
+                Text(market?.question ?? market?.displayTitle ?? "Loading the name of the market this order is on")
                     .font(Typography.body)
                     .foregroundStyle(Brand.ink)
-                    .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
+                    .lineLimit(typeSize.isAccessibilitySize ? 5 : 2)
                     .redacted(reason: market == nil ? .placeholder : [])
                 // "Buy Yes at 42¢": one sentence, so it wraps as words.
                 Text("\(Text(order.side == .buy ? "Buy" : "Sell")) \(Text(order.outcome ?? "").foregroundStyle(outcomeTint)) \(Text("at \(Format.cents(order.price))"))")
@@ -634,7 +635,7 @@ struct FillRing: View {
             Circle().stroke(Brand.inkTertiary.opacity(0.5), lineWidth: 1.5)
             Circle()
                 .trim(from: 0, to: min(1, max(0, fraction)))
-                .stroke(Brand.markLilac, style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+                .stroke(Brand.lilacLine, style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
                 .rotationEffect(.degrees(-90))
         }
         .frame(width: 10, height: 10)
