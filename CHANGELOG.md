@@ -5,13 +5,19 @@ throughout; the number in brackets is the build. Times are UTC.
 
 ## Next build
 
-- **Combos:** pick two or more results and get one price that pays only if every
-  pick is right. Start from Home, the Sports tab or "Add to combo" on a market.
-- Each pick's bar shows how much of the chance is left after it.
-- The live price comes from Polymarket's traders and holds for about five
-  seconds. Hold the button to buy; a printed receipt follows.
-- Held combos sit in Portfolio, with each pick marked as it settles, a way to
-  sell early, and redeeming when it wins.
+- **Combos:** pick two or more results and get one bigger payout if every pick
+  is right. Everything Polymarket takes in combos is there: winners, spreads,
+  totals, player lines and exact scores for each game, plus world questions.
+- What it pays shows on every side and adds up as you tap: "4.64x, $10 pays
+  $46.40, +364%". It becomes exact once a trader's live price arrives.
+- Picks that can't both happen are caught by Polymarket's own rule, and Pulse
+  asks which one to keep.
+- Every market's page has a combo button beside Buy that turns its prices into
+  picks. Your combo follows you above the tab bar until you buy or clear it.
+- One screen to change the amount, flip a pick, move its line or take it out.
+  Hold to buy: Pulse buys at the price you saw or a better one, never a worse one.
+- Held combos sit in Portfolio with their multiplier and return, each pick
+  marked as it settles, a way to cash out early, and redeeming when it wins.
 - The portfolio total now stays right for accounts that hold combos.
 
 ## Build 45: 24 Dec, 17:40 ([#16](https://github.com/0xpranayyy/pulseapp/pull/16))

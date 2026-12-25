@@ -67,12 +67,14 @@ enum ScreenshotRoute {
         return ["new", "live", "sports", "crypto", "politics"].contains(id) ? id : nil
     }
 
-    /// `combo` (picking), `combo-review`, `combo-price`, `combo-done`,
-    /// `combo-failed`: the combo flow with three picks made. Run these with
-    /// `-PulseData demo`. `combo-held` is a held one, in Portfolio.
+    /// `combo` (picking), `combo-world`, `combo-game`, `combo-props`,
+    /// `combo-conflict`, `combo-review`, `combo-moved`, `combo-failed`,
+    /// `combo-done`: the combo flow with three picks made. Run these with
+    /// `-PulseData demo`. `combo-held` is a held one, in Portfolio, and
+    /// `combo-market` a game's page with combo mode on.
     static var opensCombo: Bool {
         guard let current else { return false }
-        return current == "combo" || (current.hasPrefix("combo-") && current != "combo-held")
+        return current == "combo" || (current.hasPrefix("combo-") && !["combo-held", "combo-market"].contains(current))
     }
 
     /// The trade result to show, for `result-…`.

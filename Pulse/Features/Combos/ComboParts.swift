@@ -15,20 +15,10 @@ enum ComboWords {
     }
     /// "if both are right", "if all three are right".
     static func ifAllRight(_ count: Int) -> String { "if \(all(count)) are right" }
-    /// "Both right", "All three right".
-    static func allRight(_ count: Int) -> String {
-        let words = all(count)
-        return words.prefix(1).uppercased() + words.dropFirst() + " right"
-    }
-
-    /// A long shot reads "under 1%", never "0%".
-    static func about(_ chance: Double) -> String {
-        chance < 0.01 ? "under 1%" : "about \(Format.probability(chance))"
-    }
-
-    /// The same, for money worked out from the picks' own prices.
-    static func about(dollars: Double) -> String {
-        dollars >= 100 ? "about \(Format.compactCurrency(dollars))" : "about \(Format.currency(dollars))"
+    /// "$10", "$24.69", "$1.2K".
+    static func money(_ dollars: Double) -> String {
+        if dollars >= 100_000 { return Format.compactCurrency(dollars) }
+        return dollars == dollars.rounded() ? "$\(Int(dollars).formatted(.number.locale(Locale(identifier: "en_US"))))" : Format.currency(dollars)
     }
 
     static func when(_ leg: ComboLeg, now: Date = .now) -> String? {
@@ -58,12 +48,19 @@ struct ComboCascade: View {
         let title: String
         let detail: String
         let chance: Double
+        /// Shown instead of the chance: a pick's own "2.00x".
+        var figure: String?
         var outcome: ComboPosition.Leg.Outcome = .waiting
+        /// Polymarket won't take it with the others.
+        var isFlagged = false
     }
 
     let rows: [Row]
-    /// Shows a remove button in place of each chance.
+    /// Shows a remove button in place of each figure.
+    var isEditing = false
+    /// Also a swipe to the left.
     var remove: ((String) -> Void)?
+    var open: ((String) -> Void)?
 
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.oddsFormat) private var format
@@ -79,6 +76,9 @@ struct ComboCascade: View {
             ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                 bar(row, before: index == 0 ? 1 : left[index - 1], after: left[index],
                     isFirst: index == 0, isLast: index == rows.count - 1)
+                    .contentShape(Rectangle())
+                    .onTapGesture { if !isEditing { open?(row.id) } }
+                    .modifier(SwipeAway(isOn: remove != nil && !isEditing) { remove?(row.id) })
                     .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .leading)))
             }
         }
@@ -110,6 +110,10 @@ struct ComboCascade: View {
         .frame(height: rowHeight)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(spoken(row))
+        .accessibilityAddTraits(open == nil ? [] : .isButton)
+        .accessibilityHint(open == nil ? "" : "Changes this pick")
+        .accessibilityAction { open?(row.id) }
+        .accessibilityActions { if let remove { Button("Remove") { remove(row.id) } } }
         .overlay(alignment: .trailing) { removeButton(row) }
     }
 
@@ -117,7 +121,7 @@ struct ComboCascade: View {
         HStack(spacing: Layout.Space.m) {
             VStack(alignment: .leading, spacing: Layout.Space.xxs) {
                 HStack(spacing: Layout.Space.xs) {
-                    if let symbol = Self.symbol(row.outcome) {
+                    if let symbol = row.isFlagged ? "exclamationmark.triangle.fill" : Self.symbol(row.outcome) {
                         Image(systemName: symbol).font(Typography.captionMedium)
                     }
                     Text(row.title).font(Typography.bodyMedium).minimumScaleFactor(0.8)
@@ -129,7 +133,7 @@ struct ComboCascade: View {
             Text(figure(row))
                 .font(Typography.probability)
                 .contentTransition(.numericText())
-                .opacity(remove == nil ? 1 : 0)
+                .opacity(isEditing ? 0 : 1)
         }
         .foregroundStyle(ink)
         .padding(.horizontal, Layout.Space.l)
@@ -149,8 +153,12 @@ struct ComboCascade: View {
                     }
                     .foregroundStyle(Brand.ink)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                    .onTapGesture { if !isEditing { open?(row.id) } }
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(spoken(row))
+                    .accessibilityAddTraits(open == nil ? [] : .isButton)
+                    .accessibilityAction { open?(row.id) }
                     removeButton(row)
                 }
                 .padding(.vertical, Layout.Space.m)
@@ -159,7 +167,7 @@ struct ComboCascade: View {
     }
 
     @ViewBuilder private func removeButton(_ row: Row) -> some View {
-        if let remove {
+        if isEditing, let remove {
             Button { remove(row.id) } label: {
                 Image(systemName: "minus")
                     .font(.system(size: 13, weight: .semibold))
@@ -187,19 +195,27 @@ struct ComboCascade: View {
         switch row.outcome {
         case .won: "Right"
         case .lost: "Wrong"
-        case .waiting, .partial: format.format(row.chance)
+        case .waiting, .partial: row.figure ?? format.format(row.chance)
         }
     }
 
     private func spoken(_ row: Row) -> String {
-        [row.title, row.detail, figure(row)].filter { !$0.isEmpty }.joined(separator: ", ")
+        [row.title, row.detail, figure(row), row.isFlagged ? "can’t go with the others" : ""].filter { !$0.isEmpty }.joined(separator: ", ")
     }
 }
 
 extension ComboCascade {
-    init(legs: [ComboLeg], remove: ((String) -> Void)? = nil) {
-        self.init(rows: legs.map { Row(id: $0.id, title: $0.name, detail: ComboWords.detail($0), chance: $0.chance) },
-                  remove: remove)
+    /// Picks from one game sit together, whichever order they came in.
+    init(legs: [ComboLeg], flagged: Set<String> = [], isEditing: Bool,
+         remove: @escaping (String) -> Void, open: @escaping (String) -> Void) {
+        var order: [String] = []
+        for leg in legs where !order.contains(leg.gameKey) { order.append(leg.gameKey) }
+        let sorted = order.flatMap { key in legs.filter { $0.gameKey == key } }
+        self.init(rows: sorted.enumerated().map { index, leg in
+            let isSame = index > 0 && sorted[index - 1].gameKey == leg.gameKey
+            return Row(id: leg.id, title: leg.name, detail: isSame ? "Same game" : ComboWords.detail(leg), chance: leg.chance,
+                       figure: Format.multiplier(leg.multiplier), isFlagged: flagged.contains(leg.id))
+        }, isEditing: isEditing, remove: remove, open: open)
     }
 
     init(combo: ComboPosition) {
@@ -213,6 +229,43 @@ extension ComboCascade {
                        detail: [leg.context, state].compactMap(\.self).joined(separator: " · "),
                        chance: leg.chance, outcome: leg.outcome)
         })
+    }
+}
+
+/// Drags a row left to take it out. Lets go and it springs back unless it
+/// went far enough, which a tick says.
+private struct SwipeAway: ViewModifier {
+    let isOn: Bool
+    let action: () -> Void
+
+    @Environment(AppEnvironment.self) private var environment
+    @State private var offset: CGFloat = 0
+    private let reach: CGFloat = 96
+
+    func body(content: Content) -> some View {
+        content
+            .offset(x: offset)
+            .background(alignment: .trailing) {
+                if offset < 0 {
+                    Text("Remove")
+                        .font(Typography.buttonSmall)
+                        .foregroundStyle(-offset >= reach ? Brand.noInk : Brand.inkTertiary)
+                        .opacity(Double(min(1, -offset / 56)))
+                        .padding(.trailing, Layout.Space.s)
+                        .accessibilityHidden(true)
+                }
+            }
+            .gesture(DragGesture(minimumDistance: 24)
+                .onChanged { drag in
+                    guard abs(drag.translation.width) > abs(drag.translation.height) || offset != 0 else { return }
+                    let next = min(0, drag.translation.width + 24)
+                    if (-next >= reach) != (-offset >= reach) { Haptics.selection(enabled: environment.settings.hapticsEnabled) }
+                    offset = next
+                }
+                .onEnded { _ in
+                    if -offset >= reach { action() }
+                    withAnimation(Motion.quick) { offset = 0 }
+                }, isEnabled: isOn)
     }
 }
 
@@ -247,23 +300,28 @@ struct ComboLine: View {
 
 // MARK: - Hold to trade
 
-/// Fills while it is held and acts when it is full. Letting go early, or
-/// the price changing underneath, starts it over.
+/// Fills while it is held and acts when it is full. What was on screen when
+/// the finger went down is what is agreed to, even if its time runs out
+/// before the finger lifts.
 struct HoldButton: View {
     let title: String
-    /// What is being agreed to. A new one empties the button.
+    /// What is being agreed to. Nothing to press without one.
     let token: String?
+    /// How long it stands, drawn as a line running out around the button.
+    var stands: ClosedRange<Date>?
     var hapticsEnabled = true
+    var pressing: (Bool) -> Void = { _ in }
     let action: () -> Void
 
     static let duration = 0.7
     @State private var fill: CGFloat = 0
-    @State private var held: String?
+    @State private var isHeld = false
 
     var body: some View {
         Text(title)
             .font(Typography.button)
             .foregroundStyle(token == nil ? Brand.inkTertiary : Brand.onLilacLine)
+            .contentTransition(.opacity)
             .lineLimit(1)
             .minimumScaleFactor(0.8)
             .padding(.horizontal, Layout.Space.l)
@@ -271,29 +329,33 @@ struct HoldButton: View {
             .frame(maxWidth: .infinity, minHeight: 56)
             .background {
                 ZStack(alignment: .leading) {
-                    if token == nil { Brand.cardSunken } else { Brand.lilacLine }
+                    Brand.cardSunken
+                    Brand.lilacLine.opacity(token == nil ? 0 : 1)
                     GeometryReader { geo in
                         Rectangle().fill(.black.opacity(0.22)).frame(width: geo.size.width * fill)
                     }
                 }
+                .animation(Motion.quick, value: token == nil)
             }
             .clipShape(Capsule())
+            .overlay { if let stands { ring(stands) } }
             .contentShape(Capsule())
-            .scaleEffect(held == nil ? 1 : 0.98)
-            .animation(Motion.press, value: held)
+            .scaleEffect(isHeld ? 0.98 : 1)
+            .animation(Motion.press, value: isHeld)
             .onLongPressGesture(minimumDuration: Self.duration, maximumDistance: 90) {
-                guard let token, held == token else { return }
+                guard isHeld else { return }
                 action()
-            } onPressingChanged: { pressing in
-                if pressing, let token {
-                    held = token
+            } onPressingChanged: { down in
+                if down, token != nil {
+                    isHeld = true
+                    pressing(true)
                     Haptics.step(enabled: hapticsEnabled)
                     withAnimation(.linear(duration: Self.duration)) { fill = 1 }
-                } else {
+                } else if isHeld {
                     release()
                 }
             }
-            .onChange(of: token) { _, _ in release() }
+            .onChange(of: token == nil) { _, isGone in if isGone, isHeld { release() } }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(title)
             .accessibilityAddTraits(.isButton)
@@ -301,8 +363,21 @@ struct HoldButton: View {
             .accessibilityAction { if token != nil { action() } }
     }
 
+    private func ring(_ stands: ClosedRange<Date>) -> some View {
+        TimelineView(.animation(minimumInterval: 1 / 30)) { context in
+            let whole = max(0.1, stands.upperBound.timeIntervalSince(stands.lowerBound))
+            let left = min(1, max(0, stands.upperBound.timeIntervalSince(context.date) / whole))
+            Capsule().inset(by: 3.5)
+                .trim(from: 0, to: left)
+                .stroke(Brand.onLilacLine.opacity(0.55), style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
     private func release() {
-        held = nil
+        isHeld = false
+        pressing(false)
         withAnimation(Motion.quick) { fill = 0 }
     }
 }
@@ -318,7 +393,7 @@ struct ComboEntryRow: View {
         let draft = environment.comboDraft.draft
         Button {
             Haptics.selection(enabled: environment.settings.hapticsEnabled)
-            chrome?.showsCombo = true
+            chrome?.combo = .pick
         } label: {
             HStack(spacing: Layout.Space.m) {
                 ComboGlyph(chances: draft.legs.isEmpty ? [0.78, 0.7, 0.6] : draft.legs.prefix(4).map(\.chance))
@@ -326,8 +401,9 @@ struct ComboEntryRow: View {
                     Text(draft.legs.isEmpty ? "Build a combo" : "\(ComboWords.picks(draft.legs.count)) in your combo")
                         .font(Typography.bodyMedium)
                         .foregroundStyle(Brand.ink)
-                    Text(draft.isReady ? "\(ComboWords.allRight(draft.legs.count)): \(ComboWords.about(draft.chance))"
-                         : draft.legs.isEmpty ? "Two or more picks, one price" : "Add one more")
+                    let estimate = environment.comboDraft.estimate
+                    Text(draft.isReady ? "Pays \(Format.multiplier(estimate.multiplier)) \(ComboWords.ifAllRight(draft.legs.count))"
+                         : draft.legs.isEmpty ? "Two or more picks, one bigger payout" : "Add one more")
                         .font(Typography.footnote)
                         .foregroundStyle(Brand.inkSecondary)
                 }
@@ -350,6 +426,8 @@ struct ComboEntryRow: View {
 struct ComboGlyph: View {
     let chances: [Double]
     var isLost = false
+    /// Without its tile, on glass.
+    var isBare = false
 
     var body: some View {
         let left = ComboMath.remaining(chances)
@@ -365,62 +443,7 @@ struct ComboGlyph: View {
         }
         .frame(width: 28, height: 28)
         .frame(width: 44, height: 44)
-        .background(Brand.card, in: RoundedRectangle(cornerRadius: Layout.Radius.small, style: .continuous))
+        .background(isBare ? .clear : Brand.card, in: RoundedRectangle(cornerRadius: Layout.Radius.small, style: .continuous))
         .accessibilityHidden(true)
-    }
-}
-
-/// On a market's page: puts the side on screen into the combo. Nothing at
-/// all for a market Polymarket doesn't take in combos.
-struct ComboAddRow: View {
-    let event: Event
-    let market: Market
-    let outcomeIndex: Int
-    let price: Double?
-
-    @Environment(AppEnvironment.self) private var environment
-    @Environment(AppChrome.self) private var chrome: AppChrome?
-
-    /// The pick on screen, at the page's own live price.
-    private var pick: ComboLeg? {
-        var leg = ComboLeg(event: event, market: market, outcomeIndex: outcomeIndex)
-        if let price, price > 0, price < 1 { leg?.chance = price }
-        return leg
-    }
-
-    var body: some View {
-        if let leg = pick {
-            let store = environment.comboDraft
-            let isIn = store.draft.contains(leg.id)
-            HStack(spacing: Layout.Space.m) {
-                Button {
-                    let change = store.toggle(leg)
-                    if change == .full { Haptics.reject(enabled: environment.settings.hapticsEnabled) }
-                    else { Haptics.toggle(change != .removed, enabled: environment.settings.hapticsEnabled) }
-                } label: {
-                    HStack(spacing: Layout.Space.s) {
-                        Image(systemName: isIn ? "checkmark" : "plus")
-                            .font(.system(size: 13, weight: .semibold))
-                            .contentTransition(.symbolEffect(.replace))
-                        Text(isIn ? "In your combo" : store.draft.isFull ? "Your combo is full" : "Add to combo")
-                            .font(Typography.buttonSmall)
-                    }
-                    .foregroundStyle(isIn ? Brand.onLilacLine : Brand.ink)
-                    .padding(.horizontal, Layout.Space.l)
-                    .frame(minHeight: Layout.Size.minimumTapTarget)
-                    .background(isIn ? Brand.lilacLine : Brand.card, in: Capsule())
-                    .contentShape(Capsule())
-                }
-                .buttonStyle(PressableStyle())
-                .accessibilityLabel(isIn ? "\(leg.name), in your combo" : "Add \(leg.name) to combo")
-                Spacer(minLength: 0)
-                if !store.draft.legs.isEmpty {
-                    Button("See \(ComboWords.picks(store.draft.legs.count))") { chrome?.showsCombo = true }
-                        .buttonStyle(.text)
-                        .transition(.opacity)
-                }
-            }
-            .animation(Motion.quick, value: store.draft.legs.count)
-        }
     }
 }
