@@ -63,13 +63,13 @@ final class ComboFeedModel: HomeTopicModel {
         guard !Task.isCancelled else { return }
 
         // A big game has three hundred markets: sort them off the main thread.
-        typealias Made = (live: [ComboGame]?, soon: [ComboGame]?, world: [ComboGame]?)
+        struct Made: Sendable { let live, soon, world: [ComboGame]? }
         let made = await Task.detached(priority: .userInitiated) { () -> Made in
             func games(_ events: [Event]?) -> [ComboGame]? { events.map { $0.compactMap(ComboCatalog.game) } }
             var seen = Set<String>()
             let questions = home == nil && away == nil ? nil
                 : ((home ?? []) + (away ?? [])).filter { !$0.isGame && !$0.isSettled() && seen.insert($0.id).inserted }
-            return (live: games(now.map { HomeFeed.live($0, limit: 30).filter { !$0.gameSides.isEmpty } }),
+            return Made(live: games(now.map { HomeFeed.live($0, limit: 30).filter { !$0.gameSides.isEmpty } }),
                     soon: games((try? next.get()).map { HomeFeed.upcoming($0) }), world: games(questions).map { all in
                         all.filter(\.isOpen) + all.filter { !$0.isOpen }
                     })

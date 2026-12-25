@@ -85,8 +85,16 @@ fi
 # ONLY=hunt: looks for crashes, freezes and growing memory. An optimised
 # build of the app is used at random, then for trades, then to save a card,
 # with a record of the main thread's stalls, memory and busiest code.
+# HUNT_CODE=<commit> uses an earlier version of the app, to look for what
+# its users met.
 if [ "${ONLY:-}" = hunt ]; then
   LOGS=$PWD/build_logs
+  if [ -n "${HUNT_CODE:-}" ]; then
+    git cat-file -e "$HUNT_CODE^{commit}" 2>/dev/null || git fetch -q origin "$HUNT_CODE" || exit 1
+    git rm -rq --cached Pulse PulseCore && rm -rf Pulse PulseCore
+    git checkout -q "$HUNT_CODE" -- Pulse PulseCore Supporting/Info.plist || exit 1
+    echo "Using the app as of $HUNT_CODE"
+  fi
   SDK=$(xcrun --sdk iphoneos --show-sdk-path)
   { xcodebuild -version; swift --version 2>/dev/null | head -1
     grep -n -B1 -A1 "ResetHandler\|StoppedHandler" "$SDK/System/Library/Frameworks/CoreHaptics.framework/Headers/CHHapticEngine.h"; } > "$LOGS/toolchain.log" 2>&1
@@ -131,24 +139,11 @@ RUBY
   hunt testBrowsing browsing
   hunt testTrading trading
   hunt testSavingACard saving
-  # The same, without the photo permission text: how it shipped until now.
-  /usr/libexec/PlistBuddy -c "Delete :NSPhotoLibraryAddUsageDescription" "$APP/Info.plist"
-  hunt testSavingACard saving-before-the-fix
   kill "$WATCH"
   for f in /tmp/pulse-hangs-*.txt; do [ -f "$f" ] && cp "$f" "$LOGS/$(basename "$f" .txt).log"; done
   find ~/Library/Logs/DiagnosticReports -name "Pulse*" -newer "$LOGS/started" -print 2>/dev/null | while read -r f; do
     cp "$f" "$LOGS/crash-$(basename "$f").log"; done
   ls "$LOGS"
-  exit 0
-fi
-
-# ONLY=reports: the question after a crash, and its switch in Settings.
-if [ "${ONLY:-}" = reports ]; then
-  shoot dark crash-note 14
-  shoot light crash-note 14
-  xcrun simctl ui "$UDID" content_size accessibility-extra-extra-extra-large
-  PREFIX=large- shoot dark crash-note 14
-  ls "$OUT"
   exit 0
 fi
 
@@ -732,6 +727,16 @@ if [ "${ONLY:-}" = logos ]; then
   done
   exit 0
 fi
+# ONLY=reports: the question after a crash, and its switch in Settings.
+if [ "${ONLY:-}" = reports ]; then
+  shoot dark crash-note 14
+  shoot light crash-note 14
+  xcrun simctl ui "$UDID" content_size accessibility-extra-extra-extra-large
+  PREFIX=large- shoot dark crash-note 14
+  ls "$OUT"
+  exit 0
+fi
+
 # ONLY=nav: the tab bar with its Search orb and the held-position strip
 # (demo account), the bar minimised on a scrolled Home, and a market's
 # back orb beside the Buy dock.

@@ -123,8 +123,8 @@ final class ExploreViewModel {
     func prefetchSubtopics() async {
         let slugs = Category.all.compactMap(\.slug).filter { subtopicCache[$0] == nil }
         let gamma = gamma
-        let fetched = await concurrentMap(slugs) { slug in (slug, (try? await gamma.relatedTags(slug: slug)) ?? []) }
-        for (slug, tags) in fetched {
+        let fetched: [[Tag]] = await concurrentMap(slugs) { slug in (try? await gamma.relatedTags(slug: slug)) ?? [] }
+        for (slug, tags) in zip(slugs, fetched) {
             subtopicCache[slug] = tags
             if category.slug == slug, subtopics != tags { subtopics = tags }
         }

@@ -6,8 +6,13 @@ throughout; the number in brackets is the build. Times are UTC.
 ## Next build
 
 **Crashes**
-- Saving a share card, receipt or sticker to Photos closed the app: the
-  permission text iOS requires was missing.
+- Every market page crashed as its chart arrived, in this build only: it came
+  in with the faster charts and never reached TestFlight. Apple's Swift 6.4.2
+  compiler breaks an async closure that returns a pair from a `do`/`catch`.
+  The three places written that way are changed, and
+  `Supporting/check_sources.py` now refuses it.
+- Saving a share card, receipt or sticker to Photos: the permission text iOS
+  requires was missing, so it never asked. It does now.
 - One odd figure from a server (far too large, or not a number), a combo with
   an enormous payout, a huge withdrawal amount or a market listed twice could
   each close the app. None can now.
