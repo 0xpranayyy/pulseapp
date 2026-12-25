@@ -12,6 +12,32 @@ public extension Market {
     }
 }
 
+// MARK: - What an id says
+
+/// What Polymarket packs into an outcome's position id: the kind of market
+/// in the first byte, the side in the last (0 Yes, 1 No), and in between
+/// the market, whose leading bytes name its group when only one of several
+/// markets can win.
+///
+/// Two picks can't both be in a combo when they are from one market, or are
+/// both Yes in one such group. Anything else goes together, however related.
+public struct ComboPositionID: Hashable, Sendable {
+    public let market: Data
+    /// The group this Yes competes in, nil for a No or a lone market.
+    public let winnerGroup: Data?
+
+    public init?(_ decimal: String) {
+        guard let bytes = EIP712.encodeUInt256(decimalString: decimal).map({ Data($0) }), bytes.count == 32,
+              bytes[0] == 1 || bytes[0] == 2, bytes[31] < 2 else { return nil }
+        market = bytes.prefix(31)
+        winnerGroup = bytes[0] == 2 && bytes[31] == 0 ? bytes.prefix(29) : nil
+    }
+
+    public func rulesOut(_ other: ComboPositionID) -> Bool {
+        market == other.market || (winnerGroup != nil && winnerGroup == other.winnerGroup)
+    }
+}
+
 // MARK: - A pick
 
 /// One outcome in a combo.
@@ -32,10 +58,15 @@ public struct ComboLeg: Identifiable, Hashable, Sendable {
     public let start: Date?
     public let imageURL: URL?
     public var chance: Double
+    /// This outcome on the order book.
+    public let token: String?
+    /// What a share of it costs to buy, a little above `chance`. Multipliers
+    /// come from this: it is what a trader has to pay too.
+    public var price: Double
 
     public init(id: String, name: String, context: String? = nil, marketId: String, outcomeIndex: Int,
-                priceToken: String? = nil, gameKey: String, decidesWinner: Bool = false,
-                start: Date? = nil, imageURL: URL? = nil, chance: Double) {
+                priceToken: String? = nil, token: String? = nil, gameKey: String, decidesWinner: Bool = false,
+                start: Date? = nil, imageURL: URL? = nil, chance: Double, price: Double? = nil) {
         self.id = id
         self.name = name
         self.context = context
@@ -47,6 +78,8 @@ public struct ComboLeg: Identifiable, Hashable, Sendable {
         self.start = start
         self.imageURL = imageURL
         self.chance = chance
+        self.token = token
+        self.price = price ?? chance
     }
 
     /// The pick that buys `outcomeIndex` of `market`, or nil when the market
@@ -56,6 +89,7 @@ public struct ComboLeg: Identifiable, Hashable, Sendable {
               !ids[outcomeIndex].isEmpty, let yes = market.yesProbability else { return nil }
         let chance = outcomeIndex == 0 ? yes : 1 - yes
         guard chance > 0, chance < 1 else { return nil }
+        let asked = outcomeIndex == 0 ? market.bestAsk?.value : market.bestBid?.value.map { 1 - $0 }
         let name = ComboLegName.make(
             question: market.question ?? market.displayTitle, outcomes: market.outcomeLabels,
             outcomeIndex: outcomeIndex, type: market.sportsMarketType, event: event.displayTitle
@@ -64,9 +98,11 @@ public struct ComboLeg: Identifiable, Hashable, Sendable {
         self.init(
             id: ids[outcomeIndex], name: name.text, context: name.context,
             marketId: market.id, outcomeIndex: outcomeIndex, priceToken: market.yesTokenId,
-            gameKey: game, decidesWinner: market.sportsMarketType == "moneyline",
+            token: outcomeIndex == 0 ? market.yesTokenId : market.noTokenId, gameKey: game, decidesWinner: market.sportsMarketType == "moneyline",
             start: event.gameStart ?? market.resolvedEndDate,
-            imageURL: event.imageURL, chance: chance
+            imageURL: event.imageURL, chance: chance,
+            // An empty side of the book reads 0, or 1 from the other side.
+            price: asked.flatMap { $0 > 0 && $0 < 1 && $0 >= chance - 0.005 ? $0 : nil }
         )
     }
 
@@ -77,7 +113,27 @@ public struct ComboLeg: Identifiable, Hashable, Sendable {
         guard let priceToken, let yes = prices[priceToken], yes > 0, yes < 1 else { return self }
         var copy = self
         copy.chance = outcomeIndex == 0 ? yes : 1 - yes
+        // The buying price moves with it until the book is read again.
+        copy.price = min(max(price + copy.chance - chance, 0.001), 0.999)
         return copy
+    }
+
+    /// The same pick at what the order book asks for it now.
+    public func withBuyPrices(_ asks: [String: Double]) -> ComboLeg {
+        guard let token, let ask = asks[token], ask > 0, ask < 1 else { return self }
+        var copy = self
+        copy.price = ask
+        return copy
+    }
+
+    /// "2.47x" on its own.
+    public var multiplier: Double { price > 0 ? 1 / price : 0 }
+
+    /// These two can't both happen, so Polymarket won't take them together.
+    public func rulesOut(_ other: ComboLeg) -> Bool {
+        if marketId == other.marketId { return true }
+        guard let a = ComboPositionID(id), let b = ComboPositionID(other.id) else { return false }
+        return a.rulesOut(b)
     }
 }
 
@@ -121,21 +177,42 @@ public enum ComboLegName {
             let subject = rest[..<line.lowerBound].trimmingCharacters(in: CharacterSet(charactersIn: " :"))
             let word = yesNo ? (yes ? "Over" : "Under") : label
             let number = rest[line.upperBound...]
+            // "George Kittle over 5.5 receptions".
+            if let colon = subject.range(of: ": ") {
+                return ("\(subject[..<colon.lowerBound]) \(word.lowercased()) \(number) \(subject[colon.upperBound...].lowercased())", context)
+            }
             return (subject.isEmpty ? "\(word) \(number)" : "\(subject) \(word.lowercased()) \(number)", context)
         }
         // "Spread: Pistons (-18.5)" with "Hawks" is Hawks +18.5.
         if !yesNo, let type, type.contains("spread") || type.contains("handicap"),
-           let open = rest.firstIndex(of: "("), let close = rest[open...].firstIndex(of: ")"),
-           let points = Double(rest[rest.index(after: open)..<close]) {
+           // The first bracket with a number in it: "Al Jazira (UAE) (-2.5)".
+           let points = rest.firstMatch(of: /\(([+-]?[\d.]+)\)/).flatMap({ Double($0.1) }) {
             let signed = outcomeIndex == 0 ? points : -points
             let size = abs(signed) == abs(signed).rounded() ? String(Int(abs(signed))) : String(abs(signed))
-            return ("\(label) \(signed < 0 ? "−" : "+")\(size)", context)
+            // "2H Spread: Eagles (-1.5)" is about the second half only.
+            let part = rest.firstMatch(of: /^(\d(?:H|Q|P))\b/).map { "\($0.1) " } ?? ""
+            let unit = type.hasPrefix("map") ? " maps" : ""
+            return ("\(part)\(label) \(signed < 0 ? "−" : "+")\(size)\(unit)", context)
         }
 
+        // "2H Moneyline" and "Map 1 Winner" are won by someone.
+        if !yesNo, type != nil, let part = rest.firstMatch(of: /^(.+?) (?:Moneyline|Winner)$/)?.1 {
+            return ("\(label) win \(part.first?.isNumber == true ? String(part) : part.lowercased())", context)
+        }
+        rest = plain(rest, type: type)
         let asks = rest.hasSuffix("?")
         if asks { rest.removeLast() }
         // A statement ("Both Teams to Score") reads as itself when it's Yes.
-        return (yes && !asks ? rest : "\(label): \(rest)", context)
+        return (yes && (!asks || type != nil) ? rest : "\(label): \(rest)", context)
+    }
+
+    /// "Tank Dell: Anytime Touchdown" is "Tank Dell anytime touchdown", and
+    /// "Exact Margin: Texans by 1-6" is just "Texans by 1-6".
+    static func plain(_ title: String, type: String?) -> String {
+        guard let type, let colon = title.range(of: ": ") else { return title }
+        if type == "exact_margin" || type.hasSuffix("exact_score") { return String(title[colon.upperBound...]) }
+        guard type.hasSuffix("touchdowns") else { return title }
+        return "\(title[..<colon.lowerBound]) \(title[colon.upperBound...].lowercased())"
     }
 
     private static func game(_ event: String) -> String {
@@ -147,8 +224,8 @@ public enum ComboLegName {
 // MARK: - The combo being built
 
 public struct ComboDraft: Hashable, Sendable {
-    /// Polymarket takes up to 50. Past ten the chance rounds to nothing.
-    public static let maximum = 10
+    /// Polymarket's own builder stops here (its exchange takes 50).
+    public static let maximum = 32
     public static let minimum = 2
 
     public private(set) var legs: [ComboLeg]
@@ -158,29 +235,44 @@ public struct ComboDraft: Hashable, Sendable {
     public var isReady: Bool { legs.count >= Self.minimum }
     public var isFull: Bool { legs.count >= Self.maximum }
 
-    public enum Change: Hashable, Sendable { case added, removed, swapped, full }
+    public enum Change: Hashable, Sendable {
+        case added, removed, full
+        /// Nothing changed: these picks can't happen together with it.
+        case conflict([ComboLeg])
+    }
 
-    /// Adds a pick, takes it out if it was in, or swaps it for the pick it
-    /// rules out: the other side of a market, or another winner of a game.
+    /// Adds a pick, or takes it out if it was in. A pick that can't happen
+    /// together with others is held back for the person to decide.
     @discardableResult
     public mutating func toggle(_ leg: ComboLeg) -> Change {
         if let index = legs.firstIndex(where: { $0.id == leg.id }) {
             legs.remove(at: index)
             return .removed
         }
-        if let index = legs.firstIndex(where: { Self.excludes($0, leg) }) {
-            legs[index] = leg
-            legs = legs.enumerated().filter { $0.offset <= index || !Self.excludes($0.element, leg) }.map(\.element)
-            return .swapped
-        }
+        let clashing = conflicts(with: leg)
+        guard clashing.isEmpty else { return .conflict(clashing) }
         guard !isFull else { return .full }
         legs.append(leg)
         return .added
     }
 
+    /// The picks that can't happen together with `leg`.
+    public func conflicts(with leg: ComboLeg) -> [ComboLeg] {
+        legs.filter { $0.id != leg.id && $0.rulesOut(leg) }
+    }
+
+    /// Puts `leg` in the place of everything it rules out, and of `old`.
+    public mutating func replace(_ old: String? = nil, with leg: ComboLeg) {
+        let gone = Set(conflicts(with: leg).map(\.id) + [old, leg.id].compactMap(\.self))
+        let place = legs.firstIndex { gone.contains($0.id) } ?? legs.count
+        legs.removeAll { gone.contains($0.id) }
+        legs.insert(leg, at: min(place, legs.count))
+    }
+
     public mutating func remove(_ id: String) { legs.removeAll { $0.id == id } }
 
     public mutating func reprice(_ prices: [String: Double]) { legs = legs.map { $0.withLivePrices(prices) } }
+    public mutating func reprice(buying asks: [String: Double]) { legs = legs.map { $0.withBuyPrices(asks) } }
 
     public func contains(_ id: String) -> Bool { legs.contains { $0.id == id } }
 
@@ -188,21 +280,11 @@ public struct ComboDraft: Hashable, Sendable {
     /// is further from the real price.
     public var sharesAGame: Bool { Set(legs.map(\.gameKey)).count < legs.count }
 
-    private static func excludes(_ a: ComboLeg, _ b: ComboLeg) -> Bool {
-        a.marketId == b.marketId || (a.gameKey == b.gameKey && a.decidesWinner && b.decidesWinner)
-    }
-
     /// The chance left after each pick, treating them as independent. Only
     /// a guide: picks from one game move together, and the price that counts
     /// is the one a trader quotes.
     public var remaining: [Double] { ComboMath.remaining(legs.map(\.chance)) }
     public var chance: Double { remaining.last ?? 1 }
-
-    /// About what `dollars` pays if every pick is right, before fees.
-    public func roughPayout(_ dollars: Double) -> Double? {
-        guard isReady, chance > 0 else { return nil }
-        return dollars / chance
-    }
 }
 
 public enum ComboMath {

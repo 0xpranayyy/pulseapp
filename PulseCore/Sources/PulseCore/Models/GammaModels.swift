@@ -70,6 +70,8 @@ public struct Market: Codable, Identifiable, Hashable, Sendable {
     public let positionIds: [String]?
     /// "enabled" when this market can be one pick of a combo.
     public let comboStatus: String?
+    /// The number a spread or a total is set at.
+    public let line: LenientDouble?
 
     // Negative risk (multi-outcome capital efficiency)
     public let negRisk: Bool?
@@ -131,6 +133,7 @@ public struct Market: Codable, Identifiable, Hashable, Sendable {
         version: String? = nil,
         positionIds: [String]? = nil,
         comboStatus: String? = nil,
+        line: LenientDouble? = nil,
         negRisk: Bool? = nil,
         negRiskMarketID: String? = nil,
         feesEnabled: Bool? = nil,
@@ -178,6 +181,7 @@ public struct Market: Codable, Identifiable, Hashable, Sendable {
         self.version = version
         self.positionIds = positionIds
         self.comboStatus = comboStatus
+        self.line = line
         self.negRisk = negRisk
         self.negRiskMarketID = negRiskMarketID
         self.feesEnabled = feesEnabled
@@ -240,6 +244,7 @@ public struct Market: Codable, Identifiable, Hashable, Sendable {
         positionIds = (try? c.decodeIfPresent([String].self, forKey: .positionIds))
             ?? (try? c.decodeIfPresent(JSONStringArray.self, forKey: .positionIds))?.values
         comboStatus = try? c.decodeIfPresent(String.self, forKey: .comboStatus)
+        line = try? c.decodeIfPresent(LenientDouble.self, forKey: .line)
         negRisk = try c.decodeIfPresent(LenientBool.self, forKey: .negRisk)?.value
         negRiskMarketID = try c.decodeIfPresent(String.self, forKey: .negRiskMarketID)
         feesEnabled = try c.decodeIfPresent(LenientBool.self, forKey: .feesEnabled)?.value
@@ -630,12 +635,21 @@ public extension Event {
 
     /// True when a game's other markets live in linked listings rather than
     /// in the event itself: a soccer match carries only its three results,
-    /// with spreads, goals and the rest one level down. An NBA game already
-    /// lists its few hundred lines inline, and its linked listings repeat
-    /// them, so those are left alone.
+    /// with spreads, goals and the rest one level down, and an NFL game
+    /// keeps its player props there. An NBA game already lists its few
+    /// hundred lines inline, and its linked listings repeat them, so those
+    /// are left alone.
     public var mayHaveLinkedMarkets: Bool {
-        parentEventId?.value == nil && (markets?.count ?? 0) <= 12
-            && (markets ?? []).contains { $0.sportsMarketType?.isEmpty == false }
+        let types = (markets ?? []).compactMap(\.sportsMarketType).filter { !$0.isEmpty }
+        let hasProps = types.contains { ["points", "rebounds", "assists", "passing_yards", "rushing_yards"].contains($0) }
+        return parentEventId?.value == nil && !types.isEmpty && !hasProps
+    }
+
+    /// The event with only the markets that pass.
+    func keepingMarkets(_ passes: (Market) -> Bool) -> Event {
+        var copy = self
+        copy.markets = (markets ?? []).filter(passes)
+        return copy
     }
 
     /// The event with its linked listings' markets added after its own,

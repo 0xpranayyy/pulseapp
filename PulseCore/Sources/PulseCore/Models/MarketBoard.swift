@@ -161,6 +161,13 @@ public enum MarketBoard {
         Section(id: "threes", title: "Threes", order: .byVolume) { $0 == "threes" },
         Section(id: "blocks", title: "Blocks", order: .byVolume) { $0 == "blocks" },
         Section(id: "steals", title: "Steals", order: .byVolume) { $0 == "steals" },
+        Section(id: "touchdowns", title: "Touchdowns", order: .byVolume) { $0.contains("touchdown") },
+        Section(id: "passing", title: "Passing", order: .byVolume) { $0.hasPrefix("passing") },
+        Section(id: "rushing", title: "Rushing", order: .byVolume) { $0.hasPrefix("rushing") },
+        Section(id: "receiving", title: "Receiving", order: .byVolume) {
+            $0.hasPrefix("receiving") || $0.hasPrefix("recept") || $0 == "longest_reception"
+        },
+        Section(id: "margin", title: "Winning margin", order: .byLikelihood) { $0 == "exact_margin" },
         Section(id: "exact_score", title: "Exact score", order: .byLikelihood) { $0 == "soccer_exact_score" },
         Section(id: "first_to_score", title: "First to score", order: .asListed) { $0 == "soccer_first_to_score" },
         Section(id: "corners", title: "Corners", order: .mainLineFirst) { $0.contains("corners") },

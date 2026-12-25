@@ -411,6 +411,25 @@ public actor ClobService {
         return all
     }
 
+    /// What a share of each outcome costs to buy right now: token id to the
+    /// lowest ask. Polymarket files that under `SELL`, the side resting on
+    /// the book.
+    public func buyPrices(tokenIds: [String]) async -> [String: Double] {
+        let unique = Array(Set(tokenIds.filter { !$0.isEmpty }))
+        var all: [String: Double] = [:]
+        for start in stride(from: 0, to: unique.count, by: Self.quoteChunk) {
+            guard !Task.isCancelled else { return [:] }
+            let part = unique[start..<min(start + Self.quoteChunk, unique.count)]
+            let body = try? JSONSerialization.data(withJSONObject: part.map { ["token_id": $0, "side": "SELL"] })
+            let prices = try? await client.send(HTTPRequest(method: .post, path: "/prices", body: body),
+                                                as: [String: [String: LenientDouble]].self)
+            for (token, sides) in prices ?? [:] {
+                if let ask = sides["SELL"]?.value, ask > 0, ask < 1 { all[token] = ask }
+            }
+        }
+        return all
+    }
+
     static let quoteChunk = 200
 
     private func quoteChunk(_ tokens: [String]) async -> [String: Double] {
