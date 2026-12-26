@@ -345,7 +345,7 @@ public enum PUSD {
     public static func baseUnits(_ dollars: Double) -> UInt64? {
         guard dollars.isFinite, dollars > 0 else { return nil }
         // nil, not a crash, for an amount too large to be real.
-        return UInt64(exactly: (dollars * 1_000_000).rounded(.down))
+        return UInt64(exactly: (OrderAmounts.round(dollars, decimals: decimals, rule: .down) * 1_000_000).rounded())
     }
 }
 

@@ -159,7 +159,7 @@ final class TradeViewModel {
     /// Everything spendable, rounded down to the cent, for the Max chip.
     var maxSpend: String? {
         guard let balance = availableBalance, balance >= 1 else { return nil }
-        let cents = (balance * 100).rounded(.down) / 100
+        let cents = OrderAmounts.spendableDollars(balance)
         return cents == cents.rounded() ? String(cents.whole) : String(format: "%.2f", cents)
     }
 

@@ -28,6 +28,9 @@ throughout; the number in brackets is the build. Times are UTC.
   being offline and for a key that needs Face ID set up again.
 - A limit order priced to fill straight away now shows the fees it will pay.
   It used to show the lower fee of an order that waits.
+- Orders are for exactly the shares and price you typed. About one in seven
+  came out a hair different: selling 2.28 shares sold 2.27, and a very small
+  limit order could miss its price. "Max" no longer drops a cent either.
 - Placing an order no longer hangs when Polymarket's balance check is slow.
 
 **Behind the scenes**

@@ -106,7 +106,8 @@ public enum OrderAmounts {
         public let usdcAmount: Double
     }
 
-    static func spendableDollars(_ value: Double) -> Double {
+    /// Dollars rounded down to the cent.
+    public static func spendableDollars(_ value: Double) -> Double {
         guard value.isFinite, value > 0, var cash = Decimal(string: String(value)) else { return 0 }
         var rounded = Decimal()
         NSDecimalRound(&rounded, &cash, 2, .down)
@@ -166,21 +167,20 @@ public enum OrderAmounts {
 
         let p = Precision.forTickSize(tickSize)
 
-        let roundedPrice = round(price, decimals: p.price, rule: .toNearestOrAwayFromZero)
-        let roundedSize = round(size, decimals: p.size, rule: .down)
-
-        guard roundedSize > 0 else {
+        let exactPrice = rounded(try exact(price), decimals: p.price, .plain)
+        let exactSize = rounded(try exact(size), decimals: p.size, .down)
+        guard exactSize > 0 else {
             throw EIP712Error.amountOverflow("size rounds to zero at \(p.size) decimals")
         }
+        // Multiplied as decimals: 0.01 × 0.17 in binary falls just short of
+        // 0.0017 or just past it, and rounding would then move the price.
+        let exactCash = rounded(rounded(exactPrice * exactSize, decimals: p.amount + 4, .up), decimals: p.amount, .down)
 
-        var usdc = roundedPrice * roundedSize
-        if !isExact(usdc, decimals: p.amount) {
-            usdc = round(usdc, decimals: p.amount + 4, rule: .up)
-            usdc = round(usdc, decimals: p.amount, rule: .down)
-        }
-
-        let sharesUnits = try fixedPoint(roundedSize)
-        let usdcUnits = try fixedPoint(usdc)
+        let roundedPrice = NSDecimalNumber(decimal: exactPrice).doubleValue
+        let roundedSize = NSDecimalNumber(decimal: exactSize).doubleValue
+        let usdc = NSDecimalNumber(decimal: exactCash).doubleValue
+        let sharesUnits = try units(exactSize)
+        let usdcUnits = try units(exactCash)
 
         switch side {
         case .buy:
@@ -202,15 +202,28 @@ public enum OrderAmounts {
         }
     }
 
-    /// Converts to a 1e-6 integer string without going through `Double`'s
-    /// decimal formatting, which would introduce representation error.
-    static func fixedPoint(_ value: Double) throws -> String {
-        let scaled = (Decimal(value) * pow(Decimal(10), decimals))
-        var rounded = Decimal()
-        var input = scaled
-        NSDecimalRound(&rounded, &input, 0, .plain)
-        guard rounded >= 0 else { throw EIP712Error.amountOverflow("negative amount") }
-        let string = NSDecimalNumber(decimal: rounded).stringValue
+    /// The decimal a person would read. `Decimal(2.28)` takes the binary
+    /// value, a hair under 2.28, and rounding that down loses a cent.
+    static func exact(_ value: Double) throws -> Decimal {
+        guard value.isFinite, let decimal = Decimal(string: String(value)) else {
+            throw EIP712Error.amountOverflow("amount \(value) not representable")
+        }
+        return decimal
+    }
+
+    private static func rounded(_ value: Decimal, decimals: Int, _ mode: NSDecimalNumber.RoundingMode) -> Decimal {
+        var input = value, result = Decimal()
+        NSDecimalRound(&result, &input, decimals, mode)
+        return result
+    }
+
+    /// Converts to a 1e-6 integer string.
+    static func fixedPoint(_ value: Double) throws -> String { try units(exact(value)) }
+
+    private static func units(_ value: Decimal) throws -> String {
+        let whole = rounded(value * pow(Decimal(10), decimals), decimals: 0, .plain)
+        guard whole >= 0 else { throw EIP712Error.amountOverflow("negative amount") }
+        let string = NSDecimalNumber(decimal: whole).stringValue
         guard !string.contains("."), string.allSatisfy(\.isNumber) else {
             throw EIP712Error.amountOverflow("amount \(value) not representable")
         }
@@ -218,22 +231,13 @@ public enum OrderAmounts {
     }
 
     static func round(_ value: Double, decimals: Int, rule: FloatingPointRoundingRule) -> Double {
-        var result = Decimal()
-        var input = Decimal(value)
+        guard let input = try? exact(value) else { return value }
         let mode: NSDecimalNumber.RoundingMode = switch rule {
         case .down: .down
         case .up: .up
         default: .plain
         }
-        NSDecimalRound(&result, &input, decimals, mode)
-        return NSDecimalNumber(decimal: result).doubleValue
-    }
-
-    static func isExact(_ value: Double, decimals: Int) -> Bool {
-        var rounded = Decimal()
-        var input = Decimal(value)
-        NSDecimalRound(&rounded, &input, decimals, .plain)
-        return NSDecimalNumber(decimal: rounded).doubleValue == value
+        return NSDecimalNumber(decimal: rounded(input, decimals: decimals, mode)).doubleValue
     }
 }
 
