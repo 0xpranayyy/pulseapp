@@ -3,6 +3,12 @@
 What changed in Pulse, newest first, by TestFlight build. The version is 1.0
 throughout; the number in brackets is the build. Times are UTC.
 
+## Next build
+
+**Website**
+- The fees page no longer covers perps, which the App Store version doesn't
+  have. Testers still see that fee in the app before they agree to it.
+
 ## Builds 52 and 53: 26 Dec, 08:22 and 08:33
 
 The same app twice: 52 is the App Store version, without perps, and 53 is the
