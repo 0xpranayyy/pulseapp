@@ -9,7 +9,11 @@
     "snapshot": "node scripts/snapshot.mjs"
   },
   "dependencies": {
-    "astro": "^7.5.3"
+    "@polymarket/client": "0.24.0",
+    "@privy-io/js-sdk-core": "0.83.0",
+    "astro": "^7.5.3",
+    "lit-html": "3.3.3",
+    "viem": "2.58.15"
   },
   "devDependencies": {
     "prettier": "^3.10.3",

@@ -2,10 +2,10 @@
 // lines. Each is split between the teams' colours exactly at the odds. With no
 // games to show, the section stays out of the page.
 import { json, percent } from "./markets";
-import { tones } from "./tones";
+import { tones, type Tone } from "./tones";
 
 type Side = { name: string; p: number };
-type Game = { id: string; sport: string; live: boolean; a: Side; b: Side; draw?: number; colors: [string, string]; head: string; note: string; volume: number; start: number };
+type Game = { id: string; sport: string; live: boolean; a: Side; b: Side; draw?: number; colors: [Tone, Tone]; head: string; note: string; volume: number; start: number };
 
 const BASE = "https://gamma-api.polymarket.com/events?active=true&closed=false&order=volume24hr&ascending=false";
 const SPORTS: [RegExp, string][] = [
@@ -70,14 +70,16 @@ const odds = (g: Game) => {
   if (g.draw === undefined) { const a = Math.round(g.a.p * 100); return [`${a}%`, `${100 - a}%`]; }
   return [percent(g.a.p), percent(g.b.p)];
 };
+/** One copy of a match for each colour in it, and one on top for the score, which is never cut. */
+const coats = (inside: string) => ["a", "b", "d", "top"].map((k) => `<span class="tone tone-${k}" aria-hidden="true">${inside}</span>`).join("");
+stage.innerHTML = coats(stage.innerHTML);
 function paint(el: HTMLElement, g: Game) {
   const total = g.a.p + g.b.p + (g.draw ?? 0), [oa, ob] = odds(g);
-  el.style.setProperty("--a", g.colors[0]);
-  el.style.setProperty("--b", g.colors[1]);
+  g.colors.forEach((c, i) => { el.style.setProperty(i ? "--b" : "--a", c.bg); el.style.setProperty(i ? "--bi" : "--ai", c.ink); });
   el.style.setProperty("--pa", `${(g.a.p / total) * 100}%`);
   el.style.setProperty("--pb", `${(g.b.p / total) * 100}%`);
   el.classList.toggle("level", g.draw !== undefined);
-  const put = (s: string, t: string) => { const n = el.querySelector(s); if (n && n.textContent !== t) n.textContent = t; };
+  const put = (s: string, t: string) => { el.querySelectorAll(s).forEach((n) => { if (n.textContent !== t) n.textContent = t; }); };
   put(".g-a", g.a.name); put(".g-b", g.b.name); put(".g-pa", oa); put(".g-pb", ob);
   put(".g-head", g.head); put(".g-note", g.note); put(".g-sport", g.sport); put(".g-live", g.live ? "Live" : "Up next");
   put(".g-draw b", g.draw === undefined ? "" : percent(g.draw));
@@ -95,7 +97,7 @@ function draw() {
     list.replaceChildren(...rest.map((g) => {
       const li = document.createElement("li"), b = document.createElement("button");
       b.type = "button"; b.className = "line";
-      b.innerHTML = '<span class="g-side"><span class="g-a"></span><b class="g-pa"></b></span><span class="g-win"><b class="g-head"></b><span class="g-note"></span></span><span class="g-side"><span class="g-b"></span><b class="g-pb"></b></span>';
+      b.innerHTML = coats('<span class="g-side"><span class="g-a"></span><b class="g-pa"></b></span><span class="g-win"><b class="g-head"></b><span class="g-note"></span></span><span class="g-side"><span class="g-b"></span><b class="g-pb"></b></span>');
       b.onclick = () => { chosen = g.id; draw(); };
       li.append(b);
       return li;

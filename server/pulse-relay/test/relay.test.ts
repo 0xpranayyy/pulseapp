@@ -303,3 +303,36 @@ describe('timeouts and logs', () => {
     expect(lines[0]).not.toMatch(/0x7e5f|secret-token|203\.0/i);
   });
 });
+
+describe('calls from the website', () => {
+  const env = { PRIVY_APP_ID: 'app', RELAYER_URL: 'https://relayer.test', POLYMARKET_BUILDER_API_KEY: 'k', POLYMARKET_BUILDER_SECRET: 'cw==', POLYMARKET_BUILDER_PASSPHRASE: 'p' } as Parameters<typeof worker.fetch>[1];
+  const site = 'https://www.pulseswipe.online';
+  const ask = (path: string, method: string, origin?: string) => worker.fetch(new Request(`https://relay.test${path}`, { method, headers: origin ? { Origin: origin } : {} }), env);
+
+  it('tells a browser on Pulse\'s site what it may send', async () => {
+    const response = await ask('/relayer/submit', 'OPTIONS', site);
+    expect(response.status).toBe(204);
+    expect(response.headers.get('Access-Control-Allow-Origin')).toBe(site);
+    expect(response.headers.get('Access-Control-Allow-Methods')).toBe('POST');
+    expect(response.headers.get('Access-Control-Allow-Headers')).toBe('authorization, content-type, idempotency-key');
+    expect(response.headers.get('Access-Control-Allow-Credentials')).toBeNull();
+  });
+
+  it('gives every other site nothing', async () => {
+    for (const origin of ['https://evil.example', 'https://pulseswipe.online.evil.example', 'http://www.pulseswipe.online', 'null']) {
+      const response = await ask('/relayer/submit', 'OPTIONS', origin);
+      expect(response.status).toBe(405);
+      expect(response.headers.get('Access-Control-Allow-Origin')).toBeNull();
+    }
+  });
+
+  it('opens only the wallet routes, and still asks who is calling', async () => {
+    expect((await ask('/account/delete', 'OPTIONS', site)).headers.get('Access-Control-Allow-Origin')).toBeNull();
+    expect((await ask('/relayer/anything', 'OPTIONS', site)).status).toBe(404);
+    const refused = await ask('/relayer/deployed?address=0x', 'GET', site);
+    expect(refused.status).toBe(401);
+    // The page can read why it was refused.
+    expect(refused.headers.get('Access-Control-Allow-Origin')).toBe(site);
+    expect((await ask('/relayer/deployed?address=0x', 'GET')).headers.get('Access-Control-Allow-Origin')).toBeNull();
+  });
+});

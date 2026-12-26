@@ -1,6 +1,6 @@
 # Pulse website
 
-Built with Astro and no runtime dependencies. Use Node 24. `vercel.json` sets the security headers; a new outside service must be added to its `connect-src`.
+Built with Astro. The pages need no runtime dependencies; the web version of Pulse at `/trade` (`src/web`) uses lit-html, and loads the Polymarket and Privy kits only to sign in and trade. Those are pinned to exact versions because they sign orders. Use Node 24. `vercel.json` sets the security headers; a new outside service must be added to its `connect-src`.
 
 - `npm ci`, then `npm run dev` to work on it.
 - `npm run snapshot` refreshes the saved prices in `src/data/markets.json`. Run it before a deploy.
@@ -27,3 +27,4 @@ Terms, privacy, risks, fees, regions and the rest are Markdown files in `src/pag
 
 - Set `APP_STORE` in `src/links.ts`; every button follows.
 - Check the rights for the fonts and for the people, teams and market pictures visible in the app screenshots in `public/app`.
+- Trading at `/trade` is off unless the site is built with `PUBLIC_TRADING=1`. Before turning it on: deploy the relay (its `WEB_ORIGINS` lists this site) and buy, sell and cancel once with a small amount.

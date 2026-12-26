@@ -9,7 +9,7 @@ const { ground = "ink" } = Astro.props;
   <nav aria-label="Main">
     {sections.map(([href, name]) => <a href={href}>{name}</a>)}
   </nav>
-  <a class="nav-go" href={APP_STORE || "/#trade"}>{APP_STORE ? "Get the app" : "Try a trade"}</a>
+  <a class="nav-go" href={APP_STORE || "/trade"}>{APP_STORE ? "Get the app" : "Open Pulse"}</a>
   <button class="nav-menu" type="button" popovertarget="menu" aria-label="Menu"><i></i><i></i></button>
 </header>
 <div id="menu" popover>

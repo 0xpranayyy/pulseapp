@@ -14,5 +14,8 @@ Pulse is made with work that other people share. Thank you to all of them.
 | [swift-secp256k1](https://github.com/21-DOT-DEV/swift-secp256k1), by Timechain Software Initiative | MIT License |
 | [Privy iOS SDK](https://github.com/privy-io/privy-ios) | Privy’s terms |
 | [Astro](https://github.com/withastro/astro), used to build this website | MIT License |
+| [Lit](https://github.com/lit/lit), used on the web version | BSD 3-Clause License |
+| [viem](https://github.com/wevm/viem) and the [Polymarket TypeScript SDK](https://docs.polymarket.com), used on the web version | MIT License |
+| [Privy JavaScript SDK](https://www.privy.io), used on the web version | Apache License 2.0 |
 
 Apple, iPhone, iPad, Apple Watch, Face ID and App Store are trademarks of Apple Inc. Polymarket is a trademark of its owner. Other names, logos and pictures belong to their owners.

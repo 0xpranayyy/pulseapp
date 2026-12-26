@@ -131,6 +131,19 @@ const ROUTES: Record<string, 'GET' | 'POST'> = {
   '/v1/session-signers/revocations': 'POST',
 };
 
+/**
+ * The websites whose pages may read the relay's answers. A browser on any
+ * other site refuses them. This is on top of the sign-in every call needs.
+ */
+export const WEB_ORIGINS: readonly string[] = ['https://www.pulseswipe.online', 'https://pulseswipe.online'];
+
+/** What lets a page on Pulse's own site call `/relayer/…`, or nothing. */
+export function crossOrigin(request: Request): Record<string, string> | undefined {
+  const origin = request.headers.get('Origin');
+  if (!origin || !WEB_ORIGINS.includes(origin) || !new URL(request.url).pathname.startsWith('/relayer/')) return undefined;
+  return { 'Access-Control-Allow-Origin': origin, 'Access-Control-Expose-Headers': 'Retry-After', Vary: 'Origin' };
+}
+
 /** `/v1/account/transactions/{id}`, polled after session-key operations. */
 const TRANSACTION_STATUS = /^\/v1\/account\/transactions\/[A-Za-z0-9-]{1,80}$/;
 
@@ -185,6 +198,20 @@ export default {
   async fetch(request: Request, env: Env, context?: Context): Promise<Response> {
     const path = new URL(request.url).pathname;
     if (path === '/health') return json({ ok: true });
+    const web = crossOrigin(request);
+    // A browser asks before it calls. Nothing is done and nobody is signed in yet.
+    if (web && request.method === 'OPTIONS') {
+      const known = routeMethod(path.slice('/relayer'.length));
+      return new Response(null, {
+        status: known ? 204 : 404,
+        headers: known ? {
+          ...SECURITY_HEADERS, ...web,
+          'Access-Control-Allow-Methods': known,
+          'Access-Control-Allow-Headers': 'authorization, content-type, idempotency-key',
+          'Access-Control-Max-Age': '7200',
+        } : { ...SECURITY_HEADERS },
+      });
+    }
     const started = Date.now();
     const trace: Trace = {};
     let response: Response;
@@ -194,6 +221,7 @@ export default {
       trace.reason = 'exception';
       response = json({ error: 'something went wrong' }, 500);
     }
+    if (web) for (const [name, value] of Object.entries(web)) response.headers.set(name, value);
     const line = JSON.stringify({
       route: routeName(path), method: request.method, status: response.status, ms: Date.now() - started, ...trace,
     });

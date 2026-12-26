@@ -38,7 +38,7 @@ const faq = [
   ["Does the practice trade cost anything?", "No. It runs in your browser with no wallet, no sign-in and no order. Real trades can include fees, and large orders can fill at a different price."],
   ["What does it cost?", "The app is free to download and browse. If a trade has fees, the app shows them before you confirm."],
   ["What can I lose?", "Everything you put into a position. If your side is wrong, its shares settle at $0. Trade only what you can afford to lose."],
-  ["Where does Pulse work?", "On iPhone and iPad, with an Apple Watch app for keeping an eye on things. Trading depends on where you live and whether your account is eligible."],
+  ["Where does Pulse work?", "On iPhone and iPad, with an Apple Watch app for keeping an eye on things. You can also browse markets and see your portfolio in any browser. Trading depends on where you live and whether your account is eligible."],
 ];
 ---
 
@@ -193,6 +193,22 @@ const faq = [
         </div>
       </section>
 
+      <section class="big" id="web" data-ground="paper">
+        <div class="wrap">
+          <div class="head">
+            <h2>More room to think.</h2>
+            <div class="head-note">
+              <p>The same live markets in your browser, with the chart and the order book as one picture. Paste a Polymarket address to see any portfolio.</p>
+              <a class="go" href="/trade">Open Pulse on the web</a>
+            </div>
+          </div>
+          <a class="screen" href="/trade" tabindex="-1" aria-hidden="true">
+            <img src="/web.webp" srcset="/web-small.webp 1200w, /web.webp 2400w" sizes="(max-width: 860px) 180vw, 92vw" alt="" width="2400" height="1433" loading="lazy" decoding="async" />
+          </a>
+          <p class="big-note">Browsing is open now. Trading on the web opens soon.</p>
+        </div>
+      </section>
+
       <section class="floor" id="markets" data-ground="paper">
         <div class="wrap">
           <div class="head">
@@ -270,11 +286,11 @@ const faq = [
           </div>
           <div class="games-grid">
             <div class="match" role="img">
-              <p class="g-top"><span class="g-live"></span><span class="g-sport"></span></p>
-              <p class="g-win"><b class="g-head"></b><span class="g-note"></span></p>
-              <p class="g-side"><span class="g-a"></span><b class="g-pa"></b></p>
-              <p class="g-side g-draw"><span>Draw</span><b></b></p>
-              <p class="g-side"><span class="g-b"></span><b class="g-pb"></b></p>
+              <span class="g-top"><span class="g-live"></span><span class="g-sport"></span></span>
+              <span class="g-win"><b class="g-head"></b><span class="g-note"></span></span>
+              <span class="g-side"><span class="g-a"></span><b class="g-pa"></b></span>
+              <span class="g-side g-draw"><span>Draw</span><b></b></span>
+              <span class="g-side"><span class="g-b"></span><b class="g-pb"></b></span>
             </div>
             <ul class="lines" aria-label="More matches"></ul>
           </div>

@@ -47,7 +47,7 @@ These services may process data in countries other than yours. We don’t give y
 
 ## This website
 
-The site sets no cookies of its own and has no analytics. To show live prices, your browser asks Polymarket’s public API directly, so Polymarket can see your IP address. The practice trade runs in your browser and isn’t sent anywhere. Vercel may process IP addresses and browser details to deliver and protect the site.
+The site sets no cookies of its own and has no analytics. To show live prices, your browser asks Polymarket’s public API directly, so Polymarket can see your IP address. The practice trade runs in your browser and isn’t sent anywhere. On the web version of Pulse, the markets you star and an address you paste to see a portfolio are kept in your browser’s storage, not on our servers. If you sign in there, Privy keeps your session in the same place until you sign out. To check whether trading is available where you are, your browser asks Polymarket. Vercel may process IP addresses and browser details to deliver and protect the site.
 
 ## How long it’s kept
 

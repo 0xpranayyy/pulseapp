@@ -6,8 +6,20 @@ throughout; the number in brackets is the build. Times are UTC.
 ## Next build
 
 **Website**
+- **Pulse on the web (new):** live markets, games, search, charts with the order
+  book beside them, and any Polymarket portfolio, at `/trade`. It works on
+  desktop, tablet and phone, in dark and light.
+- Trading on the web is built but switched off. It needs the relay change below
+  and a small test with real money first.
+- Homepage: a section for the web version, team names that change colour where
+  the odds cut them, and app pictures without perps.
+- Privacy and Licences cover the web version.
 - The fees page no longer covers perps, which the App Store version doesn't
   have. Testers still see that fee in the app before they agree to it.
+
+**Relay (not deployed yet)**
+- Pages on pulseswipe.online may call the wallet routes. Every other site is
+  refused, and signing in is still required.
 
 ## Builds 52 and 53: 26 Dec, 08:22 and 08:33
 
