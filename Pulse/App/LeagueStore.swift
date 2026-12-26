@@ -22,6 +22,7 @@ final class LeagueStore {
 
     private let gamma: GammaService
     private var loading: Task<Void, Never>?
+    private var hasCheckedSeasonal = false
 
     init(gamma: GammaService) {
         self.gamma = gamma
@@ -57,10 +58,11 @@ final class LeagueStore {
 
     /// Adds the smaller sports that have something open right now.
     func checkSeasonalSports() async {
-        guard sports.count == SportFamily.major.count else { return }
+        guard !hasCheckedSeasonal else { return }
         let gamma = gamma
         let found = await concurrentMap(SportFamily.seasonal) { (try? await gamma.hasOpenMarkets(tagIds: $0.tagIds)) ?? false }
         guard !Task.isCancelled else { return }
+        hasCheckedSeasonal = true
         sports = SportFamily.major + zip(SportFamily.seasonal, found).filter(\.1).map(\.0)
     }
 

@@ -438,7 +438,7 @@ struct ExploreView: View {
                 // The chips scroll with the list, so the bar above never
                 // changes height; while they load, placeholders hold the row.
                 if !model.isSearching, model.category.id == "sports" {
-                    SportPicker(family: model.sport, league: model.league, games: model.league == nil ? model.events : []) {
+                    SportPicker(family: model.sport, league: model.league) {
                         family, league in Task { await model.pick(family, league) }
                     }
                     .padding(.top, Layout.Space.m)

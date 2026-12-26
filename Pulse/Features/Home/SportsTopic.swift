@@ -53,6 +53,12 @@ final class SportsFeedModel: HomeTopicModel {
     var page: Page { pages[scope] ?? Page() }
     var state: TopicState { page.state }
     var isEmpty: Bool { page.isEmpty }
+    /// The games of the whole sport, whichever of its leagues is picked: the
+    /// row of leagues follows these, so choosing one never changes the row.
+    var sportGames: [Event] {
+        let page = pages[family.map(Scope.sport) ?? .all] ?? Page()
+        return page.live + page.upcoming
+    }
     /// Whether there is more behind "More games".
     var hasMoreGames: Bool { page.upcoming.count > page.shown || page.hasMore }
 
@@ -217,8 +223,7 @@ struct SportsTopic: View {
     var body: some View {
         TopicPage(model: model, reloadTicks: 3, emptyTitle: emptyTitle,
                   emptyMessage: "Markets show here as soon as Polymarket lists them.") {
-            SportPicker(family: model.family, league: model.league,
-                        games: model.league == nil ? model.page.live + model.page.upcoming : []) { family, league in
+            SportPicker(family: model.family, league: model.league, games: model.sportGames) { family, league in
                 model.pick(family, league)
             }
         } content: {

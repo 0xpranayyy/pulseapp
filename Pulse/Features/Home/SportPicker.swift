@@ -22,7 +22,12 @@ struct SportPicker: View {
             leagues
         }
         .task(id: Lookup(family: family, isReady: !store.catalog.byFamily.isEmpty)) {
-            store.load()
+            // Keeps asking after a dropped connection. The list arriving
+            // starts this task again, past the loop.
+            while store.catalog.byFamily.isEmpty {
+                store.load()
+                do { try await Task.sleep(for: .seconds(10)) } catch { return }
+            }
             if family == nil, let code = ScreenshotRoute.sportsPick { return await pickForScreenshot(code) }
             if ScreenshotRoute.is("sports-list") { showsAll = true }
             if let family { await store.check(family) }

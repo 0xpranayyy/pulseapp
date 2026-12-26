@@ -23,10 +23,16 @@ throughout; the number in brackets is the build. Times are UTC.
   sports of their own while they have something open. They were under "Other".
 - The Sports page uses much less data: scores refresh every half minute, the
   long list of games every two and a half.
+- Turning down Face ID on an order takes you back to it. It used to say the
+  order "may have gone through" when nothing had been sent. The same goes for
+  being offline and for a key that needs Face ID set up again.
+- A limit order priced to fill straight away now shows the fees it will pay.
+  It used to show the lower fee of an order that waits.
+- Placing an order no longer hangs when Polymarket's balance check is slow.
 
 **Behind the scenes**
 - The App Store version has its own upload, started by hand. It opens the
-  finished app and stops if it finds any trace of perps.
+  finished app and stops if it finds any trace of perps, byte by byte.
 - Tests now run on both versions.
 
 ## Build 51: 25 Dec, 19:42

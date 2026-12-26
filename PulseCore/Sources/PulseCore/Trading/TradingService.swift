@@ -251,12 +251,18 @@ public actor TradingService {
         guard issues.isEmpty else { throw TradingError.validation(issues) }
 
         let notional = snapped * shares
-        // A resting limit order is a maker order, so no platform fee applies.
+        // An order that rests on the book pays maker fees. One priced to meet
+        // what's already there fills at once and pays as a taker; how much of
+        // it does isn't known, so the estimate is for all of it.
+        let meetsTheBook = switch side {
+        case .buy: book.bestAsk.map { snapped >= $0 - 1e-9 } ?? false
+        case .sell: book.bestBid.map { snapped <= $0 + 1e-9 } ?? false
+        }
         let fees = FeeEstimator.estimate(
             notional: notional,
             price: snapped,
             schedule: schedule,
-            isTaker: false
+            isTaker: meetsTheBook
         )
 
         return PreparedOrder(

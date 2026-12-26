@@ -219,11 +219,28 @@ final class PreparationTests: XCTestCase {
 
         let maker = try service().prepareLimitOrder(
             market: market(tick: 0.01, fees: true), tokenId: "111", outcomeLabel: "Yes",
-            side: .buy, price: 0.50, shares: 10, book: book,
+            side: .buy, price: 0.49, shares: 10, book: book,
             availableBalance: 100, heldShares: nil, isAuthenticated: true, fees: fees
         )
         XCTAssertEqual(maker.fees.platformFee, 0)
-        XCTAssertEqual(maker.fees.builderFee, 0.025, accuracy: 1e-9, "50 bps maker on $5")
+        XCTAssertEqual(maker.fees.builderFee, 0.0245, accuracy: 1e-9, "50 bps maker on $4.90")
+    }
+
+    /// A limit priced to meet the book fills at once and pays taker fees, so
+    /// its cost has to say so.
+    func testALimitThatMeetsTheBookPaysTakerFees() throws {
+        func fee(_ side: OrderSide, _ price: Double) throws -> Double {
+            try service().prepareLimitOrder(
+                market: market(tick: 0.01, fees: true), tokenId: "111", outcomeLabel: "Yes",
+                side: side, price: price, shares: 10, book: book,
+                availableBalance: 100, heldShares: 50, isAuthenticated: true, fees: fees
+            ).fees.platformFee
+        }
+        let ask = try XCTUnwrap(book.bestAsk), bid = try XCTUnwrap(book.bestBid)
+        XCTAssertGreaterThan(try fee(.buy, ask), 0)
+        XCTAssertEqual(try fee(.buy, ask - 0.01), 0)
+        XCTAssertGreaterThan(try fee(.sell, bid), 0)
+        XCTAssertEqual(try fee(.sell, bid + 0.01), 0)
     }
 
     /// A market buy's amount is all-in: trade plus fees equals what was
