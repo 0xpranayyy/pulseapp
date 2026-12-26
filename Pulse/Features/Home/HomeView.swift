@@ -64,6 +64,7 @@ final class HomeViewModel {
     }
 
     private var loadTask: Task<Void, Never>?
+    private var watchlistRequest = 0
     /// Lists are still arriving after the first one showed.
     private(set) var isFilling = false
 
@@ -167,9 +168,14 @@ final class HomeViewModel {
                 state = .loaded
             }
 
-            await loadWatchlist(ids: watchlistIds)
+            // What's on screen gets its real prices first; the sections
+            // further down fill together, then get theirs.
+            await refreshPrices()
+            async let starred: Void = loadWatchlist(ids: watchlistIds)
+            async let picked: Void = loadForYou(interests: interests)
             if force || newest.state != .loaded { await newest.load() }
-            await loadForYou(interests: interests)
+            _ = await (starred, picked)
+            guard !Task.isCancelled else { return }
             await refreshPrices()
         }
         loadTask = task
@@ -218,12 +224,12 @@ final class HomeViewModel {
             forYou = []
             return
         }
-        var lists: [[Event]] = []
-        for slug in slugs {
+        let gamma = gamma
+        let lists: [[Event]] = await concurrentMap(Array(slugs)) { slug in
             let events = (try? await gamma.events(limit: 10, sort: .volume24hr, tagSlug: slug)) ?? []
-            guard !Task.isCancelled else { return }
-            lists.append(events.filter { !$0.isSideListing && !$0.isSettled() })
+            return events.filter { !$0.isSideListing && !$0.isSettled() }
         }
+        guard !Task.isCancelled else { return }
         // Interleave: first of each interest, then second of each, and so on.
         var seen = Set<String>()
         var merged: [Event] = []
@@ -237,6 +243,8 @@ final class HomeViewModel {
     }
 
     func loadWatchlist(ids: [String]) async {
+        watchlistRequest += 1
+        let request = watchlistRequest
         guard !ids.isEmpty else {
             watchlistEvents = []
             return
@@ -247,11 +255,13 @@ final class HomeViewModel {
         var byId = Dictionary(cached.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
 
         let missing = ids.filter { byId[$0] == nil }
-        for id in missing.prefix(20) {
-            guard !Task.isCancelled else { return }
-            if let event = try? await gamma.event(id: id) { byId[event.id] = event }
-        }
-        guard !Task.isCancelled else { return }
+        let gamma = gamma
+        let found: [Event?] = await concurrentMap(Array(missing.prefix(20))) { try? await gamma.event(id: $0) }
+        for event in found.compactMap({ $0 }) { byId[event.id] = event }
+        // One that couldn't be read just now stays as it was.
+        for event in watchlistEvents where byId[event.id] == nil { byId[event.id] = event }
+        // A star added or removed meanwhile has its own, newer request.
+        guard request == watchlistRequest, !Task.isCancelled else { return }
         watchlistEvents = ids.compactMap { byId[$0] }
     }
 }

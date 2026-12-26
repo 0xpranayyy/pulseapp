@@ -37,6 +37,10 @@ throughout; the number in brackets is the build. Times are UTC.
   limit order could miss its price. "Max" no longer drops a cent either.
 - Tapping History straight after opening Activity loads it. It could say "No
   history yet" to someone with plenty.
+- A linked Polymarket account renews its trading key with one Face ID when the
+  key is due. Before, every order would have started asking for Face ID.
+- Home shows real prices sooner, and starred markets and interests load
+  together instead of one after another.
 - Placing an order no longer hangs when Polymarket's balance check is slow.
 
 **Behind the scenes**

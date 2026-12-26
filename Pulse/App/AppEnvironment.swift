@@ -643,7 +643,7 @@ final class SessionStore {
         let owner = record.ownerAccount
         account = owner
         state = .connecting
-        await connectLinked(owner, ownerSigner: ownerSigner, mayAuthorize: true)
+        await connectLinked(owner, ownerSigner: ownerSigner)
     }
 
     /// Restores a linked account at launch: its session key if it has a
@@ -658,13 +658,13 @@ final class SessionStore {
             let found = try? await gamma.publicProfile(address: record.owner)
             await MainActor.run { self.profile = found }
         }
-        // Renewing a session key needs the owner's signature, which means a
-        // Face ID prompt; only ask when there is no usable key at all.
-        await connectLinked(owner, ownerSigner: VaultKeySigner(address: record.owner, sealer: sealer),
-                            mayAuthorize: storedSessionKey(for: owner.wallet) == nil)
+        // A live session key is used as it is. Without one, or with one due
+        // for renewal, the owner signs once with Face ID for a new one;
+        // otherwise every order would ask.
+        await connectLinked(owner, ownerSigner: VaultKeySigner(address: record.owner, sealer: sealer))
     }
 
-    private func connectLinked(_ owner: TradingAccount, ownerSigner: EthereumSigner, mayAuthorize: Bool) async {
+    private func connectLinked(_ owner: TradingAccount, ownerSigner: EthereumSigner) async {
         if owner.type == .depositWallet {
             if let session = sessionAccount(for: owner) {
                 account = session
@@ -672,7 +672,7 @@ final class SessionStore {
                 await connectExchange(session, signer: try? sessionSigner(for: session), refreshAllowances: false)
                 return
             }
-            if mayAuthorize, relayer != nil {
+            if relayer != nil {
                 do {
                     try await authorizeSessionKey(owner: owner, ownerSigner: ownerSigner)
                     return
