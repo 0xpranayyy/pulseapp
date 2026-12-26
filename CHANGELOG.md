@@ -43,6 +43,11 @@ throughout; the number in brackets is the build. Times are UTC.
   together instead of one after another.
 - Placing an order no longer hangs when Polymarket's balance check is slow.
 
+**Website**
+- **Our film (new):** "Knew it.", the 30 second commercial, plays on the
+  homepage. Phones get a lighter copy, and nothing downloads until you press
+  play. It replaces the old trailer at `/pulse.mp4`.
+
 **Behind the scenes**
 - The App Store version has its own upload, started by hand. It opens the
   finished app and stops if it finds any trace of perps, byte by byte.

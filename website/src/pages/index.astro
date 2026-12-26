@@ -66,6 +66,7 @@ const faq = [
       "@graph": [
         { "@type": "Organization", "@id": site + "/#org", name: "Pulse", url: site, logo: site + "/apple-touch-icon.png", email: CONTACT },
         { "@type": "WebSite", url: site, name: "Pulse", publisher: { "@id": site + "/#org" } },
+        { "@type": "VideoObject", name: "Pulse: Knew it.", description: "Everyone knows, afterwards. Pulse is for saying it before.", thumbnailUrl: site + "/film.webp", contentUrl: site + "/pulse.mp4", uploadDate: "2026-12-26T00:00:00Z", duration: "PT30S" },
         { "@type": "FAQPage", mainEntity: faq.map(([q, a]) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a } })) },
       ],
     })} />
@@ -161,6 +162,33 @@ const faq = [
           </div>
           <div class="steps" role="group" aria-label="Screens in the app">
             {chapters.map(([, name]) => <button type="button" aria-pressed="false">{name}</button>)}
+          </div>
+        </div>
+      </section>
+
+      <section class="film" id="film" data-ground="ink">
+        <div class="wrap">
+          <div class="head">
+            <h2>Everyone knows. Afterwards.</h2>
+            <p class="head-note">Pulse is for saying it before. Watch our 30&nbsp;second film.</p>
+          </div>
+          <div class="frame">
+            <video
+              controls
+              playsinline
+              preload="none"
+              poster="/film.webp"
+              width="1920"
+              height="1080"
+              aria-label="Pulse film: an ice cream falls, a balloon meets a cactus and a tower collapses, and each time someone says they knew it. Then a slice of toast stops in mid-air, with live odds on which side it lands."
+            >
+              <source src="/pulse-small.mp4" type="video/mp4" media="(max-width: 720px)" />
+              <source src="/pulse.mp4" type="video/mp4" />
+            </video>
+            <button class="play" type="button" hidden>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.6v14.8c0 .8.9 1.3 1.6.8l11.2-7.4c.6-.4.6-1.2 0-1.6L8.6 3.8C7.9 3.3 7 3.8 7 4.6Z" /></svg>
+              <span>Watch the film</span>
+            </button>
           </div>
         </div>
       </section>
@@ -332,6 +360,7 @@ const faq = [
       import "../scripts/scene";
       import "../scripts/page";
       import "../scripts/games";
+      import "../scripts/film";
     </script>
   </body>
 </html>
