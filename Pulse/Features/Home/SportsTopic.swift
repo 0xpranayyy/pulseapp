@@ -260,9 +260,9 @@ struct SportsTopic: View {
             }
             if !page.season.isEmpty {
                 VStack(alignment: .leading, spacing: Layout.Space.xs) {
-                    TopicHeading(title: "All season")
+                    TopicHeading(title: page.live.isEmpty && page.upcoming.isEmpty ? "Open markets" : "All season")
                     RowGroup(items: page.season) { _, event in
-                        Button { open(event) } label: { CompactEventRow(event: event) }
+                        Button { open(event) } label: { CompactEventRow(event: event, showsCategory: false) }
                             .buttonStyle(PressableStyle())
                     }
                     .padding(.horizontal, Layout.gutter)

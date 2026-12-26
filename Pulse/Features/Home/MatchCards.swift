@@ -60,6 +60,7 @@ struct MatchFace {
     let draw: Double?
     let firstTone: Color
     let secondTone: Color
+    private let tones: (first: String, second: String)
     let isLive: Bool
     /// The score, or the time it starts.
     let headline: String
@@ -76,6 +77,7 @@ struct MatchFace {
         second = Side(name: teams[1].label, logo: teams[1].team?.logoURL, probability: teams[1].probability)
         draw = sides.first { $0.kind == .draw }?.probability
         let tones = MatchTones.pair(teams[0].team?.color, teams[1].team?.color)
+        self.tones = (tones.first, tones.second)
         firstTone = Color(hex: tones.first)
         secondTone = Color(hex: tones.second)
         isLive = event.isLiveGame
@@ -113,6 +115,12 @@ struct MatchFace {
 
     func share(_ side: Side) -> Double {
         side.probability / max(first.probability + second.probability + (draw ?? 0), 0.001)
+    }
+
+    /// The colour painted at a point across the card, 0 to 1.
+    func ground(at x: Double) -> String {
+        if x < share(first) { return tones.first }
+        return x > 1 - share(second) ? tones.second : "212127"
     }
 
     func spoken(_ format: OddsFormat, league: String?) -> String {
@@ -170,11 +178,11 @@ struct MatchCard: View {
 
                 Spacer(minLength: 0)
                 HStack(spacing: 0) {
-                    logo(face.first)
+                    TeamLogo(side: face.first, size: 60, ground: face.ground(at: 0.14))
                     Spacer(minLength: Layout.Space.s)
                     ScoreWindow(headline: face.headline, caption: face.caption, isScore: face.isLive)
                     Spacer(minLength: Layout.Space.s)
-                    logo(face.second)
+                    TeamLogo(side: face.second, size: 60, ground: face.ground(at: 0.86))
                 }
                 Spacer(minLength: 0)
 
@@ -208,10 +216,6 @@ struct MatchCard: View {
             .accessibilityLabel(face.spoken(format, league: league))
             .accessibilityShowsLargeContentViewer { Text(face.spoken(format, league: league)) }
         }
-    }
-
-    private func logo(_ side: MatchFace.Side) -> some View {
-        TeamLogo(side: side, size: 60)
     }
 
     /// The favourite's number is the big one; a side with little room on
@@ -275,9 +279,12 @@ struct ScoreWindow: View {
 struct TeamLogo: View {
     let side: MatchFace.Side
     let size: CGFloat
+    /// The colour it sits on, as a hex.
+    var ground: String?
 
     var body: some View {
-        RemoteImage(url: side.logo, size: CGSize(width: size, height: size), contentMode: .fit) {
+        RemoteImage(url: side.logo, size: CGSize(width: size, height: size), contentMode: .fit,
+                    ground: ground) {
             Circle().fill(.white.opacity(0.16))
                 .overlay {
                     Text(side.name.prefix(1).uppercased())
@@ -319,7 +326,7 @@ struct MatchStrip: View {
             let radius: CGFloat = isCompact ? 16 : 18
             HStack(spacing: 6) {
                 side(face.first.name, odds.first, .leading)
-                TeamLogo(side: face.first, size: isCompact ? 24 : 27)
+                TeamLogo(side: face.first, size: isCompact ? 24 : 27, ground: face.ground(at: 0.33))
                 VStack(spacing: 1) {
                     Text(face.headline)
                         .font(Typography.button.monospacedDigit())
@@ -333,7 +340,7 @@ struct MatchStrip: View {
                 .padding(.horizontal, Layout.Space.s)
                 .frame(width: 86, height: isCompact ? 36 : 50)
                 .background(RoundedRectangle(cornerRadius: 13, style: .continuous).fill(CutField.ink))
-                TeamLogo(side: face.second, size: isCompact ? 24 : 27)
+                TeamLogo(side: face.second, size: isCompact ? 24 : 27, ground: face.ground(at: 0.67))
                 side(face.second.name, odds.second, .trailing)
             }
             .foregroundStyle(.white)

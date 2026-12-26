@@ -64,6 +64,7 @@ final class GamesTests: XCTestCase {
         let halfTime = soccer.replacingOccurrences(of: #""period": "2H", "elapsed": "58""#,
                                                    with: #""period": "HT""#)
         XCTAssertEqual(try event(halfTime).liveStatus, "Half time")
+        XCTAssertEqual(try event(halfTime.replacingOccurrences(of: "\"HT\"", with: "\"SUS\"")).liveStatus, "Suspended")
     }
 
     func testTennisSetsSplitPerPlayer() throws {

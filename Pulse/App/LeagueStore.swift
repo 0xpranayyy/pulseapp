@@ -77,7 +77,8 @@ final class LeagueStore {
     }
 
     func league(_ code: String?) -> SportLeague? {
-        code.flatMap { byCode[$0.lowercased()] }
+        // Teams still carry Counter-Strike's old code.
+        code.flatMap { byCode[$0.lowercased() == "csgo" ? "cs2" : $0.lowercased()] }
     }
 
     /// "J1 League", or the code in capitals when the league isn't listed.

@@ -66,10 +66,8 @@ struct SportPicker: View {
             .contentMargins(.horizontal, Layout.gutter, for: .scrollContent)
             .scrollClipDisabled()
             // A league picked from the row below can belong to a sport
-            // that is off the edge.
-            .onChange(of: family) { _, family in
-                withAnimation(Motion.standard) { proxy.scrollTo(family?.rawValue ?? "all", anchor: .center) }
-            }
+            // that is off the edge, or that only just joined the row.
+            .bringsIntoView(family?.rawValue ?? "all", of: store.sports.count, proxy)
         }
         // The chips carry their own touch margin above and below.
         .padding(.vertical, -Layout.Space.s)
@@ -105,6 +103,34 @@ struct SportPicker: View {
     }
 }
 
+/// Keeps the picked chip of a sideways row on screen: at once when the row
+/// appears, gliding after that.
+private struct ChipFollower: ViewModifier {
+    struct Spot: Hashable { let id: String; let count: Int }
+    let spot: Spot
+    let proxy: ScrollViewProxy
+    @State private var settled: String?
+
+    func body(content: Content) -> some View {
+        content.task(id: spot) {
+            // The chips need a place before the row can scroll to one.
+            await Task.yield()
+            if settled == nil {
+                proxy.scrollTo(spot.id, anchor: .center)
+            } else {
+                withAnimation(Motion.standard) { proxy.scrollTo(spot.id, anchor: .center) }
+            }
+            settled = spot.id
+        }
+    }
+}
+
+private extension View {
+    func bringsIntoView(_ id: String, of count: Int, _ proxy: ScrollViewProxy) -> some View {
+        modifier(ChipFollower(spot: .init(id: id, count: count), proxy: proxy))
+    }
+}
+
 // MARK: - The row
 
 /// Leagues as badges in a line. The picked one is outlined in ink, so its
@@ -118,7 +144,9 @@ struct LeagueRow: View {
     /// Opens the full list, when there is more than the row shows.
     var all: (() -> Void)?
 
-    static let height: CGFloat = 44
+    /// The chip grows with the text; its touch area is never under 44.
+    @ScaledMetric(relativeTo: .subheadline) private var chipHeight: CGFloat = 38
+    private var height: CGFloat { max(44, chipHeight + 6) }
 
     /// The picked league is always in the row, even one from the full list.
     private var shown: [SportLeague] {
@@ -152,13 +180,12 @@ struct LeagueRow: View {
                         } action: { all() }
                     }
                 }
-                .frame(height: Self.height)
+                .frame(height: height)
             }
             .contentMargins(.horizontal, Layout.gutter, for: .scrollContent)
             .scrollClipDisabled()
-            .onChange(of: selection) { _, league in
-                withAnimation(Motion.standard) { proxy.scrollTo(league?.sport ?? "all", anchor: .center) }
-            }
+            // The row can open with its league already picked.
+            .bringsIntoView(selection?.sport ?? "all", of: shown.count, proxy)
         }
     }
 
@@ -172,10 +199,10 @@ struct LeagueRow: View {
                 .fixedSize()
                 .padding(.horizontal, Layout.Space.m)
                 .frame(minWidth: 52)
-                .frame(height: 38)
+                .frame(height: chipHeight)
                 .background(Capsule().fill(Brand.card))
                 .overlay { Capsule().strokeBorder(Brand.ink, lineWidth: 1.5).opacity(isSelected ? 1 : 0) }
-                .frame(height: Self.height)
+                .frame(height: height)
                 .contentShape(Rectangle())
         }
         .buttonStyle(PressableStyle())
@@ -183,14 +210,20 @@ struct LeagueRow: View {
     }
 
     /// The row's shape while its leagues load, so the list below never moves.
-    static var placeholder: some View {
+    static var placeholder: some View { LeagueRowPlaceholder() }
+}
+
+private struct LeagueRowPlaceholder: View {
+    @ScaledMetric(relativeTo: .subheadline) private var chipHeight: CGFloat = 38
+
+    var body: some View {
         HStack(spacing: Layout.Space.s) {
             ForEach([52, 104, 132, 96, 120], id: \.self) { (width: CGFloat) in
-                SkeletonBlock(width: width, height: 38, cornerRadius: 19)
+                SkeletonBlock(width: width, height: chipHeight, cornerRadius: chipHeight / 2)
             }
         }
         .padding(.horizontal, Layout.gutter)
-        .frame(height: height)
+        .frame(height: max(44, chipHeight + 6))
         .frame(maxWidth: .infinity, alignment: .leading)
         .clipped()
         .accessibilityHidden(true)
@@ -260,8 +293,8 @@ struct LeagueList: View {
             Text(league.title)
                 .font(Typography.bodyMedium)
                 .foregroundStyle(isClosed ? Brand.inkTertiary : Brand.ink)
-                .lineLimit(2)
                 .multilineTextAlignment(.leading)
+                .padding(.vertical, Layout.Space.s)
             Spacer(minLength: Layout.Space.s)
             if league == selection {
                 Image(systemName: "checkmark")

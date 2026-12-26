@@ -47,8 +47,8 @@ final class ImagePipeline {
         memory.object(forKey: Self.key(url, maxPixel) as NSString)
     }
 
-    /// The picture, with a white version if it's a small black logo that
-    /// would disappear on a dark page.
+    /// The picture, with other versions of a small logo that would
+    /// disappear on a dark page or on its own colour.
     func picture(_ url: URL, maxPixel: Int) async -> DecodedImage? {
         let key = Self.key(url, maxPixel)
         if let hit = memory.object(forKey: key as NSString) { return hit }
@@ -104,41 +104,65 @@ final class ImagePipeline {
 /// A finished, immutable picture from the decoding thread.
 final class DecodedImage: @unchecked Sendable {
     let image: UIImage
-    /// A black logo redrawn in white, for a dark page.
+    /// A black logo redrawn in white, or a dark one lightened, for a dark page.
     let forDark: UIImage?
+    /// A logo of one colour, and its pale version for a card in that colour.
+    private let colour: [Double]?
+    private let pale: UIImage?
 
     init(_ image: UIImage, checksContrast: Bool) {
         self.image = image
-        forDark = checksContrast ? Self.redrawnForDark(image) : nil
+        guard checksContrast, let pixels = LogoPixels(image) else { (forDark, colour, pale) = (nil, nil, nil); return }
+        let (rgba, width, height) = (pixels.rgba, pixels.width, pixels.height)
+        forDark = if LogoContrast.vanishesOnDark(rgba: rgba, width: width, height: height) {
+            pixels.redrawn(LogoContrast.flipped(rgba: rgba))
+        } else if LogoContrast.isDimOnDark(rgba: rgba, width: width, height: height) {
+            pixels.redrawn(LogoContrast.lifted(rgba: rgba, by: 0.6))
+        } else { nil }
+        colour = LogoContrast.onlyColour(rgba: rgba, width: width, height: height)
+        pale = colour == nil ? nil : pixels.redrawn(LogoContrast.lifted(rgba: rgba, by: 0.85))
     }
 
-    /// The version that shows on the current background.
-    func image(on scheme: ColorScheme) -> UIImage {
-        scheme == .dark ? forDark ?? image : image
+    /// The version that shows on the current background: a page, or a team's
+    /// colour as a hex.
+    func image(on scheme: ColorScheme, ground: String? = nil) -> UIImage {
+        if let ground, let colour, let pale, LogoContrast.blends(colour, intoHex: ground) { return pale }
+        return scheme == .dark ? forDark ?? image : image
     }
 
     var cost: Int {
-        [image, forDark].compactMap { $0?.cgImage }.reduce(0) { $0 + $1.bytesPerRow * $1.height }
+        [image, forDark, pale].compactMap { $0?.cgImage }.reduce(0) { $0 + $1.bytesPerRow * $1.height }
     }
+}
 
-    private static func redrawnForDark(_ image: UIImage) -> UIImage? {
-        guard let source = image.cgImage else { return nil }
+/// A small picture's pixels, premultiplied RGBA.
+private struct LogoPixels {
+    let rgba: [UInt8]
+    let width: Int
+    let height: Int
+
+    private static let info = CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
+    private static var space: CGColorSpace { CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB() }
+
+    init?(_ image: UIImage) {
+        guard let source = image.cgImage, source.width > 0, source.height > 0 else { return nil }
         let width = source.width, height = source.height
-        guard width > 0, height > 0 else { return nil }
         var bytes = [UInt8](repeating: 0, count: width * height * 4)
-        let info = CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
-        let space = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
         let drawn = bytes.withUnsafeMutableBytes { buffer -> Bool in
             guard let context = CGContext(data: buffer.baseAddress, width: width, height: height,
                                           bitsPerComponent: 8, bytesPerRow: width * 4,
-                                          space: space, bitmapInfo: info) else { return false }
+                                          space: Self.space, bitmapInfo: Self.info) else { return false }
             context.draw(source, in: CGRect(x: 0, y: 0, width: width, height: height))
             return true
         }
-        guard drawn, LogoContrast.vanishesOnDark(rgba: bytes, width: width, height: height),
-              let provider = CGDataProvider(data: Data(LogoContrast.flipped(rgba: bytes)) as CFData),
+        guard drawn else { return nil }
+        (rgba, self.width, self.height) = (bytes, width, height)
+    }
+
+    func redrawn(_ bytes: [UInt8]) -> UIImage? {
+        guard let provider = CGDataProvider(data: Data(bytes) as CFData),
               let result = CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32,
-                                   bytesPerRow: width * 4, space: space, bitmapInfo: CGBitmapInfo(rawValue: info),
+                                   bytesPerRow: width * 4, space: Self.space, bitmapInfo: CGBitmapInfo(rawValue: Self.info),
                                    provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
         else { return nil }
         return UIImage(cgImage: result)
@@ -147,7 +171,8 @@ final class DecodedImage: @unchecked Sendable {
 
 /// An image from the network, downsampled to `size` and cached decoded.
 ///
-/// A black logo shown whole (`.fit`) is drawn in white in dark mode.
+/// A black logo shown whole (`.fit`) is drawn in white in dark mode, a dark
+/// one lighter, and one in the colour of the card it sits on pale.
 ///
 /// Shows `placeholder` until the picture is ready, then fades it in. A
 /// picture already in memory is drawn in the first frame, with no fade.
@@ -157,6 +182,8 @@ struct RemoteImage<Placeholder: View>: View {
     /// a flexible frame, pass the largest it will be.
     let size: CGSize
     var contentMode: ContentMode = .fill
+    /// The colour behind a logo, as a hex, when it isn't the page.
+    var ground: String?
     @ViewBuilder var placeholder: () -> Placeholder
 
     @Environment(\.displayScale) private var displayScale
@@ -168,7 +195,7 @@ struct RemoteImage<Placeholder: View>: View {
         let current = picture
         ZStack {
             if let current {
-                Image(uiImage: contentMode == .fit ? current.image(on: colorScheme) : current.image)
+                Image(uiImage: contentMode == .fit ? current.image(on: colorScheme, ground: ground) : current.image)
                     .resizable()
                     .aspectRatio(contentMode: contentMode)
                     .transition(.opacity.animation(.easeOut(duration: 0.2)))

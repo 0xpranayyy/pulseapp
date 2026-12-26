@@ -23,6 +23,10 @@ throughout; the number in brackets is the build. Times are UTC.
   sports of their own while they have something open. They were under "Other".
 - The Sports page uses much less data: scores refresh every half minute, the
   long list of games every two and a half.
+- Dark badges such as the Champions League's are lighter in dark mode, and a
+  red logo on a red card turns pale, so both can be seen.
+- Percentages line up with the words under them, and a stopped match says
+  "Suspended" instead of "SUS".
 - Turning down Face ID on an order takes you back to it. It used to say the
   order "may have gone through" when nothing had been sent. The same goes for
   being offline and for a key that needs Face ID set up again.

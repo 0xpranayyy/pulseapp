@@ -203,6 +203,8 @@ struct CompactEventRow: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     var rank: Int?
     var detail: Detail = .volume
+    /// Off on a page that is all one category.
+    var showsCategory = true
 
     private var category: MarketCategory { event.category }
 
@@ -238,7 +240,7 @@ struct CompactEventRow: View {
     }
 
     private var metadata: String {
-        var parts = [category.title]
+        var parts = showsCategory ? [category.title] : []
         switch detail {
         case .volume:
             if let volume = event.volume24h ?? event.volumeTotal {
@@ -253,7 +255,7 @@ struct CompactEventRow: View {
                 parts.append("Added \(Format.relative(listed).lowercased())")
             }
         }
-        return parts.joined(separator: " · ")
+        return parts.isEmpty ? category.title : parts.joined(separator: " · ")
     }
 
     @ViewBuilder private var trailing: some View {

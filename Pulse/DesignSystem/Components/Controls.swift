@@ -192,6 +192,9 @@ struct PriceTick: View {
             .padding(.horizontal, Layout.Space.s)
             .padding(.vertical, Layout.Space.xxs)
             .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(flash ?? .clear))
+            // The flash reaches past the figure; the figure itself lines up
+            // with the words under it.
+            .padding(.horizontal, -Layout.Space.s)
             .animation(Motion.value, value: probability)
             .onChange(of: probability) { old, new in
                 guard old != new else { return }

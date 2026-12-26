@@ -102,6 +102,7 @@ public extension Event {
         let upper = p.uppercased()
         if upper == "HT" { return "Half time" }
         if upper == "FT" { return "Full time" }
+        if upper == "SUS" { return "Suspended" }
 
         switch sportFamily {
         case .soccer?:
