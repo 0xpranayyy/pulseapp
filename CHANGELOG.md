@@ -3,7 +3,10 @@
 What changed in Pulse, newest first, by TestFlight build. The version is 1.0
 throughout; the number in brackets is the build. Times are UTC.
 
-## Next build
+## Builds 52 and 53: 26 Dec, 08:22 and 08:33
+
+The same app twice: 52 is the App Store version, without perps, and 53 is the
+testers' version, with them.
 
 **App**
 - **An App Store version without perps (new):** the first version for the App
