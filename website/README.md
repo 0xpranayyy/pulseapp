@@ -10,6 +10,7 @@ Built with Astro and no runtime dependencies. Use Node 24. `vercel.json` sets th
 ## How it works
 
 - **The opening** (`src/scripts/scene.ts`) is the Pulse mark at full screen, cut at a real market's price. Dragging the line, or using the arrow keys on it, makes your own call. Scrolling folds it into the mark, then opens the mark into the app.
+- **The film** (`src/scripts/film.ts`) is `public/pulse.mp4`, with a lighter `pulse-small.mp4` for phones and `film.webp` as its cover. Nothing downloads until someone presses play. To change the film, replace all three.
 - **The desk** (`src/scripts/page.ts`, `chart.ts`) is a working market screen: a list, a chart of the market's own price history, and a practice ticket that prints a receipt. It never leaves the browser: no wallet, no sign-in, no order.
 - **Games** (`src/scripts/games.ts`, `tones.ts`) are live matches, split between the team colours at the odds. The section stays hidden when there are fewer than three.
 - **The header** (`src/scripts/nav.ts`) takes the colour of the section under it, from each section's `data-ground`.

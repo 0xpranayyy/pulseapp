@@ -1,0 +1,141 @@
+---
+// A friend's pick, opened from a chat: hands over to the app, and shows
+// the same two halves to anyone who doesn't have it yet. Everything but
+// the first name is read from Polymarket, never from the link.
+import Mark from "../components/Mark.astro";
+import { APP_STORE, SITE } from "../links";
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <title>Take the other side? | Pulse</title>
+    <meta name="description" content="A friend picked a side of a market. The other one is yours. It’s free to take." />
+    <meta name="robots" content="noindex" />
+    <meta name="theme-color" content="#0B0B0D" />
+    <meta property="og:title" content="Take the other side?" />
+    <meta property="og:description" content="A friend picked a side. The other one is yours." />
+    <meta property="og:image" content={SITE + "/og-side.jpg"} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="/pulse.svg" type="image/svg+xml" />
+    <link rel="preload" as="font" type="font/woff2" href="/AlloDisplay-SemiBold.woff2" crossorigin />
+    <link rel="preload" as="font" type="font/woff2" href="/AlloText-Medium.woff2" crossorigin />
+  </head>
+  <body>
+    <main>
+      <div class="halves" id="halves">
+        <section><p id="who">Your friend</p><h2 id="theirs">&nbsp;</h2><p id="theirs-odds">&nbsp;</p></section>
+        <section class="open"><p id="you">Open</p><h2 id="yours">&nbsp;</h2><p id="yours-odds">&nbsp;</p></section>
+      </div>
+      <div class="panel">
+        <h1 id="head">Take the other side?</h1>
+        <p id="about">A friend picked a side of this market. The other one is yours. It’s free, and no money moves.</p>
+        <a class="go" id="open" href="/">Open in Pulse</a>
+        <p class="get">
+          {APP_STORE ? <>No Pulse yet? <a href={APP_STORE}>Get it on the App Store</a></> : <>Pulse is an iPhone app, in testing now. <a href="/">See what it does</a></>}
+        </p>
+      </div>
+      <a class="home" href="/" aria-label="Pulse"><Mark /></a>
+    </main>
+    <noscript><p class="nojs">Open this link on an iPhone with Pulse installed.</p></noscript>
+    <script>
+      const $ = (id: string) => document.getElementById(id)!;
+      const q = new URLSearchParams(location.hash.slice(1));
+      const only = (name: string, shape: RegExp) => {
+        const all = q.getAll(name);
+        return all.length === 1 && shape.test(all[0]) ? all[0] : null;
+      };
+      const event = only("e", /^[0-9]{1,12}$/), market = only("m", /^[0-9]{1,12}$/);
+      const side = only("s", /^[01]$/), key = only("k", /^[0-9a-z]{8,16}$/);
+      const name = only("n", /^[\p{L}\p{M}\p{Nd}'’\- ]{1,20}$/u)?.trim();
+      const reply = q.get("r") === "1";
+
+      const broken = (head: string, about: string) => {
+        $("halves").classList.add("off");
+        $("head").textContent = head;
+        $("about").textContent = about;
+      };
+
+      if (!event || !market || !side || !key || !name) {
+        broken("This link is incomplete.", "Ask your friend to send it again.");
+        $("open").hidden = true;
+      } else {
+        const p = new URLSearchParams({ e: event, m: market, s: side, n: name, k: key });
+        if (reply) p.set("r", "1");
+        // Spaces as %20: the app reads a plus as a plus.
+        ($("open") as HTMLAnchorElement).href = "pulse://side?" + p.toString().replaceAll("+", "%20");
+        $("who").textContent = name;
+        if (reply) {
+          $("head").textContent = `${name} is in.`;
+          $("about").textContent = "Open Pulse to keep score.";
+          $("halves").classList.add("both");
+          $("you").textContent = "You";
+        }
+        show(event, market, +side, name);
+      }
+
+      async function show(event: string, market: string, side: number, name: string) {
+        try {
+          const found = await fetch(`https://gamma-api.polymarket.com/events?id=${event}`, { signal: AbortSignal.timeout(8000) });
+          if (!found.ok) throw new Error();
+          const [e] = await found.json();
+          const m = e?.markets?.find((x: { id: string }) => String(x.id) === market);
+          if (!m) return broken("That market is gone.", "Polymarket no longer lists it.");
+          const labels: string[] = JSON.parse(m.outcomes), prices: string[] = JSON.parse(m.outcomePrices ?? "[]");
+          if (labels.length !== 2) return;
+          const plain = labels[0].toLowerCase() === "yes";
+          const title: string = plain ? m.question : e.title;
+          // Rounded so the two always add up to 100.
+          const first = Math.round(Number(prices[0]) * 100);
+          const odds = Number.isFinite(first) && first > 0 && first < 100 ? [first, 100 - first] : null;
+          $("theirs").textContent = labels[side];
+          $("yours").textContent = labels[1 - side];
+          if (odds) {
+            $("theirs-odds").textContent = odds[side] + "%";
+            $("yours-odds").textContent = odds[1 - side] + "%";
+          }
+          if (reply) return;
+          if (m.closed || e.closed) {
+            $("head").textContent = "Too late for this one.";
+            $("about").textContent = `${title} is already settled.`;
+            return;
+          }
+          $("head").textContent = `${name} says ${plain ? labels[side].toLowerCase() : labels[side]}.`;
+          $("about").textContent = `${title}${/[?!.]$/.test(title) ? "" : "."} It’s free, and no money moves.`;
+        } catch {
+          // The words above still stand, and the app will ask again.
+        }
+      }
+    </script>
+    <style is:global>
+      @font-face { font-family: Display; src: url(/AlloDisplay-SemiBold.woff2) format("woff2"); font-display: swap; }
+      @font-face { font-family: Text; src: url(/AlloText-Medium.woff2) format("woff2"); font-display: swap; }
+      * { box-sizing: border-box; }
+      h1, h2 { font-family: Display, system-ui, sans-serif; font-weight: 400; }
+      body { margin: 0; font: 17px/1.45 Text, system-ui, sans-serif; -webkit-font-smoothing: antialiased; -webkit-text-size-adjust: 100%; background: #0b0b0d; color: #f4f4f6; min-height: 100svh; }
+      main { position: relative; max-width: 560px; margin: 0 auto; min-height: 100svh; display: flex; flex-direction: column; }
+      .halves { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; min-height: 340px; }
+      .halves section { padding: 88px 20px 40px; display: flex; flex-direction: column; justify-content: center; background: #5b3fe0; min-width: 0; }
+      .halves section.open { background: #1a1a20; text-align: right; }
+      .halves.both section.open { background: #33333c; }
+      .halves p { margin: 0; font-size: 17px; color: rgba(255,255,255,.84); }
+      .halves h2 { margin: 6px 0 8px; font-size: clamp(26px, 8.6vw, 44px); line-height: 1.04; letter-spacing: -.03em; overflow-wrap: anywhere; }
+      .halves.off { display: none; }
+      .halves.off + .panel { margin: auto 0; }
+      .panel { padding: 32px 20px max(28px, env(safe-area-inset-bottom)); text-align: center; }
+      .panel h1 { margin: 0 0 8px; font-size: 28px; line-height: 1.12; letter-spacing: -.025em; }
+      .panel p { margin: 0 auto; max-width: 38ch; text-wrap: balance; font-size: 16px; line-height: 1.45; color: #a3a3ad; }
+      .go { display: block; margin: 24px 0 18px; padding: 17px; border-radius: 99px; background: #f4f4f6; color: #111113; text-decoration: none; font-size: 17px; }
+      .go[hidden] { display: none; }
+      .go:focus-visible, .get a:focus-visible { outline: 3px solid #a797ff; outline-offset: 3px; }
+      .get a { color: #f4f4f6; }
+      .home { position: absolute; color: #fff; top: max(20px, env(safe-area-inset-top)); left: 20px; width: 34px; height: 34px; }
+      .home svg { width: 100%; height: 100%; }
+      .nojs { text-align: center; padding: 0 20px 40px; }
+    </style>
+  </body>
+</html>

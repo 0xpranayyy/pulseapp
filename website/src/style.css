@@ -29,7 +29,7 @@ button[disabled] { cursor: default; }
 [hidden] { display: none !important; }
 :focus-visible { outline: 3px solid var(--violet); outline-offset: 3px; }
 .scene :focus-visible { outline-color: var(--ink); }
-.games :focus-visible, .safe :focus-visible, .faq :focus-visible, .end :focus-visible, .nav[data-on="ink"] :focus-visible, #menu :focus-visible { outline-color: var(--lilac); }
+.film :focus-visible, .games :focus-visible, .safe :focus-visible, .faq :focus-visible, .end :focus-visible, .nav[data-on="ink"] :focus-visible, #menu :focus-visible { outline-color: var(--lilac); }
 .side :focus-visible { outline-color: var(--ink); }
 .wrap { padding-inline: var(--edge); max-width: 1920px; margin-inline: auto; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -136,6 +136,21 @@ section { scroll-margin-top: 0; }
 .stamp { display: flex; align-items: center; gap: 10px; color: #5c5c67; font-size: 16px; padding-bottom: 8px; white-space: nowrap; }
 .stamp i { width: 8px; height: 8px; border-radius: 50%; background: #9a9aa6; }
 .stamp.on i { background: #16a34a; }
+
+/* The film: a still from it until you press play. */
+.film { padding-block: clamp(96px, 10vw, 160px); }
+.film .head h2 { max-width: 7em; }
+.frame { position: relative; aspect-ratio: 16 / 9; max-width: max(320px, calc((100svh - 96px) * 16 / 9)); margin-inline: auto; border-radius: 34px; overflow: clip; background: #c9c0fb; }
+.frame video { display: block; width: 100%; height: 100%; object-fit: cover; }
+.play { position: absolute; left: clamp(14px, 2vw, 32px); bottom: clamp(14px, 2vw, 32px); display: inline-flex; align-items: center; gap: 10px; height: 60px; padding: 0 28px 0 22px; border-radius: 30px; background: var(--ink); color: var(--paper); font-size: 18px; transition: scale 0.3s var(--out); }
+.play svg { width: 22px; height: 22px; fill: var(--lilac); }
+.play:active { scale: 0.96; }
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .frame { animation: arrive linear both; animation-timeline: view(); animation-range: entry 0% cover 38%; }
+    @keyframes arrive { from { scale: 0.9; } }
+  }
+}
 
 /* The desk: list, chart and ticket in one frame. */
 .floor { background: var(--paper); color: var(--ink); padding-block: clamp(96px, 9vw, 150px) clamp(80px, 9vw, 140px); }
@@ -405,6 +420,8 @@ article td + td { width: 46%; }
   .side { border-left: 0; border-top: 1.5px solid var(--ink); border-radius: 0 0 26px 26px; min-height: 640px; scroll-margin-top: 76px; }
   .list li:first-child .row { border-top-left-radius: 26px; }
   .faq-grid, .pip .wrap { grid-template-columns: 1fr; }
+  .frame { border-radius: 28px; }
+  .play { height: 48px; padding: 0 20px 0 16px; font-size: 16px; }
   .match { min-height: 400px; padding: 20px; border-radius: 30px; }
   .match .g-win { min-width: 136px; padding: 16px 22px 18px; border-radius: 26px; }
   .match .g-note, .g-top { font-size: 16px; }
@@ -426,6 +443,7 @@ article td + td { width: 46%; }
   .s-trophy { top: 0; left: 4%; }
   .s-reading { right: 6%; }
 }
+@media (max-width: 860px) and (orientation: portrait) { .frame { margin-inline: calc(8px - var(--edge)); } }
 @media (max-width: 720px) and (max-height: 620px) { .lede { display: none; } .live .panel p { font-size: 15px; } }
 @media (max-width: 720px) {
   html:not(.live) .panel { display: block; }
