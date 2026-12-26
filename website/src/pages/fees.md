@@ -2,7 +2,7 @@
 layout: ../layouts/Page.astro
 title: "Fees"
 description: "What Pulse and Polymarket charge when you trade."
-updated: "December 25, 2026"
+updated: "December 26, 2026"
 ---
 
 Pulse is free to download and browse. You pay only when a trade fills.
@@ -14,12 +14,6 @@ Pulse is free to download and browse. You pay only when a trade fills.
 | Is cancelled or never fills | Nothing |
 
 On a $100 trade that fills straight away, Pulse’s fee is 25¢.
-
-## Perps
-
-Pulse’s fee on perps is 0.1% of the position’s full size, each time you open or close. Polymarket charges up to 0.05% of the size on top. If you put in $50 at 2×, the size is $100, so opening costs 10¢ to Pulse and up to 5¢ to Polymarket.
-
-You agree to Pulse’s perps fee the first time you open a position. It can’t go up without asking you again.
 
 ## Polymarket’s fee
 
