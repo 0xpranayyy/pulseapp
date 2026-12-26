@@ -182,9 +182,11 @@ final class ComboTicket {
                 }
                 let accepted = try await combos.accept(price, signer: key.signer, account: key.account)
                 await follow(price, accepted)
-            } catch SignerError.signingFailed {
+            } catch SignerError.cancelled {
                 // Face ID was turned down. Nothing was sent.
                 phase = .lapsed
+            } catch SignerError.blocked(let reason) {
+                phase = .failed(ScreenProblem(title: "Your key is locked", message: reason, icon: "lock"), canRetry: false)
             } catch {
                 fail(error)
             }

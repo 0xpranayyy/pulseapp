@@ -30,6 +30,11 @@ public actor TradingService {
         /// The order would carry no builder code. Every Pulse order is
         /// attributed, so an unattributed one is never sent.
         case missingBuilderCode
+        /// Face ID, or the key's own prompt, was turned down.
+        case cancelled
+        /// Something failed on the phone before the order left it, so it
+        /// certainly wasn't placed.
+        case notSent(String)
 
         public var userMessage: String {
             switch self {
@@ -41,6 +46,10 @@ public actor TradingService {
                 "This market has no tradable outcome."
             case .missingBuilderCode:
                 "Pulse couldn’t attach its builder code, so the order wasn’t sent. Nothing was traded."
+            case .cancelled:
+                "Order cancelled. Nothing was traded."
+            case .notSent(let reason):
+                reason
             }
         }
     }
@@ -274,9 +283,8 @@ public actor TradingService {
         // Checked before the signer is even asked for: no unattributed
         // order is ever signed.
         guard configuration.attributesOrders else { throw TradingError.missingBuilderCode }
-        let (signer, account) = try await signerProvider()
-
-        let amounts = try prepared.signingAmounts()
+        let (signer, account) = try await Self.beforeSending { try await signerProvider() }
+        let amounts = try await Self.beforeSending { try prepared.signingAmounts() }
 
         let order = PolymarketOrder(
             // A fresh salt per order; kept inside JavaScript's safe integer
@@ -300,9 +308,11 @@ public actor TradingService {
         // The exchange keeps its own copy of the wallet's pUSD balance and
         // allowances, refreshed on request. A deposit or approval since the
         // last refresh is invisible to it until then, and the order would
-        // be turned down as "not enough balance / allowance". Refresh first.
+        // be turned down as "not enough balance / allowance". Refresh first,
+        // briefly: if it's slow, the order goes anyway, and a stale copy is
+        // put right after the refusal (`OrderRejection.isRepairable`).
         if prepared.side == .buy {
-            try? await clob.updateBalanceAllowance(signatureType: account.type)
+            try? await clob.updateBalanceAllowance(signatureType: account.type, patience: 5)
         }
         // Before a sell, make sure the exchange has seen the outcome
         // allowance for this position system (CTF or V2).
@@ -310,15 +320,35 @@ public actor TradingService {
             try? await clob.updateConditionalAllowance(
                 tokenId: prepared.tokenId,
                 isProtocolV2: prepared.market.isProtocolV2,
-                signatureType: account.type
+                signatureType: account.type,
+                patience: 5
             )
         }
-        let signature = try await account.sign(order, exchange: domain, with: signer)
+        let signature = try await Self.beforeSending { try await account.sign(order, exchange: domain, with: signer) }
 
         return try await clob.submit(
             order: order,
             signature: signature,
             orderType: prepared.orderType
         )
+    }
+
+    /// Runs a step that comes before the order leaves the phone. Whatever goes
+    /// wrong in it, nothing was placed, and the error says so: anything thrown
+    /// after this point may have reached the exchange.
+    private static func beforeSending<T: Sendable>(_ step: @Sendable () async throws -> T) async throws -> T {
+        do {
+            return try await step()
+        } catch let error as TradingError {
+            throw error
+        } catch let issue as OrderValidator.Issue {
+            throw TradingError.validation([issue])
+        } catch SignerError.cancelled {
+            throw TradingError.cancelled
+        } catch SignerError.blocked(let reason) {
+            throw TradingError.notSent(reason)
+        } catch {
+            throw TradingError.notSent("Your order couldn’t be signed on this iPhone, so it wasn’t sent. Try again.")
+        }
     }
 }

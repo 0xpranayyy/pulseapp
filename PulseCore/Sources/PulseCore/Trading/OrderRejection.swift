@@ -155,3 +155,41 @@ public enum OrderRejection: Equatable, Sendable {
         return value == value.rounded() ? String(value.whole) : String(digits)
     }
 }
+
+/// What an order that didn't come back with a receipt means for the person.
+/// The line that matters is between "it wasn't placed", which is safe to try
+/// again, and "it may have been", which isn't.
+public enum OrderProblem: Equatable, Sendable {
+    /// They turned down Face ID. Nothing left the phone.
+    case cancelled
+    /// Nothing was placed, for a reason on this side.
+    case notPlaced(String)
+    /// Polymarket answered, and said no.
+    case refused(OrderRejection)
+    /// No clear answer: it may have gone through.
+    case unknown
+
+    public init(_ error: Error) {
+        switch error {
+        case TradingService.TradingError.cancelled:
+            self = .cancelled
+        case let error as TradingService.TradingError:
+            self = .notPlaced(error.userMessage)
+        case let error as APIError:
+            switch error {
+            case .http(let status, _) where (400..<500).contains(status) && status != 408:
+                self = .refused(OrderRejection(reason: error.rawReason))
+            case .server:
+                self = .refused(OrderRejection(reason: error.rawReason))
+            // Being offline is known before anything is sent. A connection
+            // lost on the way isn't, and stays unknown.
+            case .unauthorized, .rateLimited, .invalidURL, .offline:
+                self = .notPlaced(error.userMessage)
+            default:
+                self = .unknown
+            }
+        default:
+            self = .unknown
+        }
+    }
+}

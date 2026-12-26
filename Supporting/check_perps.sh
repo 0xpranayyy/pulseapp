@@ -3,6 +3,9 @@
 # trace; in every other build they must be found, which also proves that this
 # check can see them. Usage: check_perps.sh <Pulse.ipa or Pulse.app>
 set -euo pipefail
+# Bytes, not letters: a Mac's grep and sort stop at anything that isn't UTF-8,
+# and an app is full of it.
+export LC_ALL=C
 
 APP=$1
 if [[ "$APP" = *.ipa ]]; then

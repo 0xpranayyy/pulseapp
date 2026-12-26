@@ -99,11 +99,11 @@ struct VaultKeySigner: PulseCore.EthereumSigner {
                 try OwnerKeyVault.load(reason: "Sign your Polymarket order", sealer: sealer)
             }.value
         } catch OwnerKeyVault.VaultError.invalidated {
-            throw SignerError.signingFailed(
+            throw SignerError.blocked(
                 "Face ID changed on this iPhone, so your saved key was locked away. Unlink your Polymarket account in Account, then link it again."
             )
         } catch OwnerKeyVault.VaultError.cancelled {
-            throw SignerError.signingFailed("Order cancelled.")
+            throw SignerError.cancelled
         }
         return try await PrivateKeySigner(privateKeyHex: key).signDigest(digest)
     }

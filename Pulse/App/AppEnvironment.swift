@@ -897,7 +897,11 @@ final class SessionStore {
         case let api as APIError:
             api.userMessage
         case let signer as SignerError:
-            if case .signingFailed(let reason) = signer { reason } else { "Signing was cancelled." }
+            switch signer {
+            case .blocked(let reason): reason
+            case .cancelled: "Signing was cancelled."
+            default: "Your key couldn’t sign that. Try again."
+            }
         default:
             "Something went wrong. Try again."
         }
@@ -1329,9 +1333,9 @@ final class SessionStore {
         let context = LAContext()
         do {
             let passed = try await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason)
-            guard passed else { throw SignerError.signingFailed("Cancelled.") }
+            guard passed else { throw SignerError.cancelled }
         } catch let error as LAError where error.code == .userCancel || error.code == .appCancel || error.code == .systemCancel {
-            throw SignerError.signingFailed("Cancelled.")
+            throw SignerError.cancelled
         }
     }
 }

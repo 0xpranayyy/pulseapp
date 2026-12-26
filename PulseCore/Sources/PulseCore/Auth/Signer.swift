@@ -31,7 +31,12 @@ public extension EthereumSigner {
 public enum SignerError: Error, Sendable, Equatable {
     case invalidPrivateKey
     case invalidDigestLength(Int)
+    /// For the log: a detail that means nothing to the person.
     case signingFailed(String)
+    /// The key can't be used until the person does something; says what.
+    case blocked(String)
+    /// The person turned down Face ID, Touch ID or the passcode.
+    case cancelled
     case noKeyAvailable
 }
 

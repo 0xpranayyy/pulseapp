@@ -121,6 +121,7 @@ public struct HTTPRequest: Sendable {
     // Asking for a combo price has no lookup if the answer is lost, so a
     // retry would open a second request.
     var allowsAutomaticRetry: Bool {
+        if patience != nil { return false }
         #if PERPS
         // Perps commands that change something go once: adding money to a
         // position twice would move it twice.
@@ -140,6 +141,9 @@ public struct HTTPRequest: Sendable {
     public var requiresAuth: Bool
     /// How stale a cached response may be for this endpoint.
     public var freshness: NetworkCache.Freshness
+    /// Seconds to wait for one try, with no second one: for a request that
+    /// only helps the next one along and mustn't hold it up.
+    public var patience: TimeInterval?
 
     public init(
         method: Method = .get,
@@ -149,8 +153,10 @@ public struct HTTPRequest: Sendable {
         body: Data? = nil,
         headers: [String: String] = [:],
         requiresAuth: Bool = false,
-        freshness: NetworkCache.Freshness = .live
+        freshness: NetworkCache.Freshness = .live,
+        patience: TimeInterval? = nil
     ) {
+        self.patience = patience
         self.method = method
         self.path = path
         self.query = query
@@ -251,8 +257,6 @@ public actor HTTPClient {
         }
     }
 
-    /// Performs the request, retrying transient failures with exponential
-    /// backoff and honouring `Retry-After` on 429.
     /// Which field failed and why, without any of the values.
     nonisolated static func decodingSummary(_ error: Error) -> String {
         guard let decoding = error as? DecodingError else { return "unreadable" }
@@ -268,6 +272,8 @@ public actor HTTPClient {
         }
     }
 
+    /// Performs the request, retrying transient failures with exponential
+    /// backoff and honouring `Retry-After` on 429.
     public func data(for request: HTTPRequest) async throws -> Data {
         var attempt = 0
         while true {
@@ -379,7 +385,7 @@ public actor HTTPClient {
         var req = URLRequest(url: url, cachePolicy: request.freshness.policy)
         req.httpMethod = request.method.rawValue
         req.httpBody = request.body
-        req.timeoutInterval = 25
+        req.timeoutInterval = request.patience ?? 25
         req.setValue("application/json", forHTTPHeaderField: "Accept")
         if request.body != nil {
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")

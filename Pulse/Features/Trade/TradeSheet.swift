@@ -385,21 +385,18 @@ final class TradeViewModel {
                 amounts: amounts
             ))
             await session.refreshBalances()
-        } catch let error as TradingService.TradingError {
-            phase = .failed(error.userMessage)
-        } catch let error as APIError {
-            switch error {
-            case .http(let status, _) where (400..<500).contains(status) && status != 408:
-                await reject(OrderRejection(reason: error.rawReason), prepared: prepared, mayRepair: mayRepair)
-            case .server:
-                await reject(OrderRejection(reason: error.rawReason), prepared: prepared, mayRepair: mayRepair)
-            case .unauthorized, .rateLimited, .invalidURL:
-                phase = .failed(error.userMessage)
-            default:
+        } catch {
+            switch OrderProblem(error) {
+            case .cancelled:
+                // Back to where they were.
+                phase = isReviewing ? .confirming : .editing
+            case .notPlaced(let reason):
+                phase = .failed(reason)
+            case .refused(let rejection):
+                await reject(rejection, prepared: prepared, mayRepair: mayRepair)
+            case .unknown:
                 phase = .uncertain
             }
-        } catch {
-            phase = .uncertain
         }
     }
 

@@ -339,8 +339,11 @@ struct PerpFailure: Equatable {
         case RelayerClient.RelayerError.timedOut:
             title = "Still going through"
             message = PerpMoneyDelay.message
-        case SignerError.signingFailed("Cancelled."), is CancellationError:
+        case SignerError.cancelled, is CancellationError:
             return nil
+        case SignerError.blocked(let reason):
+            title = "Your key is locked"
+            message = reason
         default:
             let screen = ScreenProblem(error, fallback: "Check your positions, then try again.")
             title = screen.title

@@ -480,7 +480,10 @@ struct WithdrawView: View {
             Haptics.success(enabled: environment.settings.hapticsEnabled)
         } catch let withdrawError as SessionStore.WithdrawError {
             error = withdrawError.message
-        } catch SignerError.signingFailed(let reason) {
+        } catch SignerError.cancelled {
+            // Turned down Face ID: nothing was sent, and nothing went wrong.
+            return
+        } catch SignerError.blocked(let reason) {
             error = reason
         } catch RelayerClient.RelayerError.timedOut {
             error = "Polymarket is taking a while. Check your balance in a minute before trying again."

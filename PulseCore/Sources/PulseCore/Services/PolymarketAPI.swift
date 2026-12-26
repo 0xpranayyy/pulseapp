@@ -579,18 +579,19 @@ public actor ClobService {
 
     /// Refreshes the CLOB's cached balance and allowances for the account,
     /// required after approvals change.
-    public func updateBalanceAllowance(signatureType: SignatureType) async throws {
+    /// `patience` limits it to one try of that many seconds.
+    public func updateBalanceAllowance(signatureType: SignatureType, patience: TimeInterval? = nil) async throws {
         _ = try await client.data(for: HTTPRequest(
             path: "/balance-allowance/update",
             query: ["asset_type": "COLLATERAL", "signature_type": String(signatureType.rawValue)],
-            requiresAuth: true
+            requiresAuth: true, patience: patience
         ))
     }
 
     /// Refreshes the exchange's view of an outcome-token allowance:
     /// `CONDITIONAL` for CTF positions, `CONDITIONAL-V2` for V2 positions.
     public func updateConditionalAllowance(
-        tokenId: String, isProtocolV2: Bool, signatureType: SignatureType
+        tokenId: String, isProtocolV2: Bool, signatureType: SignatureType, patience: TimeInterval? = nil
     ) async throws {
         _ = try await client.data(for: HTTPRequest(
             path: "/balance-allowance/update",
@@ -599,7 +600,7 @@ public actor ClobService {
                 "token_id": tokenId,
                 "signature_type": String(signatureType.rawValue)
             ],
-            requiresAuth: true
+            requiresAuth: true, patience: patience
         ))
     }
 
