@@ -1,3 +1,4 @@
+#if PERPS
 import Foundation
 
 /// The key Pulse trades perps with: made on the phone, approved once by the
@@ -201,3 +202,4 @@ enum PerpDecimal {
         return text == "-0" ? "0" : text
     }
 }
+#endif

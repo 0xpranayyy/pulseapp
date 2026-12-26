@@ -1,3 +1,4 @@
+#if PERPS
 import SwiftUI
 import Observation
 import PulseCore
@@ -416,4 +417,5 @@ extension PerpsAccountStore {
         setDemo(PerpAccount(portfolio: Self.portfolio(positions, cash: account.portfolio.available + dollars), exits: account.exits))
     }
 }
+#endif
 #endif

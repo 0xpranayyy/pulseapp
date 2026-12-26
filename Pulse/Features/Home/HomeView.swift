@@ -283,7 +283,9 @@ struct HomeView: View {
     @State private var isFolded = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var league: LeagueStore.Shortcut? = ScreenshotRoute.is("league") ? LeagueStore.shortcuts.first : nil
+    #if PERPS
     @State private var perp: PerpRoute?
+    #endif
     private var theme: Palette.Theme { Palette.Tabs.fallback }
 
     private enum Anchor {
@@ -311,7 +313,9 @@ struct HomeView: View {
                 if let paper = environment.paper.paper { PaperView(paper: paper) }
             }
             .navigationDestination(isPresented: $showsMostTraded) { CategoryPage(title: "Most traded", slug: nil) }
+            #if PERPS
             .navigationDestination(item: $perp) { PerpMarketView(id: $0.id) }
+            #endif
             .navigationDestination(item: $league) { league in
                 CategoryPage(title: league.title, slug: league.tagSlug)
             }
@@ -325,7 +329,7 @@ struct HomeView: View {
         }
         .task {
             environment.leagues.load()
-            #if DEBUG
+            #if DEBUG && PERPS
             if let current = ScreenshotRoute.current, current.hasPrefix("perp-") {
                 if environment.perps.isEmpty { await environment.perps.load() }
                 let base = ["perp-short", "perp-risky"].contains(current) ? "ETH" : current == "perp-company" ? "OPENAI" : "BTC"
@@ -417,15 +421,20 @@ struct HomeView: View {
     }
 
     /// The tabs across the top: what's popular, then the topics.
-    private static let tabIDs = ["home", "new", "live", "perps", "sports", "crypto", "politics", "economy", "culture",
-                                 "tech", "world", "geopolitics", "science"]
+    private static let tabIDs: [String] = {
+        var ids = ["home", "new", "live", "sports", "crypto", "politics", "economy", "culture",
+                   "tech", "world", "geopolitics", "science"]
+        #if PERPS
+        ids.insert("perps", at: 3)
+        #endif
+        return ids
+    }()
 
     private func homeTabs(_ model: HomeViewModel) -> [PulseTabs<String>.Item] {
         Self.tabIDs.map { id in
             let title = switch id {
             case "home": "Popular"
             case "live": "Live"
-            case "perps": "Perps"
             default: ExploreViewModel.Category.all.first { $0.id == id }?.title ?? id.capitalized
             }
             return .init(id: id, title: title, isLive: id == "live" && !model.live.isEmpty)
@@ -534,7 +543,7 @@ struct HomeView: View {
             let requested = homeTab
             guard requested != visibleTab else { return }
             if requested != "home" {
-                let next: any HomeTopicModel = requested == "perps" ? environment.perps : model.model(for: requested)
+                let next = topicModel(requested, model)
                 if next.state != .loaded, next.isEmpty {
                     if let list = next as? CategoryFeedModel { await list.load(rowsOnly: true) } else { await next.load() }
                 }
@@ -547,12 +556,21 @@ struct HomeView: View {
         }
     }
 
+    private func topicModel(_ id: String, _ model: HomeViewModel) -> any HomeTopicModel {
+        #if PERPS
+        if id == "perps" { return environment.perps }
+        #endif
+        return model.model(for: id)
+    }
+
     @ViewBuilder
     private func topicPage(_ model: HomeViewModel) -> some View {
         switch visibleTab {
         case "new": NewTopic(model: model.newest) { open($0) }
         case "live": LiveTopic(model: model.liveGames) { open($0) }
+        #if PERPS
         case "perps": PerpsTopic(store: environment.perps) { perp = PerpRoute(id: $0) }
+        #endif
         case "sports": SportsTopic(model: model.sports) { open($0) }
         case "crypto":
             CryptoTopic(model: model.crypto, open: { open($0) },

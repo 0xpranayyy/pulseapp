@@ -26,12 +26,17 @@ struct DeleteAccountView: View {
     /// Polymarket, so they don't count here.
     private var leftInWallet: Double {
         guard !session.isLinked else { return 0 }
-        return (session.availableBalance ?? 0) + (session.portfolioValue ?? 0) + leftInPerps
+        return (session.availableBalance ?? 0) + (session.portfolioValue ?? 0) + environment.separateBalance
     }
 
-    /// Perps keeps its own balance, and it goes with the wallet too.
-    private var leftInPerps: Double {
-        environment.perpsAccount.isReady ? environment.perpsAccount.total : 0
+    private var leftNotice: String {
+        #if PERPS
+        // Perps keeps its own balance, and it goes with the wallet too.
+        if environment.separateBalance > 0.01 {
+            return "You still have \(Format.currency(leftInWallet)) in this account, \(Format.currency(environment.separateBalance)) of it in Perps. Move that back to your wallet, then withdraw it all before deleting."
+        }
+        #endif
+        return "You still have \(Format.currency(leftInWallet)) in this account. Withdraw it before deleting."
     }
 
     var body: some View {
@@ -54,9 +59,7 @@ struct DeleteAccountView: View {
 
                     if leftInWallet > 0.01 {
                         InlineNotice(
-                            message: leftInPerps > 0.01
-                                ? "You still have \(Format.currency(leftInWallet)) in this account, \(Format.currency(leftInPerps)) of it in Perps. Move that back to your wallet, then withdraw it all before deleting."
-                                : "You still have \(Format.currency(leftInWallet)) in this account. Withdraw it before deleting.",
+                            message: leftNotice,
                             kind: .caution,
                             actionTitle: session.canWithdraw ? "Withdraw" : nil
                         ) { showsWithdraw = true }

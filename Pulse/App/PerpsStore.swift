@@ -1,3 +1,4 @@
+#if PERPS
 import SwiftUI
 import Observation
 import PulseCore
@@ -119,3 +120,4 @@ final class PerpsStore: HomeTopicModel {
         }
     }
 }
+#endif

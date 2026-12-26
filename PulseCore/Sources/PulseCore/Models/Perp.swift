@@ -1,3 +1,4 @@
+#if PERPS
 import Foundation
 
 // Polymarket Perps: markets on a price itself, with no end date. Shapes from
@@ -534,3 +535,4 @@ public enum PerpFormat {
         value.formatted(.number.precision(.fractionLength(places)).grouping(.automatic).locale(Locale(identifier: "en_US")))
     }
 }
+#endif

@@ -75,6 +75,26 @@ The app itself is compiled on [Codemagic](RELEASING.md). The `ios-screenshots` w
 
 `Supporting/screenshots/capture.sh` lists the rest. Debug builds can also be started with `-PulseData stress` (very long names, broken pictures, absurd numbers) or `-PulseData offline`.
 
+## The App Store version
+
+The App Store version has no perps; every other build does. It's one source
+tree and one switch:
+
+- `PULSE_APP_STORE=1` leaves the `PERPS` condition undefined in
+  `PulseCore/Package.swift`, and the workflow empties `PULSE_FEATURES` from
+  `Config.xcconfig`, which does the same for the app.
+- Anything about perps sits inside `#if PERPS`, copy included.
+  `Supporting/check_sources.py` fails if something is outside it.
+- `Supporting/check_perps.sh` opens the built app and fails if perps are in the
+  App Store version, or missing from any other.
+
+To upload it, start **Pulse → App Store version (no perps)** on Codemagic. To
+look at it first, run **Pulse · screenshots** with `PULSE_APP_STORE=1` and
+`ONLY=store`. Core tests: `PULSE_APP_STORE=1 swift test`.
+
+Someone with money in Perps can't see it in the App Store version, so close
+positions and move the money back before changing to it.
+
 ## Hot reload in the Simulator
 
 Save a `.swift` file and the running app shows the change in about a second,

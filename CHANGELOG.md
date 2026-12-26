@@ -3,6 +3,19 @@
 What changed in Pulse, newest first, by TestFlight build. The version is 1.0
 throughout; the number in brackets is the build. Times are UTC.
 
+## Next build
+
+**App**
+- **An App Store version without perps (new):** the first version for the App
+  Store leaves perps out: no Perps tab, positions, balance or trading. The code
+  isn't in that app at all, rather than switched off. TestFlight builds for our
+  own testers keep perps as they are.
+
+**Behind the scenes**
+- The App Store version has its own upload, started by hand. It opens the
+  finished app and stops if it finds any trace of perps.
+- Tests now run on both versions.
+
 ## Build 51: 25 Dec, 19:42
 
 **App**

@@ -368,6 +368,25 @@ def check_async_tuples():
                     yield f"{path.name}:{i + 1}: a tuple returned from an async closure"
 
 
+def check_perps_switch():
+    """The App Store version has no perps: they compile only under PERPS, so
+    nothing outside `#if PERPS` may name them, in code or in copy."""
+    named = re.compile(r"\b\w*[Pp]erps\b|\b\w*Perps?[A-Z]\w*|\bperp\b|perp-|[Pp]erpetual|[Ll]iquidat|[Ll]everage")
+    for path in app_files + core_files:
+        # One entry per open #if: True while inside the PERPS side of one.
+        inside = []
+        for number, line in enumerate(strip_comments(path.read_text()).split("\n"), 1):
+            word = line.strip()
+            if word.startswith("#if"):
+                inside.append(word in ("#if PERPS", "#if DEBUG && PERPS"))
+            elif word.startswith("#else"):
+                inside[-1] = False
+            elif word.startswith("#endif"):
+                inside.pop()
+            elif not any(inside) and (found := named.search(line)):
+                yield f"{path.name}:{number}: '{found.group(0)}' is outside #if PERPS"
+
+
 def main() -> int:
     checks = [
         ("undeclared properties", check_undeclared_properties),
@@ -382,6 +401,7 @@ def main() -> int:
         ("privacy declarations", check_privacy_declarations),
         ("hot reload scope", check_hot_reload_scope),
         ("tuples from async closures", check_async_tuples),
+        ("perps behind the switch", check_perps_switch),
     ]
     total = 0
     for label, fn in checks:

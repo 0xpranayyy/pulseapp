@@ -1,3 +1,4 @@
+#if PERPS
 import SwiftUI
 import PulseCore
 
@@ -394,3 +395,4 @@ struct PerpBasicsView: View {
         .presentationDetents([.large])
     }
 }
+#endif

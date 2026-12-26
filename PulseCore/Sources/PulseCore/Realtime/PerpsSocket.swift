@@ -1,3 +1,4 @@
+#if PERPS
 import Foundation
 #if canImport(FoundationNetworking)
 import FoundationNetworking
@@ -205,3 +206,4 @@ public actor PerpsSocket {
         return prices
     }
 }
+#endif

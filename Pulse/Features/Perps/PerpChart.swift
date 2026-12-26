@@ -1,3 +1,4 @@
+#if PERPS
 import SwiftUI
 import Charts
 import PulseCore
@@ -185,3 +186,4 @@ struct PerpRangePicker: View {
         .background(Brand.card, in: .capsule)
     }
 }
+#endif

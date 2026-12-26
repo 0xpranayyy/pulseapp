@@ -67,7 +67,10 @@ enum ScreenshotRoute {
     static var homeTopic: String? {
         guard let current, current.hasPrefix("home-") else { return nil }
         let id = String(current.dropFirst("home-".count))
-        return ["new", "live", "perps", "sports", "crypto", "politics"].contains(id) ? id : nil
+        #if PERPS
+        if id == "perps" { return id }
+        #endif
+        return ["new", "live", "sports", "crypto", "politics"].contains(id) ? id : nil
     }
 
     /// `combo` (picking), `combo-world`, `combo-game`, `combo-props`,
@@ -141,7 +144,10 @@ enum ScreenshotRoute {
         case "search", "search-switch", "search-results", "search-empty", "filters": .explore
         case "tabmotion": .home
         case "combo-held": .portfolio
-        case let screen? where screen.hasPrefix("combo") || screen.hasPrefix("perp-") || screen == "home-perps": .home
+        case let screen? where screen.hasPrefix("combo"): .home
+        #if PERPS
+        case let screen? where screen.hasPrefix("perp-") || screen == "home-perps": .home
+        #endif
         case let screen? where screen.hasPrefix("portfolio"): .portfolio
         case let screen? where screen.hasPrefix("activity"): .activity
         case "live": .live

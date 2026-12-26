@@ -1,3 +1,4 @@
+#if PERPS
 import SwiftUI
 import PulseCore
 
@@ -508,3 +509,4 @@ private struct PerpOpenedView: View {
         }
     }
 }
+#endif

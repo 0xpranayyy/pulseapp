@@ -1,3 +1,4 @@
+#if PERPS
 import Foundation
 #if canImport(FoundationNetworking)
 import FoundationNetworking
@@ -81,3 +82,4 @@ public enum PerpRange: String, Sendable, Hashable, CaseIterable, Identifiable {
         }
     }
 }
+#endif

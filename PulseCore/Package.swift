@@ -1,6 +1,11 @@
 // swift-tools-version: 6.0
 import PackageDescription
 
+// The App Store version is built without perps: PULSE_APP_STORE=1 leaves the
+// code out of the binary, here and in the app (see PULSE_FEATURES in
+// Config.xcconfig). Every other build has them.
+let features: [SwiftSetting] = Context.environment["PULSE_APP_STORE"] == "1" ? [] : [.define("PERPS")]
+
 let package = Package(
     name: "PulseCore",
     platforms: [.iOS(.v17), .macOS(.v14)],
@@ -22,12 +27,14 @@ let package = Package(
             dependencies: [
                 .product(name: "P256K", package: "swift-secp256k1"),
                 .product(name: "Crypto", package: "swift-crypto")
-            ]
+            ],
+            swiftSettings: features
         ),
         .testTarget(
             name: "PulseCoreTests",
             dependencies: ["PulseCore"],
-            resources: [.copy("Fixtures")]
+            resources: [.copy("Fixtures")],
+            swiftSettings: features
         )
     ]
 )

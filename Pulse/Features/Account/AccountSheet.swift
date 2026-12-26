@@ -151,8 +151,10 @@ struct AccountSheet: View {
                     // The same three parts, and the same total, as Portfolio.
                     FlowLayout(spacing: Layout.Space.s, lineSpacing: Layout.Space.xxs) {
                         legend(Brand.ink, session.availableBalance, "cash")
-                        legend(Brand.markLilac, session.portfolioValue, perps >= 0.01 ? "predictions" : "in positions")
-                        if perps >= 0.01 { legend(Brand.inkTertiary, perps, "perps") }
+                        legend(Brand.markLilac, session.portfolioValue, environment.separateBalance >= 0.01 ? "predictions" : "in positions")
+                        #if PERPS
+                        if environment.separateBalance >= 0.01 { legend(Brand.inkTertiary, environment.separateBalance, "perps") }
+                        #endif
                     }
                     Text(accountLine(address))
                         .font(Typography.caption)
@@ -184,12 +186,7 @@ struct AccountSheet: View {
 
     private var total: Double? {
         guard session.availableBalance != nil || session.portfolioValue != nil else { return nil }
-        return (session.availableBalance ?? 0) + (session.portfolioValue ?? 0) + perps
-    }
-
-    /// Perps money sits apart at Polymarket, but it's still yours.
-    private var perps: Double {
-        environment.perpsAccount.isReady ? environment.perpsAccount.total : 0
+        return (session.availableBalance ?? 0) + (session.portfolioValue ?? 0) + environment.separateBalance
     }
 
     private func legend(_ color: Color, _ amount: Double?, _ label: String) -> some View {

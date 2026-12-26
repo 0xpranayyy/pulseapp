@@ -1,3 +1,4 @@
+#if PERPS
 import SwiftUI
 import PulseCore
 
@@ -215,3 +216,4 @@ private struct PerpLead: View {
             .contentTransition(.numericText(value: market.price))
     }
 }
+#endif

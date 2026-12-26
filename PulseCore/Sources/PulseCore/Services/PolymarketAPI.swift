@@ -13,9 +13,11 @@ public enum PolymarketHost {
     public static let userSocket = URL(string: "wss://ws-subscriptions-clob.polymarket.com/ws/user")!
     /// Prices and trades for combos (several picks as one position).
     public static let combos = URL(string: "https://combos-rfq-gateway-requester-api.polymarket.com")!
+    #if PERPS
     /// Perps: trading a price itself, with no end date.
     public static let perps = URL(string: "https://api.perpetuals.polymarket.com")!
     public static let perpsSocket = URL(string: "wss://ws.perpetuals.polymarket.com/v1/ws")!
+    #endif
     /// Live scores for every game in progress. Public; no subscription.
     public static let sportsSocket = URL(string: "wss://sports-api.polymarket.com/ws")!
 }
@@ -32,9 +34,11 @@ public struct PulseConfiguration: Sendable {
     /// public identifier, not a secret.
     public static let pulseBuilderCode = "0xbf6c25151535c7ab13e362497953bb4dbd848abe07222e53bb075c936c179377"
 
+    #if PERPS
     /// Pulse's builder account for perps, which goes by address instead
     /// of a code. Public too.
     public static let pulsePerpsBuilder = "0x3b72D01897B202624d90b0594e74254AFe3e96Ed"
+    #endif
 
     /// The builder code signed into orders. `nil` (tests only) means none,
     /// and `TradingService` then refuses to submit.

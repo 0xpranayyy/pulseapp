@@ -1,3 +1,4 @@
+#if PERPS
 import Foundation
 #if canImport(FoundationNetworking)
 import FoundationNetworking
@@ -553,3 +554,4 @@ extension PerpsTradingService {
                                                        headers: ["Content-Type": "application/json"]))
     }
 }
+#endif

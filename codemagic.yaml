@@ -36,6 +36,7 @@ workflows:
             -IDEBuildingContinueBuildingAfterErrors=YES \
             SWIFT_COMPILATION_MODE=wholemodule \
             CODE_SIGNING_ALLOWED=NO \
+            ${PULSE_APP_STORE:+PULSE_FEATURES=} \
             2>&1 | tee build_logs/xcodebuild.log | grep -E "error:|warning: .*\.swift|\*\* BUILD" || true
           # Every error, with file and line, at the end of the log.
           echo "---- errors ----"
@@ -43,6 +44,9 @@ workflows:
           grep -q "\*\* BUILD SUCCEEDED \*\*" build_logs/xcodebuild.log
     artifacts:
       - build_logs/*.log
+
+  # Set PULSE_APP_STORE=1 on any workflow here to build the App Store version,
+  # which has no perps.
 
   # Launches the Debug build in the Simulator on every screen, light and
   # dark, and saves screenshots as artifacts. Needs no Apple credentials.
@@ -226,17 +230,17 @@ workflows:
     instance_type: mac_mini_m2
     max_build_duration: 60
 
-    integrations:
+    integrations: &store_integrations
       # The team's App Store Connect API key, as named in Codemagic → Team
       # settings → Integrations → Developer Portal. One key serves every app
       # on the Apple account; it was first added for hoyakerii.
       app_store_connect: hoyakerii-asc
 
-    environment:
+    environment: &store_environment
       xcode: latest
       groups:
         - appstore_credentials # CERTIFICATE_PRIVATE_KEY (secure)
-      vars:
+      vars: &store_vars
         BUNDLE_ID: com.pulse.polymarket
         XCODE_PROJECT: Pulse.xcodeproj
         XCODE_SCHEME: Pulse
@@ -252,7 +256,7 @@ workflows:
           include: true
       cancel_previous_builds: true
 
-    scripts:
+    scripts: &store_scripts
       - name: Set up keychain
         script: keychain initialize
 
@@ -351,16 +355,36 @@ workflows:
           xcode-project build-ipa \
             --project "$XCODE_PROJECT" \
             --scheme "$XCODE_SCHEME" \
-            --archive-xcargs "CURRENT_PROJECT_VERSION=$PULSE_BUILD_NUMBER"
+            --archive-xcargs "CURRENT_PROJECT_VERSION=$PULSE_BUILD_NUMBER ${PULSE_APP_STORE:+PULSE_FEATURES=}"
 
-    artifacts:
+      - name: Check perps are in or out
+        script: bash Supporting/check_perps.sh "$(ls build/ios/ipa/*.ipa | head -1)"
+
+    artifacts: &store_artifacts
       - build/ios/ipa/*.ipa
       - /tmp/xcodebuild_logs/*.log
 
-    publishing:
+    publishing: &store_publishing
       app_store_connect:
         auth: integration
         # Builds go to internal testers as soon as Apple processes them. Submitting to external
         # beta review needs Test Information filled in on App Store Connect first (feedback email,
         # review contact), so it stays off until that is done.
         submit_to_testflight: false
+
+  # The version for App Review: the same app without perps, compiled out and
+  # checked before it's uploaded. Started by hand only. It lands in TestFlight
+  # like any build; choose it on the version's page in App Store Connect.
+  ios-app-store:
+    name: Pulse → App Store version (no perps)
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    integrations: *store_integrations
+    environment:
+      <<: *store_environment
+      vars:
+        <<: *store_vars
+        PULSE_APP_STORE: "1"
+    scripts: *store_scripts
+    artifacts: *store_artifacts
+    publishing: *store_publishing

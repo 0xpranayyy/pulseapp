@@ -1,3 +1,4 @@
+#if PERPS
 import Foundation
 
 public enum PerpSide: String, Sendable, Hashable, CaseIterable {
@@ -316,3 +317,4 @@ public struct PerpPortfolio: Sendable, Hashable, Decodable {
         }
     }
 }
+#endif

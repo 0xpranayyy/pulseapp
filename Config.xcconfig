@@ -42,5 +42,11 @@ PULSE_RELAY_URL = https:/$()/pulse-relay.pulse-markets.workers.dev
 // so trades placed through Pulse are attributed to this builder profile.
 POLYMARKET_BUILDER_CODE = 0xbf6c25151535c7ab13e362497953bb4dbd848abe07222e53bb075c936c179377
 
+// What this build has beyond the App Store version. Perps are left out of that
+// one: its workflow (ios-app-store in codemagic.yaml) empties this value and
+// sets PULSE_APP_STORE=1, which PulseCore/Package.swift reads.
+PULSE_FEATURES = PERPS
+SWIFT_ACTIVE_COMPILATION_CONDITIONS = $(inherited) $(PULSE_FEATURES)
+
 // Builder fee rates are read live from Polymarket (your builder profile),
 // so they are always the rates you set there.

@@ -148,21 +148,32 @@ struct ComboAccessory: View {
     }
 }
 
+/// What rides above the tabs. One thing at a time, most urgent first.
+enum HeldStrip {
+    /// Just started, and its prices are moving.
+    case combo
+    #if PERPS
+    /// Ahead of a prediction: this one can be closed by force.
+    case perp(PerpPosition)
+    #endif
+    case position(Position)
+}
+
 extension View {
     /// The strip shows only while there's something in it. Hiding it needs
     /// iOS 26.1; on 26.0 the bar goes without it rather than show an empty pill.
     @ViewBuilder
-    func heldAccessory(_ position: Position?, perp: PerpPosition?, hasCombo: Bool, openCombo: @escaping () -> Void,
-                       openPerp: @escaping (Int) -> Void, open: @escaping () -> Void) -> some View {
+    func heldAccessory(_ held: HeldStrip?, open: @escaping (HeldStrip) -> Void) -> some View {
         if #available(iOS 26.1, *) {
-            tabViewBottomAccessory(isEnabled: position != nil || perp != nil || hasCombo) {
-                if hasCombo {
-                    ComboAccessory(open: openCombo)
-                } else if let perp {
-                    // Ahead of a prediction: this one can be closed by force.
-                    PerpAccessory(position: perp) { openPerp(perp.id) }
-                } else if let position {
-                    PositionAccessory(position: position, open: open)
+            tabViewBottomAccessory(isEnabled: held != nil) {
+                if let held {
+                    switch held {
+                    case .combo: ComboAccessory { open(held) }
+                    #if PERPS
+                    case .perp(let position): PerpAccessory(position: position) { open(held) }
+                    #endif
+                    case .position(let position): PositionAccessory(position: position) { open(held) }
+                    }
                 }
             }
         } else {

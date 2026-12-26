@@ -210,12 +210,13 @@ xcodebuild build \
   -project Pulse.xcodeproj -scheme Pulse -configuration Debug \
   -destination "id=$UDID" -derivedDataPath build/dd \
   -skipPackagePluginValidation -skipMacroValidation \
-  CODE_SIGNING_ALLOWED=NO 2>&1 | tee build_logs/screenshots-build.log | grep -E "error:|\*\* BUILD"
+  CODE_SIGNING_ALLOWED=NO ${PULSE_APP_STORE:+PULSE_FEATURES=} 2>&1 | tee build_logs/screenshots-build.log | grep -E "error:|\*\* BUILD"
 # A failed build must stop the run: capturing would only film the last
 # good app, or nothing.
 grep -q "\*\* BUILD SUCCEEDED \*\*" build_logs/screenshots-build.log || { echo "Build failed"; exit 1; }
 APP=$(find build/dd/Build/Products -maxdepth 2 -name "Pulse.app" -path "*iphonesimulator*" | head -1)
 [ -n "$APP" ] || { echo "No Pulse.app built"; exit 1; }
+bash Supporting/check_perps.sh "$APP" || exit 1
 xcrun simctl install "$UDID" "$APP"
 
 # DATA (stress, offline) and PREFIX are set by the stress runs below.
@@ -707,6 +708,22 @@ if [ "${ONLY:-}" = combos ]; then
   xcrun simctl ui "$UDID" content_size large
   DATA=stress PREFIX=stress-
   for screen in combo combo-review; do shoot dark "$screen" 11; done
+  unset DATA PREFIX
+  ls "$OUT"
+  exit 0
+fi
+
+# ONLY=store: every screen that perps touch. With PULSE_APP_STORE=1 it shows
+# the App Store version, where none of them may appear.
+if [ "${ONLY:-}" = store ]; then
+  DATA=demo
+  for screen in home home-live home-crypto home-sports home-new home-lower portfolio portfolio-lower portfolio-money drawer delete profile \
+                market game search live activity combo-review; do shoot dark "$screen" 13; done
+  for screen in home portfolio drawer; do shoot light "$screen" 13; done
+  xcrun simctl ui "$UDID" content_size accessibility-extra-extra-extra-large
+  PREFIX=large-
+  for screen in home portfolio drawer; do shoot dark "$screen" 13; done
+  xcrun simctl ui "$UDID" content_size large
   unset DATA PREFIX
   ls "$OUT"
   exit 0

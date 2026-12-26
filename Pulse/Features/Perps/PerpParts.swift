@@ -1,3 +1,4 @@
+#if PERPS
 import SwiftUI
 import Charts
 import PulseCore
@@ -229,3 +230,4 @@ struct PerpCard: View {
         .accessibilityAddTraits(.isButton)
     }
 }
+#endif

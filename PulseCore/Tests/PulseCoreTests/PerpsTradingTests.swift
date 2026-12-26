@@ -1,3 +1,4 @@
+#if PERPS
 import XCTest
 #if canImport(FoundationNetworking)
 import FoundationNetworking
@@ -420,3 +421,4 @@ private final class Exchange: URLProtocol, @unchecked Sendable {
         }
     }
 }
+#endif

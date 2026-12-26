@@ -27,6 +27,7 @@ public struct RegionStatus: Codable, Sendable, Equatable {
         return code == "US" || code == "GB" || code == "NL" ? "the \(name)" : name
     }
 
+    #if PERPS
     /// Perps have their own list, longer than the one for prediction
     /// markets: https://docs.polymarket.com/perps/faq. The occupied regions
     /// of Ukraine are on both.
@@ -38,6 +39,7 @@ public struct RegionStatus: Codable, Sendable, Equatable {
     public var perpsNotice: String {
         "Polymarket doesn’t offer perps in \(placeName). You can still watch prices and close positions."
     }
+    #endif
 
     public var notice: String {
         "Polymarket doesn’t accept orders from \(placeName). You can still browse markets, withdraw and redeem."

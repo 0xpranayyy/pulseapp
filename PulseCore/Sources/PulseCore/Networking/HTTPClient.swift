@@ -121,9 +121,11 @@ public struct HTTPRequest: Sendable {
     // Asking for a combo price has no lookup if the answer is lost, so a
     // retry would open a second request.
     var allowsAutomaticRetry: Bool {
+        #if PERPS
         // Perps commands that change something go once: adding money to a
         // position twice would move it twice.
         if method != .get, path.hasPrefix("/v1/trade/") || path == "/v1/account/withdraw" { return false }
+        #endif
         return !(method == .post && (path == "/order" || path == ComboService.requestsPath))
     }
 

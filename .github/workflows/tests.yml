@@ -16,7 +16,13 @@ concurrency:
 
 jobs:
   core:
-    name: App core
+    # Twice: as testers have it, and as the App Store version without perps.
+    name: App core${{ matrix.store == '1' && ' (App Store version)' || '' }}
+    strategy:
+      matrix:
+        store: ["", "1"]
+    env:
+      PULSE_APP_STORE: ${{ matrix.store }}
     runs-on: ubuntu-24.04
     container: swift:6.2-noble
     timeout-minutes: 20
@@ -25,7 +31,7 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: PulseCore/.build
-          key: core-${{ hashFiles('PulseCore/Package.resolved', 'PulseCore/Package.swift') }}
+          key: core${{ matrix.store }}-${{ hashFiles('PulseCore/Package.resolved', 'PulseCore/Package.swift') }}
       - run: swift test
         working-directory: PulseCore
 

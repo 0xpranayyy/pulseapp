@@ -297,6 +297,25 @@ struct RootView: View {
         }
     }
 
+    private var heldStrip: HeldStrip? {
+        guard !chrome.isCovered else { return nil }
+        if !environment.comboDraft.draft.legs.isEmpty { return .combo }
+        guard selection != .portfolio else { return nil }
+        #if PERPS
+        if let position = environment.perpsAccount.mostAtRisk { return .perp(position) }
+        #endif
+        return heldPositions.top.map(HeldStrip.position)
+    }
+
+    /// A perps position near its forced close comes before the crash note.
+    private var isAlarmShowing: Bool {
+        #if PERPS
+        environment.perpsAccount.alarm != nil
+        #else
+        false
+        #endif
+    }
+
     private var tabs: some View {
         TabView(selection: selectionBinding) {
             Tab(value: AppTab.home) {
@@ -326,40 +345,25 @@ struct RootView: View {
         }
         // D · what you hold rides above the tabs, except over Portfolio,
         // where it would cover the same position it repeats.
-        .heldAccessory(!chrome.isCovered && selection != .portfolio ? heldPositions.top : nil,
-                       perp: !chrome.isCovered && selection != .portfolio ? environment.perpsAccount.mostAtRisk : nil,
-                       hasCombo: !chrome.isCovered && !environment.comboDraft.draft.legs.isEmpty,
-                       openCombo: { chrome.combo = environment.comboDraft.draft.isReady ? .review : .pick },
-                       openPerp: { chrome.perp = $0 }) {
-            if selection != .portfolio { selection = .portfolio }
+        .heldAccessory(heldStrip) { strip in
+            switch strip {
+            case .combo: chrome.combo = environment.comboDraft.draft.isReady ? .review : .pick
+            #if PERPS
+            case .perp(let position): chrome.perp = position.id
+            #endif
+            case .position: if selection != .portfolio { selection = .portfolio }
+            }
         }
         .task(id: environment.session.address) {
             await heldPositions.follow(address: environment.session.address,
                                        data: environment.data, clob: environment.clob)
         }
-        .task(id: FollowKey(address: environment.session.address, isActive: scenePhase == .active)) {
-            guard scenePhase == .active else { return }
-            await environment.perpsAccount.follow()
-        }
-        .sheet(item: Binding(get: { chrome.perp.map(PerpRoute.init) }, set: { chrome.perp = $0?.id })) { route in
-            PerpPositionView(id: route.id)
-        }
-        .overlay(alignment: .top) {
-            if let alarm = environment.perpsAccount.alarm, chrome.perp == nil {
-                PerpAlarm(position: alarm) {
-                    chrome.perp = alarm.id
-                    environment.perpsAccount.alarm = nil
-                } dismiss: {
-                    environment.perpsAccount.alarm = nil
-                }
-                .padding(.top, Layout.Space.xs)
-                .transition(.move(edge: .top).combined(with: .opacity))
-            }
-        }
-        .animation(Motion.standard, value: environment.perpsAccount.alarm?.id)
+        #if PERPS
+        .modifier(PerpsShell(chrome: chrome))
+        #endif
         .overlay(alignment: .top) {
             let reports = environment.crashReports
-            if reports.shouldAsk, environment.settings.hasOnboarded, environment.perpsAccount.alarm == nil {
+            if reports.shouldAsk, environment.settings.hasOnboarded, !isAlarmShowing {
                 CrashNote(send: { reports.send() }, dismiss: { reports.discard() })
                     .padding(.top, Layout.Space.xs)
                     .transition(.move(edge: .top).combined(with: .opacity))
@@ -434,15 +438,6 @@ struct RootView: View {
     }
 }
 
-/// A perps market, by its number.
-struct PerpRoute: Identifiable, Hashable { let id: Int }
-
-/// Starts the perps follower again for a new account or a return to the app.
-private struct FollowKey: Hashable {
-    let address: String?
-    let isActive: Bool
-}
-
 /// State the app shell shares with its screens.
 @Observable
 @MainActor
@@ -462,8 +457,10 @@ final class AppChrome {
     /// The combo being built, over whatever screen asked for it.
     var combo: ComboFlow.Start?
 
+    #if PERPS
     /// The perps position being managed, over whatever screen asked.
     var perp: Int?
+    #endif
 
     /// Screens on top that hide the tab bar, such as a market.
     private(set) var covers: Set<UUID> = []

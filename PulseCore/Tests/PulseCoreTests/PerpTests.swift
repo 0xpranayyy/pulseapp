@@ -1,3 +1,4 @@
+#if PERPS
 import XCTest
 @testable import PulseCore
 
@@ -298,3 +299,4 @@ final class PerpTests: XCTestCase {
         XCTAssertThrowsError(try JSONDecoder().decode(PerpPortfolio.self, from: Data(broken.utf8)))
     }
 }
+#endif

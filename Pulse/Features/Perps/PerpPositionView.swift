@@ -1,3 +1,4 @@
+#if PERPS
 import SwiftUI
 import PulseCore
 
@@ -758,3 +759,4 @@ struct PerpHoldings: View {
         .background(Brand.card, in: .rect(cornerRadius: Layout.Radius.medium))
     }
 }
+#endif
