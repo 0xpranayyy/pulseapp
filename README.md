@@ -19,7 +19,7 @@
 - **Live games:** the score, the plays and the odds moving together.
 - **Trade:** buy, sell, set limit orders and cash out early. Every result prints a receipt.
 - **Combos:** two or more picks with one payout, and clashing picks caught before you buy.
-- **Perps:** long or short with a stop loss on from the start, and the forced-close price always in view.
+- **Perps (test builds only for now):** long or short with a stop loss on from the start, and the forced-close price always in view.
 - **Portfolio:** cash, predictions, combos and perps in one total, with deposits and withdrawals.
 - **Daily call:** one free prediction a day, no money involved, and a record of how often you're right.
 
