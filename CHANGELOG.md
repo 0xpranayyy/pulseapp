@@ -31,6 +31,8 @@ throughout; the number in brackets is the build. Times are UTC.
 - Orders are for exactly the shares and price you typed. About one in seven
   came out a hair different: selling 2.28 shares sold 2.27, and a very small
   limit order could miss its price. "Max" no longer drops a cent either.
+- Tapping History straight after opening Activity loads it. It could say "No
+  history yet" to someone with plenty.
 - Placing an order no longer hangs when Polymarket's balance check is slow.
 
 **Behind the scenes**

@@ -43,6 +43,8 @@ final class ActivityViewModel {
     private let gamma: GammaService
     private let session: SessionStore
     private var cursor: String?
+    /// Counts loads, so the answer to an older one never lands on a newer.
+    private var generation = 0
 
     init(data: DataService, clob: ClobService, gamma: GammaService, session: SessionStore) {
         self.data = data
@@ -63,7 +65,11 @@ final class ActivityViewModel {
 
     func load(force: Bool = false) async {
         guard let address = session.address else { return }
-        guard !isLoading else { return }
+        // A forced load (another scope, pull to refresh) takes over from
+        // one in flight.
+        guard force || !isLoading else { return }
+        generation += 1
+        let current = generation, scope = scope
 
         if address != loadedAddress {
             // Another account: nothing on screen belongs to it.
@@ -78,30 +84,33 @@ final class ActivityViewModel {
         if scope == .openOrders, !session.canTrade {
             openOrders = []
             problem = nil
+            isLoading = false
             return
         }
         isLoading = true
         problem = nil
         cancelError = nil
-        cursor = nil
-        hasMore = true
-        defer { isLoading = false }
+        defer { if current == generation { isLoading = false } }
 
         do {
             switch scope {
             case .history:
                 let page = try await data.activity(user: address, limit: 50)
+                guard current == generation else { return }
                 items = page.items
                 cursor = page.nextCursor
                 hasMore = page.hasMore
             case .openOrders:
-                openOrders = try await clob.openOrders()
+                let orders = try await clob.openOrders()
+                guard current == generation else { return }
+                openOrders = orders
                 Task { await resolveOrderMarkets() }
             }
             loadedScopes.insert(scope)
         } catch let error as APIError where error == .cancelled {
             return
         } catch {
+            guard current == generation else { return }
             problem = ScreenProblem(error, fallback: scope == .openOrders
                 ? "Couldn’t load your open orders." : "Couldn’t load your history.")
         }
@@ -131,16 +140,17 @@ final class ActivityViewModel {
               items.suffix(4).contains(where: { $0.id == currentItem.id })
         else { return }
 
+        let current = generation
         isLoadingMore = true
         defer { isLoadingMore = false }
 
+        // A page that fails is asked for again as the next row comes up.
         if let page = try? await data.activity(user: address, limit: 50, cursor: cursor) {
+            guard current == generation else { return }
             let existing = Set(items.map(\.id))
             items.append(contentsOf: page.items.filter { !existing.contains($0.id) })
             self.cursor = page.nextCursor
             hasMore = page.hasMore
-        } else {
-            hasMore = false
         }
     }
 
@@ -165,6 +175,8 @@ final class ActivityViewModel {
     /// Something to show for the current scope, even if a refresh is running
     /// or just failed.
     var hasContent: Bool { loadedScopes.contains(scope) }
+    /// Whether this scope can be asked for: open orders need the connection.
+    var canLoad: Bool { scope == .history || connection == .connected }
 }
 
 struct ActivityView: View {
@@ -239,7 +251,7 @@ struct ActivityView: View {
 
         return ScrollView {
             VStack(spacing: Layout.Space.m) {
-                if model.isLoading && !model.hasContent {
+                if !model.hasContent, model.isLoading || (model.problem == nil && model.canLoad) {
                     // The shape of a row, so the list doesn't jump when it lands.
                     VStack(spacing: 0) {
                         ForEach(0..<7, id: \.self) { index in
@@ -288,7 +300,7 @@ struct ActivityView: View {
     }
 
     private func phase(_ model: ActivityViewModel) -> String {
-        if model.isLoading && !model.hasContent { return "loading" }
+        if !model.hasContent, model.isLoading || (model.problem == nil && model.canLoad) { return "loading" }
         if model.scope == .openOrders, model.connection != .connected { return "connecting" }
         if model.problem != nil && !model.hasContent { return "problem" }
         return model.scope == .history ? "history" : "orders"
