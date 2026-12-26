@@ -139,6 +139,8 @@ public actor GammaService {
         offset: Int = 0,
         sort: Sort = .volume24hr,
         tagSlug: String? = nil,
+        tagIds: [Int] = [],
+        byStart: Bool = false,
         closed: Bool? = false,
         active: Bool? = true,
         minVolume: Double? = nil,
@@ -152,8 +154,8 @@ public actor GammaService {
         var query: [String: String?] = [
             "limit": String(limit),
             "offset": String(offset),
-            "order": sort.rawValue,
-            "ascending": sort.ascending ? "true" : "false",
+            "order": byStart ? "startTime" : sort.rawValue,
+            "ascending": byStart || sort.ascending ? "true" : "false",
             "archived": "false"
         ]
         if let closed { query["closed"] = closed ? "true" : "false" }
@@ -180,7 +182,9 @@ public actor GammaService {
 
         return try await client.get(
             "/events", query: query,
-            repeated: excludingTags.isEmpty ? [:] : ["exclude_tag_id": excludingTags.map(String.init)],
+            // Several `tag_id`s mean "any of these".
+            repeated: ["tag_id": tagIds, "exclude_tag_id": excludingTags]
+                .filter { !$0.value.isEmpty }.mapValues { $0.map(String.init) },
             as: [Event].self, freshness: .list
         )
     }
@@ -195,6 +199,20 @@ public actor GammaService {
         let now = Date()
         return try await events(limit: limit, tagSlug: "games", startsAfter: now,
                                 startsBefore: now.addingTimeInterval(window))
+    }
+
+    /// One page of a league's coming games, the soonest first. Side listings
+    /// ("Exact Score") count towards the page, so 100 can be 20 matches.
+    public func leagueGames(tagIds: [Int], page: Int = 0) async throws -> [Event] {
+        try await events(limit: Self.gamesPage, offset: page * Self.gamesPage, tagIds: tagIds, byStart: true,
+                         startsAfter: Date())
+    }
+
+    public static let gamesPage = 100
+
+    /// Whether anything under these tags is open to trade.
+    public func hasOpenMarkets(tagIds: [Int]) async throws -> Bool {
+        try await !events(limit: 1, sort: .liquidity, tagIds: tagIds).isEmpty
     }
 
     /// Markets listed in the last few days, most traded first.

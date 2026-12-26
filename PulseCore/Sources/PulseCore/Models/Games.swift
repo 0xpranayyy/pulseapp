@@ -8,11 +8,18 @@ public struct SportLeague: Decodable, Hashable, Sendable {
     public let sport: String
     public let name: String?
     public let image: String?
+    /// The tag every market in the league carries.
+    public let primaryTagId: Int?
+    /// The ids of all its tags: "1,100639,101962,100350,100618".
+    public let tags: String?
 
-    public init(sport: String, name: String? = nil, image: String? = nil) {
+    public init(sport: String, name: String? = nil, image: String? = nil,
+                primaryTagId: Int? = nil, tags: String? = nil) {
         self.sport = sport
         self.name = name
         self.image = image
+        self.primaryTagId = primaryTagId
+        self.tags = tags
     }
 
     public var imageURL: URL? { image.flatMap(URL.init(string:)) }
@@ -22,7 +29,8 @@ public struct SportLeague: Decodable, Hashable, Sendable {
 
 /// The sport a game belongs to, for grouping live games into tabs.
 public enum SportFamily: String, CaseIterable, Hashable, Sendable {
-    case soccer, basketball, football, tennis, hockey, baseball, cricket, esports, fighting, other
+    case soccer, basketball, football, tennis, hockey, baseball, cricket, esports, fighting
+    case rugby, golf, racing, volleyball, handball, tableTennis, darts, other
 
     public var title: String {
         switch self {
@@ -35,6 +43,13 @@ public enum SportFamily: String, CaseIterable, Hashable, Sendable {
         case .cricket: "Cricket"
         case .esports: "Esports"
         case .fighting: "Fighting"
+        case .rugby: "Rugby"
+        case .golf: "Golf"
+        case .racing: "Racing"
+        case .volleyball: "Volleyball"
+        case .handball: "Handball"
+        case .tableTennis: "Table tennis"
+        case .darts: "Darts"
         case .other: "Other"
         }
     }
@@ -51,6 +66,13 @@ public enum SportFamily: String, CaseIterable, Hashable, Sendable {
         (.baseball, ["baseball", "mlb", "kbo", "npb"]),
         (.cricket, ["cricket"]),
         (.fighting, ["ufc", "mma", "boxing"]),
+        (.rugby, ["rugby"]),
+        (.golf, ["golf"]),
+        (.racing, ["formula1", "f1", "racing", "nascar"]),
+        (.volleyball, ["volleyball"]),
+        (.handball, ["handball"]),
+        (.tableTennis, ["table-tennis"]),
+        (.darts, ["darts"]),
     ]
 }
 

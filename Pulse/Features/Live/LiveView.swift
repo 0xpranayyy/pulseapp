@@ -11,7 +11,10 @@ final class LiveViewModel {
 
     private(set) var games: [Event] = []
     private(set) var state: State = .loading
-    var family: SportFamily? = nil
+    var family: SportFamily? = nil {
+        didSet { if family != oldValue { league = nil } }
+    }
+    var league: SportLeague?
 
     private let gamma: GammaService
     private let clob: ClobService
@@ -31,9 +34,16 @@ final class LiveViewModel {
             .sorted { $0.1 != $1.1 ? $0.1 > $1.1 : $0.0.rawValue < $1.0.rawValue }
     }
 
-    var shown: [Event] {
+    /// The games of the sport picked, in any league.
+    var ofSport: [Event] {
         guard let family else { return games }
         return games.filter { ($0.sportFamily ?? .other) == family }
+    }
+
+    var shown: [Event] {
+        let games = ofSport
+        guard let league else { return games }
+        return games.filter { $0.belongs(to: league) }
     }
 
     /// Every game in progress, one per game, at its order-book price.
@@ -48,6 +58,8 @@ final class LiveViewModel {
             if let family, !games.contains(where: { ($0.sportFamily ?? .other) == family }) {
                 self.family = nil
             }
+            // The last game of the league picked has ended.
+            if let league, !games.contains(where: { $0.belongs(to: league) }) { self.league = nil }
         } catch {
             if games.isEmpty {
                 if case .cancelled? = error as? APIError { return }
@@ -100,6 +112,8 @@ struct LiveView: View {
             environment.leagues.load()
             if model == nil { model = LiveViewModel(gamma: environment.gamma, clob: environment.clob) }
             await model?.load()
+            // `live-esports`, for the screenshots.
+            if let id = ScreenshotRoute.current, id.hasPrefix("live-") { model?.family = SportFamily(rawValue: String(id.dropFirst(5))) }
         }
         // Back from a game: catch up now, not at the next tick.
         .onChange(of: route == nil) { _, isBack in
@@ -131,6 +145,16 @@ struct LiveView: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     Color.clear.frame(height: 0).id("live.top")
+                    if let family = model.family {
+                        let leagues = environment.leagues.catalog.playing(in: family, games: model.ofSport)
+                        if leagues.count > 1 {
+                            LeagueRow(leagues: leagues, selection: model.league) { league in
+                                Haptics.selection(enabled: environment.settings.hapticsEnabled)
+                                withAnimation(Motion.standard) { model.league = league }
+                            }
+                            .padding(.vertical, Layout.Space.s)
+                        }
+                    }
                     switch model.state {
                     case .loading where model.games.isEmpty:
                         ForEach(0..<3, id: \.self) { _ in LiveGameSkeleton().swapsIn() }
@@ -199,24 +223,8 @@ struct LiveView: View {
         return [.init(id: "all", title: "All", symbol: "dot.radiowaves.left.and.right", count: model.games.count)]
             + model.families.map {
                 .init(id: $0.family.rawValue, title: $0.family.title,
-                      symbol: Self.symbol(for: $0.family), count: $0.count)
+                      symbol: $0.family.symbol, count: $0.count)
             }
-    }
-
-    /// The sport's own symbol, outline; it fills in when selected.
-    private static func symbol(for family: SportFamily) -> String {
-        switch family {
-        case .soccer: "soccerball"
-        case .basketball: "basketball"
-        case .football: "football"
-        case .tennis: "tennisball"
-        case .hockey: "hockey.puck"
-        case .baseball: "baseball"
-        case .cricket: "cricket.ball"
-        case .esports: "gamecontroller"
-        case .fighting: "figure.boxing"
-        case .other: "trophy"
-        }
     }
 }
 

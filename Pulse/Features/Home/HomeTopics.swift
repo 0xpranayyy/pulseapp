@@ -14,23 +14,32 @@ protocol HomeTopicModel: AnyObject {
     var isEmpty: Bool { get }
     func load() async
     func refreshPrices() async
+    /// The regular catch-up while the page is showing.
+    func catchUp() async
+}
+
+extension HomeTopicModel {
+    func catchUp() async { await load() }
 }
 
 // MARK: - The page
 
 /// One scroll view with a topic's loading, error and empty states, its
 /// refresh, and its price updates while it is on screen.
-struct TopicPage<Content: View>: View {
+struct TopicPage<Header: View, Content: View>: View {
     let model: any HomeTopicModel
     /// Reload the list, not just its prices, every this many ten-second ticks.
     var reloadTicks = 6
     var emptyTitle = "Nothing open here"
     var emptyMessage = "New markets in this topic show up here."
+    /// Stays put above the list, whatever state the list is in.
+    @ViewBuilder let header: () -> Header
     @ViewBuilder let content: () -> Content
 
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: Layout.Space.xl) {
+                if Header.self != EmptyView.self { Observing { header() } }
                 Observing { page }
             }
             .padding(.top, Layout.Space.l)
@@ -43,7 +52,7 @@ struct TopicPage<Content: View>: View {
             while !Task.isCancelled {
                 do { try await Task.sleep(for: .seconds(10)) } catch { return }
                 ticks += 1
-                if ticks.isMultiple(of: reloadTicks) { await model.load() } else { await model.refreshPrices() }
+                if ticks.isMultiple(of: reloadTicks) { await model.catchUp() } else { await model.refreshPrices() }
             }
         }
     }
@@ -65,6 +74,15 @@ struct TopicPage<Content: View>: View {
                 content()
             }
         }
+    }
+}
+
+extension TopicPage where Header == EmptyView {
+    init(model: any HomeTopicModel, reloadTicks: Int = 6, emptyTitle: String = "Nothing open here",
+         emptyMessage: String = "New markets in this topic show up here.",
+         @ViewBuilder content: @escaping () -> Content) {
+        self.init(model: model, reloadTicks: reloadTicks, emptyTitle: emptyTitle, emptyMessage: emptyMessage,
+                  header: { EmptyView() }, content: content)
     }
 }
 
@@ -111,7 +129,7 @@ struct TopicHeading: View {
 }
 
 /// Matches as slim cards, one under the other.
-private struct StripList: View {
+struct StripList: View {
     @Environment(AppEnvironment.self) private var environment
     let games: [Event]
     let open: (Event) -> Void
@@ -150,13 +168,6 @@ struct ChipRow: View {
         .contentMargins(.horizontal, Layout.gutter, for: .scrollContent)
         .scrollClipDisabled()
     }
-}
-
-/// Sports in a list of games, the ones with most games first.
-private func families(in games: [Event]) -> [(family: SportFamily, count: Int)] {
-    Dictionary(grouping: games) { $0.sportFamily ?? .other }
-        .map { ($0.key, $0.value.count) }
-        .sorted { $0.1 != $1.1 ? $0.1 > $1.1 : $0.0.rawValue < $1.0.rawValue }
 }
 
 // MARK: - New
@@ -255,6 +266,15 @@ struct LiveTopic: View {
                 withAnimation(Motion.quick) { model.family = family }
             }
             .padding(.vertical, -Layout.Space.s)
+            if let family = model.family {
+                let leagues = environment.leagues.catalog.playing(in: family, games: model.ofSport)
+                if leagues.count > 1 {
+                    LeagueRow(leagues: leagues, selection: model.league) { league in
+                        Haptics.selection(enabled: environment.settings.hapticsEnabled)
+                        withAnimation(Motion.quick) { model.league = league }
+                    }
+                }
+            }
             VStack(spacing: Layout.Space.s) {
                 if let lead {
                     Button { open(lead) } label: { MatchCard(event: environment.scores.latest(lead)) }
@@ -266,132 +286,6 @@ struct LiveTopic: View {
             }
         }
     }
-}
-
-// MARK: - Sports
-
-@MainActor
-@Observable
-final class SportsFeedModel: HomeTopicModel {
-    private(set) var live: [Event] = []
-    private(set) var upcoming: [Event] = []
-    /// Champions, awards and other questions that take a season to answer.
-    private(set) var season: [Event] = []
-    private(set) var state: TopicState = .loading
-    var family: SportFamily?
-
-    var isEmpty: Bool { live.isEmpty && upcoming.isEmpty && season.isEmpty }
-    var sports: [SportFamily] { families(in: live + upcoming).map(\.family) }
-
-    private let gamma: GammaService
-    private let clob: ClobService
-
-    init(gamma: GammaService, clob: ClobService) {
-        self.gamma = gamma
-        self.clob = clob
-    }
-
-    /// Games Home already has, so the tab never opens on a spinner.
-    func seed(live playing: [Event], upcoming soon: [Event]) {
-        guard isEmpty else { return }
-        live = playing.filter { !$0.gameSides.isEmpty }
-        upcoming = HomeFeed.upcoming(soon)
-    }
-
-    func games(_ list: [Event]) -> [Event] {
-        guard let family else { return list }
-        return list.filter { ($0.sportFamily ?? .other) == family }
-    }
-
-    func load() async {
-        async let playing = try? gamma.events(limit: 40, sort: .volume24hr, live: true)
-        async let futures = try? gamma.events(limit: 24, sort: .volume24hr, tagSlug: "sports",
-                                              excludingTags: [GammaService.gamesTag])
-        let next: Result<[Event], Error>
-        do { next = .success(try await gamma.upcomingGames(within: 48 * 3600, limit: 60)) } catch { next = .failure(error) }
-        let nowPlaying = await playing, longer = await futures
-        guard !Task.isCancelled else { return }
-
-        let liveGames = nowPlaying.map { HomeFeed.live($0, limit: 12).filter { !$0.gameSides.isEmpty } } ?? live
-        let soon = (try? next.get()).map { HomeFeed.upcoming($0) } ?? upcoming
-        let questions = longer.map { list in
-            Array(list.filter { !$0.isGame && !$0.isSideListing && !$0.isSettled() && !$0.openMarkets.isEmpty }.prefix(10))
-        } ?? season
-        let prices = await clob.quotes(tokenIds: (liveGames + soon + questions).flatMap(\.displayedTokenIds))
-        guard !Task.isCancelled else { return }
-        set(live: liveGames, upcoming: soon, season: questions, prices: prices)
-        if let family, !sports.contains(family) { self.family = nil }
-
-        if case .failure(let error) = next, isEmpty {
-            if case .cancelled? = error as? APIError { return }
-            state = .failed(ScreenProblem(error, fallback: "Couldn’t load games. Pull down to try again."))
-        } else {
-            state = .loaded
-        }
-    }
-
-    func refreshPrices() async {
-        let prices = await clob.quotes(tokenIds: (live + upcoming + season).flatMap(\.displayedTokenIds))
-        guard !prices.isEmpty, !Task.isCancelled else { return }
-        set(live: live, upcoming: upcoming, season: season, prices: prices)
-    }
-
-    private func set(live a: [Event], upcoming b: [Event], season c: [Event], prices: [String: Double]) {
-        let a = a.map { $0.withLivePrices(prices) }
-        let b = b.map { $0.withLivePrices(prices) }
-        let c = c.map { $0.withLivePrices(prices) }
-        if a != live { live = a }
-        if b != upcoming { upcoming = b }
-        if c != season { season = c }
-    }
-}
-
-struct SportsTopic: View {
-    let model: SportsFeedModel
-    let open: (Event) -> Void
-    @Environment(AppEnvironment.self) private var environment
-
-    var body: some View {
-        TopicPage(model: model, reloadTicks: 3) {
-            if model.sports.count > 1 {
-                ChipRow(items: [.init(family: nil, title: "All sports")]
-                            + model.sports.map { .init(family: $0, title: $0.title) },
-                        selection: model.family) { family in
-                    Haptics.selection(enabled: environment.settings.hapticsEnabled)
-                    withAnimation(Motion.quick) { model.family = family }
-                }
-                .padding(.vertical, -Layout.Space.s)
-            }
-            ComboEntryRow()
-                .padding(.horizontal, Layout.gutter)
-            let playing = model.games(model.live)
-            if !playing.isEmpty {
-                VStack(alignment: .leading, spacing: Layout.Space.m) {
-                    TopicHeading(title: "Live now", note: Self.count(playing.count))
-                    StripList(games: playing, open: open)
-                }
-            }
-            ForEach(HomeFeed.fixtures(model.games(model.upcoming))) { day in
-                VStack(alignment: .leading, spacing: Layout.Space.m) {
-                    TopicHeading(title: day.games.first?.gameStart.map(MatchFace.day) ?? "Soon",
-                                 note: Self.count(day.games.count))
-                    StripList(games: day.games, open: open)
-                }
-            }
-            if model.family == nil, !model.season.isEmpty {
-                VStack(alignment: .leading, spacing: Layout.Space.xs) {
-                    TopicHeading(title: "All season")
-                    RowGroup(items: model.season) { _, event in
-                        Button { open(event) } label: { CompactEventRow(event: event) }
-                            .buttonStyle(PressableStyle())
-                    }
-                    .padding(.horizontal, Layout.gutter)
-                }
-            }
-        }
-    }
-
-    private static func count(_ n: Int) -> String { n == 1 ? "1 game" : "\(n) games" }
 }
 
 // MARK: - Crypto

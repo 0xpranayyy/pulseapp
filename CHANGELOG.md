@@ -11,6 +11,19 @@ throughout; the number in brackets is the build. Times are UTC.
   isn't in that app at all, rather than switched off. TestFlight builds for our
   own testers keep perps as they are.
 
+- **Leagues in sports:** pick a sport, then its league: Premier League, LaLiga,
+  Serie A, NBA, College Basketball, CS2 and every other one Polymarket lists,
+  each with its own badge. It works in Sports on Home, in Live and in Search.
+  "All leagues" opens the full list with a search field.
+- A league's page has all of its games, not only the busiest few. A sport used
+  to show about 27 of the 246 soccer matches in a week.
+- A league between seasons still has a page, with its season markets such as
+  the champion and top four.
+- Rugby, golf, racing, volleyball, handball, table tennis and darts show as
+  sports of their own while they have something open. They were under "Other".
+- The Sports page uses much less data: scores refresh every half minute, the
+  long list of games every two and a half.
+
 **Behind the scenes**
 - The App Store version has its own upload, started by hand. It opens the
   finished app and stops if it finds any trace of perps.

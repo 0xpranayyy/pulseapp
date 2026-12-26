@@ -713,6 +713,22 @@ if [ "${ONLY:-}" = combos ]; then
   exit 0
 fi
 
+# ONLY=leagues: choosing a sport and a league in Home, Live and Search.
+# sports-sea is Serie A, which can be on a break with only its season open.
+if [ "${ONLY:-}" = leagues ]; then
+  for screen in home-sports sports-soccer sports-epl sports-sea sports-basketball sports-nba sports-football sports-esports sports-cs2 \
+                sports-golf sports-list live live-tennis live-esports live-basketball search-sports-soccer search-sports-sea \
+                search-sports-football market; do shoot dark "$screen" 14; done
+  for screen in home-sports sports-soccer sports-epl sports-list search-sports-soccer; do shoot light "$screen" 14; done
+  xcrun simctl ui "$UDID" content_size accessibility-extra-extra-extra-large
+  PREFIX=large-
+  for screen in sports-epl sports-list; do shoot dark "$screen" 14; done
+  xcrun simctl ui "$UDID" content_size large
+  unset PREFIX
+  ls "$OUT"
+  exit 0
+fi
+
 # ONLY=store: every screen that perps touch. With PULSE_APP_STORE=1 it shows
 # the App Store version, where none of them may appear.
 if [ "${ONLY:-}" = store ]; then

@@ -61,11 +61,14 @@ final class ExploreViewModel {
     var errorMessage: String? { problem?.message }
     private(set) var hasMore = true
 
-    /// The selected category's sub-topics (NBA, EPL... under Sports), in
+    /// The selected category's sub-topics (Fed rates under Economy), in
     /// Polymarket's order; empty for Trending and New.
     private(set) var subtopics: [Tag] = []
     /// One sub-topic narrowing the category, or nil for all of it.
     var subtopic: Tag?
+    /// Under Sports, the sport and league picked instead of a sub-topic.
+    private(set) var sport: SportFamily?
+    private(set) var league: SportLeague?
 
     var query: String = ""
     var category: Category = Category.all[0] {
@@ -74,6 +77,7 @@ final class ExploreViewModel {
             generation += 1
             loadTask?.cancel()
             subtopic = nil
+            (sport, league) = (nil, nil)
             subtopics = category.slug.flatMap { subtopicCache[$0] } ?? []
             events = firstPages[category.id]?[effectiveSort.displayName] ?? []
             problem = nil
@@ -88,11 +92,11 @@ final class ExploreViewModel {
     /// The order the list is in: New's own, otherwise the sort sheet's.
     var effectiveSort: GammaService.Sort { category.sort ?? sort }
 
-    /// "Trending", "Newest", "Trending · Sports · NBA".
+    /// "Trending", "Newest", "Trending · Sports · Serie A".
     var listTitle: String {
         var parts = [effectiveSort.displayName]
         if category.slug != nil { parts.append(category.title) }
-        if let title = subtopic?.title { parts.append(title) }
+        if let title = league?.title ?? sport?.title ?? subtopic?.title { parts.append(title) }
         return parts.joined(separator: " · ")
     }
 
@@ -121,7 +125,8 @@ final class ExploreViewModel {
     /// Every category's sub-topics at once, in the background, so switching
     /// tabs shows its chips on the first frame.
     func prefetchSubtopics() async {
-        let slugs = Category.all.compactMap(\.slug).filter { subtopicCache[$0] == nil }
+        // Sports has its own two rows: sports, then leagues.
+        let slugs = Category.all.filter { $0.id != "sports" }.compactMap(\.slug).filter { subtopicCache[$0] == nil }
         let gamma = gamma
         let fetched: [[Tag]] = await concurrentMap(slugs) { slug in (try? await gamma.relatedTags(slug: slug)) ?? [] }
         for (slug, tags) in zip(slugs, fetched) {
@@ -135,7 +140,7 @@ final class ExploreViewModel {
     func categoryChanged() async {
         subtopic = nil
         subtopicTask?.cancel()
-        if let slug = category.slug {
+        if let slug = category.slug, category.id != "sports" {
             subtopics = subtopicCache[slug] ?? []
             if subtopicCache[slug] == nil {
                 subtopicTask = Task { [gamma] in
@@ -161,6 +166,11 @@ final class ExploreViewModel {
         guard current == generation, !prices.isEmpty, !Task.isCancelled else { return }
         let next = events.map { $0.withLivePrices(prices) }
         if next != events { withAnimation(Motion.value) { events = next } }
+    }
+
+    func pick(_ sport: SportFamily?, _ league: SportLeague?) async {
+        (self.sport, self.league) = (sport, league)
+        await reload()
     }
 
     var isSearching: Bool {
@@ -205,6 +215,22 @@ final class ExploreViewModel {
         await fetch(replacing: false, revision: generation)
     }
 
+    /// Browsing shows what is still news: no finished games waiting to
+    /// resolve, no "More Markets" side listings of a game. A search shows
+    /// everything that matched.
+    private func isListed(_ event: Event) -> Bool {
+        isSearching || (!event.isSideListing && !event.isSettled())
+    }
+
+    private func nextPage() async throws -> [Event] {
+        if isSearching { return try await gamma.search(query, limit: pageSize) }
+        let tags = league?.primaryTagId.map { [$0] } ?? sport?.tagIds ?? []
+        return try await gamma.events(
+            limit: pageSize, offset: offset, sort: effectiveSort,
+            tagSlug: tags.isEmpty ? subtopic?.slug ?? category.slug : nil, tagIds: tags
+        )
+    }
+
     private func fetch(replacing: Bool, revision: Int) async {
         guard generation == revision, !Task.isCancelled else { return }
         defer {
@@ -215,35 +241,31 @@ final class ExploreViewModel {
         }
 
         do {
-            let page: [Event]
-            if isSearching {
-                page = try await gamma.search(query, limit: pageSize)
-            } else {
-                page = try await gamma.events(
-                    limit: pageSize,
-                    offset: offset,
-                    sort: effectiveSort,
-                    tagSlug: subtopic?.slug ?? category.slug
-                )
-            }
-
+            var page = try await nextPage()
+            var shown = page.filter(isListed)
             guard revision == generation, !Task.isCancelled else { return }
+            offset += page.count
+            // One match can be ten side listings, so a page of a busy league
+            // may hold a row or two. Read on until there is a screenful.
+            var reads = 1
+            while !isSearching, shown.count < 8, page.count == pageSize, reads < 4 {
+                page = try await nextPage()
+                guard revision == generation, !Task.isCancelled else { return }
+                offset += page.count
+                shown += page.filter(isListed)
+                reads += 1
+            }
 
             // Odds from the order book before the rows appear, so a price
             // never visibly jumps from Gamma's listing to the live one.
             // One batch, about 0.2s; on failure the listing price stands.
-            // Browsing shows what is still news: no finished games waiting
-            // to resolve, no "More Markets" side listings of a game. A
-            // search shows everything that matched.
-            let shown = isSearching ? page : page.filter { !$0.isSideListing && !$0.isSettled() }
             let prices = await clob.quotes(tokenIds: shown.flatMap(\.displayedTokenIds))
             let priced = shown.map { $0.withLivePrices(prices) }
             guard revision == generation, !Task.isCancelled else { return }
             hasMore = !isSearching && page.count == pageSize
-            offset += page.count
 
             if replacing {
-                if !isSearching, subtopic == nil {
+                if !isSearching, subtopic == nil, sport == nil {
                     firstPages[category.id, default: [:]][effectiveSort.displayName] = priced
                 }
                 events = priced
@@ -338,6 +360,11 @@ struct ExploreView: View {
                 await chips
             }
             if ScreenshotRoute.is("search-results") { model?.query = "bitcoin" }
+            if ScreenshotRoute.sportsPick != nil, let model, model.category.id != "sports",
+               let sports = ExploreViewModel.Category.all.first(where: { $0.id == "sports" }) {
+                model.category = sports
+                await model.categoryChanged()
+            }
             if ScreenshotRoute.is("search-empty") { model?.query = "zzqqxx" }
             // The audit run switches categories the way a thumb would, so
             // its frames show whether anything above the list moves.
@@ -410,7 +437,12 @@ struct ExploreView: View {
 
                 // The chips scroll with the list, so the bar above never
                 // changes height; while they load, placeholders hold the row.
-                if !model.isSearching, model.category.slug != nil,
+                if !model.isSearching, model.category.id == "sports" {
+                    SportPicker(family: model.sport, league: model.league, games: model.league == nil ? model.events : []) {
+                        family, league in Task { await model.pick(family, league) }
+                    }
+                    .padding(.top, Layout.Space.m)
+                } else if !model.isSearching, model.category.slug != nil,
                    !model.subtopics.isEmpty || model.isLoadingSubtopics {
                     Group {
                         if model.subtopics.isEmpty {
@@ -444,6 +476,8 @@ struct ExploreView: View {
         // the last list was scrolled to.
         .onChange(of: model.category) { _, _ in proxy.scrollTo(Self.topID, anchor: .top) }
         .onChange(of: model.sort) { _, _ in proxy.scrollTo(Self.topID, anchor: .top) }
+        .onChange(of: model.league) { _, _ in proxy.scrollTo(Self.topID, anchor: .top) }
+        .onChange(of: model.sport) { _, _ in proxy.scrollTo(Self.topID, anchor: .top) }
         .onChange(of: model.subtopic) { _, _ in proxy.scrollTo(Self.topID, anchor: .top) }
         .onChange(of: chrome?.reselections[.explore]) { _, _ in
             withAnimation(Motion.standard) { proxy.scrollTo(Self.topID, anchor: .top) }

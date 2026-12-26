@@ -65,12 +65,21 @@ enum ScreenshotRoute {
     /// The tab of Home to open on, for `home-new`, `home-live`,
     /// `home-sports`, `home-crypto` and `home-politics`.
     static var homeTopic: String? {
+        if sportsPick != nil, !(current ?? "").hasPrefix("search-") { return "sports" }
         guard let current, current.hasPrefix("home-") else { return nil }
         let id = String(current.dropFirst("home-".count))
         #if PERPS
         if id == "perps" { return id }
         #endif
         return ["new", "live", "sports", "crypto", "politics"].contains(id) ? id : nil
+    }
+
+    /// The sport or league to pick, by its code: `sports-soccer`,
+    /// `sports-epl`; `sports-list` opens soccer's full list of leagues.
+    /// `search-sports-nba` picks one in Search.
+    static var sportsPick: String? {
+        guard let current, let range = current.range(of: "sports-") else { return nil }
+        return String(current[range.upperBound...])
     }
 
     /// `combo` (picking), `combo-world`, `combo-game`, `combo-props`,
@@ -150,7 +159,9 @@ enum ScreenshotRoute {
         #endif
         case let screen? where screen.hasPrefix("portfolio"): .portfolio
         case let screen? where screen.hasPrefix("activity"): .activity
-        case "live": .live
+        case let screen? where screen.hasPrefix("search-sports-"): .explore
+        case let screen? where screen.hasPrefix("sports-"): .home
+        case let screen? where screen.hasPrefix("live"): .live
         case "profile", "signin", "keysafety", "legal", "watchlist", "drawer", "link", "avatars", "withdrawn",
              "call-made", "goals", "logos": .home
         case let screen? where screen.hasPrefix("unlock") || screen.hasPrefix("recap"): .home

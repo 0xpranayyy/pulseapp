@@ -9,6 +9,16 @@ import PulseCore
 @Observable
 final class LeagueStore {
     private(set) var byCode: [String: SportLeague] = [:]
+    /// The same leagues sorted into sports.
+    private(set) var catalog = LeagueCatalog([])
+    private(set) var hasFailed = false
+    /// League tags with nothing open to trade, and the ones with something.
+    private(set) var closed: Set<Int> = []
+    private(set) var open: Set<Int> = []
+    /// Sports whose popular leagues have been looked up.
+    private(set) var checked: Set<SportFamily> = []
+    /// The sports to choose from: the big ones, then any other in season.
+    private(set) var sports = SportFamily.major
 
     private let gamma: GammaService
     private var loading: Task<Void, Never>?
@@ -21,9 +31,47 @@ final class LeagueStore {
         guard byCode.isEmpty, loading == nil else { return }
         loading = Task {
             defer { loading = nil }
-            guard let leagues = try? await gamma.sports() else { return }
+            guard let leagues = try? await gamma.sports() else { hasFailed = true; return }
+            hasFailed = false
+            catalog = LeagueCatalog(leagues)
             byCode = Dictionary(leagues.map { ($0.sport.lowercased(), $0) }, uniquingKeysWith: { a, _ in a })
         }
+    }
+
+    // MARK: What's open
+
+    /// Finds which of a sport's popular leagues have something open, so a
+    /// league between seasons isn't offered. One small request a league,
+    /// once a launch. A failed one counts as open: its page says the rest.
+    func check(_ family: SportFamily) async {
+        guard !checked.contains(family), !catalog.byFamily.isEmpty else { return }
+        await look(up: catalog.popular(in: family).compactMap(\.primaryTagId))
+        guard !Task.isCancelled else { return }
+        checked.insert(family)
+    }
+
+    func check(_ league: SportLeague) async {
+        guard let tag = league.primaryTagId else { return }
+        await look(up: [tag])
+    }
+
+    /// Adds the smaller sports that have something open right now.
+    func checkSeasonalSports() async {
+        guard sports.count == SportFamily.major.count else { return }
+        let gamma = gamma
+        let found = await concurrentMap(SportFamily.seasonal) { (try? await gamma.hasOpenMarkets(tagIds: $0.tagIds)) ?? false }
+        guard !Task.isCancelled else { return }
+        sports = SportFamily.major + zip(SportFamily.seasonal, found).filter(\.1).map(\.0)
+    }
+
+    private func look(up tags: [Int]) async {
+        let unknown = tags.filter { !closed.contains($0) && !open.contains($0) }
+        guard !unknown.isEmpty else { return }
+        let gamma = gamma
+        let found: [Bool?] = await concurrentMap(unknown) { try? await gamma.hasOpenMarkets(tagIds: [$0]) }
+        guard !Task.isCancelled else { return }
+        closed.formUnion(zip(unknown, found).filter { $0.1 == false }.map(\.0))
+        open.formUnion(zip(unknown, found).filter { $0.1 == true }.map(\.0))
     }
 
     func league(_ code: String?) -> SportLeague? {
@@ -77,6 +125,13 @@ extension SportFamily {
         case .cricket: "cricket.ball"
         case .esports: "gamecontroller"
         case .fighting: "figure.boxing"
+        case .rugby: "figure.rugby"
+        case .golf: "figure.golf"
+        case .racing: "flag.checkered"
+        case .volleyball: "volleyball"
+        case .handball: "figure.handball"
+        case .tableTennis: "figure.table.tennis"
+        case .darts: "target"
         case .other: "sportscourt"
         }
     }
